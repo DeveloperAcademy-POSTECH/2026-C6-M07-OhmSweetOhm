@@ -60,24 +60,25 @@ struct GreetingTiming {
     static let noticeHeadLiftAngle: Float = -14.0 * .pi / 180.0
 
     // MARK: - 세 가지 대기 자세
-    static let lyingPosition = SIMD3<Float>(-0.08, -0.55, -0.72)
-    static let lyingRotation = SIMD3<Float>(-11.0 * .pi / 180.0, -10.0 * .pi / 180.0, 0.0)
+    // Z가 작을수록 카메라에서 멀다. 세 자세 모두 정면을 피한 상태로 시작한다.
+    static let lyingPosition = SIMD3<Float>(-0.08, -0.55, -1.08)
+    static let lyingRotation = SIMD3<Float>(-11.0 * .pi / 180.0, 150.0 * .pi / 180.0, 0.0)
     static let lyingScale = SIMD3<Float>(repeating: 0.78)
-    static let sittingPosition = SIMD3<Float>(0.08, -0.55, -0.68)
-    static let sittingRotation = SIMD3<Float>(-3.0 * .pi / 180.0, 28.0 * .pi / 180.0, 2.0 * .pi / 180.0)
+    static let sittingPosition = SIMD3<Float>(0.08, -0.55, -1.02)
+    static let sittingRotation = SIMD3<Float>(-3.0 * .pi / 180.0, 120.0 * .pi / 180.0, 2.0 * .pi / 180.0)
     static let sittingScale = SIMD3<Float>(repeating: 0.80)
-    static let backPosition = SIMD3<Float>(0.02, -0.55, -0.66)
-    static let backRotation = SIMD3<Float>(0.0, 165.0 * .pi / 180.0, 0.0)
+    static let backPosition = SIMD3<Float>(0.02, -0.55, -0.98)
+    static let backRotation = SIMD3<Float>(0.0, 180.0 * .pi / 180.0, 0.0)
     static let backScale = SIMD3<Float>(repeating: 0.80)
 
     // MARK: - 반응과 접근
-    static let reactEndPosition = SIMD3<Float>(0.0, -0.55, -0.62)
+    static let reactEndPosition = SIMD3<Float>(0.0, -0.55, -0.90)
     static let reactEndRotation = SIMD3<Float>(0.0, 0.0, 0.0)
     static let reactEndScale = SIMD3<Float>(repeating: 0.82)
     static let lyingRiseLift: Float = 0.10
     static let sittingRiseLean: Float = -5.0 * .pi / 180.0
     static let backTurnLean: Float = 5.0 * .pi / 180.0
-    static let approachEndZ: Float = 0.10
+    static let approachEndZ: Float = 0.04
     static let approachEndScale: Float = 1.0
     static let approachSwayAngle: Float = 4.0 * .pi / 180.0
     static let approachSwayCycles: Float = 2.0
@@ -90,7 +91,7 @@ struct GreetingTiming {
     static let landingHorizontalScale: Float = 1.06
 
     // MARK: - 도착, 털기, 지속
-    static let arriveEndZ: Float = 0.16
+    static let arriveEndZ: Float = 0.14
     static let arriveYaw: Float = 7.0 * .pi / 180.0
     static let shakeFrequency: Float = 18.0
     static let shakeAngle: Float = 6.0 * .pi / 180.0
@@ -145,7 +146,8 @@ struct GreetingTiming {
     // MARK: - 씬, 카메라, 조명, 폴백 모델
     static let modelFileName = "Sheep"
     static let modelFileExtension = "usdz"
-    static let modelCanonicalHeight: Float = 1.0
+    // 화면에서 보이는 모델 전체 크기. 1.0 대비 약 2/3 크기로 정규화한다.
+    static let modelCanonicalHeight: Float = 0.67
     static let cameraPosition = SIMD3<Float>(0.0, 0.55, 2.75)
     static let cameraTarget = SIMD3<Float>(0.0, -0.05, -0.10)
     static let cameraFieldOfView: Float = 39.0
@@ -774,5 +776,3 @@ private struct YangpacaRealityView: View {
         return y * x * z
     }
 }
-
-
