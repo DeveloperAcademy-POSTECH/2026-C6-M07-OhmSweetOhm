@@ -1,24 +1,27 @@
 import SwiftUI
-import SceneKit
-import CoreMotion
-import PhotosUI
+import RealityKit
+import Combine
+import Speech
+import AVFoundation
 
 // =====================================================================
-// 훈련 화면 — PoC 변형 비교용
+// 훈련 화면
 //
 // 사양: 프로젝트 문서 "훈련-화면-구현-사양.md"
 // 방침: 파일을 추가하면 project.pbxproj 충돌이 나므로 이 한 파일에 전부 넣는다.
 //
-// 담고 있는 것: 사전 / 가이드 / 훈련 중 / 성공  +  비교 설정 패널
-// 아직 없는 것: 공간 축의 AR·전면카메라, 입력 축의 마이크
-//              (Info.plist 사용 설명 키가 필요해 별도 단계로 뺌)
+// 훈련 3종
+//   손            양파카의 앞발을 직접 터치
+//   이름 부르면 오기  음성 인식 — "양파카"를 알아듣는다 (실제 구현)
+//   윙크           버튼
+//
+// 성공 판정은 시도 횟수에 따라 확률이 오른다 (20% → 40% → 60%).
+// 실패하면 갸우뚱한다. 무반응은 고장처럼 보이고, 갸우뚱은 오해처럼 보인다.
 // =====================================================================
 
 
 // MARK: - 훈련 항목
 
-/// 사전에 표시할 10개. 1~3번만 훈련 가능하고 나머지는 커버만.
-/// 정렬은 이 선언 순서로 고정한다. 학습 여부로 순서가 바뀌면 순위표가 된다.
 enum TrainingAction: Int, CaseIterable, Identifiable {
     case paw = 1
     case comeWhenCalled
@@ -48,529 +51,692 @@ enum TrainingAction: Int, CaseIterable, Identifiable {
         }
     }
 
+    /// 1~3번만 훈련 가능. 4번 이하는 회색 텍스트만 — 자물쇠·조건 표시를 붙이지 않는다.
     var isTrainable: Bool { rawValue <= 3 }
 
-    /// 가이드 한 문장 (채택안 C)
     var guideText: String {
         switch self {
-        case .paw:            return "화면에 손바닥을 내밀듯 손을 올려보세요"
+        case .paw:            return "양파카의 앞발을 만져보세요"
         case .comeWhenCalled: return "양파카의 이름을 불러보세요"
         case .wink:           return "양파카를 보면서 한쪽 눈을 감아보세요"
         default:              return ""
         }
     }
 
-    /// bodyTap 입력에서 눌러야 하는 부위
-    var tapTargetKey: String {
+    /// 훈련 중 화면에서 어떻게 시도를 받을지
+    var inputMode: TrainingInput {
         switch self {
-        case .paw:            return "Arm"
-        case .comeWhenCalled: return "Body"
-        case .wink:           return "Eye"
-        default:              return "Body"
+        case .paw:            return .touchPaw
+        case .comeWhenCalled: return .voice
+        default:              return .button
         }
     }
 
-    /// 훈련 가능한 3종만
     static var trainable: [TrainingAction] { allCases.filter(\.isTrainable) }
+}
+
+enum TrainingInput {
+    case touchPaw   // 양파카의 앞발을 터치
+    case voice      // "양파카" 음성 인식
+    case button     // 버튼
 }
 
 
 // MARK: - 기록
 
-/// 필기 누적을 대체하는 누적 지표.
-/// 최근성("마지막 훈련 3일 전")은 절대 넣지 않는다 — 공백이 곧 방치 신호가 되어 검증 질문 ④를 깎는다.
-struct TrainingProgress {
-    var startedOn: Date?
+/// 누적 지표만 쌓는다. "마지막 훈련 3일 전" 같은 최근성은 넣지 않는다 —
+/// 공백이 곧 방치 신호가 되어 "미안함이 들지 않는가"(검증 질문 ④)를 깎는다.
+struct TrainingProgress: Codable {
     var attemptCount: Int = 0
+    var successCount: Int = 0
     var trainedSeconds: Int = 0
     var learnedInApp: Bool = false
-    /// Physical Pet에서 할 수 있게 됐는가 — 하드웨어가 없으므로 PoC 내내 false
-    var learnedTogether: Bool = false
 
     var hasRecord: Bool { attemptCount > 0 }
 }
 
 final class TrainingStore: ObservableObject {
-    @Published var progress: [Int: TrainingProgress] = [:]
+    @Published private(set) var progress: [Int: TrainingProgress] = [:]
 
-    init() { seed() }
+    private let storageKey = "training.progress.v1"
 
-    func seed() {
-        let cal = Calendar.current
-        let today = Date()
-        progress = [
-            TrainingAction.paw.rawValue: TrainingProgress(
-                startedOn: cal.date(byAdding: .day, value: -12, to: today),
-                attemptCount: 12, trainedSeconds: 23 * 60, learnedInApp: true),
-            TrainingAction.comeWhenCalled.rawValue: TrainingProgress(
-                startedOn: cal.date(byAdding: .day, value: -4, to: today),
-                attemptCount: 4, trainedSeconds: 8 * 60, learnedInApp: true)
-        ]
-    }
-
-    func clear() { progress = [:] }
+    init() { restore() }
 
     func record(for action: TrainingAction) -> TrainingProgress {
         progress[action.rawValue] ?? TrainingProgress()
     }
 
-    /// 한 번의 훈련 세션이 끝나면 누적한다.
-    func finish(action: TrainingAction, attempts: Int, seconds: Int, succeeded: Bool) {
+    /// 시도할 때마다 바로 기록한다.
+    /// 세션이 끝날 때 한꺼번에 저장하면 앱을 내리거나 중간에 빠져나갈 때 통째로 날아간다.
+    func addAttempt(_ action: TrainingAction, succeeded: Bool) {
         var p = record(for: action)
-        if p.startedOn == nil { p.startedOn = Date() }
-        p.attemptCount += attempts
-        p.trainedSeconds += seconds
-        if succeeded { p.learnedInApp = true }
+        p.attemptCount += 1
+        if succeeded {
+            p.successCount += 1
+            p.learnedInApp = true
+        }
         progress[action.rawValue] = p
+        persist()
+    }
+
+    /// 훈련 중 1초마다 누적한다. 저장은 10초에 한 번만 해서 과하게 쓰지 않는다.
+    func addSecond(_ action: TrainingAction) {
+        var p = record(for: action)
+        p.trainedSeconds += 1
+        progress[action.rawValue] = p
+        if p.trainedSeconds % 10 == 0 { persist() }
+    }
+
+    func flush() { persist() }
+
+    func clear() {
+        progress = [:]
+        persist()
+    }
+
+    private func persist() {
+        guard let data = try? JSONEncoder().encode(progress) else { return }
+        UserDefaults.standard.set(data, forKey: storageKey)
+    }
+
+    private func restore() {
+        guard let data = UserDefaults.standard.data(forKey: storageKey),
+              let decoded = try? JSONDecoder().decode([Int: TrainingProgress].self, from: data)
+        else { return }
+        progress = decoded
     }
 }
 
 
-// MARK: - 비교 축
+// MARK: - 성공 확률
 
-enum DictionaryLayout: String, CaseIterable, Identifiable {
-    case grid = "그리드", list = "리스트"
-    var id: String { rawValue }
-}
-
-enum DictionaryItemStyle: String, CaseIterable, Identifiable {
-    case petAndTitle = "양파카+제목", titleOnly = "제목만"
-    var id: String { rawValue }
-}
-
-enum RecordStyle: String, CaseIterable, Identifiable {
-    case count = "횟수", time = "시간", both = "둘 다"
-    var id: String { rawValue }
-}
-
-enum GuideMode: String, CaseIterable, Identifiable {
-    case separate = "별도 화면", overlay = "오버레이"
-    var id: String { rawValue }
-}
-
-enum StageSpace: String, CaseIterable, Identifiable {
-    case inApp = "앱 내"
-    case photo = "사진 배경"
-    var id: String { rawValue }
-}
-
-enum InputMode: String, CaseIterable, Identifiable {
-    case button = "버튼", bodyTap = "부위 터치"
-    var id: String { rawValue }
-}
-
-enum PauseStyle: String, CaseIterable, Identifiable {
-    case pause = "멈칫", thinking = "고민 동작"
-    var id: String { rawValue }
-}
-
-enum WrongStyle: String, CaseIterable, Identifiable {
-    case otherAction = "다른 행동"
-    case halfAction = "하다 만다"
-    case reaction = "갸웃·뒷걸음"
-    case actionWithText = "다른 행동+문구"
-    var id: String { rawValue }
-}
-
-enum AttemptDisplay: String, CaseIterable, Identifiable {
-    case text = "숫자", dots = "점", hidden = "숨김"
-    var id: String { rawValue }
-}
-
-/// 모든 비교 축을 한자리에. 실행 중에 바꿀 수 있어야 비교가 된다.
-final class TrainingSettings: ObservableObject {
-    // 사전
-    @Published var layout: DictionaryLayout = .grid
-    @Published var itemStyle: DictionaryItemStyle = .petAndTitle
-    @Published var recordStyle: RecordStyle = .both
-    @Published var showsStartDate: Bool = true
-    @Published var showsTogetherColumn: Bool = true
-
-    // 가이드
-    @Published var guideMode: GuideMode = .separate
-
-    // 훈련 중
-    @Published var space: StageSpace = .inApp
-    @Published var input: InputMode = .button
-    @Published var pauseStyle: PauseStyle = .thinking
-    @Published var pauseSeconds: Double = 0.8
-    @Published var wrongStyle: WrongStyle = .otherAction
-    @Published var attemptDisplay: AttemptDisplay = .text
-
-    // 성공 (배타가 아니라 누적)
-    @Published var successShowsText: Bool = true
-    @Published var successHaptic: Bool = true
-
-    // 확률 점증 — 20% → 40% → 60%
-    @Published var probEarly: Double = 0.2
-    @Published var probMid: Double = 0.4
-    @Published var probLate: Double = 0.6
-
-    // 양파카 표현
-    @Published var usesPlaceholderPet: Bool = false
-    @Published var gyroLook: Bool = true
-    /// 모델 자세 — 익스포트 축이 제각각이라 직접 맞춘다 (도 단위)
-    @Published var modelPitch: Double = -90
-    @Published var modelYaw: Double = 0
-    @Published var modelRoll: Double = 0
-    /// 카메라 거리 배수 — 작을수록 가까이
-    @Published var cameraDistance: Double = 3.2
-
-    /// 시도 횟수 → 확률 / 실패 문구 단계
-    func probability(forAttempt n: Int) -> Double {
+/// 팀 합의는 "반복 횟수와 친밀도에 영향받는 확률적 학습"이다.
+/// 친밀도가 쌓일 시간이 없는 PoC에서는 시도 횟수만으로 확률을 올린다.
+/// 고정 확률로 두면 대부분 두 번 안에 성공해서 실패 문구 3단계가 보이지 않는다.
+enum SuccessChance {
+    static func probability(forAttempt n: Int) -> Double {
         switch n {
-        case ...2: return probEarly
-        case 3...4: return probMid
-        default: return probLate
+        case ...2:  return 0.2
+        case 3...4: return 0.4
+        default:    return 0.6
         }
     }
 
-    func failureText(forAttempt n: Int) -> String {
+    /// 숫자 없이 진전을 전달한다
+    static func failureText(forAttempt n: Int) -> String {
         switch n {
-        case ...2: return "아직 무슨 말인지 모르는 것 같아요"
+        case ...2:  return "아직 무슨 말인지 모르는 것 같아요"
         case 3...4: return "알아들은 것 같은데 망설이고 있어요"
-        default: return "거의 다 됐어요"
+        default:    return "거의 다 됐어요"
         }
-    }
-
-    var summary: String {
-        var p = [layout.rawValue, itemStyle.rawValue, "기록:" + recordStyle.rawValue]
-        if showsStartDate { p.append("날짜") }
-        if showsTogetherColumn { p.append("함께칸") }
-        p += [guideMode.rawValue, space.rawValue, input.rawValue,
-              pauseStyle.rawValue, wrongStyle.rawValue, "시도:" + attemptDisplay.rawValue]
-        if successShowsText { p.append("성공문구") }
-        if successHaptic { p.append("햅틱") }
-        return p.joined(separator: " · ")
     }
 }
 
 
-// MARK: - 양파카 씬 (SceneKit)
+// MARK: - 음성 인식 — "양파카"
+
+/// 이름 부르기만 실제로 구현한다. 인식 정확도보다 반응 지연을 짧게 잡는다.
+/// 애착은 정확도가 아니라 즉각성에서 온다.
+final class NameListener: ObservableObject {
+
+    enum State: Equatable {
+        case idle
+        case listening
+        case denied
+        case unavailable(String)
+    }
+
+    @Published private(set) var state: State = .idle
+    @Published private(set) var heardText: String = ""
+
+    /// "양파카"로 들릴 수 있는 표기들
+    private let keywords = ["양파카", "양파까", "양파가", "얌파카", "양빠카", "양파 카"]
+
+    private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "ko_KR"))
+    private let audioEngine = AVAudioEngine()
+    private var request: SFSpeechAudioBufferRecognitionRequest?
+    private var task: SFSpeechRecognitionTask?
+    private var onHeard: (() -> Void)?
+    private var lastFiredAt = Date.distantPast
+
+    func start(onHeard: @escaping () -> Void) {
+        self.onHeard = onHeard
+
+        guard Bundle.main.object(forInfoDictionaryKey: "NSSpeechRecognitionUsageDescription") != nil,
+              Bundle.main.object(forInfoDictionaryKey: "NSMicrophoneUsageDescription") != nil else {
+            state = .unavailable("마이크·음성 인식 권한 설명이 프로젝트에 없습니다")
+            return
+        }
+
+        SFSpeechRecognizer.requestAuthorization { [weak self] status in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                guard status == .authorized else { self.state = .denied; return }
+                AVAudioSession.sharedInstance().requestRecordPermission { granted in
+                    DispatchQueue.main.async {
+                        guard granted else { self.state = .denied; return }
+                        self.beginSession()
+                    }
+                }
+            }
+        }
+    }
+
+    func stop() {
+        task?.cancel()
+        task = nil
+        request?.endAudio()
+        request = nil
+        if audioEngine.isRunning {
+            audioEngine.stop()
+            audioEngine.inputNode.removeTap(onBus: 0)
+        }
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        state = .idle
+    }
+
+    private func beginSession() {
+        guard let recognizer, recognizer.isAvailable else {
+            state = .unavailable("한국어 음성 인식을 쓸 수 없습니다")
+            return
+        }
+
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.record, mode: .measurement, options: .duckOthers)
+            try session.setActive(true, options: .notifyOthersOnDeactivation)
+
+            let request = SFSpeechAudioBufferRecognitionRequest()
+            request.shouldReportPartialResults = true   // 즉각성을 위해 중간 결과도 받는다
+            self.request = request
+
+            let input = audioEngine.inputNode
+            let format = input.outputFormat(forBus: 0)
+            input.removeTap(onBus: 0)
+            input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+                request.append(buffer)
+            }
+
+            audioEngine.prepare()
+            try audioEngine.start()
+
+            task = recognizer.recognitionTask(with: request) { [weak self] result, error in
+                guard let self else { return }
+                if let result {
+                    let text = result.bestTranscription.formattedString
+                    DispatchQueue.main.async { self.heardText = text }
+                    if self.matches(text) { self.fire() }
+                }
+                if error != nil { DispatchQueue.main.async { self.state = .idle } }
+            }
+
+            state = .listening
+        } catch {
+            state = .unavailable("마이크를 열지 못했습니다")
+        }
+    }
+
+    private func matches(_ text: String) -> Bool {
+        let cleaned = text.replacingOccurrences(of: " ", with: "")
+        return keywords.contains { cleaned.contains($0.replacingOccurrences(of: " ", with: "")) }
+    }
+
+    /// 한 번 부른 걸 여러 번으로 세지 않도록 잠근다
+    private func fire() {
+        guard Date().timeIntervalSince(lastFiredAt) > 1.5 else { return }
+        lastFiredAt = Date()
+        DispatchQueue.main.async { [weak self] in
+            self?.heardText = ""
+            self?.onHeard?()
+        }
+    }
+}
+
+
+// MARK: - 양파카 (RealityKit)
 
 /// Sheep.usdz는 뼈대·애니메이션이 없는 정지 메시다.
-/// 부위별 노드(Arm_R, LidL, Ear_L/R ...)가 분리되어 있어 노드 단위로 움직인다.
+/// 부위별 엔티티(Arm_R, Ear_L/R, Eye ...)가 분리되어 있어 엔티티 단위로 움직인다.
 ///
-/// 노드 구조
-///   petPivot    ← 시선(자이로) · 다가오기 · 호흡
-///     └ orient   ← 사용자가 맞추는 고정 자세 (익스포트 축이 제각각이라 직접 맞춘다)
-///         └ gesture ← 갸웃 등 일시적 동작
-///             └ 모델
-final class PetScene: ObservableObject {
-    let scene = SCNScene()
-    let cameraNode = SCNNode()
+/// RealityView(iOS 18) 대신 ARView(.nonAR)를 쓴다. iOS 17을 유지하면서
+/// usdz의 축 정보를 RealityKit이 알아서 처리해주는 이점만 가져온다.
+///
+/// 노드를 역할별로 나눈 이유
+///   root      다가오기(이동)
+///    └ tilt    갸우뚱(회전)
+///       └ breath 호흡(스케일)
+///          └ model
+/// 한 엔티티에 여러 동작을 걸면 서로 덮어써서 자세가 어긋난 채 남는다.
+/// 각 동작은 자기 노드만 건드리고, 끝나면 항상 기준 자세(identity)로 되돌아간다.
+final class PetController: ObservableObject {
 
-    @Published var loadState: LoadState = .loading
-    @Published var nodeNames: [String] = []
-    @Published var loadSeconds: Double = 0
-
-    private let petPivot = SCNNode()
-    private let orient = SCNNode()
-    private let gesture = SCNNode()
-
-    private var isLoaded = false
-    private var manualYaw: Float = 0
-    private let motion = CMMotionManager()
-
-    /// 모델을 어느 방향으로 세울지는 익스포트마다 달라 추측할 수 없다.
-    /// 설정에서 직접 돌려 맞추고, 정해지면 이 기본값을 바꾼다.
-    private(set) var pitchDegrees: Double = -90
-    private(set) var yawDegrees: Double = 0
-    private(set) var rollDegrees: Double = 0
-    private(set) var cameraDistance: Float = 3.2
-
-    enum LoadState: Equatable {
+    enum State: Equatable {
         case loading, ready, failed(String)
     }
 
+    @Published private(set) var state: State = .loading
+
+    let root = Entity()
+    private let tilt = Entity()
+    private let breath = Entity()
+
+    private var model: Entity?
+    private var pawPivot: Entity?      // 앞발 회전 중심
+    private var pawEntity: Entity?     // 앞발 본체 (터치 반응용)
+    private var ears: [Entity] = []
+    private var winkTarget: Entity?
+
+    /// 되돌아갈 기준 자세. 현재 자세를 읽어 쓰면 오차가 쌓여 조금씩 어긋난다.
+    private var restTransforms: [ObjectIdentifier: Transform] = [:]
+
+    private var breathTimer: Timer?
+    private var cancellable: AnyCancellable?
+
+    private let canonicalHeight: Float = 1.0
+
     init() {
-        setupCamera()
-        scene.rootNode.addChildNode(petPivot)
-        petPivot.addChildNode(orient)
-        orient.addChildNode(gesture)
-        applyOrientation()
+        root.addChild(tilt)
+        tilt.addChild(breath)
         load()
     }
 
-    deinit { motion.stopDeviceMotionUpdates() }
+    deinit { breathTimer?.invalidate() }
 
-    // MARK: 씬 준비
-
-    private func setupCamera() {
-        let camera = SCNCamera()
-        camera.zNear = 0.01
-        camera.zFar = 1000
-        cameraNode.camera = camera
-        cameraNode.position = SCNVector3(0, 0, 3)
-        scene.rootNode.addChildNode(cameraNode)
-
-        let key = SCNNode()
-        key.light = SCNLight()
-        key.light?.type = .omni
-        key.light?.intensity = 900
-        key.position = SCNVector3(2, 4, 4)
-        scene.rootNode.addChildNode(key)
-
-        let ambient = SCNNode()
-        ambient.light = SCNLight()
-        ambient.light?.type = .ambient
-        ambient.light?.intensity = 500
-        scene.rootNode.addChildNode(ambient)
-    }
+    // MARK: 로딩
 
     private func load() {
-        let started = CFAbsoluteTimeGetCurrent()
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            guard let self else { return }
-
-            guard let url = Bundle.main.url(forResource: "Sheep", withExtension: "usdz"),
-                  let loaded = try? SCNScene(url: url, options: nil) else {
-                DispatchQueue.main.async { self.loadState = .failed("Sheep.usdz를 불러오지 못했습니다") }
-                return
-            }
-
-            let children = loaded.rootNode.childNodes
-            var names: [String] = []
-            children.forEach { Self.collectNames($0, into: &names) }
-            let elapsed = CFAbsoluteTimeGetCurrent() - started
-
-            DispatchQueue.main.async {
-                children.forEach { self.gesture.addChildNode($0) }
-                self.nodeNames = names
-                self.loadSeconds = elapsed
-                self.isLoaded = true
-                self.frameCamera()
-                self.loadState = .ready
-                self.playWaiting()
-                self.startGyro()
-            }
+        guard let url = Bundle.main.url(forResource: "Sheep", withExtension: "usdz") else {
+            state = .failed("Sheep.usdz를 찾지 못했습니다")
+            return
         }
+        cancellable = Entity.loadAsync(contentsOf: url)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] completion in
+                if case .failure = completion {
+                    self?.state = .failed("Sheep.usdz를 불러오지 못했습니다")
+                }
+            } receiveValue: { [weak self] entity in
+                guard let self else { return }
+                self.install(entity)
+                self.state = .ready
+            }
     }
 
-    private static func collectNames(_ node: SCNNode, into names: inout [String]) {
-        if let n = node.name, !n.isEmpty { names.append(n) }
-        node.childNodes.forEach { collectNames($0, into: &names) }
+    private func install(_ entity: Entity) {
+        let bounds = entity.visualBounds(relativeTo: entity)
+        let height = max(bounds.extents.y, .ulpOfOne)
+        let scale = canonicalHeight / height
+        entity.scale = SIMD3<Float>(repeating: scale)
+        entity.position = SIMD3<Float>(-bounds.center.x * scale,
+                                       -bounds.min.y * scale,
+                                       -bounds.center.z * scale)
+        breath.addChild(entity)
+        model = entity
+
+        installPawPivot()
+
+        ears = []
+        findAll("ear", into: &ears)
+
+        var eyes: [Entity] = []
+        findAll("lid", into: &eyes)
+        if eyes.isEmpty { findAll("eye", into: &eyes) }
+        winkTarget = eyes.first
+
+        // 기준 자세를 한 번만 기록해둔다
+        remember(root); remember(tilt); remember(breath); remember(entity)
+        if let pawPivot { remember(pawPivot) }
+        if let pawEntity { remember(pawEntity) }
+        ears.forEach { remember($0) }
+        if let winkTarget { remember(winkTarget) }
     }
 
-    // MARK: 자세 · 프레이밍
-
-    private func applyOrientation() {
-        orient.eulerAngles = SCNVector3(
-            Float(pitchDegrees * .pi / 180),
-            Float(yawDegrees * .pi / 180),
-            Float(rollDegrees * .pi / 180)
-        )
+    private func remember(_ entity: Entity) {
+        restTransforms[ObjectIdentifier(entity)] = entity.transform
     }
 
-    func setOrientation(pitch: Double, yaw: Double, roll: Double) {
-        pitchDegrees = pitch
-        yawDegrees = yaw
-        rollDegrees = roll
-        applyOrientation()
-        frameCamera()
+    private func rest(of entity: Entity) -> Transform {
+        restTransforms[ObjectIdentifier(entity)] ?? .identity
     }
 
-    func setCameraDistance(_ value: Float) {
-        cameraDistance = value
-        frameCamera()
+    private func restore(_ entity: Entity, duration: TimeInterval) {
+        entity.move(to: rest(of: entity), relativeTo: entity.parent,
+                    duration: duration, timingFunction: .easeInOut)
     }
 
-    /// 모델 크기·중심을 몰라도 화면에 맞게 잡아준다
-    func frameCamera() {
-        guard isLoaded else { return }
-        orient.position = SCNVector3Zero
-
-        let (minV, maxV) = petPivot.boundingBox
-        let size = SCNVector3(maxV.x - minV.x, maxV.y - minV.y, maxV.z - minV.z)
-        let radius = max(size.x, max(size.y, size.z)) / 2
-        guard radius > 0 else { return }
-
-        // 바운딩 박스 중심을 원점으로
-        orient.position = SCNVector3(-(maxV.x + minV.x) / 2,
-                                     -(maxV.y + minV.y) / 2,
-                                     -(maxV.z + minV.z) / 2)
-
-        cameraNode.position = SCNVector3(0, 0, radius * cameraDistance)
-        cameraNode.camera?.zNear = Double(radius) * 0.01
-        cameraNode.camera?.zFar = Double(radius) * 100
+    /// 어떤 이유로든 자세가 어긋났을 때 즉시 되돌린다. 화면이 열릴 때마다 호출한다.
+    func resetPose() {
+        for entity in [root, tilt, breath] { entity.transform = rest(of: entity) }
+        if let model { model.transform = rest(of: model) }
+        if let pawPivot { pawPivot.transform = rest(of: pawPivot) }
+        if let pawEntity { pawEntity.transform = rest(of: pawEntity) }
+        ears.forEach { $0.transform = rest(of: $0) }
+        if let winkTarget { winkTarget.transform = rest(of: winkTarget) }
     }
 
     // MARK: 부위 찾기
 
-    /// usdz 임포트 과정에서 이름에 접두사가 붙는 경우가 있어 부분 일치로 찾는다.
-    func node(containing key: String) -> SCNNode? {
-        Self.search(gesture, key: key.lowercased())
-    }
-
-    private static func search(_ node: SCNNode, key: String) -> SCNNode? {
-        if let n = node.name?.lowercased(), n.contains(key) { return node }
-        for child in node.childNodes {
-            if let found = search(child, key: key) { return found }
+    private func find(_ key: String, in entity: Entity? = nil) -> Entity? {
+        guard let start = entity ?? model else { return nil }
+        if start.name.lowercased().contains(key.lowercased()) { return start }
+        for child in start.children {
+            if let found = find(key, in: child) { return found }
         }
         return nil
     }
 
-    // MARK: 시선 — 폰을 기울이면 따라온다
-
-    private func startGyro() {
-        guard motion.isDeviceMotionAvailable else { return }
-        motion.deviceMotionUpdateInterval = 1.0 / 30.0
-        motion.startDeviceMotionUpdates(to: .main) { [weak self] data, _ in
-            guard let self, let data else { return }
-            let yaw = Float(data.attitude.roll) * 0.35
-            let pitch = Float(data.attitude.pitch + .pi / 2) * 0.25
-            self.petPivot.eulerAngles = SCNVector3(-pitch, yaw + self.manualYaw, 0)
-        }
+    private func findAll(_ key: String, in entity: Entity? = nil, into result: inout [Entity]) {
+        guard let start = entity ?? model else { return }
+        if start.name.lowercased().contains(key.lowercased()) { result.append(start) }
+        for child in start.children { findAll(key, in: child, into: &result) }
     }
 
-    func setGyro(_ on: Bool) {
-        if on {
-            startGyro()
-        } else {
-            motion.stopDeviceMotionUpdates()
-            petPivot.eulerAngles = SCNVector3(0, manualYaw, 0)
+    func enablePawTouch() {
+        var arms: [Entity] = []
+        findAll("arm", into: &arms)
+        arms.forEach { $0.generateCollisionShapes(recursive: true) }
+    }
+
+    func isPaw(_ entity: Entity) -> Bool {
+        var current: Entity? = entity
+        while let e = current {
+            if e.name.lowercased().contains("arm") { return true }
+            current = e.parent
         }
+        return false
+    }
+
+    /// 모델에 뼈대가 없어 앞발의 회전 중심이 어깨에 없다.
+    /// 앞발을 빈 엔티티 아래로 옮겨 붙이고 그 엔티티를 앞발 윗끝에 두어 회전 중심을 만든다.
+    private func installPawPivot() {
+        guard let arm = find("arm_r") ?? find("arm"),
+              let parent = arm.parent else { return }
+
+        let bounds = arm.visualBounds(relativeTo: parent)
+        let shoulder = SIMD3<Float>(bounds.center.x, bounds.max.y, bounds.center.z)
+
+        let pivot = Entity()
+        pivot.name = "PawPivot"
+        pivot.position = shoulder
+        parent.addChild(pivot)
+
+        let offset = arm.position - shoulder
+        arm.removeFromParent()
+        arm.position = offset
+        pivot.addChild(arm)
+
+        pawPivot = pivot
+        pawEntity = arm
     }
 
     // MARK: 동작
 
     /// 대기 — 숨 쉬듯 미세하게. "지금 나를 보고 있다"의 최소 조건.
-    func playWaiting() {
-        petPivot.removeAction(forKey: "breathe")
-        let up = SCNAction.scale(by: 1.015, duration: 1.4)
-        let down = SCNAction.scale(by: 1 / 1.015, duration: 1.4)
-        up.timingMode = .easeInEaseOut
-        down.timingMode = .easeInEaseOut
-        petPivot.runAction(.repeatForever(.sequence([up, down])), forKey: "breathe")
+    func startBreathing() {
+        breathTimer?.invalidate()
+        var inhale = true
+        let base = rest(of: breath)
+        breathTimer = Timer.scheduledTimer(withTimeInterval: 1.4, repeats: true) { [weak self] _ in
+            guard let self, self.state == .ready else { return }
+            var target = base
+            if inhale { target.scale = base.scale * 1.018 }
+            self.breath.move(to: target, relativeTo: self.breath.parent,
+                             duration: 1.4, timingFunction: .easeInOut)
+            inhale.toggle()
+        }
+        breathTimer?.fire()
     }
 
-    /// 고민 — 고개 갸웃 + 귀. 관절 없이 만들 수 있는 몇 안 되는 진짜 표현.
-    func playThinking(duration: Double) {
-        gesture.runAction(.sequence([
-            .rotateBy(x: 0, y: 0, z: 0.18, duration: duration * 0.4),
-            .rotateBy(x: 0, y: 0, z: -0.36, duration: duration * 0.4),
-            .rotateBy(x: 0, y: 0, z: 0.18, duration: duration * 0.2)
-        ]))
-        for key in ["ear_l", "ear_r"] {
-            guard let ear = node(containing: key) else { continue }
-            ear.runAction(.sequence([
-                .rotateBy(x: 0.3, y: 0, z: 0, duration: duration * 0.5),
-                .rotateBy(x: -0.3, y: 0, z: 0, duration: duration * 0.5)
-            ]))
+    func stopBreathing() {
+        breathTimer?.invalidate()
+        breathTimer = nil
+        restore(breath, duration: 0.3)
+    }
+
+    /// 터치했다는 걸 알려준다 — 크기 반응 + 햅틱
+    func playTouchFeedback() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        guard let paw = pawEntity else { return }
+        let base = rest(of: paw)
+        var popped = base
+        popped.scale = base.scale * 1.18
+        paw.move(to: popped, relativeTo: paw.parent, duration: 0.09, timingFunction: .easeOut)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.10) { [weak self] in
+            guard let self else { return }
+            self.restore(paw, duration: 0.14)
         }
     }
 
-    /// 손 내밀기 — Arm_R 회전. 피벗이 어깨에 없으면 어색하게 돈다(점검 대상).
-    func playPaw(half: Bool = false) {
-        guard let arm = node(containing: "arm_r") else { return }
-        let angle: CGFloat = half ? -0.35 : -0.9
-        arm.runAction(.sequence([
-            .rotateBy(x: angle, y: 0, z: 0, duration: 0.35),
-            .wait(duration: half ? 0.15 : 0.7),
-            .rotateBy(x: -angle, y: 0, z: 0, duration: 0.35)
-        ]))
-    }
+    /// 실패 — 갸우뚱. 무반응은 고장처럼 보이고, 갸우뚱은 오해처럼 보인다.
+    /// 기준 자세로 되돌아가므로 여러 번 반복해도 기울기가 쌓이지 않는다.
+    func playTilt() {
+        let base = rest(of: tilt)
+        var tilted = base
+        tilted.rotation = simd_quatf(angle: 0.24, axis: SIMD3<Float>(0, 0, 1)) * base.rotation
+        tilt.move(to: tilted, relativeTo: tilt.parent, duration: 0.28, timingFunction: .easeOut)
 
-    /// 다가오기 — 관절이 필요 없는 유일하게 확실한 동작.
-    func playApproach(half: Bool = false) {
-        let dz = CGFloat(cameraNode.position.z * (half ? 0.15 : 0.45))
-        petPivot.runAction(.sequence([
-            .moveBy(x: 0, y: 0, z: dz, duration: half ? 0.3 : 0.6),
-            .wait(duration: half ? 0.1 : 0.6),
-            .moveBy(x: 0, y: 0, z: -dz, duration: 0.5)
-        ]))
-    }
+        for ear in ears {
+            let earBase = rest(of: ear)
+            var up = earBase
+            up.rotation = simd_quatf(angle: 0.3, axis: SIMD3<Float>(1, 0, 0)) * earBase.rotation
+            ear.move(to: up, relativeTo: ear.parent, duration: 0.28, timingFunction: .easeOut)
+        }
 
-    /// 윙크 — 눈꺼풀 노드를 내린다. 없으면 눈을 눌러서 대체한다.
-    func playWink(half: Bool = false) {
-        let duration = half ? 0.15 : 0.3
-        if let lid = node(containing: "lid") {
-            lid.runAction(.sequence([
-                .scale(to: 0.05, duration: duration),
-                .wait(duration: half ? 0.1 : 0.5),
-                .scale(to: 1, duration: duration)
-            ]))
-        } else if let eye = node(containing: "eye") {
-            eye.runAction(.sequence([
-                .scale(to: 0.1, duration: duration),
-                .wait(duration: half ? 0.1 : 0.5),
-                .scale(to: 1, duration: duration)
-            ]))
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+            guard let self else { return }
+            self.restore(self.tilt, duration: 0.38)
+            self.ears.forEach { self.restore($0, duration: 0.38) }
         }
     }
 
-    /// 반응 — 행동이 아닌 반응. 갸웃 + 뒷걸음.
-    func playReaction() {
-        let back = CGFloat(-cameraNode.position.z * 0.12)
-        petPivot.runAction(.sequence([
-            .moveBy(x: 0, y: 0, z: back, duration: 0.35),
-            .wait(duration: 0.2),
-            .moveBy(x: 0, y: 0, z: -back, duration: 0.4)
-        ]))
-        gesture.runAction(.sequence([
-            .rotateBy(x: 0, y: 0, z: 0.2, duration: 0.25),
-            .wait(duration: 0.3),
-            .rotateBy(x: 0, y: 0, z: -0.2, duration: 0.25)
-        ]))
+    /// 손 — 앞발을 확실히 보이도록 높이 든다
+    func playPaw() {
+        guard let pivot = pawPivot else { return }
+        let base = rest(of: pivot)
+        var raised = base
+        raised.rotation = simd_quatf(angle: -1.7, axis: SIMD3<Float>(1, 0, 0)) * base.rotation
+        pivot.move(to: raised, relativeTo: pivot.parent, duration: 0.4, timingFunction: .easeOut)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) { [weak self] in
+            guard let self else { return }
+            self.restore(pivot, duration: 0.4)
+        }
     }
 
-    func play(_ action: TrainingAction, half: Bool = false) {
+    /// 이름 부르기 — 나에게 다가온다. 관절이 필요 없는 유일하게 확실한 동작.
+    func playApproach() {
+        let base = rest(of: root)
+        var near = base
+        near.translation.z += 0.55
+        near.scale = base.scale * 1.12
+        root.move(to: near, relativeTo: root.parent, duration: 0.7, timingFunction: .easeOut)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
+            guard let self else { return }
+            self.restore(self.root, duration: 0.6)
+        }
+    }
+
+    /// 윙크 — 눈꺼풀이 따로 있으면 그것을, 없으면 눈을 감는다
+    func playWink() {
+        guard let target = winkTarget else { return }
+        let base = rest(of: target)
+        var closed = base
+        closed.scale.y = base.scale.y * 0.05
+        target.move(to: closed, relativeTo: target.parent, duration: 0.18, timingFunction: .easeOut)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+            guard let self else { return }
+            self.restore(target, duration: 0.2)
+        }
+    }
+
+    func playSuccess(_ action: TrainingAction) {
         switch action {
-        case .paw:            playPaw(half: half)
-        case .comeWhenCalled: playApproach(half: half)
-        case .wink:           playWink(half: half)
-        default:              playReaction()
+        case .paw:            playPaw()
+        case .comeWhenCalled: playApproach()
+        case .wink:           playWink()
+        default:              break
         }
-    }
-
-    /// 점검용 — 부위를 직접 돌려본다
-    func rotate(partKey: String, radians: Float) {
-        node(containing: partKey)?.eulerAngles.x = radians
     }
 }
 
 
-// MARK: - 씬 표시
+// MARK: - 양파카 표시
 
-private struct PetSceneView: UIViewRepresentable {
-    let petScene: PetScene
-    var onTapNode: ((String) -> Void)?
+private struct PetStageView: UIViewRepresentable {
+    let controller: PetController
+    var onPawTap: (() -> Void)?
 
-    func makeUIView(context: Context) -> SCNView {
-        let view = SCNView()
-        view.scene = petScene.scene
-        view.pointOfView = petScene.cameraNode
+    func makeUIView(context: Context) -> ARView {
+        let view = ARView(frame: .zero,
+                          cameraMode: .nonAR,
+                          automaticallyConfigureSession: false)
+        view.environment.background = .color(.clear)
         view.backgroundColor = .clear
-        view.antialiasingMode = .multisampling2X
-        view.isUserInteractionEnabled = true
+
+        let anchor = AnchorEntity(world: .zero)
+        view.scene.addAnchor(anchor)
+        anchor.addChild(controller.root)
+
+        // 빈스의 "주인 반겨주기"와 같은 눈높이로 잡는다
+        let camera = PerspectiveCamera()
+        camera.camera.fieldOfViewInDegrees = 35
+        camera.look(at: SIMD3<Float>(0, 0.45, 0),
+                    from: SIMD3<Float>(0, 0.6, 2.6),
+                    relativeTo: nil)
+        anchor.addChild(camera)
+
+        let key = DirectionalLight()
+        key.light.intensity = 3200
+        key.light.color = .white
+        key.look(at: .zero, from: SIMD3<Float>(1.2, 2.2, 2.0), relativeTo: nil)
+        anchor.addChild(key)
+
+        let fill = DirectionalLight()
+        fill.light.intensity = 1400
+        fill.look(at: .zero, from: SIMD3<Float>(-1.6, 1.0, 1.4), relativeTo: nil)
+        anchor.addChild(fill)
 
         let tap = UITapGestureRecognizer(target: context.coordinator,
                                          action: #selector(Coordinator.handleTap(_:)))
         view.addGestureRecognizer(tap)
+        context.coordinator.view = view
         return view
     }
 
-    func updateUIView(_ uiView: SCNView, context: Context) {
-        context.coordinator.onTapNode = onTapNode
+    func updateUIView(_ uiView: ARView, context: Context) {
+        context.coordinator.onPawTap = onPawTap
+        context.coordinator.controller = controller
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator(onTapNode: onTapNode) }
+    func makeCoordinator() -> Coordinator {
+        Coordinator(controller: controller, onPawTap: onPawTap)
+    }
 
     final class Coordinator: NSObject {
-        var onTapNode: ((String) -> Void)?
-        init(onTapNode: ((String) -> Void)?) { self.onTapNode = onTapNode }
+        var controller: PetController
+        var onPawTap: (() -> Void)?
+        weak var view: ARView?
+
+        init(controller: PetController, onPawTap: (() -> Void)?) {
+            self.controller = controller
+            self.onPawTap = onPawTap
+        }
 
         @objc func handleTap(_ gesture: UITapGestureRecognizer) {
-            guard let view = gesture.view as? SCNView else { return }
+            guard let view, let onPawTap else { return }
             let point = gesture.location(in: view)
-            guard let hit = view.hitTest(point, options: nil).first else { return }
-            onTapNode?(hit.node.name ?? "")
+            guard let hit = view.entity(at: point) else { return }
+            if controller.isPaw(hit) { onPawTap() }
         }
     }
 }
 
 
-// MARK: - 진입점 · 화면 전환
+// MARK: - 배경
+
+/// 훈련 화면 배경을 흰색과 실제 공간 사진 사이에서 바꾼다.
+/// "내 공간에 양파카가 있다"를 AR 없이 건드려보기 위한 최소 장치.
+final class BackgroundStore: ObservableObject {
+    @Published var photo: UIImage?
+    @Published var usesPhoto: Bool = false
+
+    var cameraAvailable: Bool {
+        UIImagePickerController.isSourceTypeAvailable(.camera)
+    }
+}
+
+
+/// 후면 카메라로 한 장 찍는다
+private struct CameraPicker: UIViewControllerRepresentable {
+    var onCapture: (UIImage) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType = .camera
+        if UIImagePickerController.isCameraDeviceAvailable(.rear) {
+            picker.cameraDevice = .rear
+        }
+        picker.allowsEditing = false
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onCapture: onCapture, onFinish: { dismiss() })
+    }
+
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let onCapture: (UIImage) -> Void
+        let onFinish: () -> Void
+
+        init(onCapture: @escaping (UIImage) -> Void, onFinish: @escaping () -> Void) {
+            self.onCapture = onCapture
+            self.onFinish = onFinish
+        }
+
+        func imagePickerController(_ picker: UIImagePickerController,
+                                   didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            if let image = info[.originalImage] as? UIImage { onCapture(image) }
+            onFinish()
+        }
+
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+            onFinish()
+        }
+    }
+}
+
+
+/// 흰 배경 또는 찍어둔 사진
+///
+/// scaledToFill()만 쓰면 사진이 컨테이너 밖으로 넘치면서 레이아웃 전체가
+/// 화면보다 넓어진다. 그러면 위아래 버튼의 좌우 여백이 화면 밖으로 밀려
+/// 꽉 찬 막대처럼 보인다. GeometryReader로 크기를 고정하고 잘라낸다.
+private struct TrainingBackground: View {
+    @ObservedObject var background: BackgroundStore
+
+    var body: some View {
+        GeometryReader { geo in
+            if background.usesPhoto, let photo = background.photo {
+                Image(uiImage: photo)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .clipped()
+                    .overlay(Color.white.opacity(0.12))   // 양파카와 글자가 묻히지 않게
+            } else {
+                Color.white
+                    .frame(width: geo.size.width, height: geo.size.height)
+            }
+        }
+        .ignoresSafeArea()
+    }
+}
+
+
+// MARK: - 진입점
 
 enum TrainingPhase: Equatable {
     case dictionary
@@ -580,79 +746,50 @@ enum TrainingPhase: Equatable {
 }
 
 struct TrainingView: View {
-    @StateObject private var settings = TrainingSettings()
     @StateObject private var store = TrainingStore()
-    @StateObject private var petScene = PetScene()
-
+    @StateObject private var pet = PetController()
+    @StateObject private var background = BackgroundStore()
     @State private var phase: TrainingPhase = .dictionary
-    @State private var showsSettings = false
-    @State private var backgroundImage: UIImage?
 
     var body: some View {
         content
-            .environmentObject(settings)
             .environmentObject(store)
-            .navigationTitle(navigationTitle)
+            .environmentObject(background)
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(phase == .dictionary ? .large : .inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showsSettings = true } label: {
-                        Image(systemName: "slider.horizontal.3")
-                    }
-                    .tint(.black)
-                }
-            }
-            .sheet(isPresented: $showsSettings) {
-                SettingsPanel(petScene: petScene, backgroundImage: $backgroundImage)
-                    .environmentObject(settings)
-                    .environmentObject(store)
-            }
     }
 
     @ViewBuilder
     private var content: some View {
         switch phase {
         case .dictionary:
-            DictionaryScreen { action in
-                // 오버레이 모드에서는 가이드 화면을 건너뛰고 훈련 화면 위에 띄운다
-                phase = settings.guideMode == .separate ? .guidance(action) : .session(action)
-            }
+            DictionaryScreen { phase = .guidance($0) }
 
         case .guidance(let action):
-            GuidanceScreen(action: action) {
-                phase = .session(action)
-            } onBack: {
-                phase = .dictionary
-            }
+            GuidanceScreen(action: action,
+                           onStart: { phase = .session(action) },
+                           onBack: { phase = .dictionary })
 
         case .session(let action):
-            SessionScreen(action: action,
-                          petScene: petScene,
-                          backgroundImage: backgroundImage) { attempts, seconds in
-                store.finish(action: action, attempts: attempts, seconds: seconds, succeeded: true)
+            SessionScreen(action: action, pet: pet) { attempts in
                 phase = .success(action, attempts: attempts)
-            } onQuit: { attempts, seconds in
-                if attempts > 0 {
-                    store.finish(action: action, attempts: attempts, seconds: seconds, succeeded: false)
-                }
+            } onQuit: {
                 phase = .dictionary
             }
 
         case .success(let action, let attempts):
-            SuccessScreen(action: action, attempts: attempts, petScene: petScene) {
-                phase = .dictionary
-            } onRetry: {
-                phase = .session(action)
-            }
+            SuccessScreen(action: action, attempts: attempts, pet: pet,
+                          onDictionary: { phase = .dictionary },
+                          onRetry: { phase = .session(action) })
         }
     }
 
-    private var navigationTitle: String {
+    private var title: String {
         switch phase {
-        case .dictionary:            return "훈련 사전"
-        case .guidance(let a):       return a.title
-        case .session(let a):        return a.title
-        case .success(let a, _):     return a.title
+        case .dictionary:         return "훈련 사전"
+        case .guidance(let a):    return a.title
+        case .session(let a):     return a.title
+        case .success(let a, _):  return a.title
         }
     }
 }
@@ -661,172 +798,91 @@ struct TrainingView: View {
 // MARK: - 훈련 사전
 
 private struct DictionaryScreen: View {
-    @EnvironmentObject private var settings: TrainingSettings
+    @EnvironmentObject private var store: TrainingStore
     var onSelect: (TrainingAction) -> Void
 
-    private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+    @State private var showsResetConfirm = false
+
+    private let columns = [GridItem(.flexible(), spacing: 12),
+                           GridItem(.flexible(), spacing: 12)]
 
     var body: some View {
         ScrollView {
-            switch settings.layout {
-            case .grid:
-                LazyVGrid(columns: columns, spacing: 12) {
-                    ForEach(TrainingAction.allCases) { action in
-                        DictionaryCell(action: action, isGrid: true, onSelect: onSelect)
+            LazyVGrid(columns: columns, spacing: 12) {
+                ForEach(TrainingAction.allCases) { action in
+                    if action.isTrainable {
+                        Button { onSelect(action) } label: { cell(action) }
+                            .buttonStyle(.plain)
+                    } else {
+                        cell(action)   // 4번 이하는 탭 불가
                     }
                 }
-                .padding(20)
-
-            case .list:
-                LazyVStack(spacing: 0) {
-                    ForEach(TrainingAction.allCases) { action in
-                        DictionaryCell(action: action, isGrid: false, onSelect: onSelect)
-                        if action != TrainingAction.allCases.last {
-                            Divider().padding(.leading, 20)
-                        }
-                    }
-                }
-                .padding(.vertical, 8)
             }
+            .padding(20)
         }
         .background(Color(uiColor: .systemGroupedBackground))
-    }
-}
-
-
-private struct DictionaryCell: View {
-    let action: TrainingAction
-    let isGrid: Bool
-    var onSelect: (TrainingAction) -> Void
-
-    @EnvironmentObject private var settings: TrainingSettings
-    @EnvironmentObject private var store: TrainingStore
-
-    var body: some View {
-        Group {
-            if action.isTrainable {
-                Button { onSelect(action) } label: { body_ }
-                    .buttonStyle(.plain)
-            } else {
-                body_   // 4번 이하는 탭 불가. 회색 텍스트만.
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("초기화") { showsResetConfirm = true }
+                    .tint(.secondary)
             }
+        }
+        .confirmationDialog("기록을 모두 지울까요?",
+                            isPresented: $showsResetConfirm,
+                            titleVisibility: .visible) {
+            Button("모두 지우기", role: .destructive) { store.clear() }
+            Button("취소", role: .cancel) {}
+        } message: {
+            Text("시도 횟수와 함께한 시간이 모두 사라집니다.")
         }
     }
 
-    private var body_: some View {
-        Group { if isGrid { gridBody } else { listBody } }
-    }
-
-    private var gridBody: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if settings.itemStyle == .petAndTitle {
-                PetThumbnail(isDimmed: !action.isTrainable)
-            }
+    private func cell(_ action: TrainingAction) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
             Text(action.title)
                 .font(.headline)
                 .foregroundStyle(action.isTrainable ? Color.primary : Color.secondary)
+                .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if let line = recordLine {
-                Text(line).font(.caption).foregroundStyle(.secondary)
+
+            if let line = recordLine(action) {
+                Text(line)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            if settings.showsTogetherColumn && action.isTrainable {
-                TogetherRow(progress: store.record(for: action))
             }
             Spacer(minLength: 0)
         }
         .padding(16)
-        .frame(maxWidth: .infinity,
-               minHeight: settings.itemStyle == .petAndTitle ? 190 : 120,
-               alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
         .background(.white, in: RoundedRectangle(cornerRadius: 18))
         .overlay { RoundedRectangle(cornerRadius: 18).stroke(Color.black.opacity(0.08), lineWidth: 1) }
     }
 
-    private var listBody: some View {
-        HStack(alignment: .center, spacing: 14) {
-            if settings.itemStyle == .petAndTitle {
-                PetThumbnail(isDimmed: !action.isTrainable).frame(width: 52, height: 52)
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                Text(action.title)
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(action.isTrainable ? Color.primary : Color.secondary)
-                if let line = recordLine {
-                    Text(line).font(.caption).foregroundStyle(.secondary)
-                }
-                if settings.showsTogetherColumn && action.isTrainable {
-                    TogetherRow(progress: store.record(for: action))
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 14)
-        .contentShape(Rectangle())
-    }
-
-    /// 넣어도 되는 것: 시작한 날짜 / 함께한 횟수(분모 없이) / 누적 시간
-    /// 넣지 않는 것: 분모, 진행률, 최근성
-    private var recordLine: String? {
+    /// 분모를 붙이지 않는다. 시작 날짜도 넣지 않는다.
+    private func recordLine(_ action: TrainingAction) -> String? {
         guard action.isTrainable else { return nil }
         let p = store.record(for: action)
         guard p.hasRecord else { return "아직 해본 적 없어요" }
-
-        var parts: [String] = []
-        if settings.showsStartDate, let started = p.startedOn {
-            parts.append(Self.dateFormatter.string(from: started) + "부터")
-        }
-        switch settings.recordStyle {
-        case .count: parts.append("\(p.attemptCount)번 함께함")
-        case .time:  parts.append("\(max(1, p.trainedSeconds / 60))분 함께함")
-        case .both:  parts.append("\(p.attemptCount)번 · \(max(1, p.trainedSeconds / 60))분 함께함")
-        }
-        return parts.joined(separator: " · ")
-    }
-
-    private static let dateFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "ko_KR")
-        f.dateFormat = "M월 d일"
-        return f
-    }()
-}
-
-
-/// 앱 ○ / 함께 ─
-/// '함께' 칸이 비어 있는 것 자체가 "iOS만으로 완결되지 않는다"를 만든다.
-private struct TogetherRow: View {
-    let progress: TrainingProgress
-    var body: some View {
-        HStack(spacing: 12) {
-            label("앱", done: progress.learnedInApp)
-            label("함께", done: progress.learnedTogether)
-        }
-        .font(.caption2)
-        .foregroundStyle(.secondary)
-    }
-    private func label(_ title: String, done: Bool) -> some View {
-        HStack(spacing: 4) { Text(title); Text(done ? "○" : "─") }
-    }
-}
-
-/// 양파카 썸네일 자리 — 나중에 렌더 이미지로 교체
-private struct PetThumbnail: View {
-    var isDimmed: Bool
-    var body: some View {
-        RoundedRectangle(cornerRadius: 12)
-            .fill(Color.black.opacity(isDimmed ? 0.04 : 0.08))
-            .aspectRatio(1, contentMode: .fit)
-            .overlay {
-                Text("양파카").font(.caption2).foregroundStyle(.secondary)
-                    .opacity(isDimmed ? 0.5 : 1)
-            }
+        // attemptCount는 실패와 성공을 모두 합한 실제 시도 횟수다
+        return "\(p.attemptCount)번 · \(TimeText.short(p.trainedSeconds)) 함께함"
     }
 }
 
 
-// MARK: - 가이드 (채택안 C · 한 문장형)
+enum TimeText {
+    /// 45초 / 23분 / 1시간 5분
+    static func short(_ seconds: Int) -> String {
+        if seconds < 60 { return "\(max(0, seconds))초" }
+        let minutes = seconds / 60
+        if minutes < 60 { return "\(minutes)분" }
+        let h = minutes / 60, m = minutes % 60
+        return m == 0 ? "\(h)시간" : "\(h)시간 \(m)분"
+    }
+}
+
+
+// MARK: - 가이드
 
 private struct GuidanceScreen: View {
     let action: TrainingAction
@@ -845,16 +901,13 @@ private struct GuidanceScreen: View {
                 Spacer()
                 Button(action: onStart) {
                     Text("시작하기")
-                        .font(.headline)
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 16)
+                        .font(.headline).foregroundStyle(.white)
+                        .frame(maxWidth: .infinity).padding(.vertical, 16)
                         .background(.black, in: RoundedRectangle(cornerRadius: 14))
                 }
                 .padding(.horizontal, 24)
                 Button("사전으로", action: onBack)
-                    .font(.subheadline)
-                    .tint(.secondary)
+                    .font(.subheadline).tint(.secondary)
                     .padding(.bottom, 20)
             }
         }
@@ -866,197 +919,179 @@ private struct GuidanceScreen: View {
 
 private struct SessionScreen: View {
     let action: TrainingAction
-    @ObservedObject var petScene: PetScene
-    let backgroundImage: UIImage?
-    var onSuccess: (Int, Int) -> Void
-    var onQuit: (Int, Int) -> Void
+    @ObservedObject var pet: PetController
+    var onSuccess: (Int) -> Void
+    var onQuit: () -> Void
 
-    @EnvironmentObject private var settings: TrainingSettings
+    @EnvironmentObject private var store: TrainingStore
+    @EnvironmentObject private var background: BackgroundStore
+    @StateObject private var listener = NameListener()
+    @State private var showsCamera = false
 
-    @State private var attempt = 0
+    @State private var attempts = 0
+    @State private var successes = 0
     @State private var isJudging = false
-    @State private var failureText: String?
+    @State private var message: String?
     @State private var startedAt = Date()
-    @State private var showsOverlayGuide = true
+
+    private let ticker = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
         ZStack {
-            background
+            TrainingBackground(background: background)
 
             VStack(spacing: 0) {
-                Spacer()
-                petStage
-                Spacer()
-                statusArea
+                statusBar
+                Spacer(minLength: 0)
+                stage
+                Spacer(minLength: 0)
+                messageArea
                 inputArea
             }
             .padding(.bottom, 24)
-
-            if settings.guideMode == .overlay && showsOverlayGuide {
-                overlayGuide
-            }
         }
         .navigationBarBackButtonHidden(true)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button("사전으로") { quit() }.tint(.secondary)
             }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    if background.usesPhoto {
+                        background.usesPhoto = false          // 흰 배경으로
+                    } else if background.cameraAvailable {
+                        showsCamera = true                    // 지금 보이는 공간을 찍는다
+                    }
+                } label: {
+                    Image(systemName: background.usesPhoto ? "photo.fill" : "photo")
+                }
+                .tint(.black)
+                .disabled(!background.usesPhoto && !background.cameraAvailable)
+            }
         }
+        .fullScreenCover(isPresented: $showsCamera) {
+            CameraPicker { image in
+                background.photo = image
+                background.usesPhoto = true
+            }
+            .ignoresSafeArea()
+        }
+        .onReceive(ticker) { _ in store.addSecond(action) }
         .onAppear {
             startedAt = Date()
-            petScene.setGyro(settings.gyroLook)
+            pet.resetPose()
+            pet.enablePawTouch()
+            pet.startBreathing()
+            if action.inputMode == .voice {
+                listener.start { attemptTraining() }
+            }
+        }
+        .onDisappear {
+            listener.stop()
+            store.flush()
+            pet.stopBreathing()
+            pet.resetPose()
         }
     }
 
-    // MARK: 배경 — 공간 축
+    // MARK: 상단 — 시도 · 성공 · 함께한 시간
 
-    @ViewBuilder
-    private var background: some View {
-        switch settings.space {
-        case .inApp:
-            Color.white.ignoresSafeArea()
-        case .photo:
-            if let image = backgroundImage {
-                Image(uiImage: image)
-                    .resizable().scaledToFill()
-                    .ignoresSafeArea()
-            } else {
-                ZStack {
-                    Color.white.ignoresSafeArea()
-                    VStack(spacing: 8) {
-                        Text("사진 배경이 없습니다").font(.footnote)
-                        Text("설정에서 사진을 골라주세요")
-                            .font(.caption2).foregroundStyle(.secondary)
-                    }
-                    .foregroundStyle(.secondary)
-                    .padding(.top, 80)
-                    .frame(maxHeight: .infinity, alignment: .top)
-                }
-            }
+    private var statusBar: some View {
+        let saved = store.record(for: action)
+        return HStack(spacing: 20) {
+            stat("시도", "\(attempts)")
+            stat("성공", "\(successes)")
+            stat("함께한 시간", TimeText.short(saved.trainedSeconds))
         }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func stat(_ title: String, _ value: String) -> some View {
+        VStack(spacing: 3) {
+            Text(value).font(.headline.monospacedDigit())
+            Text(title).font(.caption2).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     // MARK: 양파카
 
     @ViewBuilder
-    private var petStage: some View {
+    private var stage: some View {
         Group {
-            if settings.usesPlaceholderPet {
-                PlaceholderPet()
-            } else {
-                switch petScene.loadState {
-                case .loading:
-                    VStack(spacing: 10) {
-                        ProgressView()
-                        Text("양파카를 부르는 중").font(.caption).foregroundStyle(.secondary)
-                    }
-                case .failed(let message):
-                    VStack(spacing: 8) {
-                        Text(message).font(.footnote)
-                        Text("설정에서 대체 도형으로 바꿀 수 있어요")
-                            .font(.caption2).foregroundStyle(.secondary)
-                    }
-                case .ready:
-                    PetSceneView(petScene: petScene) { nodeName in
-                        guard settings.input == .bodyTap else { return }
-                        // 해당 부위를 눌렀을 때만 시도로 인정
-                        if nodeName.lowercased().contains(action.tapTargetKey.lowercased()) {
-                            attemptTraining()
-                        }
-                    }
+            switch pet.state {
+            case .loading:
+                VStack(spacing: 10) {
+                    ProgressView()
+                    Text("양파카를 부르는 중").font(.caption).foregroundStyle(.secondary)
+                }
+            case .failed(let reason):
+                Text(reason).font(.footnote).foregroundStyle(.secondary)
+            case .ready:
+                PetStageView(controller: pet) {
+                    guard action.inputMode == .touchPaw else { return }
+                    pet.playTouchFeedback()   // 눌렸다는 걸 먼저 알린다
+                    attemptTraining()
                 }
             }
         }
-        .frame(height: 380)
+        .frame(maxWidth: .infinity)
+        .frame(height: 420)
     }
 
-    // MARK: 시도 횟수 · 실패 문구
-
-    @ViewBuilder
-    private var statusArea: some View {
-        VStack(spacing: 12) {
-            if let failureText {
-                Text(failureText)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .transition(.opacity)
-            }
-
-            // 분모를 붙이지 않는다. 진행률로 읽히면 퀘스트가 된다.
-            switch settings.attemptDisplay {
-            case .text:
-                if attempt > 0 {
-                    Text("\(attempt)번째 시도").font(.footnote).foregroundStyle(.secondary)
-                }
-            case .dots:
-                if attempt > 0 {
-                    HStack(spacing: 6) {
-                        ForEach(0..<attempt, id: \.self) { _ in
-                            Circle().fill(Color.secondary.opacity(0.5))
-                                .frame(width: 6, height: 6)
-                        }
-                    }
-                }
-            case .hidden:
-                EmptyView()
-            }
-        }
-        .frame(height: 70)
-        .animation(.easeInOut(duration: 0.2), value: failureText)
+    private var messageArea: some View {
+        Text(message ?? " ")
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .frame(height: 24)
+            .animation(.easeInOut(duration: 0.2), value: message)
     }
 
-    // MARK: 입력 축
+    // MARK: 입력
 
     @ViewBuilder
     private var inputArea: some View {
-        switch settings.input {
+        switch action.inputMode {
+        case .touchPaw:
+            Text("양파카의 앞발을 만져보세요")
+                .font(.footnote).foregroundStyle(.secondary)
+                .padding(.vertical, 18)
+
+        case .voice:
+            VStack(spacing: 8) {
+                switch listener.state {
+                case .listening:
+                    Label("듣고 있어요", systemImage: "waveform")
+                        .font(.footnote).foregroundStyle(.secondary)
+                case .denied:
+                    Text("설정에서 마이크와 음성 인식을 허용해주세요")
+                        .font(.caption).foregroundStyle(.secondary)
+                case .unavailable(let reason):
+                    Text(reason).font(.caption).foregroundStyle(.secondary)
+                case .idle:
+                    Text("준비 중").font(.caption).foregroundStyle(.secondary)
+                }
+                if !listener.heardText.isEmpty {
+                    Text(listener.heardText)
+                        .font(.caption2).foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                }
+            }
+            .padding(.vertical, 14)
+
         case .button:
             Button { attemptTraining() } label: {
                 Text("훈련하기")
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 16)
-                    .background(isJudging ? .gray : .black,
+                    .font(.headline).foregroundStyle(.white)
+                    .frame(maxWidth: .infinity).padding(.vertical, 16)
+                    .background(isJudging ? Color.gray : Color.black,
                                 in: RoundedRectangle(cornerRadius: 14))
             }
             .disabled(isJudging)
             .padding(.horizontal, 24)
-
-        case .bodyTap:
-            Text(bodyTapHint)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .padding(.vertical, 18)
         }
-    }
-
-    private var bodyTapHint: String {
-        switch action {
-        case .paw:            return "양파카의 앞발을 만져보세요"
-        case .comeWhenCalled: return "양파카를 만져보세요"
-        case .wink:           return "양파카의 눈을 만져보세요"
-        default:              return "양파카를 만져보세요"
-        }
-    }
-
-    private var overlayGuide: some View {
-        ZStack {
-            Color.black.opacity(0.35).ignoresSafeArea()
-            VStack(spacing: 28) {
-                Text(action.guideText)
-                    .font(.title3)
-                    .foregroundStyle(.white)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 40)
-                Button("알겠어요") {
-                    withAnimation { showsOverlayGuide = false }
-                }
-                .font(.headline)
-                .tint(.white)
-            }
-        }
-        .transition(.opacity)
     }
 
     // MARK: 판정
@@ -1064,77 +1099,32 @@ private struct SessionScreen: View {
     private func attemptTraining() {
         guard !isJudging else { return }
         isJudging = true
-        attempt += 1
-        failureText = nil
+        attempts += 1
+        message = nil
 
-        let thisAttempt = attempt
-        let delay = settings.pauseSeconds
-
-        if settings.pauseStyle == .thinking && !settings.usesPlaceholderPet {
-            petScene.playThinking(duration: delay)
-        }
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-            // 확률 점증 — 20% → 40% → 60%
-            let succeeded = Double.random(in: 0...1) < settings.probability(forAttempt: thisAttempt)
+        let n = attempts
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+            let succeeded = Double.random(in: 0...1) < SuccessChance.probability(forAttempt: n)
+            store.addAttempt(action, succeeded: succeeded)   // 실패도 기록한다
 
             if succeeded {
-                if !settings.usesPlaceholderPet { petScene.play(action) }
-                if settings.successHaptic {
-                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                }
-                let seconds = Int(Date().timeIntervalSince(startedAt))
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-                    onSuccess(thisAttempt, seconds)
-                }
+                successes += 1
+                pet.playSuccess(action)
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                listener.stop()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { onSuccess(n) }
             } else {
-                showWrong(attempt: thisAttempt)
+                pet.playTilt()
+                message = SuccessChance.failureText(forAttempt: n)
                 isJudging = false
             }
         }
     }
 
-    /// 오답 축 — 무반응은 고장이고, 엉뚱한 행동은 오해다. 오해는 마음이 있다는 뜻이다.
-    private func showWrong(attempt n: Int) {
-        guard !settings.usesPlaceholderPet else {
-            failureText = settings.failureText(forAttempt: n)
-            return
-        }
-
-        switch settings.wrongStyle {
-        case .otherAction:
-            petScene.play(otherAction())
-        case .halfAction:
-            petScene.play(otherAction(), half: true)
-        case .reaction:
-            petScene.playReaction()
-        case .actionWithText:
-            petScene.play(otherAction())
-            failureText = settings.failureText(forAttempt: n)
-        }
-
-        if settings.wrongStyle != .actionWithText {
-            failureText = settings.failureText(forAttempt: n)
-        }
-    }
-
-    /// 가르치는 것 말고 다른 두 행동 중 하나
-    private func otherAction() -> TrainingAction {
-        TrainingAction.trainable.filter { $0 != action }.randomElement() ?? .wink
-    }
-
     private func quit() {
-        onQuit(attempt, Int(Date().timeIntervalSince(startedAt)))
-    }
-}
-
-
-private struct PlaceholderPet: View {
-    var body: some View {
-        RoundedRectangle(cornerRadius: 24)
-            .fill(Color.black.opacity(0.08))
-            .frame(width: 220, height: 220)
-            .overlay { Text("양파카").foregroundStyle(.secondary) }
+        listener.stop()
+        store.flush()
+        onQuit()
     }
 }
 
@@ -1144,42 +1134,37 @@ private struct PlaceholderPet: View {
 private struct SuccessScreen: View {
     let action: TrainingAction
     let attempts: Int
-    @ObservedObject var petScene: PetScene
+    @ObservedObject var pet: PetController
     var onDictionary: () -> Void
     var onRetry: () -> Void
 
-    @EnvironmentObject private var settings: TrainingSettings
+    @EnvironmentObject private var background: BackgroundStore
 
     var body: some View {
         ZStack {
-            Color.white.ignoresSafeArea()
+            TrainingBackground(background: background)
             VStack(spacing: 0) {
-                Spacer()
-                Group {
-                    if settings.usesPlaceholderPet || petScene.loadState != .ready {
-                        PlaceholderPet()
-                    } else {
-                        PetSceneView(petScene: petScene)
-                    }
-                }
-                .frame(height: 340)
+                Text("\(action.title) 성공!")
+                    .font(.largeTitle.weight(.bold))
+                    .padding(.top, 8)
 
-                if settings.successShowsText {
-                    VStack(spacing: 6) {
-                        Text("앱에서는 할 수 있게 됐어요")
-                        Text("직접 만나서도 할 수 있는지 볼까요?")
-                    }
-                    .font(.title3)
-                    .multilineTextAlignment(.center)
-                    .padding(.top, 24)
+                Spacer(minLength: 0)
+                PetStageView(controller: pet).frame(height: 340)
+
+                // 종결이 아니라 미완결. 훈련의 목적지를 앱 바깥으로 옮긴다.
+                VStack(spacing: 6) {
+                    Text("앱에서는 할 수 있게 됐어요")
+                    Text("직접 만나서도 할 수 있는지 볼까요?")
                 }
+                .font(.title3)
+                .multilineTextAlignment(.center)
+                .padding(.top, 20)
 
                 Text("\(attempts)번 만에 됐어요")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .padding(.top, 14)
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .padding(.top, 12)
 
-                Spacer()
+                Spacer(minLength: 0)
 
                 HStack(spacing: 12) {
                     Button(action: onDictionary) {
@@ -1202,222 +1187,15 @@ private struct SuccessScreen: View {
         }
         .navigationBarBackButtonHidden(true)
         .onAppear {
-            if !settings.usesPlaceholderPet { petScene.play(action) }
-        }
-    }
-}
-
-
-// MARK: - 설정 패널
-
-private struct SettingsPanel: View {
-    @ObservedObject var petScene: PetScene
-    @Binding var backgroundImage: UIImage?
-
-    @EnvironmentObject private var settings: TrainingSettings
-    @EnvironmentObject private var store: TrainingStore
-    @Environment(\.dismiss) private var dismiss
-
-    @State private var photoItem: PhotosPickerItem?
-    @State private var armAngle: Float = 0
-    @State private var showsNodeNames = false
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("사전") {
-                    picker("레이아웃", $settings.layout, DictionaryLayout.allCases)
-                    picker("항목 표시", $settings.itemStyle, DictionaryItemStyle.allCases)
-                    picker("기록 형태", $settings.recordStyle, RecordStyle.allCases)
-                    Toggle("시작 날짜 표시", isOn: $settings.showsStartDate)
-                    Toggle("앱 / 함께 칸 표시", isOn: $settings.showsTogetherColumn)
-                }
-
-                Section("가이드") {
-                    picker("진입 방식", $settings.guideMode, GuideMode.allCases)
-                }
-
-                Section("훈련 중") {
-                    picker("공간", $settings.space, StageSpace.allCases)
-                    if settings.space == .photo {
-                        PhotosPicker("배경 사진 고르기", selection: $photoItem, matching: .images)
-                    }
-                    picker("입력", $settings.input, InputMode.allCases)
-                    picker("뜸", $settings.pauseStyle, PauseStyle.allCases)
-                    HStack {
-                        Text("뜸 길이")
-                        Slider(value: $settings.pauseSeconds, in: 0...2, step: 0.1)
-                        Text(String(format: "%.1f초", settings.pauseSeconds))
-                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                    }
-                    picker("오답", $settings.wrongStyle, WrongStyle.allCases)
-                    picker("시도 표시", $settings.attemptDisplay, AttemptDisplay.allCases)
-                }
-
-                Section("성공 표현") {
-                    Toggle("문구", isOn: $settings.successShowsText)
-                    Toggle("햅틱", isOn: $settings.successHaptic)
-                }
-
-                Section {
-                    probRow("1~2회", $settings.probEarly)
-                    probRow("3~4회", $settings.probMid)
-                    probRow("5회~", $settings.probLate)
-                } header: {
-                    Text("성공 확률 (점증)")
-                } footer: {
-                    Text("낮출수록 중기·후기 실패 문구가 더 자주 보입니다")
-                }
-
-                Section {
-                    Toggle("대체 도형으로 보기", isOn: $settings.usesPlaceholderPet)
-                    Toggle("기울이면 시선 따라오기", isOn: $settings.gyroLook)
-                        .onChange(of: settings.gyroLook) { _, on in petScene.setGyro(on) }
-                } header: {
-                    Text("양파카")
-                }
-
-                Section {
-                    angleRow("앞뒤 (Pitch)", $settings.modelPitch)
-                    angleRow("좌우 (Yaw)", $settings.modelYaw)
-                    angleRow("기울기 (Roll)", $settings.modelRoll)
-
-                    HStack {
-                        Text("카메라 거리")
-                        Slider(value: $settings.cameraDistance, in: 1.5...6)
-                            .onChange(of: settings.cameraDistance) { _, v in
-                                petScene.setCameraDistance(Float(v))
-                            }
-                        Text(String(format: "%.1f", settings.cameraDistance))
-                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                    }
-
-                    // 자주 쓰는 후보를 한 번에
-                    HStack(spacing: 8) {
-                        presetButton("정면 A", -90, 0, 0)
-                        presetButton("정면 B", -90, 180, 0)
-                        presetButton("보정 없음", 0, 0, 0)
-                        presetButton("+90", 90, 0, 0)
-                    }
-                    .buttonStyle(.borderless)
-
-                    LabeledContent("현재 값",
-                                   value: String(format: "P %.0f · Y %.0f · R %.0f",
-                                                 settings.modelPitch,
-                                                 settings.modelYaw,
-                                                 settings.modelRoll))
-                } header: {
-                    Text("모델 자세")
-                } footer: {
-                    Text("정면이 나오는 값을 찾으면 알려주세요. 코드 기본값으로 넣어두겠습니다.")
-                }
-
-                Section("모델 점검") {
-                    LabeledContent("로딩 상태", value: loadStateText)
-                    LabeledContent("로딩 시간",
-                                   value: String(format: "%.2f초", petScene.loadSeconds))
-                    LabeledContent("부위 개수", value: "\(petScene.nodeNames.count)")
-
-                    Button("부위 이름 보기") { showsNodeNames.toggle() }
-                    if showsNodeNames {
-                        Text(petScene.nodeNames.joined(separator: ", "))
-                            .font(.caption2.monospaced())
-                            .foregroundStyle(.secondary)
-                    }
-
-                    HStack {
-                        Text("Arm_R 회전")
-                        Slider(value: $armAngle, in: -1.5...1.5)
-                            .onChange(of: armAngle) { _, v in
-                                petScene.rotate(partKey: "arm_r", radians: v)
-                            }
-                    }
-                    Button("손 내밀기 재생")   { petScene.playPaw() }
-                    Button("다가오기 재생")     { petScene.playApproach() }
-                    Button("윙크 재생")        { petScene.playWink() }
-                    Button("고민 동작 재생")    { petScene.playThinking(duration: 0.8) }
-                }
-
-                Section("기록 데이터") {
-                    Button("시연용 기록 넣기") { store.seed() }
-                    Button("기록 비우기 (첫 진입 상태)") { store.clear() }
-                        .foregroundStyle(.red)
-                }
-
-                Section("현재 조합") {
-                    Text(settings.summary)
-                        .font(.caption2.monospaced()).foregroundStyle(.secondary)
-                }
-            }
-            .navigationTitle("비교 설정")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { Button("닫기") { dismiss() } }
-            }
-            .onChange(of: photoItem) { _, item in
-                guard let item else { return }
-                Task {
-                    if let data = try? await item.loadTransferable(type: Data.self),
-                       let image = UIImage(data: data) {
-                        backgroundImage = image
-                    }
-                }
+            pet.resetPose()
+            pet.startBreathing()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                pet.playSuccess(action)
             }
         }
-        .presentationDetents([.medium, .large])
-    }
-
-    private var loadStateText: String {
-        switch petScene.loadState {
-        case .loading:        return "불러오는 중"
-        case .ready:          return "준비됨"
-        case .failed(let m):  return m
-        }
-    }
-
-    private func picker<T: Hashable & Identifiable>(
-        _ title: String, _ selection: Binding<T>, _ values: [T]
-    ) -> some View where T: RawRepresentable, T.RawValue == String {
-        Picker(title, selection: selection) {
-            ForEach(values) { Text($0.rawValue).tag($0) }
-        }
-        .pickerStyle(.segmented)
-    }
-
-    private func angleRow(_ title: String, _ value: Binding<Double>) -> some View {
-        HStack {
-            Text(title).frame(width: 110, alignment: .leading).font(.subheadline)
-            Slider(value: value, in: -180...180, step: 5)
-                .onChange(of: value.wrappedValue) { _, _ in applyOrientation() }
-            Text("\(Int(value.wrappedValue))°")
-                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                .frame(width: 44, alignment: .trailing)
-        }
-    }
-
-    private func presetButton(_ title: String, _ p: Double, _ y: Double, _ r: Double) -> some View {
-        Button(title) {
-            settings.modelPitch = p
-            settings.modelYaw = y
-            settings.modelRoll = r
-            applyOrientation()
-        }
-        .font(.caption)
-    }
-
-    private func applyOrientation() {
-        petScene.setOrientation(pitch: settings.modelPitch,
-                                yaw: settings.modelYaw,
-                                roll: settings.modelRoll)
-    }
-
-    private func probRow(_ title: String, _ value: Binding<Double>) -> some View {
-        HStack {
-            Text(title).frame(width: 60, alignment: .leading)
-            Slider(value: value, in: 0...1, step: 0.05)
-            Text("\(Int(value.wrappedValue * 100))%")
-                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                .frame(width: 44, alignment: .trailing)
+        .onDisappear {
+            pet.stopBreathing()
+            pet.resetPose()
         }
     }
 }
