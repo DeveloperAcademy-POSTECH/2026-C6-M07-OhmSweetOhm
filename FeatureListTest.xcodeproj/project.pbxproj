@@ -9,12 +9,24 @@
 /* Begin PBXBuildFile section */
 		B20000000000000000000001 /* FeatureListTestApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* FeatureListTestApp.swift */; };
 		B20000000000000000000002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* ContentView.swift */; };
+		B20000000000000000000003 /* TrainingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* TrainingView.swift */; };
+		B20000000000000000000004 /* RelationshipView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000005 /* RelationshipView.swift */; };
+		B20000000000000000000005 /* PetCamView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000006 /* PetCamView.swift */; };
+		B20000000000000000000006 /* CheckOnMeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000007 /* CheckOnMeView.swift */; };
+		B20000000000000000000007 /* WelcomeHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000008 /* WelcomeHomeView.swift */; };
+		B20000000000000000000008 /* WalkView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000009 /* WalkView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		A20000000000000000000001 /* FeatureListTestApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeatureListTestApp.swift; sourceTree = "<group>"; };
 		A20000000000000000000002 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		A20000000000000000000003 /* FeatureListTest.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FeatureListTest.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A20000000000000000000004 /* TrainingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingView.swift; sourceTree = "<group>"; };
+		A20000000000000000000005 /* RelationshipView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelationshipView.swift; sourceTree = "<group>"; };
+		A20000000000000000000006 /* PetCamView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetCamView.swift; sourceTree = "<group>"; };
+		A20000000000000000000007 /* CheckOnMeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckOnMeView.swift; sourceTree = "<group>"; };
+		A20000000000000000000008 /* WelcomeHomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeHomeView.swift; sourceTree = "<group>"; };
+		A20000000000000000000009 /* WalkView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalkView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -41,8 +53,22 @@
 			children = (
 				A20000000000000000000001 /* FeatureListTestApp.swift */,
 				A20000000000000000000002 /* ContentView.swift */,
+				200000000000000000000002 /* FeatureViews */,
 			);
 			path = FeatureListTest;
+			sourceTree = "<group>";
+		};
+		200000000000000000000002 /* FeatureViews */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000004 /* TrainingView.swift */,
+				A20000000000000000000005 /* RelationshipView.swift */,
+				A20000000000000000000006 /* PetCamView.swift */,
+				A20000000000000000000007 /* CheckOnMeView.swift */,
+				A20000000000000000000008 /* WelcomeHomeView.swift */,
+				A20000000000000000000009 /* WalkView.swift */,
+			);
+			path = FeatureViews;
 			sourceTree = "<group>";
 		};
 		300000000000000000000001 /* Products */ = {
@@ -122,6 +148,12 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B20000000000000000000008 /* WalkView.swift in Sources */,
+				B20000000000000000000007 /* WelcomeHomeView.swift in Sources */,
+				B20000000000000000000006 /* CheckOnMeView.swift in Sources */,
+				B20000000000000000000005 /* PetCamView.swift in Sources */,
+				B20000000000000000000004 /* RelationshipView.swift in Sources */,
+				B20000000000000000000003 /* TrainingView.swift in Sources */,
 				B20000000000000000000002 /* ContentView.swift in Sources */,
 				B20000000000000000000001 /* FeatureListTestApp.swift in Sources */,
 			);
@@ -179,7 +211,7 @@
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				"INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad" = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -207,7 +239,7 @@
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				"INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad" = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",

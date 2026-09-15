@@ -30,7 +30,7 @@ struct ContentView: View {
                 LazyVGrid(columns: columns, spacing: 16) {
                     ForEach(features) { feature in
                         NavigationLink {
-                            FeatureDetailView(feature: feature)
+                            destination(for: feature)
                         } label: {
                             FeatureGridItem(feature: feature)
                         }
@@ -43,6 +43,26 @@ struct ContentView: View {
             .navigationTitle("피처리스트 테스트")
         }
         .tint(.black)
+    }
+
+    @ViewBuilder
+    private func destination(for feature: FeatureItem) -> some View {
+        switch feature.id {
+        case 1:
+            TrainingView()
+        case 2:
+            RelationshipView()
+        case 3:
+            PetCamView()
+        case 4:
+            CheckOnMeView()
+        case 5:
+            WelcomeHomeView()
+        case 6:
+            WalkView()
+        default:
+            EmptyView()
+        }
     }
 }
 
@@ -75,23 +95,5 @@ private struct FeatureGridItem: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(feature.numberedTitle)
         .accessibilityHint("두 번 탭하여 기능 테스트 화면 열기")
-    }
-}
-
-private struct FeatureDetailView: View {
-    let feature: FeatureItem
-
-    var body: some View {
-        ZStack {
-            Color.white
-                .ignoresSafeArea()
-
-            Text(feature.numberedTitle)
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(.black)
-                .multilineTextAlignment(.center)
-                .padding(32)
-        }
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
