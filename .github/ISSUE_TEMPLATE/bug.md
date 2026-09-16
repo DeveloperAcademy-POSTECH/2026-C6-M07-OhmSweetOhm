@@ -2,7 +2,7 @@
 name: "\U0001F41E Bug"
 about: 버그나 예상과 다른 동작을 제보합니다.
 title: "[Bug] "
-labels: "\U0001F41E Bug"
+labels: ["\U0001F41E Bug"]
 assignees: ''
 type: Bug
 

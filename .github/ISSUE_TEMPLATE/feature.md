@@ -2,7 +2,7 @@
 name: "\U0001F6E0️ Feature"
 about: 새로운 기능을 개발할 때 사용합니다.
 title: "[Feature] "
-labels: "\U0001F6E0️ Feature"
+labels: ["\U0001F6E0️ Feature"]
 assignees: ''
 type: Feature
 
