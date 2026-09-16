@@ -47,13 +47,25 @@ struct ContentView: View {
         }
         .tint(.black)
         .onOpenURL { url in
-            guard url.scheme == "featurelisttest",
-                  url.host == "pet-care",
-                  let petCareFeature = features.first(where: { $0.id == 4 }) else {
-                return
+            guard url.scheme == "featurelisttest" else { return }
+
+            switch url.host {
+            case "pet-care":
+                openFeature(id: 4)
+            case "walk":
+                openFeature(id: 6)
+            default:
+                break
             }
-            path = [petCareFeature]
         }
+        .onReceive(NotificationCenter.default.publisher(for: .openWalkFeature)) { _ in
+            openFeature(id: 6)
+        }
+    }
+
+    private func openFeature(id: Int) {
+        guard let feature = features.first(where: { $0.id == id }) else { return }
+        path = [feature]
     }
 
     @ViewBuilder

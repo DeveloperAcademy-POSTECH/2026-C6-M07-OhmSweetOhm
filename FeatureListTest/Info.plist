@@ -33,6 +33,8 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
+	<key>NSSupportsLiveActivitiesFrequentUpdates</key>
+	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>양파카가 있을 공간을 배경으로 쓰기 위해 카메라를 사용합니다.</string>
 	<key>NSMicrophoneUsageDescription</key>

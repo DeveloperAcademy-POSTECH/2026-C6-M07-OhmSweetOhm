@@ -1,37 +1,39 @@
+import ActivityKit
 import Combine
 import Foundation
 import MapKit
+import UIKit
+import UserNotifications
 
 @MainActor
 final class WalkViewModel: ObservableObject {
     @Published private(set) var phase: WalkPhase = .idle
     @Published private(set) var behavior: YangpacaBehavior = .following
-    @Published var intimacyLevel: IntimacyLevel = .level1 {
-        didSet {
-            applyIntimacyRuleIfNeeded()
-        }
-    }
     @Published private(set) var session: WalkSession?
     @Published private(set) var discovery: MockDiscovery?
     @Published private(set) var heartCount = 0
     @Published private(set) var reactionMessage: String?
-    @Published private(set) var userCoordinate = CLLocationCoordinate2D(
-        latitude: 36.0140,
-        longitude: 129.3230
-    )
-    @Published private(set) var yangpacaCoordinate = CLLocationCoordinate2D(
-        latitude: 36.0139,
-        longitude: 129.3231
-    )
+    @Published private(set) var userCoordinate = WalkViewModel.initialUserCoordinate
+    @Published private(set) var yangpacaCoordinate = WalkViewModel.initialYangpacaCoordinate
     @Published private(set) var discoveryCoordinate: CLLocationCoordinate2D?
     @Published private(set) var routeCoordinates: [CLLocationCoordinate2D] = []
 
+    private let activityManager = WalkActivityManager()
     private var autonomyTask: Task<Void, Never>?
     private var movementTask: Task<Void, Never>?
     private var circlingAngle = 0.0
 
     var availableBehaviors: [YangpacaBehavior] {
-        intimacyLevel.availableBehaviors
+        [
+            .following,
+            .goingAhead,
+            .lookingBack,
+            .waiting,
+            .wandering,
+            .circling,
+            .discovering,
+            .returning
+        ]
     }
 
     func startWalk() {
@@ -49,6 +51,20 @@ final class WalkViewModel: ObservableObject {
         behavior = .following
         updateYangpacaCoordinate(immediately: true)
         phase = .walking
+
+        WalkFeedback.prepare()
+        WalkDiscoveryNotification.schedule(after: Self.discoveryNotificationDelay)
+
+        if let session {
+            Task {
+                await activityManager.start(
+                    startedAt: session.startDate,
+                    behavior: behavior,
+                    distance: session.distance
+                )
+            }
+        }
+
         startAutonomousBehaviorLoop()
     }
 
@@ -56,6 +72,7 @@ final class WalkViewModel: ObservableObject {
         guard phase == .walking, var currentSession = session else { return }
         currentSession.distance += meters
         session = currentSession
+        syncLiveActivity()
     }
 
     func moveMockUser(_ direction: MockMoveDirection) {
@@ -64,79 +81,70 @@ final class WalkViewModel: ObservableObject {
         let step = 12.0
         switch direction {
         case .forward:
-            userCoordinate = coordinate(
-                from: userCoordinate,
-                northMeters: step,
-                eastMeters: 0
-            )
+            userCoordinate = coordinate(from: userCoordinate, northMeters: step, eastMeters: 0)
         case .backward:
-            userCoordinate = coordinate(
-                from: userCoordinate,
-                northMeters: -step,
-                eastMeters: 0
-            )
+            userCoordinate = coordinate(from: userCoordinate, northMeters: -step, eastMeters: 0)
         case .left:
-            userCoordinate = coordinate(
-                from: userCoordinate,
-                northMeters: 0,
-                eastMeters: -step
-            )
+            userCoordinate = coordinate(from: userCoordinate, northMeters: 0, eastMeters: -step)
         case .right:
-            userCoordinate = coordinate(
-                from: userCoordinate,
-                northMeters: 0,
-                eastMeters: step
-            )
+            userCoordinate = coordinate(from: userCoordinate, northMeters: 0, eastMeters: step)
         }
 
         routeCoordinates.append(userCoordinate)
         addMockDistance(step)
 
         if distance(from: userCoordinate, to: yangpacaCoordinate) > maximumBehaviorRadius {
-            behavior = availableBehaviors.contains(.returning) ? .returning : .following
+            transition(to: .returning)
+        } else {
+            updateYangpacaCoordinate()
         }
-
-        updateYangpacaCoordinate()
     }
 
     func moveToNextAvailableBehavior() {
         guard phase == .walking, !availableBehaviors.isEmpty else { return }
 
-        if let currentIndex = availableBehaviors.firstIndex(of: behavior) {
-            let nextIndex = availableBehaviors.index(after: currentIndex)
-            behavior = nextIndex == availableBehaviors.endIndex
-                ? availableBehaviors[0]
-                : availableBehaviors[nextIndex]
-        } else {
-            behavior = availableBehaviors[0]
+        guard let currentIndex = availableBehaviors.firstIndex(of: behavior) else {
+            transition(to: availableBehaviors[0])
+            return
         }
 
-        updateYangpacaCoordinate()
+        let nextIndex = availableBehaviors.index(after: currentIndex)
+        let nextBehavior = nextIndex == availableBehaviors.endIndex
+            ? availableBehaviors[0]
+            : availableBehaviors[nextIndex]
+
+        if nextBehavior == .discovering {
+            triggerDiscovery()
+        } else {
+            transition(to: nextBehavior)
+        }
     }
 
     func forceBehavior(_ newBehavior: YangpacaBehavior) {
-        behavior = newBehavior
-        updateYangpacaCoordinate()
+        guard phase == .walking else { return }
+        if newBehavior == .discovering {
+            triggerDiscovery()
+        } else {
+            transition(to: newBehavior)
+        }
     }
 
     func triggerDiscovery() {
         guard phase == .walking else { return }
-        discovery = .sample
-        discoveryCoordinate = coordinate(
-            from: userCoordinate,
-            northMeters: 22,
-            eastMeters: 12
-        )
-        heartCount = 0
-        reactionMessage = nil
-        behavior = .discovering
-        updateYangpacaCoordinate()
-        phase = .discovered
+        autonomyTask?.cancel()
+        beginDiscovery()
+
+        autonomyTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.finishDiscoveryAndResume()
+        }
     }
 
     func viewTogether() {
         guard phase == .discovered else { return }
+        autonomyTask?.cancel()
         phase = .viewingTogether
+        syncLiveActivity()
     }
 
     func sendHeart() {
@@ -146,30 +154,42 @@ final class WalkViewModel: ObservableObject {
         reactionMessage = heartCount == 1
             ? "양파카가 하트를 받고 활짝 웃어요!"
             : "양파카가 더 가까이 다가와 기뻐해요!"
+        syncLiveActivity()
     }
 
     func returnToWalk() {
         guard phase == .discovered || phase == .viewingTogether else { return }
-        discovery = nil
-        discoveryCoordinate = nil
-        reactionMessage = nil
-        behavior = .following
-        updateYangpacaCoordinate()
-        phase = .walking
+        autonomyTask?.cancel()
+        beginReturningToWalk()
+
+        autonomyTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            guard await self.pauseWhileWalking(seconds: 3) else { return }
+            self.transition(to: .following, feedback: .reunion)
+            await self.runAutonomousBehaviorLoop()
+        }
     }
 
     func requestWalkEnd() {
         guard phase == .walking else { return }
+        autonomyTask?.cancel()
         movementTask?.cancel()
         behavior = .waiting
         phase = .ending
+        syncLiveActivity()
     }
 
     func continueWalking() {
         guard phase == .ending else { return }
-        behavior = availableBehaviors.contains(.lookingBack) ? .lookingBack : .following
-        updateYangpacaCoordinate()
         phase = .walking
+        transition(to: .lookingBack)
+
+        autonomyTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            guard await self.pauseWhileWalking(seconds: 2) else { return }
+            self.transition(to: .following)
+            await self.runAutonomousBehaviorLoop()
+        }
     }
 
     func finishWalk() {
@@ -180,11 +200,23 @@ final class WalkViewModel: ObservableObject {
         session = currentSession
         behavior = .reacting
         phase = .finished
+        WalkFeedback.play(.reunion)
+        WalkDiscoveryNotification.cancel()
+
+        Task {
+            await activityManager.end(
+                startedAt: currentSession.startDate,
+                distance: currentSession.distance
+            )
+        }
     }
 
     func resetPrototype() {
         autonomyTask?.cancel()
         movementTask?.cancel()
+        WalkDiscoveryNotification.cancel()
+        Task { await activityManager.endImmediately() }
+
         phase = .idle
         behavior = .following
         session = nil
@@ -201,50 +233,108 @@ final class WalkViewModel: ObservableObject {
     private func startAutonomousBehaviorLoop() {
         autonomyTask?.cancel()
         autonomyTask = Task { @MainActor [weak self] in
-            while !Task.isCancelled {
-                do {
-                    try await Task<Never, Never>.sleep(nanoseconds: 4_000_000_000)
-                } catch {
-                    return
-                }
-
-                guard let self else { return }
-                self.performAutonomousBehaviorStep()
-            }
+            await self?.runAutonomousBehaviorLoop()
         }
     }
 
-    private func performAutonomousBehaviorStep() {
-        guard phase == .walking else { return }
+    private func runAutonomousBehaviorLoop() async {
+        while !Task.isCancelled, phase == .walking {
+            guard await pauseWhileWalking(seconds: 4) else { return }
+            transition(to: .goingAhead, feedback: .separation)
 
-        if distance(from: userCoordinate, to: yangpacaCoordinate) > maximumBehaviorRadius {
-            behavior = availableBehaviors.contains(.returning) ? .returning : .following
-            updateYangpacaCoordinate()
+            guard await pauseWhileWalking(seconds: 4) else { return }
+            transition(to: .lookingBack)
+
+            guard await pauseWhileWalking(seconds: 2.5) else { return }
+            transition(to: .waiting)
+
+            guard await pauseWhileWalking(seconds: 2.5) else { return }
+            transition(to: .wandering)
+
+            guard await pauseWhileWalking(seconds: 4) else { return }
+            transition(to: .circling)
+
+            guard await pauseWhileWalking(seconds: 3) else { return }
+            beginDiscovery()
+            await finishDiscoveryAndResume()
+        }
+    }
+
+    private func finishDiscoveryAndResume() async {
+        do {
+            try await Task<Never, Never>.sleep(nanoseconds: 6_000_000_000)
+        } catch {
             return
         }
 
-        var candidates = availableBehaviors.filter {
-            $0 != .discovering && $0 != .reacting
-        }
+        guard phase == .discovered else { return }
+        beginReturningToWalk()
 
-        if candidates.count > 1 {
-            candidates.removeAll { $0 == behavior }
-        }
-
-        behavior = candidates.randomElement() ?? .following
-        updateYangpacaCoordinate()
+        guard await pauseWhileWalking(seconds: 3) else { return }
+        transition(to: .following, feedback: .reunion)
     }
 
-    private func applyIntimacyRuleIfNeeded() {
-        guard phase == .walking else { return }
-
-        if !availableBehaviors.contains(behavior) {
-            behavior = .following
-        } else if distance(from: userCoordinate, to: yangpacaCoordinate) > maximumBehaviorRadius {
-            behavior = availableBehaviors.contains(.returning) ? .returning : .following
+    private func pauseWhileWalking(seconds: Double) async -> Bool {
+        do {
+            try await Task<Never, Never>.sleep(
+                nanoseconds: UInt64(seconds * 1_000_000_000)
+            )
+        } catch {
+            return false
         }
 
+        return !Task.isCancelled && phase == .walking
+    }
+
+    private func beginDiscovery() {
+        guard phase == .walking else { return }
+        discovery = .sample
+        discoveryCoordinate = coordinate(
+            from: userCoordinate,
+            northMeters: 22,
+            eastMeters: 12
+        )
+        heartCount = 0
+        reactionMessage = nil
+        behavior = .discovering
         updateYangpacaCoordinate()
+        phase = .discovered
+        WalkFeedback.play(.discovery)
+        syncLiveActivity()
+    }
+
+    private func beginReturningToWalk() {
+        discovery = nil
+        discoveryCoordinate = nil
+        reactionMessage = nil
+        phase = .walking
+        transition(to: .returning)
+    }
+
+    private func transition(
+        to newBehavior: YangpacaBehavior,
+        feedback: WalkFeedback.Kind? = nil
+    ) {
+        behavior = newBehavior
+        updateYangpacaCoordinate()
+        if let feedback {
+            WalkFeedback.play(feedback)
+        }
+        syncLiveActivity()
+    }
+
+    private func syncLiveActivity() {
+        guard let session else { return }
+        let currentBehavior = behavior
+        let distance = session.distance
+
+        Task {
+            await activityManager.update(
+                startedAt: session.startDate,
+                behavior: currentBehavior,
+                distance: distance
+            )
+        }
     }
 
     private func updateYangpacaCoordinate(immediately: Bool = false) {
@@ -266,7 +356,7 @@ final class WalkViewModel: ObservableObject {
         case .lookingBack:
             target = coordinate(
                 from: userCoordinate,
-                northMeters: min(maximumBehaviorRadius, aheadDistance - 2),
+                northMeters: aheadDistance - 2,
                 eastMeters: 0
             )
         case .waiting:
@@ -275,11 +365,10 @@ final class WalkViewModel: ObservableObject {
             target = randomCoordinate(inside: wanderingRange)
         case .circling:
             circlingAngle += .pi / 3
-            let radius = min(maximumBehaviorRadius, circlingRadius)
             target = coordinate(
                 from: userCoordinate,
-                northMeters: cos(circlingAngle) * radius,
-                eastMeters: sin(circlingAngle) * radius
+                northMeters: cos(circlingAngle) * circlingRadius,
+                eastMeters: sin(circlingAngle) * circlingRadius
             )
         case .returning:
             target = coordinate(
@@ -297,7 +386,7 @@ final class WalkViewModel: ObservableObject {
         case .suggesting:
             target = coordinate(
                 from: userCoordinate,
-                northMeters: min(maximumBehaviorRadius, 27),
+                northMeters: 27,
                 eastMeters: 8
             )
         case .reacting:
@@ -309,7 +398,9 @@ final class WalkViewModel: ObservableObject {
         }
 
         guard let target else { return }
-        let boundedTarget = behavior == .discovering ? target : coordinateLimitedToBehaviorRadius(target)
+        let boundedTarget = behavior == .discovering
+            ? target
+            : coordinateLimitedToBehaviorRadius(target)
         moveYangpaca(to: boundedTarget, immediately: immediately)
     }
 
@@ -400,41 +491,12 @@ final class WalkViewModel: ObservableObject {
         MKMapPoint(start).distance(to: MKMapPoint(end))
     }
 
-    private var maximumBehaviorRadius: Double {
-        switch intimacyLevel {
-        case .level1: 10
-        case .level2: 18
-        case .level3: 25
-        case .level4: 30
-        }
-    }
+    private let maximumBehaviorRadius = 30.0
+    private let aheadDistance = 24.0
+    private let wanderingRange = 12.0...26.0
+    private let circlingRadius = 18.0
 
-    private var aheadDistance: Double {
-        switch intimacyLevel {
-        case .level1: 8
-        case .level2: 15
-        case .level3: 22
-        case .level4: 28
-        }
-    }
-
-    private var wanderingRange: ClosedRange<Double> {
-        switch intimacyLevel {
-        case .level1: 5...9
-        case .level2: 8...17
-        case .level3: 10...24
-        case .level4: 12...30
-        }
-    }
-
-    private var circlingRadius: Double {
-        switch intimacyLevel {
-        case .level1: 8
-        case .level2: 14
-        case .level3: 20
-        case .level4: 26
-        }
-    }
+    private static let discoveryNotificationDelay = 20.0
 
     private static let initialUserCoordinate = CLLocationCoordinate2D(
         latitude: 36.0140,
@@ -445,4 +507,156 @@ final class WalkViewModel: ObservableObject {
         latitude: 36.0139,
         longitude: 129.3231
     )
+}
+
+private enum WalkFeedback {
+    enum Kind {
+        case separation
+        case discovery
+        case reunion
+    }
+
+    static func prepare() {
+        UIImpactFeedbackGenerator(style: .medium).prepare()
+        UINotificationFeedbackGenerator().prepare()
+    }
+
+    static func play(_ kind: Kind) {
+        switch kind {
+        case .separation:
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred(intensity: 0.8)
+        case .discovery:
+            UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        case .reunion:
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+        }
+    }
+}
+
+private enum WalkDiscoveryNotification {
+    static let identifier = "walk.discovery"
+
+    static func schedule(after delay: TimeInterval) {
+        cancel()
+
+        Task {
+            let center = UNUserNotificationCenter.current()
+            let granted = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
+            guard granted else { return }
+
+            let content = UNMutableNotificationContent()
+            content.title = "양파카가 뭔가 발견했어요!"
+            content.body = "산책 화면으로 돌아가 양파카를 확인해 보세요."
+            content.sound = .default
+            content.userInfo = ["destination": "walk"]
+
+            let trigger = UNTimeIntervalNotificationTrigger(
+                timeInterval: max(1, delay),
+                repeats: false
+            )
+            let request = UNNotificationRequest(
+                identifier: identifier,
+                content: content,
+                trigger: trigger
+            )
+            try? await center.add(request)
+        }
+    }
+
+    static func cancel() {
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [identifier])
+        center.removeDeliveredNotifications(withIdentifiers: [identifier])
+    }
+}
+
+@MainActor
+private final class WalkActivityManager {
+    private var activity: Activity<WalkActivityAttributes>?
+
+    func start(
+        startedAt: Date,
+        behavior: YangpacaBehavior,
+        distance: Double
+    ) async {
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        await endImmediately()
+
+        do {
+            activity = try Activity.request(
+                attributes: WalkActivityAttributes(petName: "양파카"),
+                content: content(
+                    startedAt: startedAt,
+                    behavior: behavior,
+                    distance: distance
+                ),
+                pushType: nil
+            )
+        } catch {
+            activity = nil
+        }
+    }
+
+    func update(
+        startedAt: Date,
+        behavior: YangpacaBehavior,
+        distance: Double
+    ) async {
+        guard let currentActivity = activity ?? Activity<WalkActivityAttributes>.activities.first else {
+            return
+        }
+
+        activity = currentActivity
+        await currentActivity.update(
+            content(
+                startedAt: startedAt,
+                behavior: behavior,
+                distance: distance
+            )
+        )
+    }
+
+    func end(startedAt: Date, distance: Double) async {
+        let finalContent = ActivityContent(
+            state: WalkActivityAttributes.ContentState(
+                behaviorTitle: "산책 완료",
+                message: "오늘도 같이 걸어서 즐거웠어요!",
+                startedAt: startedAt,
+                distance: distance,
+                isDiscovering: false
+            ),
+            staleDate: nil,
+            relevanceScore: 0
+        )
+
+        for currentActivity in Activity<WalkActivityAttributes>.activities {
+            await currentActivity.end(finalContent, dismissalPolicy: .immediate)
+        }
+        activity = nil
+    }
+
+    func endImmediately() async {
+        for currentActivity in Activity<WalkActivityAttributes>.activities {
+            await currentActivity.end(nil, dismissalPolicy: .immediate)
+        }
+        activity = nil
+    }
+
+    private func content(
+        startedAt: Date,
+        behavior: YangpacaBehavior,
+        distance: Double
+    ) -> ActivityContent<WalkActivityAttributes.ContentState> {
+        ActivityContent(
+            state: WalkActivityAttributes.ContentState(
+                behaviorTitle: behavior.title,
+                message: behavior.message,
+                startedAt: startedAt,
+                distance: distance,
+                isDiscovering: behavior == .discovering
+            ),
+            staleDate: nil,
+            relevanceScore: behavior == .discovering ? 100 : 60
+        )
+    }
 }

@@ -88,7 +88,7 @@ struct WalkFeatureView: View {
             Text("양파카와 함께 걸어볼까요?")
                 .font(.headline)
 
-            Text("실제 위치 정보 없이 지도 위 산책 흐름을 테스트합니다.")
+            Text("방향키로 이동하면 양파카가 스스로 앞서가고, 기다리고, 발견한 뒤 다시 돌아옵니다.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -187,6 +187,10 @@ struct WalkFeatureView: View {
             if viewModel.phase == .discovered {
                 Text("양파카가 먼저 멈췄어요!")
                     .font(.subheadline.weight(.semibold))
+
+                Text("선택하지 않아도 잠시 후 다시 합류해요.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
 
                 HStack {
                     Button("계속 걷기") {
@@ -326,14 +330,7 @@ struct WalkFeatureView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
-            Picker("친밀도", selection: $viewModel.intimacyLevel) {
-                ForEach(IntimacyLevel.allCases) { level in
-                    Text(level.title).tag(level)
-                }
-            }
-            .pickerStyle(.segmented)
-
-            Text("허용 행동: \(availableBehaviorTitles)")
+            Text("핵심 행동: \(availableBehaviorTitles)")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
@@ -370,11 +367,7 @@ struct WalkFeatureView: View {
             }
             .buttonStyle(.bordered)
 
-            Text("강제 변경은 친밀도 제한을 무시하는 테스트 기능입니다.")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-
-            Text("walking 상태에서는 4초마다 친밀도 범위 안에서 자율 행동을 선택합니다.")
+            Text("기본 화면에서는 따라오기 → 앞서가기 → 뒤돌아보기/기다리기 → 탐색 → 발견 → 복귀가 자동으로 진행됩니다.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
@@ -529,7 +522,7 @@ private struct YangpacaMapMarker: View {
                     .background(.white, in: Capsule())
             }
 
-            SheepRealityView()
+            SheepRealityView(behavior: behavior)
                 .frame(width: 76, height: 76)
                 .background(.white, in: Circle())
                 .clipShape(Circle())
@@ -551,6 +544,8 @@ private struct YangpacaMapMarker: View {
 }
 
 private struct SheepRealityView: UIViewRepresentable {
+    let behavior: YangpacaBehavior
+
     func makeCoordinator() -> Coordinator {
         Coordinator()
     }
@@ -592,6 +587,7 @@ private struct SheepRealityView: UIViewRepresentable {
             return realityView
         }
 
+        context.coordinator.behavior = behavior
         context.coordinator.loadCancellable = Entity.loadAsync(contentsOf: modelURL)
             .receive(on: DispatchQueue.main)
             .sink(
@@ -606,10 +602,8 @@ private struct SheepRealityView: UIViewRepresentable {
                     let scale = Float(3.5) / largestExtent
                     sheep.scale = SIMD3<Float>(repeating: scale)
                     sheep.position = -(bounds.center * scale)
-                    sheep.orientation = simd_quatf(
-                        angle: -.pi / 10,
-                        axis: SIMD3<Float>(0, 1, 0)
-                    )
+                    context.coordinator.sheep = sheep
+                    context.coordinator.applyBehavior()
 
                     let sheepAnchor = AnchorEntity(world: SIMD3<Float>(0, 0, -1.6))
                     sheepAnchor.addChild(sheep)
@@ -620,10 +614,36 @@ private struct SheepRealityView: UIViewRepresentable {
         return realityView
     }
 
-    func updateUIView(_ uiView: ARView, context: Context) {}
+    func updateUIView(_ uiView: ARView, context: Context) {
+        context.coordinator.behavior = behavior
+        context.coordinator.applyBehavior()
+    }
 
     final class Coordinator {
         var loadCancellable: AnyCancellable?
+        var sheep: Entity?
+        var behavior: YangpacaBehavior = .following
+
+        func applyBehavior() {
+            let angle: Float
+            switch behavior {
+            case .lookingBack, .waiting:
+                angle = .pi - (.pi / 10)
+            case .wandering, .circling:
+                angle = .pi / 3
+            case .discovering, .suggesting:
+                angle = -.pi / 3
+            case .returning, .reacting:
+                angle = .pi / 10
+            case .following, .goingAhead:
+                angle = -.pi / 10
+            }
+
+            sheep?.orientation = simd_quatf(
+                angle: angle,
+                axis: SIMD3<Float>(0, 1, 0)
+            )
+        }
     }
 }
 

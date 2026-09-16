@@ -10,6 +10,18 @@ struct PetCareAttributes: ActivityAttributes {
     var petName: String
 }
 
+struct WalkActivityAttributes: ActivityAttributes {
+    struct ContentState: Codable, Hashable {
+        var behaviorTitle: String
+        var message: String
+        var startedAt: Date
+        var distance: Double
+        var isDiscovering: Bool
+    }
+
+    var petName: String
+}
+
 struct PetFaceView: View {
     var size: CGFloat = 44
 

@@ -6,6 +6,7 @@ import WidgetKit
 struct PetCareWidgetBundle: WidgetBundle {
     var body: some Widget {
         PetCareLiveActivity()
+        WalkLiveActivity()
     }
 }
 
@@ -33,6 +34,131 @@ struct PetCareLiveActivity: Widget {
             .keylineTint(.mint)
         }
     }
+}
+
+struct WalkLiveActivity: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: WalkActivityAttributes.self) { context in
+            WalkLockScreenView(context: context)
+                .activityBackgroundTint(Color(red: 0.03, green: 0.12, blue: 0.10))
+                .activitySystemActionForegroundColor(.white)
+                .widgetURL(URL(string: "featurelisttest://walk"))
+        } dynamicIsland: { context in
+            DynamicIsland {
+                DynamicIslandExpandedRegion(.bottom) {
+                    WalkExpandedDynamicIslandView(context: context)
+                }
+            } compactLeading: {
+                LiveActivityPetImage(size: 24, fillsFrame: true)
+            } compactTrailing: {
+                if context.state.isDiscovering {
+                    Text("!!")
+                        .font(.caption.bold())
+                        .foregroundStyle(.orange)
+                } else {
+                    Image(systemName: "figure.walk")
+                        .foregroundStyle(.mint)
+                }
+            } minimal: {
+                Image(systemName: context.state.isDiscovering ? "exclamationmark" : "pawprint.fill")
+                    .foregroundStyle(context.state.isDiscovering ? .orange : .mint)
+            }
+            .widgetURL(URL(string: "featurelisttest://walk"))
+            .keylineTint(context.state.isDiscovering ? .orange : .mint)
+        }
+    }
+}
+
+private struct WalkExpandedDynamicIslandView: View {
+    let context: ActivityViewContext<WalkActivityAttributes>
+
+    var body: some View {
+        HStack(spacing: 12) {
+            LiveActivityPetImage(size: 66)
+
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    if context.state.isDiscovering {
+                        Text("!!")
+                            .font(.headline.bold())
+                            .foregroundStyle(.orange)
+                    }
+
+                    Text(context.state.behaviorTitle)
+                        .font(.headline.bold())
+                        .foregroundStyle(.white)
+                }
+
+                Text(context.state.message)
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.78))
+                    .lineLimit(2)
+
+                HStack(spacing: 12) {
+                    Label {
+                        Text(context.state.startedAt, style: .timer)
+                    } icon: {
+                        Image(systemName: "clock")
+                    }
+
+                    Label(
+                        formattedWalkDistance(context.state.distance),
+                        systemImage: "point.topleft.down.to.point.bottomright.curvepath"
+                    )
+                }
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.white.opacity(0.72))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct WalkLockScreenView: View {
+    let context: ActivityViewContext<WalkActivityAttributes>
+
+    var body: some View {
+        HStack(spacing: 14) {
+            LiveActivityPetImage(size: 76)
+
+            VStack(alignment: .leading, spacing: 5) {
+                Text(context.state.isDiscovering ? "양파카가 뭔가 발견했어요!" : "양파카와 산책 중")
+                    .font(.headline.bold())
+                    .foregroundStyle(.white)
+
+                Text(context.state.behaviorTitle)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(context.state.isDiscovering ? .orange : .mint)
+
+                Text(context.state.message)
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.76))
+                    .lineLimit(2)
+
+                HStack(spacing: 12) {
+                    Text(context.state.startedAt, style: .timer)
+                    Text(formattedWalkDistance(context.state.distance))
+                }
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.white.opacity(0.7))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .widgetURL(URL(string: "featurelisttest://walk"))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private func formattedWalkDistance(_ distance: Double) -> String {
+    if distance >= 1_000 {
+        return String(format: "%.1f km", distance / 1_000)
+    }
+    return String(format: "%.0f m", distance)
 }
 
 private struct ExpandedDynamicIslandView: View {
