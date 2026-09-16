@@ -14,7 +14,7 @@ struct CheckOnMeView: View {
                 .accessibilityLabel("양파카")
 
             VStack(spacing: 8) {
-                Text("잠깐 봐줘!")
+                Text("같이 놀자!")
                     .font(.largeTitle.weight(.bold))
 
                 Text("양파카가 먼저 말을 걸 수 있도록\nDynamic Island에 머물게 해 주세요.")
@@ -74,7 +74,7 @@ struct CheckOnMeView: View {
             }
         }
         .padding()
-        .navigationTitle("잠깐 봐줘!")
+        .navigationTitle("같이 놀자!")
         .navigationBarTitleDisplayMode(.inline)
         .tint(.mint)
         .background(Color(uiColor: .systemBackground))
