@@ -23,6 +23,9 @@
 		BF0000000000000000000005 /* AffinityStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000005; };
 		BF0000000000000000000006 /* ConstellationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000006; };
 		BF0000000000000000000007 /* RelationshipPetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000007; };
+		F60000000000000000000001 /* WalkModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = E60000000000000000000001 /* WalkModels.swift */; };
+		F60000000000000000000002 /* WalkViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E60000000000000000000002 /* WalkViewModel.swift */; };
+		F60000000000000000000003 /* WalkFeatureView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E60000000000000000000003 /* WalkFeatureView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -43,6 +46,9 @@
 		AF0000000000000000000005 /* AffinityStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Affinity/AffinityStore.swift; sourceTree = "<group>"; };
 		AF0000000000000000000006 /* ConstellationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Affinity/ConstellationView.swift; sourceTree = "<group>"; };
 		AF0000000000000000000007 /* RelationshipPetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Affinity/RelationshipPetView.swift; sourceTree = "<group>"; };
+		E60000000000000000000001 /* WalkModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalkModels.swift; sourceTree = "<group>"; };
+		E60000000000000000000002 /* WalkViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalkViewModel.swift; sourceTree = "<group>"; };
+		E60000000000000000000003 /* WalkFeatureView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalkFeatureView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -78,6 +84,7 @@
 				AF0000000000000000000002 /* AffinityEngine.swift */,
 				AF0000000000000000000001 /* AffinityDebugControls.swift */,
 				200000000000000000000002 /* FeatureViews */,
+				D60000000000000000000001 /* Walk */,
 			);
 			path = FeatureListTest;
 			sourceTree = "<group>";
@@ -93,6 +100,16 @@
 				A20000000000000000000009 /* WalkView.swift */,
 			);
 			path = FeatureViews;
+			sourceTree = "<group>";
+		};
+		D60000000000000000000001 /* Walk */ = {
+			isa = PBXGroup;
+			children = (
+				E60000000000000000000001 /* WalkModels.swift */,
+				E60000000000000000000002 /* WalkViewModel.swift */,
+				E60000000000000000000003 /* WalkFeatureView.swift */,
+			);
+			path = Walk;
 			sourceTree = "<group>";
 		};
 		200000000000000000000003 /* Resources */ = {
@@ -181,6 +198,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F60000000000000000000003 /* WalkFeatureView.swift in Sources */,
+				F60000000000000000000002 /* WalkViewModel.swift in Sources */,
+				F60000000000000000000001 /* WalkModels.swift in Sources */,
 				B20000000000000000000008 /* WalkView.swift in Sources */,
 				B20000000000000000000007 /* WelcomeHomeView.swift in Sources */,
 				B20000000000000000000006 /* CheckOnMeView.swift in Sources */,
