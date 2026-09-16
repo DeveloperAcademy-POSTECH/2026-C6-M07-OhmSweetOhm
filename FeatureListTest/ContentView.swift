@@ -70,7 +70,7 @@ struct ContentView: View {
         case 5:
             WelcomeHomeView()
         case 6:
-            WalkView()
+            WalkFeatureView()
         default:
             EmptyView()
         }
