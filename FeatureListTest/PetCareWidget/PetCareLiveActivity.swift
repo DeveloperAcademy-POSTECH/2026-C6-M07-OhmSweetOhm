@@ -19,66 +19,84 @@ struct PetCareLiveActivity: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.bottom) {
-                    ExpandedDynamicIslandView(context: context)
+                    HStack(spacing: 12) {
+                        LiveActivityPetImage(size: 48)
+
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(context.state.message)
+                                .font(.headline.weight(.bold))
+                                .foregroundStyle(.white)
+
+                            HStack(spacing: 5) {
+                                Text("\(context.attributes.petName)가 기다린 지")
+                                Text(context.state.startedAt, style: .timer)
+                                    .monospacedDigit()
+                                    .foregroundStyle(.orange)
+                            }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white.opacity(0.7))
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                        Image(systemName: "arrow.right.circle.fill")
+                            .font(.title2)
+                            .foregroundStyle(.orange)
+                            .accessibilityLabel("앱에서 양파카 보기")
+                    }
+                    .padding(.vertical, 4)
+                    .accessibilityElement(children: .combine)
                 }
             } compactLeading: {
-                LiveActivityPetImage(size: 24, fillsFrame: true)
+                CompactPetFaceImage()
             } compactTrailing: {
-                Image(systemName: "heart.fill")
-                    .foregroundStyle(.mint)
+                ZStack {
+                    Circle()
+                        .fill(.orange)
+
+                    Image(systemName: "arrow.right")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(.white)
+                }
+                .frame(width: 24, height: 24)
+                .accessibilityLabel("앱에서 양파카 보기")
             } minimal: {
                 LiveActivityPetImage(size: 22, fillsFrame: true)
             }
             .widgetURL(URL(string: "featurelisttest://pet-care"))
-            .keylineTint(.mint)
+            .keylineTint(.orange)
         }
     }
 }
 
-private struct ExpandedDynamicIslandView: View {
-    let context: ActivityViewContext<PetCareAttributes>
-
+private struct CompactPetFaceImage: View {
+    @ViewBuilder
     var body: some View {
-        HStack(alignment: .bottom, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(context.attributes.petName)가 기다린 지")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.72))
-
-                Text(context.state.startedAt, style: .timer)
-                    .font(.title2.weight(.bold).monospacedDigit())
-                    .foregroundStyle(.white)
-                    .contentTransition(.numericText())
-
-                Text(context.state.message)
-                    .font(.headline.weight(.bold))
-                    .foregroundStyle(.white)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            ZStack(alignment: .topTrailing) {
-                LiveActivityPetImage(size: 76)
-
-                Image(systemName: "heart.fill")
-                    .font(.caption)
-                    .foregroundStyle(.pink)
-                    .offset(x: 2, y: -2)
-            }
+        if #available(iOSApplicationExtension 18.0, *) {
+            Image(.sheepFaceCompact)
+                .renderingMode(.original)
+                .resizable()
+                .interpolation(.high)
+                .antialiased(true)
+                .widgetAccentedRenderingMode(.fullColor)
+                .scaledToFit()
+                .frame(width: 28, height: 28)
+                .clipShape(Circle())
+                .accessibilityLabel("양파카 얼굴")
+        } else {
+            petFace
+                .accessibilityLabel("양파카 얼굴")
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(
-            LinearGradient(
-                colors: [
-                    Color(red: 0.01, green: 0.06, blue: 0.16),
-                    Color(red: 0.02, green: 0.25, blue: 0.92)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ),
-            in: RoundedRectangle(cornerRadius: 20, style: .continuous)
-        )
-        .accessibilityElement(children: .combine)
+    }
+
+    private var petFace: some View {
+        Image(.sheepFaceCompact)
+            .renderingMode(.original)
+            .resizable()
+            .interpolation(.high)
+            .antialiased(true)
+            .scaledToFit()
+            .frame(width: 28, height: 28)
+            .clipShape(Circle())
     }
 }
 
@@ -100,7 +118,7 @@ private struct LockScreenPetCareView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             ZStack(alignment: .topTrailing) {
-                LiveActivityPetImage(size: 88)
+                NotificationPetImage()
 
                 Image(systemName: "heart.fill")
                     .foregroundStyle(.pink)
@@ -123,12 +141,22 @@ private struct LockScreenPetCareView: View {
     }
 }
 
+private struct NotificationPetImage: View {
+    var body: some View {
+        Image("SheepNotification")
+            .resizable()
+            .scaledToFit()
+            .frame(width: 118, height: 86, alignment: .bottom)
+            .accessibilityLabel("기다리는 양파카")
+    }
+}
+
 private struct LiveActivityPetImage: View {
     let size: CGFloat
     var fillsFrame = false
 
     var body: some View {
-        Image("SheepLiveActivity")
+        Image("sheep-live-activity")
             .resizable()
             .aspectRatio(contentMode: fillsFrame ? .fill : .fit)
             .frame(width: size, height: size)

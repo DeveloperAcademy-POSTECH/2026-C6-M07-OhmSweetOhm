@@ -23,13 +23,13 @@
 		B30000000000000000000007 /* Sheep.usdz in Resources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000007 /* Sheep.usdz */; };
 		B40000000000000000000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A40000000000000000000001 /* Assets.xcassets */; };
 		B40000000000000000000002 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A40000000000000000000002 /* Assets.xcassets */; };
-		BF0000000000000000000001 /* AffinityDebugControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000001; };
-		BF0000000000000000000002 /* AffinityEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000002; };
-		BF0000000000000000000003 /* AffinityModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000003; };
-		BF0000000000000000000004 /* AffinityPersistence.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000004; };
-		BF0000000000000000000005 /* AffinityStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000005; };
-		BF0000000000000000000006 /* ConstellationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000006; };
-		BF0000000000000000000007 /* RelationshipPetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000007; };
+		BF0000000000000000000001 /* Affinity/AffinityDebugControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000001 /* Affinity/AffinityDebugControls.swift */; };
+		BF0000000000000000000002 /* Affinity/AffinityEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000002 /* Affinity/AffinityEngine.swift */; };
+		BF0000000000000000000003 /* Affinity/AffinityModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000003 /* Affinity/AffinityModels.swift */; };
+		BF0000000000000000000004 /* Affinity/AffinityPersistence.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000004 /* Affinity/AffinityPersistence.swift */; };
+		BF0000000000000000000005 /* Affinity/AffinityStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000005 /* Affinity/AffinityStore.swift */; };
+		BF0000000000000000000006 /* Affinity/ConstellationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000006 /* Affinity/ConstellationView.swift */; };
+		BF0000000000000000000007 /* Affinity/RelationshipPetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000007 /* Affinity/RelationshipPetView.swift */; };
 		F60000000000000000000001 /* WalkModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = E60000000000000000000001 /* WalkModels.swift */; };
 		F60000000000000000000002 /* WalkViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E60000000000000000000002 /* WalkViewModel.swift */; };
 		F60000000000000000000003 /* WalkFeatureView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E60000000000000000000003 /* WalkFeatureView.swift */; };
@@ -78,13 +78,13 @@
 		A30000000000000000000007 /* Sheep.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; path = Sheep.usdz; sourceTree = "<group>"; };
 		A40000000000000000000001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A40000000000000000000002 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
-		AF0000000000000000000001 /* AffinityDebugControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Affinity/AffinityDebugControls.swift; sourceTree = "<group>"; };
-		AF0000000000000000000002 /* AffinityEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Affinity/AffinityEngine.swift; sourceTree = "<group>"; };
-		AF0000000000000000000003 /* AffinityModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Affinity/AffinityModels.swift; sourceTree = "<group>"; };
-		AF0000000000000000000004 /* AffinityPersistence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Affinity/AffinityPersistence.swift; sourceTree = "<group>"; };
-		AF0000000000000000000005 /* AffinityStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Affinity/AffinityStore.swift; sourceTree = "<group>"; };
-		AF0000000000000000000006 /* ConstellationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Affinity/ConstellationView.swift; sourceTree = "<group>"; };
-		AF0000000000000000000007 /* RelationshipPetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Affinity/RelationshipPetView.swift; sourceTree = "<group>"; };
+		AF0000000000000000000001 /* Affinity/AffinityDebugControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Affinity/AffinityDebugControls.swift; sourceTree = "<group>"; };
+		AF0000000000000000000002 /* Affinity/AffinityEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Affinity/AffinityEngine.swift; sourceTree = "<group>"; };
+		AF0000000000000000000003 /* Affinity/AffinityModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Affinity/AffinityModels.swift; sourceTree = "<group>"; };
+		AF0000000000000000000004 /* Affinity/AffinityPersistence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Affinity/AffinityPersistence.swift; sourceTree = "<group>"; };
+		AF0000000000000000000005 /* Affinity/AffinityStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Affinity/AffinityStore.swift; sourceTree = "<group>"; };
+		AF0000000000000000000006 /* Affinity/ConstellationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Affinity/ConstellationView.swift; sourceTree = "<group>"; };
+		AF0000000000000000000007 /* Affinity/RelationshipPetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Affinity/RelationshipPetView.swift; sourceTree = "<group>"; };
 		E60000000000000000000001 /* WalkModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalkModels.swift; sourceTree = "<group>"; };
 		E60000000000000000000002 /* WalkViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalkViewModel.swift; sourceTree = "<group>"; };
 		E60000000000000000000003 /* WalkFeatureView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalkFeatureView.swift; sourceTree = "<group>"; };
@@ -127,13 +127,13 @@
 				A20000000000000000000005 /* PetCareActivityManager.swift */,
 				A20000000000000000000009 /* Info.plist */,
 				A40000000000000000000001 /* Assets.xcassets */,
-				AF0000000000000000000007 /* RelationshipPetView.swift */,
-				AF0000000000000000000006 /* ConstellationView.swift */,
-				AF0000000000000000000005 /* AffinityStore.swift */,
-				AF0000000000000000000004 /* AffinityPersistence.swift */,
-				AF0000000000000000000003 /* AffinityModels.swift */,
-				AF0000000000000000000002 /* AffinityEngine.swift */,
-				AF0000000000000000000001 /* AffinityDebugControls.swift */,
+				AF0000000000000000000007 /* Affinity/RelationshipPetView.swift */,
+				AF0000000000000000000006 /* Affinity/ConstellationView.swift */,
+				AF0000000000000000000005 /* Affinity/AffinityStore.swift */,
+				AF0000000000000000000004 /* Affinity/AffinityPersistence.swift */,
+				AF0000000000000000000003 /* Affinity/AffinityModels.swift */,
+				AF0000000000000000000002 /* Affinity/AffinityEngine.swift */,
+				AF0000000000000000000001 /* Affinity/AffinityDebugControls.swift */,
 				200000000000000000000003 /* FeatureViews */,
 				D60000000000000000000001 /* Walk */,
 			);
@@ -163,16 +163,6 @@
 			path = FeatureViews;
 			sourceTree = "<group>";
 		};
-		D60000000000000000000001 /* Walk */ = {
-			isa = PBXGroup;
-			children = (
-				E60000000000000000000001 /* WalkModels.swift */,
-				E60000000000000000000002 /* WalkViewModel.swift */,
-				E60000000000000000000003 /* WalkFeatureView.swift */,
-			);
-			path = Walk;
-			sourceTree = "<group>";
-		};
 		200000000000000000000004 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
@@ -188,6 +178,16 @@
 				A20000000000000000000008 /* PetCareWidget.appex */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		D60000000000000000000001 /* Walk */ = {
+			isa = PBXGroup;
+			children = (
+				E60000000000000000000001 /* WalkModels.swift */,
+				E60000000000000000000002 /* WalkViewModel.swift */,
+				E60000000000000000000003 /* WalkFeatureView.swift */,
+			);
+			path = Walk;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -302,13 +302,13 @@
 				F60000000000000000000002 /* WalkViewModel.swift in Sources */,
 				F60000000000000000000001 /* WalkModels.swift in Sources */,
 				B20000000000000000000002 /* ContentView.swift in Sources */,
-				BF0000000000000000000007 /* RelationshipPetView.swift in Sources */,
-				BF0000000000000000000006 /* ConstellationView.swift in Sources */,
-				BF0000000000000000000005 /* AffinityStore.swift in Sources */,
-				BF0000000000000000000004 /* AffinityPersistence.swift in Sources */,
-				BF0000000000000000000003 /* AffinityModels.swift in Sources */,
-				BF0000000000000000000002 /* AffinityEngine.swift in Sources */,
-				BF0000000000000000000001 /* AffinityDebugControls.swift in Sources */,
+				BF0000000000000000000007 /* Affinity/RelationshipPetView.swift in Sources */,
+				BF0000000000000000000006 /* Affinity/ConstellationView.swift in Sources */,
+				BF0000000000000000000005 /* Affinity/AffinityStore.swift in Sources */,
+				BF0000000000000000000004 /* Affinity/AffinityPersistence.swift in Sources */,
+				BF0000000000000000000003 /* Affinity/AffinityModels.swift in Sources */,
+				BF0000000000000000000002 /* Affinity/AffinityEngine.swift in Sources */,
+				BF0000000000000000000001 /* Affinity/AffinityDebugControls.swift in Sources */,
 				B20000000000000000000001 /* FeatureListTestApp.swift in Sources */,
 				B20000000000000000000003 /* PetCareActivity.swift in Sources */,
 				B20000000000000000000004 /* PetCareActivityManager.swift in Sources */,
@@ -378,7 +378,7 @@
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = BJV24KUKT7;
+				DEVELOPMENT_TEAM = MU9ZV7F556;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = FeatureListTest/Info.plist;
@@ -403,7 +403,7 @@
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = BJV24KUKT7;
+				DEVELOPMENT_TEAM = MU9ZV7F556;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = FeatureListTest/Info.plist;
@@ -429,7 +429,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = BJV24KUKT7;
+				DEVELOPMENT_TEAM = MU9ZV7F556;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = FeatureListTest/PetCareWidget/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -455,7 +455,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = BJV24KUKT7;
+				DEVELOPMENT_TEAM = MU9ZV7F556;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = FeatureListTest/PetCareWidget/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
