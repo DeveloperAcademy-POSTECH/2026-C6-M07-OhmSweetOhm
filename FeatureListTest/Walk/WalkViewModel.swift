@@ -135,7 +135,10 @@ final class WalkViewModel: ObservableObject {
         phase = .walking
 
         WalkFeedback.prepare()
-        WalkDiscoveryNotification.schedule(after: Self.discoveryReactionTime)
+        WalkReactionNotification.schedule(
+            aheadAfter: Self.aheadReactionTime,
+            discoveryAfter: Self.discoveryReactionTime
+        )
         locationService.start()
 
         if let session {
@@ -209,7 +212,10 @@ final class WalkViewModel: ObservableObject {
         if nextBehavior == .discovering {
             triggerDiscovery()
         } else {
-            transition(to: nextBehavior)
+            transition(
+                to: nextBehavior,
+                feedback: nextBehavior == .goingAhead ? .separation : nil
+            )
         }
     }
 
@@ -218,7 +224,10 @@ final class WalkViewModel: ObservableObject {
         if newBehavior == .discovering {
             triggerDiscovery()
         } else {
-            transition(to: newBehavior)
+            transition(
+                to: newBehavior,
+                feedback: newBehavior == .goingAhead ? .separation : nil
+            )
         }
     }
 
@@ -314,7 +323,7 @@ final class WalkViewModel: ObservableObject {
         behavior = .reacting
         phase = .finished
         WalkFeedback.play(.reunion)
-        WalkDiscoveryNotification.cancel()
+        WalkReactionNotification.cancel()
         clearPersistedActiveWalk()
         saveLatestTestResult()
 
@@ -331,7 +340,7 @@ final class WalkViewModel: ObservableObject {
     func resetPrototype() {
         cancelRuntimeTasks()
         locationService.stop()
-        WalkDiscoveryNotification.cancel()
+        WalkReactionNotification.cancel()
         Task { await activityManager.endImmediately() }
         clearPersistedActiveWalk()
 
@@ -783,7 +792,7 @@ private struct WalkTestResult: Codable {
 }
 
 @MainActor
-private final class WalkLocationService: NSObject, CLLocationManagerDelegate {
+private final class WalkLocationService: NSObject, @preconcurrency CLLocationManagerDelegate {
     var onLocation: ((CLLocation) -> Void)?
     var onStateChange: ((WalkLocationState) -> Void)?
 
@@ -872,27 +881,41 @@ private enum WalkFeedback {
         case reunion
     }
 
+    private static let aheadGenerator = UIImpactFeedbackGenerator(style: .heavy)
+    private static let discoveryGenerator = UINotificationFeedbackGenerator()
+    private static let successGenerator = UINotificationFeedbackGenerator()
+
     static func prepare() {
-        UIImpactFeedbackGenerator(style: .medium).prepare()
-        UINotificationFeedbackGenerator().prepare()
+        aheadGenerator.prepare()
+        discoveryGenerator.prepare()
+        successGenerator.prepare()
     }
 
     static func play(_ kind: Kind) {
         switch kind {
         case .separation:
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred(intensity: 0.8)
+            // 먼저 달려가는 느낌이 즉시 전달되도록 강한 단발 햅틱을 사용한다.
+            aheadGenerator.impactOccurred(intensity: 1)
+            aheadGenerator.prepare()
         case .discovery:
-            UINotificationFeedbackGenerator().notificationOccurred(.warning)
+            // 발견은 앞서가기와 구분되는 경고 패턴으로 전달한다.
+            discoveryGenerator.notificationOccurred(.warning)
+            discoveryGenerator.prepare()
         case .reunion:
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            successGenerator.notificationOccurred(.success)
+            successGenerator.prepare()
         }
     }
 }
 
-private enum WalkDiscoveryNotification {
-    static let identifier = "walk.discovery"
+private enum WalkReactionNotification {
+    private static let aheadIdentifier = "walk.reaction.ahead"
+    private static let discoveryIdentifier = "walk.reaction.discovery"
 
-    static func schedule(after delay: TimeInterval) {
+    static func schedule(
+        aheadAfter aheadDelay: TimeInterval,
+        discoveryAfter discoveryDelay: TimeInterval
+    ) {
         cancel()
 
         Task {
@@ -900,22 +923,53 @@ private enum WalkDiscoveryNotification {
             let granted = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
             guard granted else { return }
 
-            let content = UNMutableNotificationContent()
-            content.title = "양파카가 뭔가 발견했어요!"
-            content.body = "Live Activity나 알림을 눌러 양파카를 확인해 보세요."
-            content.sound = .default
-            content.userInfo = ["destination": "walk", "walkAction": "notification"]
+            let aheadContent = UNMutableNotificationContent()
+            aheadContent.title = "양파카가 먼저 달려가요!"
+            aheadContent.body = "앞에서 기다리는 양파카를 확인해 보세요."
+            aheadContent.sound = .default
+            aheadContent.userInfo = [
+                "destination": "walk",
+                "walkAction": "notification",
+                "walkReaction": WalkReactionKind.goingAhead.rawValue
+            ]
 
-            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, delay), repeats: false)
-            let request = UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
-            try? await center.add(request)
+            let discoveryContent = UNMutableNotificationContent()
+            discoveryContent.title = "양파카가 뭔가 발견했어요!"
+            discoveryContent.body = "Live Activity나 알림을 눌러 양파카를 확인해 보세요."
+            discoveryContent.sound = .default
+            discoveryContent.userInfo = [
+                "destination": "walk",
+                "walkAction": "notification",
+                "walkReaction": WalkReactionKind.discovery.rawValue
+            ]
+
+            let aheadRequest = UNNotificationRequest(
+                identifier: aheadIdentifier,
+                content: aheadContent,
+                trigger: UNTimeIntervalNotificationTrigger(
+                    timeInterval: max(1, aheadDelay),
+                    repeats: false
+                )
+            )
+            let discoveryRequest = UNNotificationRequest(
+                identifier: discoveryIdentifier,
+                content: discoveryContent,
+                trigger: UNTimeIntervalNotificationTrigger(
+                    timeInterval: max(1, discoveryDelay),
+                    repeats: false
+                )
+            )
+
+            try? await center.add(aheadRequest)
+            try? await center.add(discoveryRequest)
         }
     }
 
     static func cancel() {
         let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: [identifier])
-        center.removeDeliveredNotifications(withIdentifiers: [identifier])
+        let identifiers = [aheadIdentifier, discoveryIdentifier]
+        center.removePendingNotificationRequests(withIdentifiers: identifiers)
+        center.removeDeliveredNotifications(withIdentifiers: identifiers)
     }
 }
 
