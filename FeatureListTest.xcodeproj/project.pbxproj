@@ -21,6 +21,8 @@
 		B30000000000000000000005 /* WelcomeHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000005 /* WelcomeHomeView.swift */; };
 		B30000000000000000000006 /* WalkView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000006 /* WalkView.swift */; };
 		B30000000000000000000007 /* Sheep.usdz in Resources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000007 /* Sheep.usdz */; };
+		B40000000000000000000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A40000000000000000000001 /* Assets.xcassets */; };
+		B40000000000000000000002 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A40000000000000000000002 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -64,6 +66,8 @@
 		A30000000000000000000005 /* WelcomeHomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeHomeView.swift; sourceTree = "<group>"; };
 		A30000000000000000000006 /* WalkView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalkView.swift; sourceTree = "<group>"; };
 		A30000000000000000000007 /* Sheep.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; path = Sheep.usdz; sourceTree = "<group>"; };
+		A40000000000000000000001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		A40000000000000000000002 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -102,6 +106,7 @@
 				A20000000000000000000004 /* PetCareActivity.swift */,
 				A20000000000000000000005 /* PetCareActivityManager.swift */,
 				A20000000000000000000009 /* Info.plist */,
+				A40000000000000000000001 /* Assets.xcassets */,
 				200000000000000000000003 /* FeatureViews */,
 			);
 			path = FeatureListTest;
@@ -112,6 +117,7 @@
 			children = (
 				A20000000000000000000006 /* PetCareLiveActivity.swift */,
 				A20000000000000000000007 /* Info.plist */,
+				A40000000000000000000002 /* Assets.xcassets */,
 			);
 			path = PetCareWidget;
 			sourceTree = "<group>";
@@ -229,6 +235,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B30000000000000000000007 /* Sheep.usdz in Resources */,
+				B40000000000000000000001 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -236,6 +243,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B40000000000000000000002 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

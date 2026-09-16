@@ -7,13 +7,17 @@ struct CheckOnMeView: View {
         VStack(spacing: 28) {
             Spacer()
 
-            PetFaceView(size: 116)
+            Image("SheepPet")
+                .resizable()
+                .scaledToFit()
+                .frame(height: 180)
+                .accessibilityLabel("양파카")
 
             VStack(spacing: 8) {
-                Text("잠깐 봐줘")
+                Text("잠깐 봐줘!")
                     .font(.largeTitle.weight(.bold))
 
-                Text("양이가 먼저 말을 걸 수 있도록\nDynamic Island에 머물게 해 주세요.")
+                Text("양파카가 먼저 말을 걸 수 있도록\nDynamic Island에 머물게 해 주세요.")
                     .font(.body)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -70,7 +74,7 @@ struct CheckOnMeView: View {
             }
         }
         .padding()
-        .navigationTitle("잠깐 봐줘")
+        .navigationTitle("잠깐 봐줘!")
         .navigationBarTitleDisplayMode(.inline)
         .tint(.mint)
         .background(Color(uiColor: .systemBackground))

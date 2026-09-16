@@ -15,9 +15,9 @@ final class PetCareActivityManager: ObservableObject {
             case .idle:
                 nil
             case .scheduled:
-                "앱을 나가도 예약한 시각에 양이가 불러요."
+                "앱을 나가도 예약한 시각에 양파카가 불러요."
             case .active:
-                "양이가 Dynamic Island에서 기다리고 있어요."
+                "양파카가 Dynamic Island에서 기다리고 있어요."
             case .unavailable:
                 "이 기기에서는 Live Activity를 사용할 수 없어요."
             case .failed(let message):
@@ -66,7 +66,7 @@ final class PetCareActivityManager: ObservableObject {
         let startDate = Date.now.addingTimeInterval(delay)
         let activityContent = content(startedAt: startDate)
         let alert = AlertConfiguration(
-            title: "양이가 기다리고 있어요",
+            title: "양파카가 기다리고 있어요",
             body: "잠깐 봐줘!",
             sound: .default
         )
@@ -124,7 +124,7 @@ final class PetCareActivityManager: ObservableObject {
     }
 
     private var attributes: PetCareAttributes {
-        PetCareAttributes(petName: "양이")
+        PetCareAttributes(petName: "양파카")
     }
 
     private func content(startedAt: Date) -> ActivityContent<PetCareAttributes.ContentState> {
