@@ -1,6 +1,6 @@
 import Foundation
 
-enum WalkPhase: String, CaseIterable {
+enum WalkPhase: String, CaseIterable, Codable {
     case idle
     case walking
     case discovered
@@ -20,7 +20,7 @@ enum WalkPhase: String, CaseIterable {
     }
 }
 
-enum YangpacaBehavior: String, CaseIterable, Identifiable {
+enum YangpacaBehavior: String, CaseIterable, Identifiable, Codable {
     case following
     case goingAhead
     case lookingBack
@@ -105,13 +105,66 @@ enum MockMoveDirection {
     case right
 }
 
-struct WalkSession: Equatable {
+struct WalkSession: Equatable, Codable {
     let startDate: Date
     var endDate: Date?
     var distance: Double
 
     func elapsedTime(at currentDate: Date = Date()) -> TimeInterval {
         max(0, (endDate ?? currentDate).timeIntervalSince(startDate))
+    }
+}
+
+enum WalkReactionKind: String, CaseIterable, Identifiable, Codable {
+    case goingAhead
+    case waiting
+    case discovery
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .goingAhead: "먼저 달려가기"
+        case .waiting: "멈춰서 기다리기"
+        case .discovery: "무언가 발견하기"
+        }
+    }
+
+    var actionTitle: String {
+        switch self {
+        case .goingAhead: "양파카 확인"
+        case .waiting: "같이 가자"
+        case .discovery: "같이 보기"
+        }
+    }
+}
+
+enum WalkReactionSource: String, Codable {
+    case inApp
+    case liveActivity
+    case notification
+
+    var title: String {
+        switch self {
+        case .inApp: "앱"
+        case .liveActivity: "Live Activity"
+        case .notification: "알림"
+        }
+    }
+}
+
+struct WalkReactionEvent: Identifiable, Equatable, Codable {
+    var id: WalkReactionKind { kind }
+    let kind: WalkReactionKind
+    let presentedAt: Date
+    var respondedAt: Date?
+    var responseSource: WalkReactionSource?
+
+    var didRespond: Bool { respondedAt != nil }
+
+    var responseTime: TimeInterval? {
+        guard let respondedAt else { return nil }
+        return max(0, respondedAt.timeIntervalSince(presentedAt))
     }
 }
 

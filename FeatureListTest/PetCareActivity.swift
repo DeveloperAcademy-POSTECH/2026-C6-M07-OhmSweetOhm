@@ -17,6 +17,10 @@ struct WalkActivityAttributes: ActivityAttributes {
         var startedAt: Date
         var distance: Double
         var isDiscovering: Bool
+        var reactionProgress: Int
+        var reactionTotal: Int
+        var needsAttention: Bool
+        var actionTitle: String?
     }
 
     var petName: String

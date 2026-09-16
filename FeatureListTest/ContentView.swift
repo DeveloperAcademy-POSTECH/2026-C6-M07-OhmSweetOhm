@@ -53,7 +53,18 @@ struct ContentView: View {
             case "pet-care":
                 openFeature(id: 4)
             case "walk":
+                if let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+                   components.queryItems?.first(where: { $0.name == "action" })?.value == "liveActivity" {
+                    WalkExternalActionStore.save(.liveActivity)
+                }
                 openFeature(id: 6)
+                DispatchQueue.main.async {
+                    guard let source = WalkExternalActionStore.consume() else { return }
+                    NotificationCenter.default.post(
+                        name: .walkReactionRequested,
+                        object: source
+                    )
+                }
             default:
                 break
             }

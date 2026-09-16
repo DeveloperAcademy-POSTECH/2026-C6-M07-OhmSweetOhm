@@ -42,7 +42,7 @@ struct WalkLiveActivity: Widget {
             WalkLockScreenView(context: context)
                 .activityBackgroundTint(Color(red: 0.03, green: 0.12, blue: 0.10))
                 .activitySystemActionForegroundColor(.white)
-                .widgetURL(URL(string: "featurelisttest://walk"))
+                .widgetURL(walkDeepLinkURL(for: context.state))
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.bottom) {
@@ -56,14 +56,15 @@ struct WalkLiveActivity: Widget {
                         .font(.caption.bold())
                         .foregroundStyle(.orange)
                 } else {
-                    Image(systemName: "figure.walk")
-                        .foregroundStyle(.mint)
+                    Text("\(context.state.reactionProgress)/\(context.state.reactionTotal)")
+                        .font(.caption2.bold().monospacedDigit())
+                        .foregroundStyle(context.state.needsAttention ? .orange : .mint)
                 }
             } minimal: {
                 Image(systemName: context.state.isDiscovering ? "exclamationmark" : "pawprint.fill")
                     .foregroundStyle(context.state.isDiscovering ? .orange : .mint)
             }
-            .widgetURL(URL(string: "featurelisttest://walk"))
+            .widgetURL(walkDeepLinkURL(for: context.state))
             .keylineTint(context.state.isDiscovering ? .orange : .mint)
         }
     }
@@ -105,9 +106,17 @@ private struct WalkExpandedDynamicIslandView: View {
                         formattedWalkDistance(context.state.distance),
                         systemImage: "point.topleft.down.to.point.bottomright.curvepath"
                     )
+
+                    Text("반응 \(context.state.reactionProgress)/\(context.state.reactionTotal)")
                 }
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(.white.opacity(0.72))
+
+                if let actionTitle = context.state.actionTitle {
+                    Label(actionTitle, systemImage: "hand.tap.fill")
+                        .font(.caption2.bold())
+                        .foregroundStyle(.orange)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -141,17 +150,31 @@ private struct WalkLockScreenView: View {
                 HStack(spacing: 12) {
                     Text(context.state.startedAt, style: .timer)
                     Text(formattedWalkDistance(context.state.distance))
+                    Text("반응 \(context.state.reactionProgress)/\(context.state.reactionTotal)")
                 }
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.white.opacity(0.7))
+
+                if let actionTitle = context.state.actionTitle {
+                    Label("\(actionTitle) · 눌러서 반응하기", systemImage: "hand.tap.fill")
+                        .font(.caption2.bold())
+                        .foregroundStyle(.orange)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
-        .widgetURL(URL(string: "featurelisttest://walk"))
+        .widgetURL(walkDeepLinkURL(for: context.state))
         .accessibilityElement(children: .combine)
     }
+}
+
+private func walkDeepLinkURL(
+    for state: WalkActivityAttributes.ContentState
+) -> URL? {
+    let source = state.needsAttention ? "liveActivity" : "open"
+    return URL(string: "featurelisttest://walk?action=\(source)")
 }
 
 private func formattedWalkDistance(_ distance: Double) -> String {
