@@ -1,4 +1,6 @@
+import ActivityKit
 import SwiftUI
+import UserNotifications
 
 struct FeatureItem: Identifiable, Hashable {
     let id: Int
@@ -11,6 +13,7 @@ struct FeatureItem: Identifiable, Hashable {
 
 struct ContentView: View {
     @State private var path: [FeatureItem] = []
+    @State private var featureSessionID = UUID()
 
     private let features = [
         FeatureItem(id: 1, title: "훈련 세 가지 목적과 훈련 방법"),
@@ -44,9 +47,14 @@ struct ContentView: View {
             .navigationTitle("피처리스트 테스트")
             .navigationDestination(for: FeatureItem.self) { feature in
                 destination(for: feature)
+                    .id(featureSessionID)
             }
         }
         .tint(.black)
+        .onChange(of: path.isEmpty) { wasAtHome, isAtHome in
+            guard !wasAtHome, isAtHome else { return }
+            resetFeatureStateForHome()
+        }
         .onOpenURL { url in
             guard url.scheme == "featurelisttest" else { return }
 
@@ -78,6 +86,35 @@ struct ContentView: View {
     private func openFeature(id: Int) {
         guard let feature = features.first(where: { $0.id == id }) else { return }
         path = [feature]
+    }
+
+    private func resetFeatureStateForHome() {
+        featureSessionID = UUID()
+        WalkExternalActionStore.clear()
+
+        let defaults = UserDefaults.standard
+        defaults.removeObject(forKey: "walk.active-state.v2")
+        defaults.set(false, forKey: "petCareReminderEnabled")
+
+        let notificationCenter = UNUserNotificationCenter.current()
+        let notificationIdentifiers = [
+            "walk.reaction.ahead",
+            "walk.reaction.discovery",
+            "pet-care-three-second-reminder",
+            "pet-care-five-minute-reminder"
+        ]
+        notificationCenter.removePendingNotificationRequests(withIdentifiers: notificationIdentifiers)
+        notificationCenter.removeDeliveredNotifications(withIdentifiers: notificationIdentifiers)
+
+        Task {
+            for activity in Activity<PetCareAttributes>.activities {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            }
+
+            for activity in Activity<WalkActivityAttributes>.activities {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            }
+        }
     }
 
     @ViewBuilder

@@ -20,6 +20,10 @@ enum WalkExternalActionStore {
         UserDefaults.standard.removeObject(forKey: key)
         return source
     }
+
+    static func clear() {
+        UserDefaults.standard.removeObject(forKey: key)
+    }
 }
 
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {

@@ -48,6 +48,9 @@ struct CheckOnMeView: View {
         .navigationTitle("잠깐 봐줘")
         .navigationBarTitleDisplayMode(.inline)
         .tint(Color(hex: 0xFB731A))
+        .onDisappear {
+            Task { await activityManager.end() }
+        }
     }
 
     private func scheduleAfterThreeSeconds() {

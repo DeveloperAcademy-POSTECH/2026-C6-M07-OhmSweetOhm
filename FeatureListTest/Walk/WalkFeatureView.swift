@@ -38,6 +38,9 @@ struct WalkFeatureView: View {
                 viewModel.handleExternalReaction(source: source)
             }
         }
+        .onDisappear {
+            viewModel.resetPrototype()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .walkReactionRequested)) { notification in
             guard let source = notification.object as? WalkReactionSource else { return }
             viewModel.handleExternalReaction(source: source)
