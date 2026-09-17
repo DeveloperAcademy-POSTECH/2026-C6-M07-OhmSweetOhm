@@ -1,6 +1,6 @@
 import SwiftUI
 
-struct FeatureItem: Identifiable {
+struct FeatureItem: Identifiable, Hashable {
     let id: Int
     let title: String
 
@@ -10,11 +10,13 @@ struct FeatureItem: Identifiable {
 }
 
 struct ContentView: View {
+    @State private var path: [FeatureItem] = []
+
     private let features = [
         FeatureItem(id: 1, title: "훈련 세 가지 목적과 훈련 방법"),
         FeatureItem(id: 2, title: "친밀도 표현 방법 (이렇게 보여주는 이유)"),
         FeatureItem(id: 3, title: "펫캠 (홈캠)"),
-        FeatureItem(id: 4, title: "잠깐 봐줘 (앱 인텐트)"),
+        FeatureItem(id: 4, title: "잠깐 봐줘 (Dynamic Island)"),
         FeatureItem(id: 5, title: "주인 반겨주기 (앱 실행)"),
         FeatureItem(id: 6, title: "산책")
     ]
@@ -25,13 +27,11 @@ struct ContentView: View {
     ]
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollView {
                 LazyVGrid(columns: columns, spacing: 16) {
                     ForEach(features) { feature in
-                        NavigationLink {
-                            destination(for: feature)
-                        } label: {
+                        NavigationLink(value: feature) {
                             FeatureGridItem(feature: feature)
                         }
                         .buttonStyle(.plain)
@@ -41,8 +41,19 @@ struct ContentView: View {
             }
             .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle("피처리스트 테스트")
+            .navigationDestination(for: FeatureItem.self) { feature in
+                destination(for: feature)
+            }
         }
         .tint(.black)
+        .onOpenURL { url in
+            guard url.scheme == "featurelisttest",
+                  url.host == "pet-care",
+                  let petCareFeature = features.first(where: { $0.id == 4 }) else {
+                return
+            }
+            path = [petCareFeature]
+        }
     }
 
     @ViewBuilder
@@ -59,7 +70,7 @@ struct ContentView: View {
         case 5:
             WelcomeHomeView()
         case 6:
-            WalkView()
+            WalkFeatureView()
         default:
             EmptyView()
         }
