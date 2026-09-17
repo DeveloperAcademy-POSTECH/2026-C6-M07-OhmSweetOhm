@@ -67,7 +67,7 @@ final class PetCareActivityManager: ObservableObject {
         let activityContent = content(startedAt: startDate)
         let alert = AlertConfiguration(
             title: "양파카가 기다리고 있어요",
-            body: "잠깐 봐줘!",
+            body: "같이 놀자!",
             sound: .default
         )
 
@@ -130,7 +130,7 @@ final class PetCareActivityManager: ObservableObject {
     private func content(startedAt: Date) -> ActivityContent<PetCareAttributes.ContentState> {
         ActivityContent(
             state: PetCareAttributes.ContentState(
-                message: "잠깐 봐줘!",
+                message: "같이 놀자!",
                 startedAt: startedAt
             ),
             staleDate: startedAt.addingTimeInterval(60 * 60),

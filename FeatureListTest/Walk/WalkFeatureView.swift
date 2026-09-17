@@ -33,6 +33,15 @@ struct WalkFeatureView: View {
         .sheet(isPresented: $isDebugPresented) {
             debugSheet
         }
+        .onAppear {
+            if let source = WalkExternalActionStore.consume() {
+                viewModel.handleExternalReaction(source: source)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .walkReactionRequested)) { notification in
+            guard let source = notification.object as? WalkReactionSource else { return }
+            viewModel.handleExternalReaction(source: source)
+        }
     }
 
     private var standardFlowView: some View {
@@ -50,7 +59,7 @@ struct WalkFeatureView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("양파카와 함께하는 산책")
                     .font(.title2.bold())
-                Text("Mock Prototype")
+                Text("실제 보행 테스트 · 백그라운드 지원")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -88,7 +97,7 @@ struct WalkFeatureView: View {
             Text("양파카와 함께 걸어볼까요?")
                 .font(.headline)
 
-            Text("실제 위치 정보 없이 지도 위 산책 흐름을 테스트합니다.")
+            Text("30초~1분 동안 실제로 걸어보세요. 화면을 잠가도 Live Activity에서 양파카의 세 가지 반응을 확인할 수 있어요.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -143,9 +152,15 @@ struct WalkFeatureView: View {
                     MapStatusOverlay(session: session)
                 }
 
+                WalkTestStatusOverlay(
+                    locationState: viewModel.locationState,
+                    respondedCount: viewModel.respondedReactionCount,
+                    totalCount: WalkReactionKind.allCases.count
+                )
+
                 Spacer()
 
-                if viewModel.phase == .walking {
+                if viewModel.phase == .walking && viewModel.isMockMovementEnabled {
                     HStack {
                         Spacer()
                         MockDirectionPad { direction in
@@ -188,6 +203,10 @@ struct WalkFeatureView: View {
                 Text("양파카가 먼저 멈췄어요!")
                     .font(.subheadline.weight(.semibold))
 
+                Text("아래 행동을 선택할 때까지 발견 상태가 유지돼요.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
                 HStack {
                     Button("계속 걷기") {
                         withAnimation(.easeInOut(duration: 0.8)) {
@@ -203,12 +222,24 @@ struct WalkFeatureView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .trailing)
             } else {
-                Button("산책 종료") {
-                    viewModel.requestWalkEnd()
+                HStack {
+                    if let reaction = viewModel.currentReaction,
+                       reaction != .discovery,
+                       viewModel.reactionEvents.first(where: { $0.kind == reaction })?.didRespond == false {
+                        Button(reaction.actionTitle) {
+                            viewModel.acknowledgeCurrentReaction()
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+
+                    Spacer()
+
+                    Button("산책 종료") {
+                        viewModel.requestWalkEnd()
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(.red)
                 }
-                .buttonStyle(.bordered)
-                .tint(.red)
-                .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
         .padding(16)
@@ -262,12 +293,14 @@ struct WalkFeatureView: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
 
-            Button("조금 더 걷기") {
+            WalkReactionSummaryView(events: viewModel.reactionEvents)
+
+            Button("2분 더 걷기") {
                 viewModel.continueWalking()
             }
             .buttonStyle(.borderedProminent)
 
-            Button("오늘은 여기까지") {
+            Button("종료") {
                 viewModel.finishWalk()
             }
             .buttonStyle(.bordered)
@@ -287,6 +320,14 @@ struct WalkFeatureView: View {
                 Text("오늘도 함께 걸어서 즐거웠어요!")
                     .font(.headline)
                     .multilineTextAlignment(.center)
+
+                WalkReactionSummaryView(events: viewModel.reactionEvents)
+
+                if viewModel.didChooseExtraWalk {
+                    Label("2분 더 걷기를 선택했어요", systemImage: "checkmark.circle.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.green)
+                }
 
                 Button("다시 테스트하기") {
                     viewModel.resetPrototype()
@@ -322,22 +363,19 @@ struct WalkFeatureView: View {
                 .font(.headline)
                 .foregroundStyle(.orange)
 
-            Text("사용자 이동은 지도 위 DEBUG MOVE 방향키로 바로 테스트할 수 있습니다.")
+            Text("실제 기기에서는 GPS를 사용합니다. 시뮬레이터에서는 모의 이동을 켜고 방향키로 테스트할 수 있습니다.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
-            Picker("친밀도", selection: $viewModel.intimacyLevel) {
-                ForEach(IntimacyLevel.allCases) { level in
-                    Text(level.title).tag(level)
-                }
-            }
-            .pickerStyle(.segmented)
-
-            Text("허용 행동: \(availableBehaviorTitles)")
+            Text("핵심 행동: \(availableBehaviorTitles)")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
             LazyVGrid(columns: debugColumns, spacing: 10) {
+                Button(viewModel.isMockMovementEnabled ? "모의 이동 끄기" : "모의 이동 켜기") {
+                    viewModel.setMockMovementEnabled(!viewModel.isMockMovementEnabled)
+                }
+
                 Button("거리 +100m") {
                     viewModel.addMockDistance()
                 }
@@ -370,11 +408,7 @@ struct WalkFeatureView: View {
             }
             .buttonStyle(.bordered)
 
-            Text("강제 변경은 친밀도 제한을 무시하는 테스트 기능입니다.")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-
-            Text("walking 상태에서는 4초마다 친밀도 범위 안에서 자율 행동을 선택합니다.")
+            Text("기본 화면에서는 발견까지 자동으로 진행되고, 발견 후에는 사용자가 행동을 선택하면 복귀합니다.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
@@ -398,8 +432,8 @@ struct WalkFeatureView: View {
         let newPosition = MapCameraPosition.region(
             MKCoordinateRegion(
                 center: coordinate,
-                latitudinalMeters: 220,
-                longitudinalMeters: 220
+                latitudinalMeters: 90,
+                longitudinalMeters: 90
             )
         )
 
@@ -529,7 +563,7 @@ private struct YangpacaMapMarker: View {
                     .background(.white, in: Capsule())
             }
 
-            SheepRealityView()
+            SheepRealityView(behavior: behavior)
                 .frame(width: 76, height: 76)
                 .background(.white, in: Circle())
                 .clipShape(Circle())
@@ -551,6 +585,8 @@ private struct YangpacaMapMarker: View {
 }
 
 private struct SheepRealityView: UIViewRepresentable {
+    let behavior: YangpacaBehavior
+
     func makeCoordinator() -> Coordinator {
         Coordinator()
     }
@@ -592,6 +628,7 @@ private struct SheepRealityView: UIViewRepresentable {
             return realityView
         }
 
+        context.coordinator.behavior = behavior
         context.coordinator.loadCancellable = Entity.loadAsync(contentsOf: modelURL)
             .receive(on: DispatchQueue.main)
             .sink(
@@ -606,10 +643,8 @@ private struct SheepRealityView: UIViewRepresentable {
                     let scale = Float(3.5) / largestExtent
                     sheep.scale = SIMD3<Float>(repeating: scale)
                     sheep.position = -(bounds.center * scale)
-                    sheep.orientation = simd_quatf(
-                        angle: -.pi / 10,
-                        axis: SIMD3<Float>(0, 1, 0)
-                    )
+                    context.coordinator.sheep = sheep
+                    context.coordinator.applyBehavior()
 
                     let sheepAnchor = AnchorEntity(world: SIMD3<Float>(0, 0, -1.6))
                     sheepAnchor.addChild(sheep)
@@ -620,10 +655,36 @@ private struct SheepRealityView: UIViewRepresentable {
         return realityView
     }
 
-    func updateUIView(_ uiView: ARView, context: Context) {}
+    func updateUIView(_ uiView: ARView, context: Context) {
+        context.coordinator.behavior = behavior
+        context.coordinator.applyBehavior()
+    }
 
     final class Coordinator {
         var loadCancellable: AnyCancellable?
+        var sheep: Entity?
+        var behavior: YangpacaBehavior = .following
+
+        func applyBehavior() {
+            let angle: Float
+            switch behavior {
+            case .lookingBack, .waiting:
+                angle = .pi - (.pi / 10)
+            case .wandering, .circling:
+                angle = .pi / 3
+            case .discovering, .suggesting:
+                angle = -.pi / 3
+            case .returning, .reacting:
+                angle = .pi / 10
+            case .following, .goingAhead:
+                angle = -.pi / 10
+            }
+
+            sheep?.orientation = simd_quatf(
+                angle: angle,
+                axis: SIMD3<Float>(0, 1, 0)
+            )
+        }
     }
 }
 
@@ -650,6 +711,70 @@ private struct DiscoveryMapMarker: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("발견 대상, \(discovery.title)")
+    }
+}
+
+private struct WalkTestStatusOverlay: View {
+    let locationState: WalkLocationState
+    let respondedCount: Int
+    let totalCount: Int
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Label(locationState.title, systemImage: locationState.systemImage)
+                .foregroundStyle(locationColor)
+
+            Spacer()
+
+            Label("반응 \(respondedCount)/\(totalCount)", systemImage: "hand.tap.fill")
+                .foregroundStyle(respondedCount >= 2 ? .green : .primary)
+        }
+        .font(.caption.weight(.semibold))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private var locationColor: Color {
+        switch locationState {
+        case .active: .green
+        case .denied, .unavailable: .orange
+        case .idle, .requesting: .primary
+        }
+    }
+}
+
+private struct WalkReactionSummaryView: View {
+    let events: [WalkReactionEvent]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text("양파카 반응 확인")
+                .font(.subheadline.bold())
+
+            ForEach(WalkReactionKind.allCases) { kind in
+                let event = events.first(where: { $0.kind == kind })
+
+                HStack(spacing: 8) {
+                    Image(systemName: event?.didRespond == true ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(event?.didRespond == true ? .green : .secondary)
+
+                    Text(kind.title)
+                        .font(.caption)
+
+                    Spacer()
+
+                    if let source = event?.responseSource {
+                        Text(source.title)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
     }
 }
 
