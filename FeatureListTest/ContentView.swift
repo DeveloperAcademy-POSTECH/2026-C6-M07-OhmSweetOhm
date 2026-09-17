@@ -47,13 +47,36 @@ struct ContentView: View {
         }
         .tint(.black)
         .onOpenURL { url in
-            guard url.scheme == "featurelisttest",
-                  url.host == "pet-care",
-                  let petCareFeature = features.first(where: { $0.id == 4 }) else {
-                return
+            guard url.scheme == "featurelisttest" else { return }
+
+            switch url.host {
+            case "pet-care":
+                openFeature(id: 4)
+            case "walk":
+                if let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+                   components.queryItems?.first(where: { $0.name == "action" })?.value == "liveActivity" {
+                    WalkExternalActionStore.save(.liveActivity)
+                }
+                openFeature(id: 6)
+                DispatchQueue.main.async {
+                    guard let source = WalkExternalActionStore.consume() else { return }
+                    NotificationCenter.default.post(
+                        name: .walkReactionRequested,
+                        object: source
+                    )
+                }
+            default:
+                break
             }
-            path = [petCareFeature]
         }
+        .onReceive(NotificationCenter.default.publisher(for: .openWalkFeature)) { _ in
+            openFeature(id: 6)
+        }
+    }
+
+    private func openFeature(id: Int) {
+        guard let feature = features.first(where: { $0.id == id }) else { return }
+        path = [feature]
     }
 
     @ViewBuilder
