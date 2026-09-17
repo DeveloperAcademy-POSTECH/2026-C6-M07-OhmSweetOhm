@@ -18,7 +18,8 @@ struct ContentView: View {
         FeatureItem(id: 3, title: "펫캠 (홈캠)"),
         FeatureItem(id: 4, title: "잠깐 봐줘 (Dynamic Island)"),
         FeatureItem(id: 5, title: "주인 반겨주기 (앱 실행)"),
-        FeatureItem(id: 6, title: "산책")
+        FeatureItem(id: 6, title: "산책"),
+        FeatureItem(id: 7, title: "통창 너머 양파카")
     ]
 
     private let columns = [
@@ -47,13 +48,36 @@ struct ContentView: View {
         }
         .tint(.black)
         .onOpenURL { url in
-            guard url.scheme == "featurelisttest",
-                  url.host == "pet-care",
-                  let petCareFeature = features.first(where: { $0.id == 4 }) else {
-                return
+            guard url.scheme == "featurelisttest" else { return }
+
+            switch url.host {
+            case "pet-care":
+                openFeature(id: 4)
+            case "walk":
+                if let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+                   components.queryItems?.first(where: { $0.name == "action" })?.value == "liveActivity" {
+                    WalkExternalActionStore.save(.liveActivity)
+                }
+                openFeature(id: 6)
+                DispatchQueue.main.async {
+                    guard let source = WalkExternalActionStore.consume() else { return }
+                    NotificationCenter.default.post(
+                        name: .walkReactionRequested,
+                        object: source
+                    )
+                }
+            default:
+                break
             }
-            path = [petCareFeature]
         }
+        .onReceive(NotificationCenter.default.publisher(for: .openWalkFeature)) { _ in
+            openFeature(id: 6)
+        }
+    }
+
+    private func openFeature(id: Int) {
+        guard let feature = features.first(where: { $0.id == id }) else { return }
+        path = [feature]
     }
 
     @ViewBuilder
@@ -71,6 +95,8 @@ struct ContentView: View {
             WelcomeHomeView()
         case 6:
             WalkFeatureView()
+        case 7:
+            GlassDoorView()
         default:
             EmptyView()
         }

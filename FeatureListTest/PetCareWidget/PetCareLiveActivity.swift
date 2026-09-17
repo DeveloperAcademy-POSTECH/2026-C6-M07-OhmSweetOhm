@@ -6,8 +6,11 @@ import WidgetKit
 struct PetCareWidgetBundle: WidgetBundle {
     var body: some Widget {
         PetCareLiveActivity()
+        WalkLiveActivity()
     }
 }
+
+// MARK: - Pet Care Live Activity
 
 struct PetCareLiveActivity: Widget {
     var body: some WidgetConfiguration {
