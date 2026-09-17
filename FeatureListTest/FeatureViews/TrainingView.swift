@@ -1509,7 +1509,7 @@ private struct SessionScreen: View {
 // 실제로 개에게 '손'을 가르치는 순서를 그대로 따른다.
 //   1단계  간식을 터치해 손에 쥐어보세요
 //   2단계  손을 내밀어 간식을 손에 쥐어보세요        — 주먹을 쥐면 간식이 손에 들어간다
-//   3단계  양파카의 반응을 보고, '손'을 내밀면 간식을 주세요 — 갸웃을 반복하다 5번째에 앞발
+//   3단계  양파카의 반응을 보고, '손'을 내밀면 간식을 주세요 — 갸웃을 반복하다 3번째에 앞발
 //   4단계  양파카가 손을 성공하면, 손을 펴서 간식을 주세요
 //
 // 두 번째부터는 튜토리얼을 띄우지 않고, 2번째 시도에 성공한다.
@@ -1663,13 +1663,13 @@ private struct PawARScreen: View {
 
     private let ticker = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
-    /// 첫 성공은 5번 만에, 두 번째는 3번, 그 뒤로는 한 번에.
+    /// 첫 성공은 3번 만에, 두 번째는 2번, 그 뒤로는 한 번에.
     /// 안내가 아니라 양파카의 반응 속도로 "점점 잘 알아듣는다"를 보여준다.
     private var successAt: Int {
         let done = (isReview ? 3 : 0) + round
         switch done {
-        case 0: return 5
-        case 1: return 3
+        case 0: return 3
+        case 1: return 2
         default: return 1
         }
     }
