@@ -203,7 +203,7 @@ struct WalkFeatureView: View {
                 Text("양파카가 먼저 멈췄어요!")
                     .font(.subheadline.weight(.semibold))
 
-                Text("선택하지 않아도 잠시 후 다시 합류해요.")
+                Text("아래 행동을 선택할 때까지 발견 상태가 유지돼요.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
@@ -408,7 +408,7 @@ struct WalkFeatureView: View {
             }
             .buttonStyle(.bordered)
 
-            Text("기본 화면에서는 따라오기 → 앞서가기 → 뒤돌아보기/기다리기 → 탐색 → 발견 → 복귀가 자동으로 진행됩니다.")
+            Text("기본 화면에서는 발견까지 자동으로 진행되고, 발견 후에는 사용자가 행동을 선택하면 복귀합니다.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
@@ -432,8 +432,8 @@ struct WalkFeatureView: View {
         let newPosition = MapCameraPosition.region(
             MKCoordinateRegion(
                 center: coordinate,
-                latitudinalMeters: 220,
-                longitudinalMeters: 220
+                latitudinalMeters: 90,
+                longitudinalMeters: 90
             )
         )
 

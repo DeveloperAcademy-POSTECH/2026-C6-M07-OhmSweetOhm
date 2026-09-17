@@ -1,4 +1,5 @@
 import ActivityKit
+import AVFoundation
 import Combine
 import CoreLocation
 import Foundation
@@ -147,6 +148,7 @@ final class WalkViewModel: ObservableObject {
                     startedAt: session.startDate,
                     behavior: behavior,
                     distance: session.distance,
+                    separationDistance: distance(from: userCoordinate, to: yangpacaCoordinate),
                     reactionEvents: reactionEvents,
                     activeReaction: currentReaction
                 )
@@ -485,15 +487,7 @@ final class WalkViewModel: ObservableObject {
         syncLiveActivity(force: true)
 
         discoveryReturnTask?.cancel()
-        discoveryReturnTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            guard await self.pause(seconds: 7) else { return }
-            guard self.phase == .discovered else { return }
-            self.beginReturningToWalk()
-            guard await self.pause(seconds: 2) else { return }
-            guard self.phase == .walking else { return }
-            self.transition(to: .following, feedback: .reunion)
-        }
+        discoveryReturnTask = nil
     }
 
     private func beginReturningToWalk() {
@@ -589,6 +583,7 @@ final class WalkViewModel: ObservableObject {
 
         let currentBehavior = behavior
         let distance = session.distance
+        let separationDistance = self.distance(from: userCoordinate, to: yangpacaCoordinate)
         let events = reactionEvents
         let activeReaction = currentReaction
 
@@ -597,6 +592,7 @@ final class WalkViewModel: ObservableObject {
                 startedAt: session.startDate,
                 behavior: currentBehavior,
                 distance: distance,
+                separationDistance: separationDistance,
                 reactionEvents: events,
                 activeReaction: activeReaction
             )
@@ -655,6 +651,8 @@ final class WalkViewModel: ObservableObject {
                 let easedProgress = linearProgress * linearProgress * (3 - 2 * linearProgress)
                 self.yangpacaCoordinate = self.interpolatedCoordinate(from: start, to: target, progress: easedProgress)
             }
+
+            self?.syncLiveActivity(force: true)
         }
     }
 
@@ -724,11 +722,19 @@ final class WalkViewModel: ObservableObject {
         session = WalkSession(startDate: state.startDate, endDate: nil, distance: state.distance)
         userCoordinate = CLLocationCoordinate2D(latitude: state.latitude, longitude: state.longitude)
         routeCoordinates = [userCoordinate]
-        behavior = state.behavior == .discovering ? .returning : state.behavior
+        behavior = state.behavior
         reactionEvents = state.reactionEvents
         didChooseExtraWalk = state.didChooseExtraWalk
         extraWalkUntil = state.extraWalkUntil
-        phase = .walking
+
+        if state.behavior == .discovering {
+            discovery = .sample
+            discoveryCoordinate = coordinate(from: userCoordinate, northMeters: 22, eastMeters: 12)
+            phase = .discovered
+        } else {
+            phase = .walking
+        }
+
         updateYangpacaCoordinate(immediately: true)
         lastAcceptedLocation = CLLocation(latitude: state.latitude, longitude: state.longitude)
         lastMeaningfulMovementDate = Date()
@@ -874,6 +880,7 @@ private final class WalkLocationService: NSObject, @preconcurrency CLLocationMan
     }
 }
 
+@MainActor
 private enum WalkFeedback {
     enum Kind {
         case separation
@@ -884,11 +891,13 @@ private enum WalkFeedback {
     private static let aheadGenerator = UIImpactFeedbackGenerator(style: .heavy)
     private static let discoveryGenerator = UINotificationFeedbackGenerator()
     private static let successGenerator = UINotificationFeedbackGenerator()
+    private static var discoveryAudioPlayer: AVAudioPlayer?
 
     static func prepare() {
         aheadGenerator.prepare()
         discoveryGenerator.prepare()
         successGenerator.prepare()
+        prepareDiscoveryAudio()
     }
 
     static func play(_ kind: Kind) {
@@ -901,10 +910,34 @@ private enum WalkFeedback {
             // 발견은 앞서가기와 구분되는 경고 패턴으로 전달한다.
             discoveryGenerator.notificationOccurred(.warning)
             discoveryGenerator.prepare()
+            playDiscoveryAudioIfActive()
         case .reunion:
             successGenerator.notificationOccurred(.success)
             successGenerator.prepare()
         }
+    }
+
+    private static func prepareDiscoveryAudio() {
+        guard discoveryAudioPlayer == nil,
+              let audioURL = Bundle.main.url(
+                forResource: "YangpacaDiscovery",
+                withExtension: "caf"
+              ) else { return }
+
+        do {
+            let player = try AVAudioPlayer(contentsOf: audioURL)
+            player.prepareToPlay()
+            discoveryAudioPlayer = player
+        } catch {
+            discoveryAudioPlayer = nil
+        }
+    }
+
+    private static func playDiscoveryAudioIfActive() {
+        guard UIApplication.shared.applicationState == .active else { return }
+        prepareDiscoveryAudio()
+        discoveryAudioPlayer?.currentTime = 0
+        discoveryAudioPlayer?.play()
     }
 }
 
@@ -936,7 +969,9 @@ private enum WalkReactionNotification {
             let discoveryContent = UNMutableNotificationContent()
             discoveryContent.title = "양파카가 뭔가 발견했어요!"
             discoveryContent.body = "Live Activity나 알림을 눌러 양파카를 확인해 보세요."
-            discoveryContent.sound = .default
+            discoveryContent.sound = UNNotificationSound(
+                named: UNNotificationSoundName(rawValue: "YangpacaDiscovery.caf")
+            )
             discoveryContent.userInfo = [
                 "destination": "walk",
                 "walkAction": "notification",
@@ -981,6 +1016,7 @@ private final class WalkActivityManager {
         startedAt: Date,
         behavior: YangpacaBehavior,
         distance: Double,
+        separationDistance: Double,
         reactionEvents: [WalkReactionEvent],
         activeReaction: WalkReactionKind?
     ) async {
@@ -994,6 +1030,7 @@ private final class WalkActivityManager {
                     startedAt: startedAt,
                     behavior: behavior,
                     distance: distance,
+                    separationDistance: separationDistance,
                     reactionEvents: reactionEvents,
                     activeReaction: activeReaction
                 ),
@@ -1008,6 +1045,7 @@ private final class WalkActivityManager {
         startedAt: Date,
         behavior: YangpacaBehavior,
         distance: Double,
+        separationDistance: Double,
         reactionEvents: [WalkReactionEvent],
         activeReaction: WalkReactionKind?
     ) async {
@@ -1018,6 +1056,7 @@ private final class WalkActivityManager {
                 startedAt: startedAt,
                 behavior: behavior,
                 distance: distance,
+                separationDistance: separationDistance,
                 reactionEvents: reactionEvents,
                 activeReaction: activeReaction
             )
@@ -1039,6 +1078,7 @@ private final class WalkActivityManager {
                     : "양파카 반응 \(respondedCount)/3회에 답했어요.",
                 startedAt: startedAt,
                 distance: distance,
+                separationDistance: 0,
                 isDiscovering: false,
                 reactionProgress: respondedCount,
                 reactionTotal: WalkReactionKind.allCases.count,
@@ -1066,6 +1106,7 @@ private final class WalkActivityManager {
         startedAt: Date,
         behavior: YangpacaBehavior,
         distance: Double,
+        separationDistance: Double,
         reactionEvents: [WalkReactionEvent],
         activeReaction: WalkReactionKind?
     ) -> ActivityContent<WalkActivityAttributes.ContentState> {
@@ -1081,14 +1122,15 @@ private final class WalkActivityManager {
                 message: behavior.message,
                 startedAt: startedAt,
                 distance: distance,
+                separationDistance: separationDistance,
                 isDiscovering: behavior == .discovering,
                 reactionProgress: respondedCount,
                 reactionTotal: WalkReactionKind.allCases.count,
                 needsAttention: needsAttention,
                 actionTitle: needsAttention ? activeReaction?.actionTitle : nil
             ),
-            staleDate: Date().addingTimeInterval(90),
-            relevanceScore: needsAttention ? 100 : 60
+            staleDate: behavior == .discovering ? nil : Date().addingTimeInterval(90),
+            relevanceScore: behavior == .discovering || needsAttention ? 100 : 60
         )
     }
 }

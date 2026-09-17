@@ -23,6 +23,7 @@
 		B30000000000000000000007 /* Sheep.usdz in Resources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000007 /* Sheep.usdz */; };
 		B40000000000000000000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A40000000000000000000001 /* Assets.xcassets */; };
 		B40000000000000000000002 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A40000000000000000000002 /* Assets.xcassets */; };
+		B50000000000000000000001 /* YangpacaDiscovery.caf in Resources */ = {isa = PBXBuildFile; fileRef = A50000000000000000000001 /* YangpacaDiscovery.caf */; };
 		BF0000000000000000000001 /* AffinityDebugControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000001; };
 		BF0000000000000000000002 /* AffinityEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000002; };
 		BF0000000000000000000003 /* AffinityModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000003; };
@@ -78,6 +79,7 @@
 		A30000000000000000000007 /* Sheep.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; path = Sheep.usdz; sourceTree = "<group>"; };
 		A40000000000000000000001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A40000000000000000000002 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		A50000000000000000000001 /* YangpacaDiscovery.caf */ = {isa = PBXFileReference; lastKnownFileType = file; path = YangpacaDiscovery.caf; sourceTree = "<group>"; };
 		AF0000000000000000000001 /* AffinityDebugControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Affinity/AffinityDebugControls.swift; sourceTree = "<group>"; };
 		AF0000000000000000000002 /* AffinityEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Affinity/AffinityEngine.swift; sourceTree = "<group>"; };
 		AF0000000000000000000003 /* AffinityModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Affinity/AffinityModels.swift; sourceTree = "<group>"; };
@@ -177,6 +179,7 @@
 			isa = PBXGroup;
 			children = (
 				A30000000000000000000007 /* Sheep.usdz */,
+				A50000000000000000000001 /* YangpacaDiscovery.caf */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -273,6 +276,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B30000000000000000000007 /* Sheep.usdz in Resources */,
+				B50000000000000000000001 /* YangpacaDiscovery.caf in Resources */,
 				B40000000000000000000001 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
