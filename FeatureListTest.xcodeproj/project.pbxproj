@@ -23,7 +23,7 @@
 		B30000000000000000000007 /* Sheep.usdz in Resources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000007 /* Sheep.usdz */; };
 		B40000000000000000000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A40000000000000000000001 /* Assets.xcassets */; };
 		B40000000000000000000002 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A40000000000000000000002 /* Assets.xcassets */; };
-		B50000000000000000000001 /* YangpacaDiscovery.caf in Resources */ = {isa = PBXBuildFile; fileRef = A50000000000000000000001 /* YangpacaDiscovery.caf */; };
+		B70000000000000000000001 /* GlassDoorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A70000000000000000000001 /* GlassDoorView.swift */; };
 		BF0000000000000000000001 /* AffinityDebugControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000001; };
 		BF0000000000000000000002 /* AffinityEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000002; };
 		BF0000000000000000000003 /* AffinityModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000003; };
@@ -79,7 +79,7 @@
 		A30000000000000000000007 /* Sheep.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; path = Sheep.usdz; sourceTree = "<group>"; };
 		A40000000000000000000001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A40000000000000000000002 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
-		A50000000000000000000001 /* YangpacaDiscovery.caf */ = {isa = PBXFileReference; lastKnownFileType = file; path = YangpacaDiscovery.caf; sourceTree = "<group>"; };
+		A70000000000000000000001 /* GlassDoorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlassDoorView.swift; sourceTree = "<group>"; };
 		AF0000000000000000000001 /* AffinityDebugControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Affinity/AffinityDebugControls.swift; sourceTree = "<group>"; };
 		AF0000000000000000000002 /* AffinityEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Affinity/AffinityEngine.swift; sourceTree = "<group>"; };
 		AF0000000000000000000003 /* AffinityModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Affinity/AffinityModels.swift; sourceTree = "<group>"; };
@@ -161,6 +161,7 @@
 				A30000000000000000000004 /* CheckOnMeView.swift */,
 				A30000000000000000000005 /* WelcomeHomeView.swift */,
 				A30000000000000000000006 /* WalkView.swift */,
+				A70000000000000000000001 /* GlassDoorView.swift */,
 			);
 			path = FeatureViews;
 			sourceTree = "<group>";
@@ -297,6 +298,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B30000000000000000000006 /* WalkView.swift in Sources */,
+				B70000000000000000000001 /* GlassDoorView.swift in Sources */,
 				B30000000000000000000005 /* WelcomeHomeView.swift in Sources */,
 				B30000000000000000000004 /* CheckOnMeView.swift in Sources */,
 				B30000000000000000000003 /* PetCamView.swift in Sources */,
