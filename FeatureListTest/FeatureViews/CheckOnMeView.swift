@@ -1,116 +1,143 @@
 import SwiftUI
+import UserNotifications
 
 struct CheckOnMeView: View {
     @StateObject private var activityManager = PetCareActivityManager()
+    @AppStorage("petCareReminderEnabled") private var reminderEnabled = false
 
     var body: some View {
-        VStack(spacing: 28) {
-            Spacer()
-
-            Image("SheepPet")
-                .resizable()
-                .scaledToFit()
-                .frame(height: 180)
-                .accessibilityLabel("양파카")
-
-            VStack(spacing: 8) {
-                Text("같이 놀자!")
-                    .font(.largeTitle.weight(.bold))
-
-                Text("양파카가 먼저 말을 걸 수 있도록\nDynamic Island에 머물게 해 주세요.")
-                    .font(.body)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            }
-
-            if let statusMessage = activityManager.status.message {
-                Label(statusMessage, systemImage: statusIcon)
-                    .font(.footnote)
-                    .foregroundStyle(statusColor)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal)
-                    .accessibilityElement(children: .combine)
-            }
-
+        VStack(spacing: 24) {
             Spacer()
 
             VStack(spacing: 12) {
-                if !activityManager.hasActivity {
-                    if activityManager.supportsScheduling {
-                        Button {
-                            Task { await activityManager.schedule(after: 10) }
-                        } label: {
-                            Label("10초 뒤에 불러줘", systemImage: "bell.badge.fill")
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
-                        .disabled(activityManager.status == .unavailable)
-                    }
-
-                    Button {
-                        Task { await activityManager.startNow() }
-                    } label: {
-                        Label("지금 바로 미리보기", systemImage: "sparkles")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                    .disabled(activityManager.status == .unavailable)
+                Toggle(isOn: reminderBinding) {
+                    Text("5분마다 알림 받기")
+                        .font(.headline)
                 }
+                .padding(.horizontal, 18)
+                .frame(maxWidth: .infinity, minHeight: 58)
+                .background(.background, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
 
-                if activityManager.hasActivity {
-                    Button(activityManager.status.isScheduled ? "예약 취소" : "이제 괜찮아") {
-                        Task { await activityManager.end() }
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
+                Button {
+                    Task { await activityManager.startNow() }
+                } label: {
+                    Text("다이나믹 아일랜드 켜기")
+                        .frame(maxWidth: .infinity)
                 }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .tint(Color(hex: 0xFB731A))
+                .disabled(activityManager.status == .unavailable)
 
-                Text("Dynamic Island가 없는 기기에서는 잠금 화면 Live Activity로 보여요.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
+                Button {
+                    scheduleAfterThreeSeconds()
+                } label: {
+                    Text("3초 뒤에 부르기")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .tint(Color(hex: 0xFB731A))
+                .disabled(activityManager.status == .unavailable)
             }
+
+            Spacer()
         }
-        .padding()
-        .navigationTitle("같이 놀자!")
+        .padding(20)
+        .background(Color(uiColor: .systemGroupedBackground))
+        .navigationTitle("잠깐 봐줘")
         .navigationBarTitleDisplayMode(.inline)
-        .tint(.mint)
-        .background(Color(uiColor: .systemBackground))
+        .tint(Color(hex: 0xFB731A))
     }
 
-    private var statusIcon: String {
-        switch activityManager.status {
-        case .active:
-            "checkmark.circle.fill"
-        case .scheduled:
-            "clock.badge.checkmark.fill"
-        case .failed, .unavailable:
-            "exclamationmark.circle.fill"
-        case .idle:
-            "info.circle"
+    private func scheduleAfterThreeSeconds() {
+        Task {
+            let notificationCenter = UNUserNotificationCenter.current()
+            guard await requestNotificationAuthorization(from: notificationCenter) else { return }
+
+            let content = reminderContent()
+            let request = UNNotificationRequest(
+                identifier: "pet-care-three-second-reminder",
+                content: content,
+                trigger: UNTimeIntervalNotificationTrigger(timeInterval: 3, repeats: false)
+            )
+
+            notificationCenter.removePendingNotificationRequests(withIdentifiers: [request.identifier])
+            try? await notificationCenter.add(request)
         }
     }
 
-    private var statusColor: Color {
-        switch activityManager.status {
-        case .active, .scheduled:
-            .mint
-        case .failed, .unavailable:
-            .orange
-        case .idle:
-            .secondary
+    private var reminderBinding: Binding<Bool> {
+        Binding(
+            get: { reminderEnabled },
+            set: { isEnabled in
+                reminderEnabled = isEnabled
+                Task { await updateReminder(isEnabled) }
+            }
+        )
+    }
+
+    private func updateReminder(_ isEnabled: Bool) async {
+        let notificationCenter = UNUserNotificationCenter.current()
+
+        guard isEnabled else {
+            notificationCenter.removePendingNotificationRequests(withIdentifiers: ["pet-care-five-minute-reminder"])
+            return
         }
+
+        guard await requestNotificationAuthorization(from: notificationCenter) else {
+            reminderEnabled = false
+            return
+        }
+
+        let request = UNNotificationRequest(
+            identifier: "pet-care-five-minute-reminder",
+            content: reminderContent(),
+            trigger: UNTimeIntervalNotificationTrigger(timeInterval: 5 * 60, repeats: true)
+        )
+
+        do {
+            notificationCenter.removePendingNotificationRequests(withIdentifiers: [request.identifier])
+            try await notificationCenter.add(request)
+        } catch {
+            reminderEnabled = false
+        }
+    }
+
+    private func requestNotificationAuthorization(
+        from notificationCenter: UNUserNotificationCenter
+    ) async -> Bool {
+        let settings = await notificationCenter.notificationSettings()
+
+        switch settings.authorizationStatus {
+        case .authorized, .provisional, .ephemeral:
+            return true
+        case .notDetermined:
+            return (try? await notificationCenter.requestAuthorization(options: [.alert, .sound])) ?? false
+        case .denied:
+            return false
+        @unknown default:
+            return false
+        }
+    }
+
+    private func reminderContent() -> UNMutableNotificationContent {
+        let content = UNMutableNotificationContent()
+        content.title = "양파카가 기다리고 있어요"
+        content.body = "같이 놀자!"
+        content.sound = .default
+        return content
     }
 }
 
-private extension PetCareActivityManager.Status {
-    var isScheduled: Bool {
-        if case .scheduled = self {
-            true
-        } else {
-            false
-        }
+private extension Color {
+    init(hex: UInt, opacity: Double = 1) {
+        self.init(
+            .sRGB,
+            red: Double((hex >> 16) & 0xFF) / 255,
+            green: Double((hex >> 8) & 0xFF) / 255,
+            blue: Double(hex & 0xFF) / 255,
+            opacity: opacity
+        )
     }
 }

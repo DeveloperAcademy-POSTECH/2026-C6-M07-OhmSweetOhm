@@ -1,0 +1,13 @@
+{
+  "images" : [
+    {
+      "filename" : "dynamic-island-sheep.png",
+      "idiom" : "universal",
+      "scale" : "1x"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

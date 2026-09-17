@@ -11,156 +11,162 @@ struct PetCareWidgetBundle: WidgetBundle {
 
 struct PetCareLiveActivity: Widget {
     var body: some WidgetConfiguration {
-        ActivityConfiguration(for: PetCareAttributes.self) { context in
-            LockScreenPetCareView(context: context)
-                .activityBackgroundTint(Color(red: 0.02, green: 0.08, blue: 0.20))
+        ActivityConfiguration(for: PetCareAttributes.self) { _ in
+            LockScreenPetCareView()
+                .activityBackgroundTint(Color(hex: 0xFB731A))
                 .activitySystemActionForegroundColor(.white)
                 .widgetURL(URL(string: "featurelisttest://pet-care"))
-        } dynamicIsland: { context in
+        } dynamicIsland: { _ in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.bottom) {
-                    HStack(spacing: 12) {
-                        LiveActivityPetImage(size: 48)
+                    HStack(spacing: 0) {
+                        Text("D+15")
+                            .font(.system(size: 22, weight: .bold, design: .rounded))
+                            .foregroundStyle(Color(hex: 0xFFA040))
+                            .frame(width: 105, alignment: .leading)
+                            .padding(.leading, 18)
 
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(context.state.message)
-                                .font(.headline.weight(.bold))
-                                .foregroundStyle(.white)
-
-                            HStack(spacing: 5) {
-                                Text("\(context.attributes.petName)가 기다린 지")
-                                Text(context.state.startedAt, style: .timer)
-                                    .monospacedDigit()
-                                    .foregroundStyle(.orange)
-                            }
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.white.opacity(0.7))
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-
-                        Image(systemName: "arrow.right.circle.fill")
-                            .font(.title2)
-                            .foregroundStyle(.orange)
-                            .accessibilityLabel("앱에서 양파카 보기")
+                        DynamicIslandSheepView(width: 230)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
                     }
-                    .padding(.vertical, 4)
+                    .frame(height: 64)
+                    .background(.black)
+                    .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
                     .accessibilityElement(children: .combine)
+                    .accessibilityLabel("D 플러스 15, 양파카가 관심을 보이고 있어요")
                 }
             } compactLeading: {
-                CompactPetFaceImage()
+                InterestedEyesView(width: 25)
             } compactTrailing: {
-                ZStack {
-                    Circle()
-                        .fill(.orange)
-
-                    Image(systemName: "arrow.right")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(.white)
-                }
-                .frame(width: 24, height: 24)
-                .accessibilityLabel("앱에서 양파카 보기")
+                HeartInterestView()
             } minimal: {
-                LiveActivityPetImage(size: 22, fillsFrame: true)
+                InterestedEyesView(width: 22)
             }
             .widgetURL(URL(string: "featurelisttest://pet-care"))
-            .keylineTint(.orange)
+            .keylineTint(Color(hex: 0xFB731A))
         }
     }
 }
 
-private struct CompactPetFaceImage: View {
-    @ViewBuilder
-    var body: some View {
-        if #available(iOSApplicationExtension 18.0, *) {
-            Image(.sheepFaceCompact)
-                .renderingMode(.original)
-                .resizable()
-                .interpolation(.high)
-                .antialiased(true)
-                .widgetAccentedRenderingMode(.fullColor)
-                .scaledToFit()
-                .frame(width: 28, height: 28)
-                .clipShape(Circle())
-                .accessibilityLabel("양파카 얼굴")
-        } else {
-            petFace
-                .accessibilityLabel("양파카 얼굴")
-        }
+private struct InterestedEyesView: View {
+    let width: CGFloat
+
+    private var height: CGFloat {
+        width * 130 / 332
     }
 
-    private var petFace: some View {
-        Image(.sheepFaceCompact)
-            .renderingMode(.original)
+    var body: some View {
+        Image("Eyes")
             .resizable()
             .interpolation(.high)
-            .antialiased(true)
             .scaledToFit()
-            .frame(width: 28, height: 28)
-            .clipShape(Circle())
+            .frame(width: width, height: height)
+            .phaseAnimator([0, 1, 2, 3]) { content, phase in
+                content
+                    .scaleEffect(phase == 1 ? 1.04 : 1)
+                    .offset(y: phase == 2 ? -1 : 0)
+                    .rotationEffect(.degrees(phase == 3 ? -2 : 0))
+            } animation: { phase in
+                .easeInOut(duration: phase == 1 ? 0.16 : 0.42)
+            }
+            .accessibilityLabel("관심을 보이는 양파카의 눈")
+    }
+}
+
+private struct HeartInterestView: View {
+    var body: some View {
+        Image(systemName: "heart.fill")
+            .font(.system(size: 15, weight: .bold))
+            .foregroundStyle(Color(hex: 0xFB731A))
+            .phaseAnimator([0, 1]) { content, phase in
+                content.scaleEffect(phase == 1 ? 1.12 : 1)
+            } animation: { _ in
+                .easeInOut(duration: 0.45)
+            }
+            .accessibilityLabel("양파카의 관심")
+    }
+}
+
+private struct DynamicIslandSheepView: View {
+    let width: CGFloat
+
+    private var height: CGFloat {
+        width * 242 / 870
+    }
+
+    var body: some View {
+        Image("DynamicIslandSheep")
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            .frame(width: width, height: height)
+            .phaseAnimator([0, 1, 2]) { content, phase in
+                content
+                    .scaleEffect(phase == 1 ? 1.015 : 1)
+                    .offset(y: phase == 2 ? -1 : 0)
+            } animation: { _ in
+                .easeInOut(duration: 0.5)
+            }
+            .accessibilityLabel("관심을 보이는 양파카")
     }
 }
 
 private struct LockScreenPetCareView: View {
-    let context: ActivityViewContext<PetCareAttributes>
-
     var body: some View {
-        HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("\(context.attributes.petName)가 많이 보고\n싶어 해요!")
-                    .font(.title3.weight(.bold))
-                    .foregroundStyle(.white)
-                    .fixedSize(horizontal: false, vertical: true)
+        ZStack(alignment: .bottomTrailing) {
+            interestGradient
 
-                Text(context.state.message)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color(red: 0.67, green: 0.75, blue: 1.0))
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            NotificationCenterSheepView(width: 288)
+                .offset(x: 6, y: -1)
 
-            ZStack(alignment: .topTrailing) {
-                NotificationPetImage()
-
-                Image(systemName: "heart.fill")
-                    .foregroundStyle(.pink)
-                    .offset(x: 3, y: -3)
-            }
+            Image("Carrot")
+                .resizable()
+                .interpolation(.high)
+                .scaledToFit()
+                .frame(width: 84, height: 74)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .padding(.leading, 28)
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 14)
-        .background(
-            LinearGradient(
-                colors: [
-                    Color(red: 0.01, green: 0.05, blue: 0.14),
-                    Color(red: 0.02, green: 0.28, blue: 0.95)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        )
+        .frame(maxWidth: .infinity)
+        .frame(height: 114)
+        .clipped()
+        .clipShape(RoundedRectangle(cornerRadius: 25, style: .continuous))
         .accessibilityElement(children: .combine)
+        .accessibilityLabel("양파카가 관심을 보이고 있어요")
     }
 }
 
-private struct NotificationPetImage: View {
+private struct NotificationCenterSheepView: View {
+    let width: CGFloat
+
+    private var height: CGFloat {
+        width * 228 / 576
+    }
+
     var body: some View {
-        Image("SheepNotification")
+        Image("NotificationCenterSheep")
             .resizable()
+            .interpolation(.high)
             .scaledToFit()
-            .frame(width: 118, height: 86, alignment: .bottom)
-            .accessibilityLabel("기다리는 양파카")
+            .frame(width: width, height: height)
+            .accessibilityHidden(true)
     }
 }
 
-private struct LiveActivityPetImage: View {
-    let size: CGFloat
-    var fillsFrame = false
+private let interestGradient = LinearGradient(
+    colors: [Color(hex: 0xFB731A), Color(hex: 0xFFA040)],
+    startPoint: .leading,
+    endPoint: .trailing
+)
 
-    var body: some View {
-        Image("sheep-live-activity")
-            .resizable()
-            .aspectRatio(contentMode: fillsFrame ? .fill : .fit)
-            .frame(width: size, height: size)
-            .clipShape(fillsFrame ? AnyShape(Circle()) : AnyShape(Rectangle()))
-            .accessibilityLabel("양파카")
+private extension Color {
+    init(hex: UInt, opacity: Double = 1) {
+        self.init(
+            .sRGB,
+            red: Double((hex >> 16) & 0xFF) / 255,
+            green: Double((hex >> 8) & 0xFF) / 255,
+            blue: Double(hex & 0xFF) / 255,
+            opacity: opacity
+        )
     }
 }
