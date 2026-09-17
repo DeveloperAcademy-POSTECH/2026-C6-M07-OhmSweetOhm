@@ -18,7 +18,8 @@ struct ContentView: View {
         FeatureItem(id: 3, title: "펫캠 (홈캠)"),
         FeatureItem(id: 4, title: "잠깐 봐줘 (Dynamic Island)"),
         FeatureItem(id: 5, title: "주인 반겨주기 (앱 실행)"),
-        FeatureItem(id: 6, title: "산책")
+        FeatureItem(id: 6, title: "산책"),
+        FeatureItem(id: 7, title: "통창 너머 양파카")
     ]
 
     private let columns = [
@@ -71,6 +72,8 @@ struct ContentView: View {
             WelcomeHomeView()
         case 6:
             WalkFeatureView()
+        case 7:
+            GlassDoorView()
         default:
             EmptyView()
         }
