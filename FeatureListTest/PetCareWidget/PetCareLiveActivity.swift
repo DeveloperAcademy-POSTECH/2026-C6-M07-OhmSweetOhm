@@ -10,6 +10,8 @@ struct PetCareWidgetBundle: WidgetBundle {
     }
 }
 
+// MARK: - Pet Care Live Activity
+
 struct PetCareLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: PetCareAttributes.self) { context in
@@ -20,27 +22,65 @@ struct PetCareLiveActivity: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.bottom) {
-                    ExpandedDynamicIslandView(context: context)
+                    HStack(spacing: 12) {
+                        LiveActivityPetImage(size: 48)
+
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(context.state.message)
+                                .font(.headline.weight(.bold))
+                                .foregroundStyle(.white)
+
+                            HStack(spacing: 5) {
+                                Text("\(context.attributes.petName)가 기다린 지")
+
+                                Text(context.state.startedAt, style: .timer)
+                                    .monospacedDigit()
+                                    .foregroundStyle(.orange)
+                            }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white.opacity(0.7))
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                        Image(systemName: "arrow.right.circle.fill")
+                            .font(.title2)
+                            .foregroundStyle(.orange)
+                            .accessibilityLabel("앱에서 양파카 보기")
+                    }
+                    .padding(.vertical, 4)
+                    .accessibilityElement(children: .combine)
                 }
             } compactLeading: {
-                LiveActivityPetImage(size: 24, fillsFrame: true)
+                CompactPetFaceImage()
             } compactTrailing: {
-                Image(systemName: "heart.fill")
-                    .foregroundStyle(.mint)
+                ZStack {
+                    Circle()
+                        .fill(.orange)
+
+                    Image(systemName: "arrow.right")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(.white)
+                }
+                .frame(width: 24, height: 24)
+                .accessibilityLabel("앱에서 양파카 보기")
             } minimal: {
                 LiveActivityPetImage(size: 22, fillsFrame: true)
             }
             .widgetURL(URL(string: "featurelisttest://pet-care"))
-            .keylineTint(.mint)
+            .keylineTint(.orange)
         }
     }
 }
+
+// MARK: - Walk Live Activity
 
 struct WalkLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: WalkActivityAttributes.self) { context in
             WalkLockScreenView(context: context)
-                .activityBackgroundTint(Color(red: 0.03, green: 0.12, blue: 0.10))
+                .activityBackgroundTint(
+                    Color(red: 0.03, green: 0.12, blue: 0.10)
+                )
                 .activitySystemActionForegroundColor(.white)
                 .widgetURL(walkDeepLinkURL(for: context.state))
         } dynamicIsland: { context in
@@ -53,7 +93,9 @@ struct WalkLiveActivity: Widget {
                     .scaleEffect(
                         context.state.isDiscovering
                             ? 1
-                            : compactYangpacaScale(context.state.separationDistance)
+                            : compactYangpacaScale(
+                                context.state.separationDistance
+                            )
                     )
                     .overlay {
                         if context.state.isDiscovering {
@@ -62,29 +104,47 @@ struct WalkLiveActivity: Widget {
                         }
                     }
                     .shadow(
-                        color: context.state.isDiscovering ? .orange.opacity(0.8) : .clear,
+                        color: context.state.isDiscovering
+                            ? .orange.opacity(0.8)
+                            : .clear,
                         radius: 4
                     )
-                    .animation(.easeInOut(duration: 0.6), value: context.state.isDiscovering)
-                    .animation(.easeInOut(duration: 0.8), value: context.state.separationDistance)
+                    .animation(
+                        .easeInOut(duration: 0.6),
+                        value: context.state.isDiscovering
+                    )
+                    .animation(
+                        .easeInOut(duration: 0.8),
+                        value: context.state.separationDistance
+                    )
+
             } compactTrailing: {
                 if context.state.isDiscovering {
                     Text("!!")
                         .font(.headline.bold())
                         .foregroundStyle(.orange)
-                        .transition(.scale.combined(with: .opacity))
+                        .transition(
+                            .scale.combined(with: .opacity)
+                        )
                 } else {
-                    Text(formattedYangpacaDistance(context.state.separationDistance))
-                        .font(.caption2.bold().monospacedDigit())
-                        .foregroundStyle(.mint)
-                        .contentTransition(.numericText())
+                    Text(
+                        formattedYangpacaDistance(
+                            context.state.separationDistance
+                        )
+                    )
+                    .font(.caption2.bold().monospacedDigit())
+                    .foregroundStyle(.mint)
+                    .contentTransition(.numericText())
                 }
+
             } minimal: {
                 LiveActivityPetImage(size: 22, fillsFrame: true)
                     .scaleEffect(
                         context.state.isDiscovering
                             ? 1
-                            : compactYangpacaScale(context.state.separationDistance)
+                            : compactYangpacaScale(
+                                context.state.separationDistance
+                            )
                     )
                     .overlay {
                         if context.state.isDiscovering {
@@ -93,17 +153,29 @@ struct WalkLiveActivity: Widget {
                         }
                     }
                     .shadow(
-                        color: context.state.isDiscovering ? .orange.opacity(0.8) : .clear,
+                        color: context.state.isDiscovering
+                            ? .orange.opacity(0.8)
+                            : .clear,
                         radius: 4
                     )
-                    .animation(.easeInOut(duration: 0.6), value: context.state.isDiscovering)
-                    .animation(.easeInOut(duration: 0.8), value: context.state.separationDistance)
+                    .animation(
+                        .easeInOut(duration: 0.6),
+                        value: context.state.isDiscovering
+                    )
+                    .animation(
+                        .easeInOut(duration: 0.8),
+                        value: context.state.separationDistance
+                    )
             }
             .widgetURL(walkDeepLinkURL(for: context.state))
-            .keylineTint(context.state.isDiscovering ? .orange : .mint)
+            .keylineTint(
+                context.state.isDiscovering ? .orange : .mint
+            )
         }
     }
 }
+
+// MARK: - Walk Expanded Dynamic Island
 
 private struct WalkExpandedDynamicIslandView: View {
     let context: ActivityViewContext<WalkActivityAttributes>
@@ -116,20 +188,28 @@ private struct WalkExpandedDynamicIslandView: View {
                     petSize: 48,
                     titleFont: .headline
                 )
-                .transition(.scale(scale: 0.92).combined(with: .opacity))
+                .transition(
+                    .scale(scale: 0.92)
+                        .combined(with: .opacity)
+                )
             } else {
                 VStack(alignment: .leading, spacing: 5) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    HStack(
+                        alignment: .firstTextBaseline,
+                        spacing: 8
+                    ) {
                         Text("양파카와 산책 중")
                             .font(.headline.bold())
                             .foregroundStyle(.white)
 
                         Spacer(minLength: 4)
 
-                        Text("나와의 거리 \(formattedYangpacaDistance(context.state.separationDistance))")
-                            .font(.caption.bold().monospacedDigit())
-                            .foregroundStyle(.mint)
-                            .contentTransition(.numericText())
+                        Text(
+                            "나와의 거리 \(formattedYangpacaDistance(context.state.separationDistance))"
+                        )
+                        .font(.caption.bold().monospacedDigit())
+                        .foregroundStyle(.mint)
+                        .contentTransition(.numericText())
                     }
 
                     YangpacaDistanceScene(
@@ -145,10 +225,15 @@ private struct WalkExpandedDynamicIslandView: View {
         .padding(.horizontal, 14)
         .padding(.top, 6)
         .padding(.bottom, 8)
-        .animation(.easeOut(duration: 0.6), value: context.state.isDiscovering)
+        .animation(
+            .easeOut(duration: 0.6),
+            value: context.state.isDiscovering
+        )
         .accessibilityElement(children: .combine)
     }
 }
+
+// MARK: - Walk Lock Screen
 
 private struct WalkLockScreenView: View {
     let context: ActivityViewContext<WalkActivityAttributes>
@@ -161,20 +246,28 @@ private struct WalkLockScreenView: View {
                     petSize: 66,
                     titleFont: .headline
                 )
-                .transition(.scale(scale: 0.92).combined(with: .opacity))
+                .transition(
+                    .scale(scale: 0.92)
+                        .combined(with: .opacity)
+                )
             } else {
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    HStack(
+                        alignment: .firstTextBaseline,
+                        spacing: 8
+                    ) {
                         Text("양파카와 산책 중")
                             .font(.headline.bold())
                             .foregroundStyle(.white)
 
                         Spacer(minLength: 4)
 
-                        Text("나와의 거리 \(formattedYangpacaDistance(context.state.separationDistance))")
-                            .font(.subheadline.bold().monospacedDigit())
-                            .foregroundStyle(.mint)
-                            .contentTransition(.numericText())
+                        Text(
+                            "나와의 거리 \(formattedYangpacaDistance(context.state.separationDistance))"
+                        )
+                        .font(.subheadline.bold().monospacedDigit())
+                        .foregroundStyle(.mint)
+                        .contentTransition(.numericText())
                     }
 
                     YangpacaDistanceScene(
@@ -189,11 +282,16 @@ private struct WalkLockScreenView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .animation(.easeOut(duration: 0.6), value: context.state.isDiscovering)
+        .animation(
+            .easeOut(duration: 0.6),
+            value: context.state.isDiscovering
+        )
         .widgetURL(walkDeepLinkURL(for: context.state))
         .accessibilityElement(children: .combine)
     }
 }
+
+// MARK: - Discovery Scene
 
 private struct YangpacaDiscoveryScene: View {
     let height: CGFloat
@@ -202,7 +300,10 @@ private struct YangpacaDiscoveryScene: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            HStack(
+                alignment: .firstTextBaseline,
+                spacing: 8
+            ) {
                 Text("양파카가 뭔가 발견했어요!")
                     .font(titleFont.bold())
                     .foregroundStyle(.white)
@@ -227,21 +328,40 @@ private struct YangpacaDiscoveryScene: View {
 
                 Circle()
                     .fill(Color.orange.opacity(0.16))
-                    .frame(width: petSize * 1.15, height: petSize * 1.15)
+                    .frame(
+                        width: petSize * 1.15,
+                        height: petSize * 1.15
+                    )
 
                 Circle()
-                    .stroke(Color.orange.opacity(0.55), lineWidth: 2)
-                    .frame(width: petSize * 1.32, height: petSize * 1.32)
+                    .stroke(
+                        Color.orange.opacity(0.55),
+                        lineWidth: 2
+                    )
+                    .frame(
+                        width: petSize * 1.32,
+                        height: petSize * 1.32
+                    )
 
                 LiveActivityPetImage(size: petSize)
-                    .shadow(color: .orange.opacity(0.65), radius: 7)
+                    .shadow(
+                        color: .orange.opacity(0.65),
+                        radius: 7
+                    )
             }
             .frame(maxWidth: .infinity)
             .frame(height: height)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: 12,
+                    style: .continuous
+                )
+            )
         }
     }
 }
+
+// MARK: - Distance Scene
 
 private struct YangpacaDistanceScene: View {
     let distance: Double
@@ -254,10 +374,21 @@ private struct YangpacaDistanceScene: View {
     var body: some View {
         GeometryReader { proxy in
             let progress = yangpacaDistanceProgress(distance)
-            let currentPetSize = nearPetSize + (farPetSize - nearPetSize) * progress
+
+            let currentPetSize =
+                nearPetSize
+                + (farPetSize - nearPetSize) * progress
+
             let startX = nearPetSize / 2
-            let endX = max(startX, proxy.size.width - farPetSize / 2)
-            let petX = startX + (endX - startX) * progress
+
+            let endX = max(
+                startX,
+                proxy.size.width - farPetSize / 2
+            )
+
+            let petX =
+                startX
+                + (endX - startX) * progress
 
             ZStack(alignment: .bottomLeading) {
                 LinearGradient(
@@ -270,34 +401,76 @@ private struct YangpacaDistanceScene: View {
                     endPoint: .trailing
                 )
 
-                ForEach(0..<footprintCount, id: \.self) { index in
-                    let footprintProgress = CGFloat(index + 1) / CGFloat(footprintCount + 1)
-                    let footprintX = startX + (endX - startX) * footprintProgress
-                    let isVisible = progress > footprintProgress
+                ForEach(
+                    0..<footprintCount,
+                    id: \.self
+                ) { index in
+
+                    let footprintProgress =
+                        CGFloat(index + 1)
+                        / CGFloat(footprintCount + 1)
+
+                    let footprintX =
+                        startX
+                        + (endX - startX)
+                        * footprintProgress
+
+                    let isVisible =
+                        progress > footprintProgress
 
                     YangpacaFootprint()
-                        .rotationEffect(.degrees(index.isMultiple(of: 2) ? -10 : 10))
+                        .rotationEffect(
+                            .degrees(
+                                index.isMultiple(of: 2)
+                                    ? -10
+                                    : 10
+                            )
+                        )
                         .position(
                             x: footprintX,
-                            y: proxy.size.height - 7 - CGFloat(index % 2) * 3
+                            y: proxy.size.height
+                                - 7
+                                - CGFloat(index % 2) * 3
                         )
-                        .opacity(isVisible ? 0.28 : 0)
-                        .scaleEffect(0.72 + footprintProgress * 0.28)
+                        .opacity(
+                            isVisible ? 0.28 : 0
+                        )
+                        .scaleEffect(
+                            0.72
+                            + footprintProgress * 0.28
+                        )
                 }
 
-                LiveActivityPetImage(size: currentPetSize)
-                    .position(
-                        x: petX,
-                        y: proxy.size.height - currentPetSize / 2
-                    )
-                    .shadow(color: .black.opacity(0.28), radius: 4, y: 3)
+                LiveActivityPetImage(
+                    size: currentPetSize
+                )
+                .position(
+                    x: petX,
+                    y: proxy.size.height
+                        - currentPetSize / 2
+                )
+                .shadow(
+                    color: .black.opacity(0.28),
+                    radius: 4,
+                    y: 3
+                )
             }
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .animation(.easeInOut(duration: 0.85), value: distance)
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: 12,
+                    style: .continuous
+                )
+            )
+            .animation(
+                .easeInOut(duration: 0.85),
+                value: distance
+            )
         }
         .frame(height: height)
     }
 }
+
+// MARK: - Footprint
 
 private struct YangpacaFootprint: View {
     var body: some View {
@@ -310,69 +483,77 @@ private struct YangpacaFootprint: View {
     }
 }
 
+// MARK: - Walk Helpers
+
 private func walkDeepLinkURL(
     for state: WalkActivityAttributes.ContentState
 ) -> URL? {
-    let source = state.needsAttention ? "liveActivity" : "open"
-    return URL(string: "featurelisttest://walk?action=\(source)")
+    let source =
+        state.needsAttention
+        ? "liveActivity"
+        : "open"
+
+    return URL(
+        string: "featurelisttest://walk?action=\(source)"
+    )
 }
 
-private func formattedYangpacaDistance(_ distance: Double) -> String {
+private func formattedYangpacaDistance(
+    _ distance: Double
+) -> String {
     "\(Int(max(0, distance).rounded()))m"
 }
 
-private func yangpacaDistanceProgress(_ distance: Double) -> CGFloat {
-    CGFloat(min(max(distance, 0), 30) / 30)
+private func yangpacaDistanceProgress(
+    _ distance: Double
+) -> CGFloat {
+    CGFloat(
+        min(max(distance, 0), 30) / 30
+    )
 }
 
-private func compactYangpacaScale(_ distance: Double) -> CGFloat {
-    1 - yangpacaDistanceProgress(distance) * 0.35
+private func compactYangpacaScale(
+    _ distance: Double
+) -> CGFloat {
+    1
+    - yangpacaDistanceProgress(distance)
+    * 0.35
 }
 
-private struct ExpandedDynamicIslandView: View {
-    let context: ActivityViewContext<PetCareAttributes>
+// MARK: - Pet Care Supporting Views
 
+private struct CompactPetFaceImage: View {
+    @ViewBuilder
     var body: some View {
-        HStack(alignment: .bottom, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(context.attributes.petName)가 기다린 지")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.72))
-
-                Text(context.state.startedAt, style: .timer)
-                    .font(.title2.weight(.bold).monospacedDigit())
-                    .foregroundStyle(.white)
-                    .contentTransition(.numericText())
-
-                Text(context.state.message)
-                    .font(.headline.weight(.bold))
-                    .foregroundStyle(.white)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            ZStack(alignment: .topTrailing) {
-                LiveActivityPetImage(size: 76)
-
-                Image(systemName: "heart.fill")
-                    .font(.caption)
-                    .foregroundStyle(.pink)
-                    .offset(x: 2, y: -2)
-            }
+        if #available(
+            iOSApplicationExtension 18.0,
+            *
+        ) {
+            Image(.sheepFaceCompact)
+                .renderingMode(.original)
+                .resizable()
+                .interpolation(.high)
+                .antialiased(true)
+                .widgetAccentedRenderingMode(.fullColor)
+                .scaledToFit()
+                .frame(width: 28, height: 28)
+                .clipShape(Circle())
+                .accessibilityLabel("양파카 얼굴")
+        } else {
+            petFace
+                .accessibilityLabel("양파카 얼굴")
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(
-            LinearGradient(
-                colors: [
-                    Color(red: 0.01, green: 0.06, blue: 0.16),
-                    Color(red: 0.02, green: 0.25, blue: 0.92)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ),
-            in: RoundedRectangle(cornerRadius: 20, style: .continuous)
-        )
-        .accessibilityElement(children: .combine)
+    }
+
+    private var petFace: some View {
+        Image(.sheepFaceCompact)
+            .renderingMode(.original)
+            .resizable()
+            .interpolation(.high)
+            .antialiased(true)
+            .scaledToFit()
+            .frame(width: 28, height: 28)
+            .clipShape(Circle())
     }
 }
 
@@ -381,20 +562,39 @@ private struct LockScreenPetCareView: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("\(context.attributes.petName)가 많이 보고\n싶어 해요!")
-                    .font(.title3.weight(.bold))
-                    .foregroundStyle(.white)
-                    .fixedSize(horizontal: false, vertical: true)
+            VStack(
+                alignment: .leading,
+                spacing: 6
+            ) {
+                Text(
+                    "\(context.attributes.petName)가 많이 보고\n싶어 해요!"
+                )
+                .font(.title3.weight(.bold))
+                .foregroundStyle(.white)
+                .fixedSize(
+                    horizontal: false,
+                    vertical: true
+                )
 
                 Text(context.state.message)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color(red: 0.67, green: 0.75, blue: 1.0))
+                    .font(
+                        .subheadline.weight(.semibold)
+                    )
+                    .foregroundStyle(
+                        Color(
+                            red: 0.67,
+                            green: 0.75,
+                            blue: 1.0
+                        )
+                    )
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(
+                maxWidth: .infinity,
+                alignment: .leading
+            )
 
             ZStack(alignment: .topTrailing) {
-                LiveActivityPetImage(size: 88)
+                NotificationPetImage()
 
                 Image(systemName: "heart.fill")
                     .foregroundStyle(.pink)
@@ -406,27 +606,67 @@ private struct LockScreenPetCareView: View {
         .background(
             LinearGradient(
                 colors: [
-                    Color(red: 0.01, green: 0.05, blue: 0.14),
-                    Color(red: 0.02, green: 0.28, blue: 0.95)
+                    Color(
+                        red: 0.01,
+                        green: 0.05,
+                        blue: 0.14
+                    ),
+                    Color(
+                        red: 0.02,
+                        green: 0.28,
+                        blue: 0.95
+                    )
                 ],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
         )
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(
+            children: .combine
+        )
     }
 }
+
+private struct NotificationPetImage: View {
+    var body: some View {
+        Image("SheepNotification")
+            .resizable()
+            .scaledToFit()
+            .frame(
+                width: 118,
+                height: 86,
+                alignment: .bottom
+            )
+            .accessibilityLabel(
+                "기다리는 양파카"
+            )
+    }
+}
+
+// MARK: - Shared Pet Image
 
 private struct LiveActivityPetImage: View {
     let size: CGFloat
     var fillsFrame = false
 
     var body: some View {
-        Image("SheepLiveActivity")
+        Image("sheep-live-activity")
             .resizable()
-            .aspectRatio(contentMode: fillsFrame ? .fill : .fit)
-            .frame(width: size, height: size)
-            .clipShape(fillsFrame ? AnyShape(Circle()) : AnyShape(Rectangle()))
+            .aspectRatio(
+                contentMode:
+                    fillsFrame
+                    ? .fill
+                    : .fit
+            )
+            .frame(
+                width: size,
+                height: size
+            )
+            .clipShape(
+                fillsFrame
+                ? AnyShape(Circle())
+                : AnyShape(Rectangle())
+            )
             .accessibilityLabel("양파카")
     }
 }
