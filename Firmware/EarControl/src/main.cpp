@@ -17,8 +17,25 @@ static const char *SERVICE_UUID =
 static const char *ANGLE_CHARACTERISTIC_UUID =
     "12345678-1234-1234-1234-1234567890AC";
 
+static constexpr uint8_t DELAY_GESTURE_COMMAND = 181;
+static constexpr uint8_t NON_BLOCKING_GESTURE_COMMAND = 182;
+
 Servo servo;
 BLECharacteristic *angleCharacteristic;
+
+volatile bool shouldPlayDelayGesture = false;
+volatile bool shouldPlayWelcomeGesture = false;
+
+const uint8_t welcomeAngles[] = {50, 90, 50, 90};
+const size_t welcomeAngleCount =
+    sizeof(welcomeAngles) / sizeof(welcomeAngles[0]);
+const unsigned long servoMoveInterval = 15;
+
+uint8_t currentAngle = 90;
+uint8_t targetAngle = 90;
+size_t nextWelcomeAngleIndex = 0;
+bool isWelcomeGesturePlaying = false;
+unsigned long lastServoMoveTime = 0;
 
 void setServoAngle(uint8_t angle) {
     if (angle > 180) {
@@ -26,11 +43,69 @@ void setServoAngle(uint8_t angle) {
     }
 
     servo.write(angle);
+    currentAngle = angle;
+    targetAngle = angle;
+    isWelcomeGesturePlaying = false;
 
     Serial.printf(
         "Servo angle: %d degrees\n",
         angle
     );
+}
+
+void playDelayGesture() {
+    Serial.println("Playing delay() gesture");
+
+    setServoAngle(50);
+    delay(200);
+
+    setServoAngle(90);
+    delay(200);
+
+    setServoAngle(50);
+    delay(200);
+
+    setServoAngle(90);
+}
+
+void startWelcomeGesture() {
+    Serial.println("Starting non-blocking gesture");
+
+    nextWelcomeAngleIndex = 0;
+    isWelcomeGesturePlaying = true;
+    targetAngle = welcomeAngles[nextWelcomeAngleIndex++];
+}
+
+void updateEarMotion() {
+    if (!isWelcomeGesturePlaying) {
+        return;
+    }
+
+    unsigned long now = millis();
+    if (now - lastServoMoveTime < servoMoveInterval) {
+        return;
+    }
+
+    lastServoMoveTime = now;
+
+    if (currentAngle < targetAngle) {
+        currentAngle++;
+        servo.write(currentAngle);
+    } else if (currentAngle > targetAngle) {
+        currentAngle--;
+        servo.write(currentAngle);
+    }
+
+    if (currentAngle != targetAngle) {
+        return;
+    }
+
+    if (nextWelcomeAngleIndex < welcomeAngleCount) {
+        targetAngle = welcomeAngles[nextWelcomeAngleIndex++];
+    } else {
+        isWelcomeGesturePlaying = false;
+        Serial.println("Non-blocking gesture complete");
+    }
 }
 
 class AngleCallbacks : public BLECharacteristicCallbacks {
@@ -43,14 +118,24 @@ class AngleCallbacks : public BLECharacteristicCallbacks {
             return;
         }
 
-        uint8_t angle = static_cast<uint8_t>(value[0]);
+        uint8_t command = static_cast<uint8_t>(value[0]);
 
-        if (angle > 180) {
-            Serial.println("Angle must be 0...180");
+        if (command == DELAY_GESTURE_COMMAND) {
+            shouldPlayDelayGesture = true;
             return;
         }
 
-        setServoAngle(angle);
+        if (command == NON_BLOCKING_GESTURE_COMMAND) {
+            shouldPlayWelcomeGesture = true;
+            return;
+        }
+
+        if (command > 180) {
+            Serial.println("Unknown servo command");
+            return;
+        }
+
+        setServoAngle(command);
     }
 };
 
@@ -113,5 +198,16 @@ void setup() {
 }
 
 void loop() {
-    delay(10);
+    if (shouldPlayDelayGesture) {
+        shouldPlayDelayGesture = false;
+        playDelayGesture();
+    }
+
+    if (shouldPlayWelcomeGesture) {
+        shouldPlayWelcomeGesture = false;
+        startWelcomeGesture();
+    }
+
+    updateEarMotion();
+    delay(1);
 }

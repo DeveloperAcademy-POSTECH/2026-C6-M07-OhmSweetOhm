@@ -54,6 +54,31 @@ struct EarControlView: View {
             }
             .buttonStyle(.borderedProminent)
 
+            VStack(spacing: 12) {
+                Button {
+                    ble.playDelayGesture()
+                } label: {
+                    Label(
+                        "delay() 방식 테스트",
+                        systemImage: "pause.circle"
+                    )
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+
+                Button {
+                    ble.playNonBlockingGesture()
+                } label: {
+                    Label(
+                        "updateEarMotion() 방식 테스트",
+                        systemImage: "arrow.triangle.2.circlepath"
+                    )
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+            }
+            .disabled(!ble.isConnected)
+
             Spacer()
         }
         .padding(24)

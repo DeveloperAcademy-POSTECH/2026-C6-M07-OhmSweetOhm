@@ -10,6 +10,11 @@ import CoreBluetooth
 import Combine
 
 final class EarControlBLEManager: NSObject, ObservableObject {
+    private enum Command: UInt8 {
+        case delayGesture = 181
+        case nonBlockingGesture = 182
+    }
+
     static let serviceUUID = CBUUID(
         string: "12345678-1234-1234-1234-1234567890AB"
     )
@@ -91,6 +96,48 @@ final class EarControlBLEManager: NSObject, ObservableObject {
             deadline: .now() + (minimumInterval - elapsed),
             execute: work
         )
+    }
+
+    func playDelayGesture() {
+        send(
+            command: .delayGesture,
+            statusText: "delay() 방식 실행 중"
+        )
+    }
+
+    func playNonBlockingGesture() {
+        send(
+            command: .nonBlockingGesture,
+            statusText: "updateEarMotion() 방식 실행 중"
+        )
+    }
+
+    private func send(command: Command, statusText: String) {
+        guard
+            isConnected,
+            let characteristic = angleCharacteristic,
+            let peripheral = servoPeripheral
+        else {
+            status = "먼저 OhmServo를 연결해주세요"
+            return
+        }
+
+        pendingAngle = nil
+        scheduledSend?.cancel()
+        scheduledSend = nil
+
+        let writeType: CBCharacteristicWriteType =
+            characteristic.properties.contains(.writeWithoutResponse)
+            ? .withoutResponse
+            : .withResponse
+
+        peripheral.writeValue(
+            Data([command.rawValue]),
+            for: characteristic,
+            type: writeType
+        )
+
+        status = statusText
     }
 
     private func flushPendingAngle() {
