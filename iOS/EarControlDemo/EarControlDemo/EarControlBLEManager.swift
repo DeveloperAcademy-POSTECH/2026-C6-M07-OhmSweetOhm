@@ -9,25 +9,95 @@ import Foundation
 import CoreBluetooth
 import Combine
 
+enum EarEmotionCommand: UInt8, CaseIterable, Identifiable {
+    case idle = 0
+    case greeting = 1
+    case happy = 2
+    case surprised = 3
+    case questioned = 4
+    case disappointed = 5
+    case angry = 6
+
+    var id: UInt8 {
+        rawValue
+    }
+
+    var title: String {
+        switch self {
+        case .idle:
+            return "기본"
+
+        case .greeting:
+            return "반가움"
+
+        case .happy:
+            return "행복"
+
+        case .surprised:
+            return "놀람"
+
+        case .questioned:
+            return "궁금"
+
+        case .disappointed:
+            return "실망"
+
+        case .angry:
+            return "화남"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .idle:
+            return "circle"
+
+        case .greeting:
+            return "hand.wave"
+
+        case .happy:
+            return "face.smiling"
+
+        case .surprised:
+            return "exclamationmark"
+
+        case .questioned:
+            return "questionmark"
+
+        case .disappointed:
+            return "cloud.rain"
+
+        case .angry:
+            return "flame"
+        }
+    }
+}
+
 final class EarControlBLEManager: NSObject, ObservableObject {
     static let serviceUUID = CBUUID(
         string: "12345678-1234-1234-1234-1234567890AB"
     )
 
-    static let angleUUID = CBUUID(
+    // 펌웨어의 EMOTION_CHARACTERISTIC_UUID와 동일해야 합니다.
+    static let emotionUUID = CBUUID(
         string: "12345678-1234-1234-1234-1234567890AC"
     )
 
-    @Published private(set) var status = "Bluetooth 준비 중"
-    @Published private(set) var isConnected = false
+    @Published private(set) var status =
+        "Bluetooth 준비 중"
+
+    @Published private(set) var isConnected =
+        false
+
+    @Published private(set) var lastSentEmotion:
+        EarEmotionCommand?
 
     private var central: CBCentralManager!
-    private var servoPeripheral: CBPeripheral?
-    private var angleCharacteristic: CBCharacteristic?
 
-    private var pendingAngle: UInt8?
-    private var lastSendTime = Date.distantPast
-    private var scheduledSend: DispatchWorkItem?
+    private var servoPeripheral: CBPeripheral?
+
+    private var emotionCharacteristic:
+        CBCharacteristic?
 
     override init() {
         super.init()
@@ -44,74 +114,54 @@ final class EarControlBLEManager: NSObject, ObservableObject {
             return
         }
 
+        central.stopScan()
+
         if let peripheral = servoPeripheral {
-            central.cancelPeripheralConnection(peripheral)
+            central.cancelPeripheralConnection(
+                peripheral
+            )
         }
 
         servoPeripheral = nil
-        angleCharacteristic = nil
+        emotionCharacteristic = nil
+
         isConnected = false
+        lastSentEmotion = nil
 
         status = "OhmServo 검색 중..."
 
         central.scanForPeripherals(
             withServices: [Self.serviceUUID],
             options: [
-                CBCentralManagerScanOptionAllowDuplicatesKey: false
+                CBCentralManagerScanOptionAllowDuplicatesKey:
+                    false
             ]
         )
     }
 
-    func send(angle: UInt8) {
-        pendingAngle = angle
-
-        guard isConnected, angleCharacteristic != nil else {
-            return
-        }
-
-        let elapsed = Date().timeIntervalSince(lastSendTime)
-        let minimumInterval = 0.05 // 50ms
-
-        if elapsed >= minimumInterval {
-            flushPendingAngle()
-            return
-        }
-
-        guard scheduledSend == nil else {
-            return
-        }
-
-        let work = DispatchWorkItem { [weak self] in
-            self?.flushPendingAngle()
-        }
-
-        scheduledSend = work
-
-        DispatchQueue.main.asyncAfter(
-            deadline: .now() + (minimumInterval - elapsed),
-            execute: work
-        )
-    }
-
-    private func flushPendingAngle() {
-        scheduledSend = nil
-
+    func send(
+        emotion: EarEmotionCommand
+    ) {
         guard
             isConnected,
-            let characteristic = angleCharacteristic,
-            let angle = pendingAngle,
-            let peripheral = servoPeripheral
+            let peripheral = servoPeripheral,
+            let characteristic =
+                emotionCharacteristic
         else {
+            status = "OhmServo가 연결되지 않았습니다"
             return
         }
 
-        pendingAngle = nil
-        lastSendTime = Date()
+        // 감정 enum의 rawValue 한 바이트를 전송합니다.
+        let data = Data([
+            emotion.rawValue
+        ])
 
-        let data = Data([angle])
-
-        let writeType: CBCharacteristicWriteType =
-            characteristic.properties.contains(.writeWithoutResponse)
+        let writeType:
+            CBCharacteristicWriteType =
+            characteristic.properties.contains(
+                .writeWithoutResponse
+            )
             ? .withoutResponse
             : .withResponse
 
@@ -121,27 +171,38 @@ final class EarControlBLEManager: NSObject, ObservableObject {
             type: writeType
         )
 
-        status = "연결됨 · \(angle)°"
+        lastSentEmotion = emotion
+
+        status =
+            "연결됨 · \(emotion.title)"
     }
 }
 
-extension EarControlBLEManager: CBCentralManagerDelegate {
-    func centralManagerDidUpdateState(_ central: CBCentralManager) {
+extension EarControlBLEManager:
+    CBCentralManagerDelegate {
+
+    func centralManagerDidUpdateState(
+        _ central: CBCentralManager
+    ) {
         switch central.state {
         case .poweredOn:
             scanAndConnect()
 
         case .poweredOff:
-            status = "Bluetooth가 꺼져 있습니다"
+            status =
+                "Bluetooth가 꺼져 있습니다"
 
         case .unauthorized:
-            status = "Bluetooth 권한이 필요합니다"
+            status =
+                "Bluetooth 권한이 필요합니다"
 
         case .unsupported:
-            status = "이 기기에서는 Bluetooth LE를 지원하지 않습니다"
+            status =
+                "이 기기는 Bluetooth LE를 지원하지 않습니다"
 
         default:
-            status = "Bluetooth 준비 중..."
+            status =
+                "Bluetooth 준비 중..."
         }
     }
 
@@ -157,6 +218,7 @@ extension EarControlBLEManager: CBCentralManagerDelegate {
         peripheral.delegate = self
 
         status = "OhmServo 연결 중..."
+
         central.connect(peripheral)
     }
 
@@ -165,7 +227,10 @@ extension EarControlBLEManager: CBCentralManagerDelegate {
         didConnect peripheral: CBPeripheral
     ) {
         status = "서비스 확인 중..."
-        peripheral.discoverServices([Self.serviceUUID])
+
+        peripheral.discoverServices([
+            Self.serviceUUID
+        ])
     }
 
     func centralManager(
@@ -173,71 +238,95 @@ extension EarControlBLEManager: CBCentralManagerDelegate {
         didFailToConnect peripheral: CBPeripheral,
         error: Error?
     ) {
+        isConnected = false
         status = "연결 실패 — 다시 검색합니다"
+
         scanAndConnect()
     }
 
     func centralManager(
         _ central: CBCentralManager,
-        didDisconnectPeripheral peripheral: CBPeripheral,
+        didDisconnectPeripheral peripheral:
+            CBPeripheral,
         error: Error?
     ) {
         isConnected = false
-        angleCharacteristic = nil
+
+        emotionCharacteristic = nil
+        lastSentEmotion = nil
+
         status = "연결이 끊겼습니다"
     }
 }
 
-extension EarControlBLEManager: CBPeripheralDelegate {
+extension EarControlBLEManager:
+    CBPeripheralDelegate {
+
     func peripheral(
         _ peripheral: CBPeripheral,
         didDiscoverServices error: Error?
     ) {
         guard
             error == nil,
-            let service = peripheral.services?.first(
-                where: { $0.uuid == Self.serviceUUID }
-            )
+            let service =
+                peripheral.services?.first(
+                    where: {
+                        $0.uuid ==
+                            Self.serviceUUID
+                    }
+                )
         else {
-            status = "OhmServo 서비스를 찾지 못했습니다"
+            status =
+                "OhmServo 서비스를 찾지 못했습니다"
             return
         }
 
         peripheral.discoverCharacteristics(
-            [Self.angleUUID],
+            [Self.emotionUUID],
             for: service
         )
     }
 
     func peripheral(
         _ peripheral: CBPeripheral,
-        didDiscoverCharacteristicsFor service: CBService,
+        didDiscoverCharacteristicsFor service:
+            CBService,
         error: Error?
     ) {
         guard
             error == nil,
-            let characteristic = service.characteristics?.first(
-                where: { $0.uuid == Self.angleUUID }
-            )
+            let characteristic =
+                service.characteristics?.first(
+                    where: {
+                        $0.uuid ==
+                            Self.emotionUUID
+                    }
+                )
         else {
-            status = "각도 제어 특성을 찾지 못했습니다"
+            status =
+                "감정 제어 특성을 찾지 못했습니다"
             return
         }
 
-        angleCharacteristic = characteristic
-        isConnected = true
-        status = "연결됨 · 90°"
+        emotionCharacteristic =
+            characteristic
 
-        send(angle: 90)
+        isConnected = true
+        status = "연결됨"
+
+        // 연결이 완료되면 자동으로 반기는 동작을 실행합니다.
+        send(emotion: .greeting)
     }
 
     func peripheral(
         _ peripheral: CBPeripheral,
-        didWriteValueFor characteristic: CBCharacteristic,
+        didWriteValueFor characteristic:
+            CBCharacteristic,
         error: Error?
     ) {
-        if error != nil {
-            status = "각도 전송 실패"
+        if let error {
+            status =
+                "감정 전송 실패: \(error.localizedDescription)"
         }
     }
 }

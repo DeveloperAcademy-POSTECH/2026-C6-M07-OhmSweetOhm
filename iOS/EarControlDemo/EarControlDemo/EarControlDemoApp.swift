@@ -11,7 +11,9 @@ import SwiftUI
 struct EarControlDemoApp: App {
     var body: some Scene {
         WindowGroup {
-            EarControlView()
+            NavigationStack {
+                EarControlView()
+            }
         }
     }
 }
