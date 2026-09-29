@@ -2,6 +2,8 @@ import SwiftUI
 
 struct OSOHomeView: View {
     @StateObject private var viewModel = OSOHomeViewModel()
+    @State private var isGuideBookPresented = false
+    @State private var isSettingsPresented = false
 
     var body: some View {
         ZStack {
@@ -42,13 +44,21 @@ struct OSOHomeView: View {
             .ignoresSafeArea(.container, edges: .all)
 
             homeHUD
+
+            if isGuideBookPresented {
+                OSOHomeGuideBookOverlay {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        isGuideBookPresented = false
+                    }
+                }
+                .transition(.opacity)
+                .zIndex(10)
+            }
         }
-        .background(Color(red: 0.77, green: 0.28, blue: 0.06).ignoresSafeArea())
-        .onAppear {
-            viewModel.startAutonomousHomeLife()
-        }
-        .onDisappear {
-            viewModel.stopAutonomousHomeLife()
+        .background(OSOColors.Orange.deep.ignoresSafeArea())
+        .toolbar(.hidden, for: .navigationBar)
+        .navigationDestination(isPresented: $isSettingsPresented) {
+            OSOSettingsView()
         }
         .fullScreenCover(isPresented: $viewModel.isARModePresented) {
             OSOARContainerView()
@@ -63,11 +73,7 @@ struct OSOHomeView: View {
             OSOHomeWorldView(
                 worldSize: worldSize,
                 landmarks: viewModel.landmarks,
-                yampacaWorldPosition: viewModel.yampacaWorldPosition,
-                currentActivity: viewModel.currentActivity,
-                yampacaMovementDuration: viewModel.yampacaMovementDuration,
                 doorInteractionArea: viewModel.doorInteractionArea,
-                onYampacaPositionChanged: viewModel.updateYampacaPosition,
                 onEnterARMode: viewModel.enterARMode
             )
             .background {
@@ -96,49 +102,24 @@ struct OSOHomeView: View {
 
     @ViewBuilder
     private var homeHUD: some View {
-        if let nearbyLandmark = viewModel.nearbyLandmark {
-            VStack {
-                OSOHomeLandmarkInfoView(landmark: nearbyLandmark)
-                    .padding(.top, 12)
-                Spacer()
-            }
-            .padding(.horizontal, OSOHomeDesignTokens.hudEdgePadding)
-            .allowsHitTesting(false)
-        }
-
-        if viewModel.isDirectionGuideEnabled {
-            OSOHomeDirectionGuideView(
-                leftLandmark: viewModel.nearestLeftLandmark,
-                rightLandmark: viewModel.nearestRightLandmark
-            )
-        }
-
         VStack {
-            Spacer()
             HStack {
                 Spacer()
-                Button(action: viewModel.toggleDirectionGuide) {
-                    OSODirectionSignIcon()
-                        .padding(11)
-                        .background(
-                            viewModel.isDirectionGuideEnabled
-                                ? AnyShapeStyle(Color.orange.opacity(0.9))
-                                : AnyShapeStyle(.regularMaterial),
-                            in: Circle()
-                        )
-                }
-                .buttonStyle(.plain)
-                .frame(width: 58, height: 58)
-                .contentShape(Circle())
-                .shadow(color: .black.opacity(0.22), radius: 8, y: 3)
-                .accessibilityLabel(
-                    viewModel.isDirectionGuideEnabled
-                        ? "방향 안내 끄기"
-                        : "방향 안내 켜기"
+                OSOHomeTopMenuView(
+                    onBookTapped: {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            isGuideBookPresented = true
+                        }
+                    },
+                    onSettingsTapped: {
+                        isSettingsPresented = true
+                    }
                 )
             }
+            Spacer()
         }
-        .padding(OSOHomeDesignTokens.hudEdgePadding)
+        .safeAreaPadding(.top, OSOHomeDesignTokens.topMenuTopPadding)
+        .padding(.trailing, OSOHomeDesignTokens.hudEdgePadding)
     }
 }
 

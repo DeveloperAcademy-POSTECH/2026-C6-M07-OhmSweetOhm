@@ -9,6 +9,10 @@ import SwiftUI
 
 @main
 struct OhmSweetOhmApp: App {
+    init() {
+        OSOAppPreferences.prepareDefaults()
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView()
