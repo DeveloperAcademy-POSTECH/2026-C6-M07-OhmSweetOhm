@@ -3,11 +3,7 @@ import SwiftUI
 struct OSOHomeWorldView: View {
     let worldSize: CGSize
     let landmarks: [OSOHomeLandmark]
-    let yampacaWorldPosition: OSONormalizedPoint
-    let currentActivity: OSOHomeActivity
-    let yampacaMovementDuration: Double
     let doorInteractionArea: OSONormalizedRect
-    let onYampacaPositionChanged: (OSONormalizedPoint) -> Void
     let onEnterARMode: () -> Void
 
     var body: some View {
@@ -23,8 +19,6 @@ struct OSOHomeWorldView: View {
                     .position(landmark.normalizedPosition.rendered(in: worldSize))
             }
 
-            yampacaCharacter
-
             OSOHomeDoorInteractionView(onEnterARMode: onEnterARMode)
                 .frame(
                     width: doorInteractionArea.rendered(in: worldSize).width,
@@ -38,39 +32,6 @@ struct OSOHomeWorldView: View {
         .frame(width: worldSize.width, height: worldSize.height)
         .coordinateSpace(name: OSOHomeCoordinateSpace.world)
         .clipped()
-    }
-
-    @ViewBuilder
-    private var yampacaCharacter: some View {
-        let character = OSOHomeCharacterView(activity: currentActivity)
-            .frame(
-                width: OSOHomeDesignTokens.characterSize,
-                height: OSOHomeDesignTokens.characterSize
-            )
-            .position(yampacaWorldPosition.rendered(in: worldSize))
-            .animation(
-                .easeInOut(duration: yampacaMovementDuration),
-                value: yampacaWorldPosition
-            )
-
-#if DEBUG
-        character.gesture(
-            DragGesture(
-                minimumDistance: 0,
-                coordinateSpace: .named(OSOHomeCoordinateSpace.world)
-            )
-            .onChanged { gestureValue in
-                onYampacaPositionChanged(
-                    OSONormalizedPoint(
-                        x: gestureValue.location.x / max(worldSize.width, 1),
-                        y: gestureValue.location.y / max(worldSize.height, 1)
-                    )
-                )
-            }
-        )
-#else
-        character
-#endif
     }
 }
 
