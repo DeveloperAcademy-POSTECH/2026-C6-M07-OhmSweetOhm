@@ -47,7 +47,8 @@ private:
     void handleDisconnect();
 
     // BLE 콜백에서 받은 감정을 큐에 저장
-    void enqueueEmotion(EarEmotion emotion);
+    // void enqueueEmotion(EarEmotion emotion);
+    void enqueueCommand(uint8_t command);
 
     EarController* earController = nullptr;
 
@@ -56,6 +57,7 @@ private:
     BLECharacteristic* emotionCharacteristic = nullptr;
 
     // BLE 콜백과 Arduino loop 사이에서
-    // 감정 명령을 안전하게 전달하기 위한 FreeRTOS 큐
-    QueueHandle_t emotionQueue = nullptr;
+    // 감정 또는 정렬 명령을 안전하게 전달하기 위한 FreeRTOS 큐
+    // QueueHandle_t emotionQueue = nullptr;
+    QueueHandle_t commandQueue = nullptr;
 };

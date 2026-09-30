@@ -15,6 +15,8 @@ public:
     void play(EarEmotion emotion);
     void stop();
 
+    void alignToZero();
+
     bool isPlaying() const;
 
 private:
@@ -46,6 +48,8 @@ private:
 
     bool playing = false;
     bool holding = false;
+    // 0도 정렬 중에는  Idle 랜덤 움직임 멈춤
+    bool alignmentMode = false;
 
     void startFrame(unsigned long now);
     void updateMotion(unsigned long now);

@@ -98,6 +98,8 @@ final class EarControlBLEManager: NSObject, ObservableObject {
 
     private var emotionCharacteristic:
         CBCharacteristic?
+    
+    private static let alignZeroCommand: UInt8 = 0xFF
 
     override init() {
         super.init()
@@ -106,6 +108,37 @@ final class EarControlBLEManager: NSObject, ObservableObject {
             delegate: self,
             queue: .main
         )
+    }
+    
+    func alignToZero() {
+        guard
+            isConnected,
+            let peripheral = servoPeripheral,
+            let characteristic = emotionCharacteristic
+        else {
+            status = "OhmServo가 연결되지 않았습니다"
+            return
+        }
+
+        let data = Data([
+            Self.alignZeroCommand
+        ])
+
+        let writeType: CBCharacteristicWriteType =
+            characteristic.properties.contains(
+                .writeWithoutResponse
+            )
+            ? .withoutResponse
+            : .withResponse
+
+        peripheral.writeValue(
+            data,
+            for: characteristic,
+            type: writeType
+        )
+
+        lastSentEmotion = nil
+        status = "연결됨 · 양쪽 귀 0도 정렬"
     }
 
     func scanAndConnect() {

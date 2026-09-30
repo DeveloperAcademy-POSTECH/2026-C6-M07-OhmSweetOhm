@@ -67,6 +67,11 @@ void EarController::begin() {
 void EarController::update(
     unsigned long now
 ) {
+
+    if (alignmentMode) {
+        return;
+    }
+
     if (playing) {
         updateMotion(now);
     } else {
@@ -77,6 +82,9 @@ void EarController::update(
 void EarController::play(
     EarEmotion emotion
 ) {
+    // 새로운 감정이 들어오면 정렬 모드 종료
+    alignmentMode = false;
+
     if (emotion == EarEmotion::Idle) {
         stop();
         return;
@@ -104,6 +112,28 @@ void EarController::play(
         "Playing emotion: %u\n",
         static_cast<uint8_t>(emotion)
     );
+}
+
+void EarController::alignToZero() {
+    playing = false;
+    holding = false;
+
+    currentEmotion = EarEmotion::Idle;
+    currentMotion = nullptr;
+    currentFrameIndex = 0;
+
+    // 정렬 이후 Idle 랜덤 움직임이 실행되지 않도록 고정
+    alignmentMode = true;
+
+    // writePose()는 MIN_SAFE_ANGLE로 제한하므로
+    // 정렬할 때만 서보에 직접 0도를 전달
+    leftServo.write(0);
+    rightServo.write(0);
+
+    leftAngle = 0;
+    rightAngle = 0;
+
+    Serial.println("Both ear servos aligned to 0 degrees");
 }
 
 void EarController::stop() {

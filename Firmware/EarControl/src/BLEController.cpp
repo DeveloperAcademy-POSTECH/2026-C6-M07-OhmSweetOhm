@@ -17,6 +17,9 @@ constexpr char SERVICE_UUID[] =
 constexpr char EMOTION_CHARACTERISTIC_UUID[] =
     "12345678-1234-1234-1234-1234567890AC";
 
+// 0~6은 감정 명령이므로 255를 0도 정렬 명령으로 사용
+constexpr uint8_t ALIGN_ZERO_COMMAND = 0xFF;
+
 }  // namespace
 
 class BLEEmotionCallbacks
@@ -78,12 +81,12 @@ void BLEController::begin(
     earController = controller;
 
     // 가장 최근 명령 하나만 저장합니다.
-    emotionQueue = xQueueCreate(
+    commandQueue = xQueueCreate(
         1,
-        sizeof(EarEmotion)
+        sizeof(uint8_t)
     );
 
-    if (emotionQueue == nullptr) {
+    if (commandQueue == nullptr) {
         Serial.println(
             "Failed to create emotion queue"
         );
@@ -133,25 +136,35 @@ void BLEController::begin(
 
 void BLEController::update() {
     if (
-        emotionQueue == nullptr ||
+        commandQueue == nullptr ||
         earController == nullptr
     ) {
         return;
     }
 
-    EarEmotion requestedEmotion;
+    uint8_t requestedCommand = 0;
 
+    // 새로운 명령이 없으면 아무것도 실행하지 않음
     if (
         xQueueReceive(
-            emotionQueue,
-            &requestedEmotion,
+            commandQueue,
+            &requestedCommand,
             0
-        ) == pdTRUE
+        ) != pdTRUE
     ) {
-        earController->play(
-            requestedEmotion
-        );
+        return;
     }
+
+    if (requestedCommand == ALIGN_ZERO_COMMAND) {
+        earController->alignToZero();
+        return;
+    }
+
+    earController->play(
+        static_cast<EarEmotion>(
+            requestedCommand
+        )
+    );
 }
 
 void BLEController::handleEmotionWrite(
@@ -173,7 +186,10 @@ void BLEController::handleEmotionWrite(
             value[0]
         );
 
-    if (!isValidEmotion(rawValue)) {
+    bool isAlignmentCommand = 
+        rawValue == ALIGN_ZERO_COMMAND;
+
+    if (!isAlignmentCommand && !isValidEmotion(rawValue)) {
         Serial.printf(
             "Invalid emotion value: %u\n",
             rawValue
@@ -181,31 +197,26 @@ void BLEController::handleEmotionWrite(
         return;
     }
 
-    EarEmotion emotion =
-        static_cast<EarEmotion>(
-            rawValue
-        );
-
-    enqueueEmotion(emotion);
+    enqueueCommand(rawValue);
 
     Serial.printf(
-        "Emotion command received: %u\n",
+        "Ear command received: %u\n",
         rawValue
     );
 }
 
-void BLEController::enqueueEmotion(
-    EarEmotion emotion
+void BLEController::enqueueCommand(
+    uint8_t command
 ) {
-    if (emotionQueue == nullptr) {
+    if (commandQueue == nullptr) {
         return;
     }
 
     // 큐 길이가 1이므로 이전 대기 명령을
     // 가장 최근 명령으로 덮어씁니다.
     xQueueOverwrite(
-        emotionQueue,
-        &emotion
+        commandQueue,
+        &command
     );
 }
 

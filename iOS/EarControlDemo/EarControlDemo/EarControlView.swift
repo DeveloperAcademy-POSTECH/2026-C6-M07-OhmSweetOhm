@@ -29,6 +29,8 @@ struct EarControlView: View {
 
                 emotionGrid
 
+                zeroAlignmentButton
+                
                 connectButton
             }
             .padding(24)
@@ -106,6 +108,21 @@ struct EarControlView: View {
             ? .blue
             : .gray
         )
+        .disabled(!ble.isConnected)
+    }
+    
+    private var zeroAlignmentButton: some View {
+        Button {
+            ble.alignToZero()
+        } label: {
+            Label(
+                "양쪽 귀 0도 정렬",
+                systemImage: "scope"
+            )
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(.orange)
         .disabled(!ble.isConnected)
     }
 
