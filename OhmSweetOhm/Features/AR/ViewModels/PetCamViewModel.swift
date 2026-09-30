@@ -3,9 +3,18 @@ import Combine
 import Foundation
 import Speech
 
+enum PetCamMicrophoneState {
+    case idle
+    case listening
+    case analyzing
+    case disabled
+    case error
+}
+
 @MainActor
 final class PetCamViewModel: ObservableObject {
     @Published private(set) var isListening = false
+    @Published private(set) var microphoneState: PetCamMicrophoneState = .idle
     @Published private(set) var displayedText = ""
     @Published private(set) var isWalkModeActive = false
     @Published private(set) var isWalkEndConfirmationPresented = false
@@ -32,6 +41,8 @@ final class PetCamViewModel: ObservableObject {
     }
 
     func beginPushToTalk() {
+        guard microphoneState != .disabled,
+              microphoneState != .analyzing else { return }
         guard !isPushToTalkPressed else { return }
         isPushToTalkPressed = true
         wantsToListen = true
@@ -48,6 +59,8 @@ final class PetCamViewModel: ObservableObject {
             guard speechAllowed && microphoneAllowed else {
                 displayedText = "설정에서 마이크와 음성 인식 권한을 허용해 주세요"
                 wantsToListen = false
+                isPushToTalkPressed = false
+                microphoneState = .disabled
                 return
             }
 
@@ -61,9 +74,11 @@ final class PetCamViewModel: ObservableObject {
         wantsToListen = false
 
         if isListening {
+            microphoneState = .analyzing
             finishRecognition()
         }
         processRecognizedText()
+        resetMicrophoneStateAfterAnalysis()
     }
 
     func startWalkMode() {
@@ -115,6 +130,7 @@ final class PetCamViewModel: ObservableObject {
         isWalkEndConfirmationPresented = false
         walkStartedAt = nil
         tearDownRecognition()
+        microphoneState = .idle
         try? AVAudioSession.sharedInstance().setActive(
             false,
             options: .notifyOthersOnDeactivation
@@ -125,6 +141,8 @@ final class PetCamViewModel: ObservableObject {
         guard wantsToListen, recognizer?.isAvailable == true else {
             displayedText = "지금은 음성 인식을 사용할 수 없어요"
             wantsToListen = false
+            isPushToTalkPressed = false
+            microphoneState = .error
             return
         }
 
@@ -147,7 +165,11 @@ final class PetCamViewModel: ObservableObject {
             let inputNode = audioEngine.inputNode
             let recordingFormat = inputNode.outputFormat(forBus: 0)
             guard recordingFormat.sampleRate > 0 else {
+                tearDownRecognition()
                 displayedText = "마이크를 시작할 수 없어요"
+                wantsToListen = false
+                isPushToTalkPressed = false
+                microphoneState = .error
                 return
             }
 
@@ -168,13 +190,28 @@ final class PetCamViewModel: ObservableObject {
                         self.displayedText = result.bestTranscription.formattedString
                         if self.processRecognizedText() {
                             self.wantsToListen = false
+                            self.microphoneState = .analyzing
                             self.finishRecognition()
+                            self.resetMicrophoneStateAfterAnalysis()
                             return
                         }
                     }
 
-                    if error != nil || result?.isFinal == true {
+                    if error != nil {
+                        let wasExpectedCancellation = !self.wantsToListen
                         self.finishRecognition()
+                        if !wasExpectedCancellation {
+                            self.displayedText = "음성 인식 중 오류가 발생했어요"
+                            self.isPushToTalkPressed = false
+                            self.wantsToListen = false
+                            self.microphoneState = .error
+                        }
+                    } else if result?.isFinal == true {
+                        self.wantsToListen = false
+                        self.finishRecognition()
+                        self.microphoneState = .analyzing
+                        self.processRecognizedText()
+                        self.resetMicrophoneStateAfterAnalysis()
                     }
                 }
             }
@@ -182,10 +219,23 @@ final class PetCamViewModel: ObservableObject {
             audioEngine.prepare()
             try audioEngine.start()
             isListening = true
+            microphoneState = .listening
         } catch {
             tearDownRecognition()
             displayedText = "음성 인식을 시작하지 못했어요"
             wantsToListen = false
+            isPushToTalkPressed = false
+            microphoneState = .error
+        }
+    }
+
+    private func resetMicrophoneStateAfterAnalysis() {
+        guard microphoneState == .analyzing else { return }
+
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(650))
+            guard self?.microphoneState == .analyzing else { return }
+            self?.microphoneState = .idle
         }
     }
 

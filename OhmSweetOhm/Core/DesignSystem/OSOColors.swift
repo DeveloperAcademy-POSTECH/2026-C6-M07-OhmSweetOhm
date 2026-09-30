@@ -18,6 +18,8 @@ enum OSOColors {
     enum Gradient {
         static let start = Color(osoHex: 0xF9731A)
         static let end = Color(osoHex: 0xF8912B)
+        static let listeningStart = Color(osoHex: 0xFAC491)
+        static let listeningEnd = Color(osoHex: 0xEEB177)
     }
 
     enum Text {

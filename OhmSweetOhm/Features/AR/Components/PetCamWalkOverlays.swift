@@ -30,17 +30,6 @@ struct PetCamWalkStartOverlay: View {
                     }
                     .padding(.bottom, 32)
                 }
-
-                Button(action: onDismissTapped) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 44, height: 44)
-                }
-                .buttonStyle(.plain)
-                .padding(.top, 14)
-                .padding(.trailing, 14)
-                .accessibilityLabel("산책 알림 닫기")
             }
             .frame(width: 336, height: 292)
             .petCamModalCard(cornerRadius: 40)

@@ -14,21 +14,17 @@ struct PetCamView: View {
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
 
-            if viewModel.isListening {
-                PetCamListeningGradientView()
-                    .transition(.opacity)
-            }
+            PetCamListeningGradientView(isListening: viewModel.isListening)
 
             PetCamControlsView(
                 isWalkModeActive: viewModel.isWalkModeActive,
-                isListening: viewModel.isListening,
+                microphoneState: viewModel.microphoneState,
+                transcript: viewModel.displayedText,
                 onHomeTapped: onHomeTapped,
                 onWalkEndTapped: viewModel.presentWalkEndConfirmation,
                 onBeginPushToTalk: viewModel.beginPushToTalk,
                 onEndPushToTalk: viewModel.endPushToTalk
             )
-
-            PetCamTranscriptView(text: viewModel.displayedText)
 
             if viewModel.isWalkConfirmationPresented {
                 PetCamWalkStartOverlay(
@@ -58,7 +54,7 @@ struct PetCamView: View {
             }
         }
         .background(.black)
-        .animation(.easeInOut(duration: 0.2), value: viewModel.isListening)
+        .animation(.easeInOut(duration: 0.2), value: viewModel.microphoneState)
         .animation(.easeInOut(duration: 0.2), value: viewModel.isWalkModeActive)
         .animation(
             .spring(response: 0.32, dampingFraction: 0.82),
