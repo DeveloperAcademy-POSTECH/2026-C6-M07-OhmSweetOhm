@@ -9,6 +9,8 @@ import SwiftUI
 
 @main
 struct OhmSweetOhmApp: App {
+    @StateObject private var deviceConnectionManager = OSODeviceConnectionManager()
+
     init() {
         OSOAppPreferences.prepareDefaults()
     }
@@ -16,6 +18,7 @@ struct OhmSweetOhmApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .environmentObject(deviceConnectionManager)
         }
     }
 }
