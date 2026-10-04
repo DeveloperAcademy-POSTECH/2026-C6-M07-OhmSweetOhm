@@ -10,40 +10,53 @@ constexpr size_t arraySize(
 }
 
 constexpr EarKeyFrame greetingFrames[] = {
-    // 왼쪽, 오른쪽, 이동 시간, 유지 시간
-    {50, 130, 120, 50, EarEasing::EaseInOut},
-    {90, 90, 120, 50, EarEasing::EaseInOut},
-    {50, 130, 120, 50, EarEasing::EaseInOut},
-    {90, 90, 120, 50, EarEasing::EaseInOut},
+    {{EarPose::Relaxed, EarPose::Relaxed}, 120, 50, EarEasing::EaseInOut},
+    {{EarPose::Perked, EarPose::Perked}, 120, 50, EarEasing::EaseInOut},
+    {{EarPose::Relaxed, EarPose::Relaxed}, 120, 50, EarEasing::EaseInOut},
+    {{EarPose::Perked, EarPose::Perked}, 120, 100, EarEasing::EaseInOut},
+    {{EarPose::Neutral, EarPose::Neutral}, 180, 0, EarEasing::EaseInOut},
+};
+
+constexpr EarKeyFrame happyFrames[] = {
+    {{EarPose::Perked, EarPose::Perked}, 150, 100, EarEasing::EaseInOut},
+    {{EarPose::Relaxed, EarPose::Relaxed}, 150, 50, EarEasing::EaseInOut},
+    {{EarPose::Perked, EarPose::Perked}, 150, 150, EarEasing::EaseInOut},
+    {{EarPose::Neutral, EarPose::Neutral}, 220, 0, EarEasing::EaseInOut},
 };
 
 constexpr EarKeyFrame surprisedFrames[] = {
-    {90, 90, 80, 250, EarEasing::EaseInOut},
-    {60, 120, 200, 0, EarEasing::EaseInOut}
+    {{EarPose::Perked, EarPose::Perked}, 80, 300, EarEasing::EaseInOut},
+    {{EarPose::Neutral, EarPose::Neutral}, 250, 0, EarEasing::EaseInOut},
 };
 
 constexpr EarKeyFrame questionedFrames[] = {
-    {90, 140, 250, 700, EarEasing::EaseInOut},
-    {60, 120, 300, 0, EarEasing::EaseInOut}
+    {{EarPose::Perked, EarPose::Drooped}, 250, 700, EarEasing::EaseInOut},
+    {{EarPose::Neutral, EarPose::Neutral}, 300, 0, EarEasing::EaseInOut},
 };
 
 constexpr EarKeyFrame disappointedFrames[] = {
-    {90, 90, 150, 300, EarEasing::EaseInOut},
-    {20, 160, 1200, 500, EarEasing::EaseInOut}
+    {{EarPose::Perked, EarPose::Perked}, 150, 250, EarEasing::EaseInOut},
+    {{EarPose::Drooped, EarPose::Drooped}, 1200, 500, EarEasing::EaseInOut},
+    {{EarPose::Neutral, EarPose::Neutral}, 400, 0, EarEasing::EaseInOut},
 };
 
 constexpr EarKeyFrame angryFrames[] = {
-    {20, 160, 100, 100, EarEasing::EaseInOut},
-
-    {25, 155, 50, 0, EarEasing::Linear},
-    {15, 165, 50, 0, EarEasing::Linear},
-    {25, 155, 50, 0, EarEasing::Linear},
-    {15, 165, 50, 200, EarEasing::Linear},
+    {{EarPose::Backward, EarPose::Backward}, 100, 100, EarEasing::EaseInOut},
+    {{EarPose::Drooped, EarPose::Drooped}, 50, 0, EarEasing::Linear},
+    {{EarPose::Backward, EarPose::Backward}, 50, 0, EarEasing::Linear},
+    {{EarPose::Drooped, EarPose::Drooped}, 50, 0, EarEasing::Linear},
+    {{EarPose::Backward, EarPose::Backward}, 50, 200, EarEasing::Linear},
+    {{EarPose::Neutral, EarPose::Neutral}, 250, 0, EarEasing::EaseInOut},
 };
 
 constexpr EarMotion greetingMotion{
     greetingFrames,
     arraySize(greetingFrames)
+};
+
+constexpr EarMotion happyMotion{
+    happyFrames,
+    arraySize(happyFrames)
 };
 
 constexpr EarMotion surprisedMotion{
@@ -68,11 +81,15 @@ constexpr EarMotion angryMotion{
 
 }
 
-const EarMotion& getEarMotion(EarEmotion emotion) {
+const EarMotion& getEarMotion(
+    EarEmotion emotion
+) {
     switch (emotion) {
         case EarEmotion::Greeting:
-        case EarEmotion::Happy:
             return greetingMotion;
+
+        case EarEmotion::Happy:
+            return happyMotion;
 
         case EarEmotion::Surprised:
             return surprisedMotion;
@@ -88,7 +105,7 @@ const EarMotion& getEarMotion(EarEmotion emotion) {
 
         case EarEmotion::Idle:
         default:
-            return greetingMotion;  // Idle 은 Controller 에서 별도로 처리
+            // Idle은 EarController에서 별도로 처리합니다.
+            return greetingMotion;
     }
-
 }

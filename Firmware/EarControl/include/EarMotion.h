@@ -1,7 +1,9 @@
 #pragma once
 
 #include <Arduino.h>
+
 #include "EarEmotion.h"
+#include "EarPose.h"
 
 enum class EarEasing : uint8_t {
     Linear,
@@ -9,8 +11,7 @@ enum class EarEasing : uint8_t {
 };
 
 struct EarKeyFrame {
-    uint8_t leftAngle;
-    uint8_t rightAngle;
+    EarPosePair pose;
 
     uint16_t moveDurationMs;
     uint16_t holdDurationMs;
@@ -23,4 +24,6 @@ struct EarMotion {
     size_t frameCount;
 };
 
-const EarMotion& getEarMotion(EarEmotion emotion);
+const EarMotion& getEarMotion(
+    EarEmotion emotion
+);

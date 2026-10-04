@@ -45,18 +45,18 @@ void EarController::begin() {
         AppConfig::SERVO_MAX_US
     );
 
+    // 실제 각도를 직접 지정하지 않고 Neutral 포즈를 Calibration을 통해 출력
     writePose(
-        AppConfig::LEFT_NEUTRAL_ANGLE,
-        AppConfig::RIGHT_NEUTRAL_ANGLE
+        bothEars(EarPose::Neutral)
     );
 
     currentEmotion = EarEmotion::Idle;
     currentMotion = nullptr;
-
     currentFrameIndex = 0;
 
     playing = false;
     holding = false;
+    alignmentMode = false;
 
     nextIdleMoveAt =
         millis() + randomIdleInterval();
@@ -67,7 +67,7 @@ void EarController::begin() {
 void EarController::update(
     unsigned long now
 ) {
-
+    // 0도 정렬 상태에서는 감정 모션, Idle 랜덤 움직임 모두 중단
     if (alignmentMode) {
         return;
     }
@@ -115,6 +115,7 @@ void EarController::play(
 }
 
 void EarController::alignToZero() {
+    // 실행 중인 감정 모션 취소
     playing = false;
     holding = false;
 
@@ -122,7 +123,7 @@ void EarController::alignToZero() {
     currentMotion = nullptr;
     currentFrameIndex = 0;
 
-    // 정렬 이후 Idle 랜덤 움직임이 실행되지 않도록 고정
+    // 이후 update()에서 Idle 움직임이 실행되지 않도록
     alignmentMode = true;
 
     // writePose()는 MIN_SAFE_ANGLE로 제한하므로
@@ -130,6 +131,8 @@ void EarController::alignToZero() {
     leftServo.write(0);
     rightServo.write(0);
 
+    // 다음 감정이 실행될 경우 0도에서부터
+    // 보간을 시작할 수 있도록 현재 상태도 갱신
     leftAngle = 0;
     rightAngle = 0;
 
@@ -166,6 +169,7 @@ void EarController::startFrame(
         return;
     }
 
+    // 현재 실제 서보 각도를 이번 이동의 시작점으로 저장
     frameStartLeft = leftAngle;
     frameStartRight = rightAngle;
 
@@ -189,6 +193,17 @@ void EarController::updateMotion(
         currentMotion->frames[
             currentFrameIndex
         ];
+
+    // 키프레임에는 각도가 아닌 포즈 들어있음
+    // 해당 포즈를 좌우 실제 서보 각도로 변환
+    uint8_t targetLeft;
+    uint8_t targetRight;
+
+    resolvePose(
+        frame.pose,
+        targetLeft,
+        targetRight
+    );
 
     unsigned long elapsed =
         now - frameStartedAt;
@@ -222,7 +237,7 @@ void EarController::updateMotion(
             ) +
             (
                 static_cast<float>(
-                    frame.leftAngle
+                    targetLeft
                 ) -
                 static_cast<float>(
                     frameStartLeft
@@ -235,14 +250,14 @@ void EarController::updateMotion(
             ) +
             (
                 static_cast<float>(
-                    frame.rightAngle
+                    targetRight
                 ) -
                 static_cast<float>(
                     frameStartRight
                 )
             ) * easedProgress;
 
-        writePose(
+        writeServoAngles(
             clampServoAngle(
                 static_cast<int>(
                     leftValue + 0.5f
@@ -257,9 +272,9 @@ void EarController::updateMotion(
 
         if (progress >= 1.0f) {
             // 마지막 값은 정확히 목표 각도로 지정
-            writePose(
-                frame.leftAngle,
-                frame.rightAngle
+            writeServoAngles(
+                targetLeft,
+                targetRight
             );
 
             holding = true;
@@ -282,6 +297,7 @@ void EarController::updateMotion(
         return;
     }
 
+    // 목표 포즈 유지 시간이 끝났는지 확인
     if (
         elapsed >=
         frame.holdDurationMs
@@ -312,39 +328,33 @@ void EarController::updateIdle(
         return;
     }
 
-    int leftOffset = random(-5, 6);
-    int rightOffset = random(-5, 6);
-
-    uint8_t targetLeft =
-        clampServoAngle(
-            static_cast<int>(
-                AppConfig::LEFT_NEUTRAL_ANGLE
-            ) + leftOffset
+    int8_t leftPosition =
+        static_cast<int8_t>(
+            random(-15, 16)
         );
 
-    uint8_t targetRight =
-        clampServoAngle(
-            static_cast<int>(
-                AppConfig::RIGHT_NEUTRAL_ANGLE
-            ) + rightOffset
+    int8_t rightPosition =
+        static_cast<int8_t>(
+            random(-15, 16)
         );
 
-    writePose(
-        targetLeft,
-        targetRight
+    writeLogicalPositions(
+        leftPosition,
+        rightPosition
     );
 
     nextIdleMoveAt =
         now + randomIdleInterval();
 }
 
-void EarController::writePose(
+void EarController::writeServoAngles(
     uint8_t left,
     uint8_t right
 ) {
     left = clampServoAngle(left);
     right = clampServoAngle(right);
 
+    // 같은 각도를 반복해서 출력하지 않기
     if (left != leftAngle) {
         leftServo.write(left);
         leftAngle = left;
@@ -355,6 +365,73 @@ void EarController::writePose(
         rightAngle = right;
     }
 }
+
+void EarController::writePose(
+    const EarPosePair& pose
+) {
+    uint8_t left;
+    uint8_t right;
+
+    resolvePose(
+        pose,
+        left,
+        right
+    );
+
+    writeServoAngles(
+        left,
+        right
+    );
+}
+
+void EarController::writeLogicalPositions(
+    int8_t leftPosition,
+    int8_t rightPostion
+) {
+    uint8_t left =
+        EarCalibration::toServoAngle(
+            leftPosition,
+            EarCalibration::LEFT
+        );
+
+    uint8_t right =
+        EarCalibration::toServoAngle(
+            rightPostion,
+            EarCalibration::RIGHT
+        );
+
+    writeServoAngles(
+        left,
+        right
+    );
+}
+
+void EarController::resolvePose(
+    const EarPosePair& pose,
+    uint8_t& left,
+    uint8_t& right
+) const {
+    int8_t leftPosition =
+        getLogicalPosition(
+            pose.left
+        );
+
+    int8_t rightPosition =
+        getLogicalPosition(
+            pose.right
+        );
+
+    left = EarCalibration::toServoAngle(
+            leftPosition,
+            EarCalibration::LEFT
+    );
+
+    right = EarCalibration::toServoAngle(
+            rightPosition,
+            EarCalibration::RIGHT
+    );
+}
+
 
 float EarController::applyEasing(
     float progress,
