@@ -31,10 +31,19 @@ enum OSOColors {
         static let onColor = Color(osoHex: 0xFFFFFF)
     }
 
+    enum Icon {
+        static let primary = Color(osoHex: 0x000000)
+        static let secondary = Color(osoHex: 0x3C3C43).opacity(0.60)
+        static let disabled = Color(osoHex: 0x3C3C43).opacity(0.30)
+        static let accent = Color(osoHex: 0xA44200)
+        static let onAccent = Color(osoHex: 0xFFFFFF)
+    }
+
     enum Background {
         static let speech = Color.white.opacity(0.75)
         static let hint = Color.white
         static let icon = Color.white.opacity(0.70)
+        static let button = Color.white.opacity(0.35)
     }
 }
 

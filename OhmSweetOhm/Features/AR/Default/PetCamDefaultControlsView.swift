@@ -1,0 +1,56 @@
+import SwiftUI
+
+struct PetCamDefaultControlsView: View {
+    @Binding var selectedSnack: PetCamSnack
+
+    let microphoneState: PetCamMicrophoneState
+    let transcript: String
+    let onHomeTapped: () -> Void
+    let onTrainingTapped: () -> Void
+    let onHelpTapped: () -> Void
+    let onBeginPushToTalk: () -> Void
+    let onEndPushToTalk: () -> Void
+    let onSnackDropped: () -> Void
+
+    var body: some View {
+        VStack {
+            HStack(alignment: .top) {
+                VStack(spacing: 16) {
+                    PetCamCircularControlButton(
+                        systemName: "house.fill",
+                        accessibilityLabel: "홈으로 돌아가기",
+                        action: onHomeTapped
+                    )
+
+                    PetCamCircularControlButton(
+                        systemName: "pawprint.fill",
+                        accessibilityLabel: "양파카 훈련 메뉴",
+                        action: onTrainingTapped
+                    )
+                }
+
+                Spacer()
+
+                PetCamCircularControlButton(
+                    systemName: "questionmark",
+                    accessibilityLabel: "AR 도움말",
+                    action: onHelpTapped
+                )
+            }
+
+            Spacer()
+
+            PetCamBottomControlsView(
+                selectedSnack: $selectedSnack,
+                microphoneState: microphoneState,
+                transcript: transcript,
+                onBeginPushToTalk: onBeginPushToTalk,
+                onEndPushToTalk: onEndPushToTalk,
+                onSnackDropped: onSnackDropped
+            )
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 16)
+        .padding(.bottom, 28)
+    }
+}

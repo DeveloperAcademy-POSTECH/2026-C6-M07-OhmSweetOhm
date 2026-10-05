@@ -9,6 +9,19 @@ enum OSOWalkMaterial: String, CaseIterable, Codable, Hashable, Identifiable {
 
     var id: Self { self }
 
+    var displayName: String {
+        switch self {
+        case .sand:
+            return "모래"
+        case .stone:
+            return "돌멩이"
+        case .water:
+            return "물"
+        case .branch:
+            return "나뭇가지"
+        }
+    }
+
     func collectionLabel(amount: Int) -> String {
         switch self {
         case .sand:
@@ -22,14 +35,6 @@ enum OSOWalkMaterial: String, CaseIterable, Codable, Hashable, Identifiable {
         }
     }
 
-    var placeholderAmountRange: ClosedRange<Int> {
-        switch self {
-        case .sand, .water:
-            return 1...3
-        case .stone, .branch:
-            return 1...5
-        }
-    }
 }
 
 struct OSOCollectedMaterial: Codable, Equatable, Identifiable {
@@ -86,13 +91,18 @@ final class OSOMaterialInventoryStore: ObservableObject {
     }
 
     func add(_ collectedMaterials: [OSOCollectedMaterial]) {
-        for item in collectedMaterials {
-            totals[item.material, default: 0] += item.amount
+        var updatedTotals = totals
+
+        for item in collectedMaterials where item.amount > 0 {
+            updatedTotals[item.material, default: 0] += item.amount
         }
-        save()
+
+        guard updatedTotals != totals else { return }
+        totals = updatedTotals
+        save(updatedTotals)
     }
 
-    private func save() {
+    private func save(_ totals: [OSOWalkMaterial: Int]) {
         let snapshot: [OSOCollectedMaterial] = OSOWalkMaterial.allCases
             .compactMap { material in
                 guard let amount = totals[material], amount > 0 else {
