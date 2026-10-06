@@ -4,6 +4,7 @@ struct OSOHomeView: View {
     @StateObject private var viewModel = OSOHomeViewModel()
     @State private var isGuideBookPresented = false
     @State private var isSettingsPresented = false
+    @State private var homeScrollOffsetX: CGFloat = 0
 #if DEBUG
     @StateObject private var esp32Connector = OSOESP32DebugConnector()
 #endif
@@ -22,7 +23,10 @@ struct OSOHomeView: View {
                     height: homeWorldHeight
                 )
 
-                scrollingWorld(worldSize: worldSize)
+                scrollingWorld(
+                    worldSize: worldSize,
+                    viewportSize: viewportSize
+                )
             }
             .ignoresSafeArea(.container, edges: .all)
 
@@ -56,16 +60,26 @@ struct OSOHomeView: View {
     }
     
 
-    private func scrollingWorld(worldSize: CGSize) -> some View {
+    private func scrollingWorld(
+        worldSize: CGSize,
+        viewportSize: CGSize
+    ) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             OSOHomeWorldView(
                 worldSize: worldSize,
+                viewportSize: viewportSize,
+                viewportOffsetX: homeScrollOffsetX,
                 sheepArea: viewModel.sheepArea,
                 doorInteractionArea: viewModel.doorInteractionArea,
                 galleryDoorInteractionArea: viewModel.galleryDoorInteractionArea,
                 onEnterARMode: viewModel.enterARMode,
                 onEnterGallery: viewModel.enterGallery
             )
+        }
+        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+            max(0, geometry.contentOffset.x + geometry.contentInsets.leading)
+        } action: { _, newOffset in
+            homeScrollOffsetX = newOffset
         }
     }
 

@@ -10,6 +10,8 @@ struct PetCamView: View {
     @StateObject private var audioViewModel = PetCamAudioViewModel()
     @StateObject private var defaultARViewModel = PetCamDefaultARViewModel()
     @StateObject private var walkViewModel = PetCamWalkViewModel()
+    @State private var sheepOffscreenDirection: CGPoint?
+    @State private var sheepFaceScreenPoint: CGPoint?
 
     var body: some View {
         ZStack {
@@ -33,9 +35,31 @@ struct PetCamView: View {
                     || defaultARViewModel.isHandTrainingIntroPresented,
                 isHandTrainingActive: defaultARViewModel.handTrainingPhase.isActive,
                 isHandTrackingEnabled: defaultARViewModel.handTrainingPhase.detectsHand,
+                isPettingDetectionEnabled: !walkViewModel.isActive
+                    && defaultARViewModel.isARSpaceReady
+                    && !defaultARViewModel.onboardingStep.isActive
+                    && !defaultARViewModel.isTrainingMenuPresented
+                    && !defaultARViewModel.handTrainingPhase.isActive,
                 handTrainingRequestID: defaultARViewModel.handTrainingRequestID,
                 handHighFiveRequestID: defaultARViewModel.handHighFiveRequestID,
                 handTrackingPoint: defaultARViewModel.handTrackingPoint,
+                onSpaceReady: defaultARViewModel.arSpaceDidBecomeReady,
+                onTrainingActionTapped: handleTrainingAction,
+                onTrainingMenuDismissRequested: defaultARViewModel.dismissTrainingMenu,
+                onSheepOffscreenDirectionChanged: { direction in
+                    sheepOffscreenDirection = direction
+                },
+                onSheepFaceScreenPointChanged: { point in
+                    sheepFaceScreenPoint = point
+                },
+                onPettingDetected: handlePettingDetected,
+                onSearchingMotionChanged: { isSearching in
+                    if isSearching {
+                        audioViewModel.startSearchingSound()
+                    } else {
+                        audioViewModel.stopSearchingSound()
+                    }
+                },
                 onHandPresenceChanged: defaultARViewModel.handPresenceChanged,
                 onHandGestureCompleted: defaultARViewModel.completeHandTraining
             )
@@ -49,17 +73,25 @@ struct PetCamView: View {
                 isActive: audioViewModel.isPushToTalkPressed
             )
 
+            if let sheepOffscreenDirection {
+                PetCamSheepDirectionHint(direction: sheepOffscreenDirection)
+                    .transition(.scale(scale: 0.72).combined(with: .opacity))
+                    .zIndex(35)
+            }
+
             if walkViewModel.isActive {
                 PetCamWalkView(
                     selectedSnack: $defaultARViewModel.selectedSnack,
                     viewModel: walkViewModel,
-                    audioViewModel: audioViewModel
+                    audioViewModel: audioViewModel,
+                    sheepFaceScreenPoint: sheepFaceScreenPoint
                 )
                 .transition(.opacity)
             } else {
                 PetCamDefaultARView(
                     viewModel: defaultARViewModel,
                     audioViewModel: audioViewModel,
+                    sheepFaceScreenPoint: sheepFaceScreenPoint,
                     onHomeTapped: onHomeTapped,
                     onStartWalk: walkViewModel.start
                 )
@@ -78,6 +110,7 @@ struct PetCamView: View {
         }
         .background(.black)
         .animation(.easeInOut(duration: 0.2), value: walkViewModel.isActive)
+        .animation(.easeOut(duration: 0.18), value: sheepOffscreenDirection)
         .animation(
             .easeInOut(duration: 1.8),
             value: defaultARViewModel.isSheepCloseUp
@@ -96,10 +129,16 @@ struct PetCamView: View {
         }
         .onChange(of: walkViewModel.isActive) { _, isActive in
             audioViewModel.setWalkTriggerEnabled(!isActive)
+            if !isActive {
+                audioViewModel.stopSearchingSound()
+            }
         }
         .onChange(of: scenePhase) { _, newPhase in
-            guard newPhase == .active else { return }
-            walkViewModel.handleAppActivation()
+            if newPhase == .active {
+                walkViewModel.handleAppActivation()
+            } else {
+                audioViewModel.stopSearchingSound()
+            }
         }
         .onAppear {
             guard scenePhase == .active else { return }
@@ -115,6 +154,28 @@ struct PetCamView: View {
         walkViewModel.dismissResult()
         onGalleryTapped()
     }
+
+    private func handleTrainingAction(_ action: PetCamTrainingAction) {
+        defaultARViewModel.dismissTrainingMenu()
+
+        switch action {
+        case .callName:
+            audioViewModel.playYampacaResponseSound()
+            defaultARViewModel.yampacaWasCalled()
+        case .walk:
+            defaultARViewModel.presentWalkConfirmation()
+        case .extendHand:
+            defaultARViewModel.presentHandTrainingIntro()
+        case .wink, .turnAround:
+            break
+        }
+    }
+
+    private func handlePettingDetected() {
+        audioViewModel.playPettingHappinessSound()
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+
 }
 
 #Preview {

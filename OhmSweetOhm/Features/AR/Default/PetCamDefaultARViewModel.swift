@@ -23,6 +23,7 @@ enum PetCamHandTrainingPhase: Equatable {
 @MainActor
 final class PetCamDefaultARViewModel: ObservableObject {
     @Published var selectedSnack = PetCamSnack.carrot
+    @Published private(set) var isARSpaceReady = false
     @Published private(set) var onboardingStep = PetCamOnboardingStep.microphoneExplanation
     @Published private(set) var isGuidebookPresented = false
     @Published private(set) var isWalkConfirmationPresented = false
@@ -46,12 +47,18 @@ final class PetCamDefaultARViewModel: ObservableObject {
     private var handHintLevel = 0
     private var modelContext: ModelContext?
 
+    func arSpaceDidBecomeReady() {
+        guard !isARSpaceReady else { return }
+        isARSpaceReady = true
+    }
+
     func configureTrainingStorage(_ modelContext: ModelContext) {
         self.modelContext = modelContext
         refreshMonthlyHandTrainingCount()
     }
 
     func beginMicrophoneGuidePushToTalk() {
+        isTrainingMenuPresented = false
         switch onboardingStep {
         case .microphoneExplanation:
             onboardingStep = .microphonePrompt
@@ -73,6 +80,7 @@ final class PetCamDefaultARViewModel: ObservableObject {
     }
 
     func yampacaWasCalled() {
+        isTrainingMenuPresented = false
         greetingTask?.cancel()
         let isOnboardingCall = onboardingStep == .microphoneCalling
         if isOnboardingCall {
@@ -105,6 +113,7 @@ final class PetCamDefaultARViewModel: ObservableObject {
     }
 
     func snackWasDropped() {
+        isTrainingMenuPresented = false
         eatingTask?.cancel()
         isSheepEating = true
 
@@ -125,6 +134,7 @@ final class PetCamDefaultARViewModel: ObservableObject {
     }
 
     func presentGuidebook() {
+        isTrainingMenuPresented = false
         isGuidebookPresented = true
     }
 
@@ -133,6 +143,7 @@ final class PetCamDefaultARViewModel: ObservableObject {
     }
 
     func presentWalkConfirmation() {
+        isTrainingMenuPresented = false
         guard !isWalkConfirmationPresented else { return }
         isWalkConfirmationPresented = true
     }

@@ -3,6 +3,7 @@ import SwiftUI
 
 struct OSOSheepModelView: UIViewRepresentable {
     let isWalking: Bool
+    let isSinging: Bool
     let movementDirection: CGFloat
 
     func makeCoordinator() -> Coordinator {
@@ -20,6 +21,7 @@ struct OSOSheepModelView: UIViewRepresentable {
         realityView.environment.background = .color(.clear)
         realityView.isUserInteractionEnabled = false
         context.coordinator.isWalkingRequested = isWalking
+        context.coordinator.isSingingRequested = isSinging
         context.coordinator.movementDirection = Float(movementDirection)
 
         context.coordinator.loadTask = Task { @MainActor [weak realityView] in
@@ -60,6 +62,7 @@ struct OSOSheepModelView: UIViewRepresentable {
 
     func updateUIView(_ uiView: ARView, context: Context) {
         context.coordinator.setWalking(isWalking)
+        context.coordinator.setSinging(isSinging)
         context.coordinator.setMovementDirection(Float(movementDirection))
     }
 
@@ -72,6 +75,7 @@ struct OSOSheepModelView: UIViewRepresentable {
     final class Coordinator: NSObject {
         var loadTask: Task<Void, Never>?
         var isWalkingRequested = false
+        var isSingingRequested = false
         var movementDirection: Float = 0
 
         private var displayLink: CADisplayLink?
@@ -127,6 +131,10 @@ struct OSOSheepModelView: UIViewRepresentable {
             movementDirection = direction
         }
 
+        func setSinging(_ isSinging: Bool) {
+            isSingingRequested = isSinging
+        }
+
         private func startAnimationLoop() {
             guard sheep != nil, displayLink == nil else { return }
 
@@ -160,6 +168,10 @@ struct OSOSheepModelView: UIViewRepresentable {
             else { return }
 
             let elapsedTime = Float(displayLink.timestamp - walkStartTime)
+            if isSingingRequested {
+                updateSingingCycle(elapsedTime: elapsedTime)
+                return
+            }
             guard isWalkingRequested else {
                 updateIdleCycle(elapsedTime: elapsedTime)
                 return
@@ -305,6 +317,51 @@ struct OSOSheepModelView: UIViewRepresentable {
             } else {
                 entity.transform = transform
             }
+        }
+
+        private func updateSingingCycle(elapsedTime: Float) {
+            guard let sheep, var sheepTransform = baseSheepTransform else { return }
+
+            let beat = sin(elapsedTime * .pi * 3.2)
+            let halfBeat = sin(elapsedTime * .pi * 1.6)
+            sheepTransform.translation.y += (abs(beat) * 0.055) + 0.012
+            sheepTransform.rotation = simd_quatf(
+                angle: halfBeat * 0.12,
+                axis: SIMD3(0, 0, 1)
+            ) * baseSheepTransform!.rotation
+            sheep.transform = sheepTransform
+
+            if let head, var transform = baseHeadTransform {
+                transform.rotation = simd_quatf(
+                    angle: beat * 0.16,
+                    axis: SIMD3(1, 0, 0)
+                ) * simd_quatf(
+                    angle: halfBeat * 0.18,
+                    axis: SIMD3(0, 1, 0)
+                ) * transform.rotation
+                head.transform = transform
+            }
+
+            applyArmSwing(
+                to: leftArm,
+                baseTransform: baseLeftArmTransform,
+                amount: 0.65 + (beat * 0.28)
+            )
+            applyArmSwing(
+                to: rightArm,
+                baseTransform: baseRightArmTransform,
+                amount: -0.65 - (beat * 0.28)
+            )
+            applyEarFlutter(
+                to: leftEar,
+                baseTransform: baseLeftEarTransform,
+                amount: beat * 0.72
+            )
+            applyEarFlutter(
+                to: rightEar,
+                baseTransform: baseRightEarTransform,
+                amount: -beat * 0.72
+            )
         }
     }
 }

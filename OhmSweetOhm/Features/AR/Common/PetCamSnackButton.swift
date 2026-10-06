@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct PetCamSnackIcon: View {
     let assetName: String
@@ -33,7 +34,7 @@ struct PetCamSnackIcon: View {
 struct PetCamSnackButton: View {
     @Binding var selectedSnack: PetCamSnack
     @Binding var isInteractionActive: Bool
-    let onSnackDropped: () -> Void
+    let onSnackDropped: (CGPoint?) -> Bool
 
     @State private var isMenuPresented = false
     @State private var isDispensing = false
@@ -109,10 +110,12 @@ struct PetCamSnackButton: View {
         )
         .accessibilityHint("화면에서 원하는 위치로 끌어놓거나, 2초 이상 눌러 다른 간식을 선택합니다")
         .accessibilityAction(named: "간식 놓기") {
-            dispense(
-                selectedSnack,
-                from: CGSize(width: -145, height: -175)
-            )
+            if onSnackDropped(nil) {
+                dispense(
+                    selectedSnack,
+                    from: CGSize(width: -145, height: -175)
+                )
+            }
         }
         .accessibilityAction(named: "다른 간식 선택") {
             presentSnackMenu()
@@ -153,6 +156,12 @@ struct PetCamSnackButton: View {
                 let droppedOffset = value.translation
                 dragOffset = .zero
                 isDragging = false
+                guard onSnackDropped(value.location) else {
+                    UINotificationFeedbackGenerator()
+                        .notificationOccurred(.warning)
+                    resetDrag()
+                    return
+                }
                 dispense(selectedSnack, from: droppedOffset)
             }
     }
@@ -223,7 +232,6 @@ struct PetCamSnackButton: View {
         flightOffset = offset
         flightProgress = false
         isDispensing = true
-        onSnackDropped()
         withAnimation {
             isMenuPresented = false
         }

@@ -11,4 +11,8 @@ enum OSOHomeDesignTokens {
     static let guideBookCornerRadius: CGFloat = 35
     static let guideBookTitleSize: CGFloat = 24
     static let guideBookCloseIconSize: CGFloat = 20
+
+    // OSOHomeWorldView 배경에서 벽과 바닥의 경계는 약 48% 지점이다.
+    // 양파카의 몸 중심을 이 범위 안에 두면 발이 항상 바닥에 닿는다.
+    static let walkableFloorCenterYRange: ClosedRange<CGFloat> = 0.52...0.72
 }
