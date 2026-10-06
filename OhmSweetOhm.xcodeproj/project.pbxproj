@@ -366,6 +366,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSCameraUsageDescription = "양파카가 있을 공간을 배경으로 쓰기 위해 카메라를 사용합니다.";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "ESP32 디버그 장치에 연결하기 위해 Bluetooth를 사용합니다.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "양파카의 이름을 부르는 소리를 듣기 위해 마이크를 사용합니다.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "양파카가 자기 이름을 알아듣기 위해 음성 인식을 사용합니다.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
@@ -404,6 +405,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSCameraUsageDescription = "양파카가 있을 공간을 배경으로 쓰기 위해 카메라를 사용합니다.";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "ESP32 디버그 장치에 연결하기 위해 Bluetooth를 사용합니다.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "양파카의 이름을 부르는 소리를 듣기 위해 마이크를 사용합니다.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "양파카가 자기 이름을 알아듣기 위해 음성 인식을 사용합니다.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
