@@ -126,8 +126,8 @@ void EarController::alignToZero() {
     // 이후 update()에서 Idle 움직임이 실행되지 않도록
     alignmentMode = true;
 
-    // writePose()는 MIN_SAFE_ANGLE로 제한하므로
-    // 정렬할 때만 서보에 직접 0도를 전달
+    // 일반 포즈 출력은 MIN_SAFE_ANGLE로 제한되므로
+    // 0도 정렬일 때만 서보에 직접 0도를 전달
     leftServo.write(0);
     rightServo.write(0);
 

@@ -7,7 +7,8 @@ enum class EarPose : uint8_t {
     Neutral,
     Perked,
     Backward,
-    Drooped
+    Drooped,
+    Tilted
 };
 
 struct EarPosePair {

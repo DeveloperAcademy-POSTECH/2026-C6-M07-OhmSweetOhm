@@ -3,13 +3,13 @@
 namespace EarCalibration {
 
 const ServoCalibration LEFT = {
-    20,  // Backward
+    10,  // Drooped
     60,  // Neutral
     90   // Perked
 };
 
 const ServoCalibration RIGHT = {
-    160,  // Backward
+    170,  // Drooped
     120,  // Neutral
     90    // Perked
 };

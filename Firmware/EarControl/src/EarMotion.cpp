@@ -30,7 +30,7 @@ constexpr EarKeyFrame surprisedFrames[] = {
 };
 
 constexpr EarKeyFrame questionedFrames[] = {
-    {{EarPose::Perked, EarPose::Drooped}, 250, 700, EarEasing::EaseInOut},
+    {{EarPose::Perked, EarPose::Tilted}, 250, 700, EarEasing::EaseInOut},
     {{EarPose::Neutral, EarPose::Neutral}, 300, 0, EarEasing::EaseInOut},
 };
 
