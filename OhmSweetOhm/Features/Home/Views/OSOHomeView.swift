@@ -19,27 +19,7 @@ struct OSOHomeView: View {
                     height: homeWorldHeight
                 )
 
-                scrollingWorld(
-                    worldSize: worldSize,
-                    viewportWidth: viewportSize.width
-                )
-                .onAppear {
-                    viewModel.updateVisibleWorldRange(
-                        scrollOffset: 0,
-                        viewportWidth: viewportSize.width,
-                        homeWorldContentWidth: homeWorldContentWidth
-                    )
-                }
-                .onChange(of: viewportSize) { _, newViewportSize in
-                    viewModel.updateVisibleWorldRange(
-                        scrollOffset: viewModel.visibleWorldRange.lowerBound * homeWorldContentWidth,
-                        viewportWidth: newViewportSize.width,
-                        homeWorldContentWidth: viewModel.homeWorldContentWidth(
-                            for: max(newViewportSize.height, 1),
-                            minimumWidth: newViewportSize.width
-                        )
-                    )
-                }
+                scrollingWorld(worldSize: worldSize)
             }
             .ignoresSafeArea(.container, edges: .all)
 
@@ -60,42 +40,23 @@ struct OSOHomeView: View {
         .navigationDestination(isPresented: $isSettingsPresented) {
             OSOSettingsView()
         }
+        .navigationDestination(isPresented: $viewModel.isGalleryPresented) {
+            GalleryView()
+        }
         .fullScreenCover(isPresented: $viewModel.isARModePresented) {
             OSOARContainerView()
         }
     }
 
-    private func scrollingWorld(
-        worldSize: CGSize,
-        viewportWidth: CGFloat
-    ) -> some View {
+    private func scrollingWorld(worldSize: CGSize) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             OSOHomeWorldView(
                 worldSize: worldSize,
-                landmarks: viewModel.landmarks,
+                sheepArea: viewModel.sheepArea,
                 doorInteractionArea: viewModel.doorInteractionArea,
-                onEnterARMode: viewModel.enterARMode
-            )
-            .background {
-                GeometryReader { worldGeometry in
-                    Color.clear.preference(
-                        key: OSOHomeScrollOffsetPreferenceKey.self,
-                        value: max(
-                            0,
-                            -worldGeometry.frame(
-                                in: .named(OSOHomeCoordinateSpace.scrollViewport)
-                            ).minX
-                        )
-                    )
-                }
-            }
-        }
-        .coordinateSpace(name: OSOHomeCoordinateSpace.scrollViewport)
-        .onPreferenceChange(OSOHomeScrollOffsetPreferenceKey.self) { scrollOffset in
-            viewModel.updateVisibleWorldRange(
-                scrollOffset: scrollOffset,
-                viewportWidth: viewportWidth,
-                homeWorldContentWidth: worldSize.width
+                galleryDoorInteractionArea: viewModel.galleryDoorInteractionArea,
+                onEnterARMode: viewModel.enterARMode,
+                onEnterGallery: viewModel.enterGallery
             )
         }
     }
@@ -120,14 +81,6 @@ struct OSOHomeView: View {
         }
         .safeAreaPadding(.top, OSOHomeDesignTokens.topMenuTopPadding)
         .padding(.trailing, OSOHomeDesignTokens.hudEdgePadding)
-    }
-}
-
-private struct OSOHomeScrollOffsetPreferenceKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = nextValue()
     }
 }
 

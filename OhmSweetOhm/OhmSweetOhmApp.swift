@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import SwiftData
 
 @main
 struct OhmSweetOhmApp: App {
@@ -17,5 +18,6 @@ struct OhmSweetOhmApp: App {
         WindowGroup {
             ContentView()
         }
+        .modelContainer(for: OSOTrainingRecord.self)
     }
 }

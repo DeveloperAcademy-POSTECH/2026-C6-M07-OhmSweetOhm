@@ -6,8 +6,41 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		A10000000000000000000008 /* OhmSweetOhmLiveActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A10000000000000000000001 /* OhmSweetOhmLiveActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A1000000000000000000000F /* OhmSweetOhm/Core/LiveActivity/OSOWalkActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000E /* OhmSweetOhm/Core/LiveActivity/OSOWalkActivityAttributes.swift */; };
+		A10000000000000000000011 /* OhmSweetOhm/Core/DesignSystem/OSOColors.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000010 /* OhmSweetOhm/Core/DesignSystem/OSOColors.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		A10000000000000000000009 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 333E87C23066BA0500EAD503 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A10000000000000000000003;
+			remoteInfo = OhmSweetOhmLiveActivity;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		A10000000000000000000007 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				A10000000000000000000008 /* OhmSweetOhmLiveActivity.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
 		333E87CA3066BA0500EAD503 /* OhmSweetOhm.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = OhmSweetOhm.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000001 /* OhmSweetOhmLiveActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = OhmSweetOhmLiveActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1000000000000000000000E /* OhmSweetOhm/Core/LiveActivity/OSOWalkActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OhmSweetOhm/Core/LiveActivity/OSOWalkActivityAttributes.swift; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000010 /* OhmSweetOhm/Core/DesignSystem/OSOColors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OhmSweetOhm/Core/DesignSystem/OSOColors.swift; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -16,10 +49,22 @@
 			path = OhmSweetOhm;
 			sourceTree = "<group>";
 		};
+		A10000000000000000000002 /* OhmSweetOhmLiveActivity */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = OhmSweetOhmLiveActivity;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		333E87C73066BA0500EAD503 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000005 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -33,7 +78,9 @@
 			isa = PBXGroup;
 			children = (
 				333E87CC3066BA0500EAD503 /* OhmSweetOhm */,
+				A10000000000000000000002 /* OhmSweetOhmLiveActivity */,
 				333E87CB3066BA0500EAD503 /* Products */,
+				FA705DE730711419008A2F60 /* Recovered References */,
 			);
 			sourceTree = "<group>";
 		};
@@ -41,8 +88,18 @@
 			isa = PBXGroup;
 			children = (
 				333E87CA3066BA0500EAD503 /* OhmSweetOhm.app */,
+				A10000000000000000000001 /* OhmSweetOhmLiveActivity.appex */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		FA705DE730711419008A2F60 /* Recovered References */ = {
+			isa = PBXGroup;
+			children = (
+				A1000000000000000000000E /* OhmSweetOhm/Core/LiveActivity/OSOWalkActivityAttributes.swift */,
+				A10000000000000000000010 /* OhmSweetOhm/Core/DesignSystem/OSOColors.swift */,
+			);
+			name = "Recovered References";
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -55,10 +112,12 @@
 				333E87C63066BA0500EAD503 /* Sources */,
 				333E87C73066BA0500EAD503 /* Frameworks */,
 				333E87C83066BA0500EAD503 /* Resources */,
+				A10000000000000000000007 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				A1000000000000000000000A /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				333E87CC3066BA0500EAD503 /* OhmSweetOhm */,
@@ -69,6 +128,28 @@
 			productName = OhmSweetOhm;
 			productReference = 333E87CA3066BA0500EAD503 /* OhmSweetOhm.app */;
 			productType = "com.apple.product-type.application";
+		};
+		A10000000000000000000003 /* OhmSweetOhmLiveActivity */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1000000000000000000000D /* Build configuration list for PBXNativeTarget "OhmSweetOhmLiveActivity" */;
+			buildPhases = (
+				A10000000000000000000004 /* Sources */,
+				A10000000000000000000005 /* Frameworks */,
+				A10000000000000000000006 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A10000000000000000000002 /* OhmSweetOhmLiveActivity */,
+			);
+			name = OhmSweetOhmLiveActivity;
+			packageProductDependencies = (
+			);
+			productName = OhmSweetOhmLiveActivity;
+			productReference = A10000000000000000000001 /* OhmSweetOhmLiveActivity.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -81,6 +162,9 @@
 				LastUpgradeCheck = 2640;
 				TargetAttributes = {
 					333E87C93066BA0500EAD503 = {
+						CreatedOnToolsVersion = 26.4.1;
+					};
+					A10000000000000000000003 = {
 						CreatedOnToolsVersion = 26.4.1;
 					};
 				};
@@ -100,12 +184,20 @@
 			projectRoot = "";
 			targets = (
 				333E87C93066BA0500EAD503 /* OhmSweetOhm */,
+				A10000000000000000000003 /* OhmSweetOhmLiveActivity */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		333E87C83066BA0500EAD503 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000006 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -122,7 +214,24 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A10000000000000000000004 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1000000000000000000000F /* OhmSweetOhm/Core/LiveActivity/OSOWalkActivityAttributes.swift in Sources */,
+				A10000000000000000000011 /* OhmSweetOhm/Core/DesignSystem/OSOColors.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A1000000000000000000000A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A10000000000000000000003 /* OhmSweetOhmLiveActivity */;
+			targetProxy = A10000000000000000000009 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		333E87D33066BA0600EAD503 /* Debug */ = {
@@ -259,6 +368,8 @@
 				INFOPLIST_KEY_NSCameraUsageDescription = "양파카가 있을 공간을 배경으로 쓰기 위해 카메라를 사용합니다.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "양파카의 이름을 부르는 소리를 듣기 위해 마이크를 사용합니다.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "양파카가 자기 이름을 알아듣기 위해 음성 인식을 사용합니다.";
+				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
+				INFOPLIST_KEY_NSSupportsLiveActivitiesFrequentUpdates = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -295,6 +406,8 @@
 				INFOPLIST_KEY_NSCameraUsageDescription = "양파카가 있을 공간을 배경으로 쓰기 위해 카메라를 사용합니다.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "양파카의 이름을 부르는 소리를 듣기 위해 마이크를 사용합니다.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "양파카가 자기 이름을 알아듣기 위해 음성 인식을 사용합니다.";
+				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
+				INFOPLIST_KEY_NSSupportsLiveActivitiesFrequentUpdates = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -309,6 +422,64 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.Bino.OhmSweetOhm;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		A1000000000000000000000B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = U22XC934Y8;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Support/OhmSweetOhmLiveActivity-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "양파카 산책";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.Bino.OhmSweetOhm.LiveActivity;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A1000000000000000000000C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = U22XC934Y8;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Support/OhmSweetOhmLiveActivity-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "양파카 산책";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.Bino.OhmSweetOhm.LiveActivity;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -335,6 +506,15 @@
 			buildConfigurations = (
 				333E87D63066BA0600EAD503 /* Debug */,
 				333E87D73066BA0600EAD503 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1000000000000000000000D /* Build configuration list for PBXNativeTarget "OhmSweetOhmLiveActivity" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1000000000000000000000B /* Debug */,
+				A1000000000000000000000C /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

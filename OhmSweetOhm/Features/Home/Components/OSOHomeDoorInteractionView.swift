@@ -1,15 +1,32 @@
 import SwiftUI
 
 struct OSOHomeDoorInteractionView: View {
-    let onEnterARMode: () -> Void
+    let title: String
+    let accessibilityLabel: String
+    let accessibilityHint: String
+    let action: () -> Void
 
     var body: some View {
-        Button(action: onEnterARMode) {
-            Color.clear
-                .contentShape(Rectangle())
+        Button(action: action) {
+            ZStack {
+                Color.clear
+
+                Text(title)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 128, height: 45)
+                    .background(
+                        OSOColors.Background.button,
+                        in: RoundedRectangle(
+                            cornerRadius: 22.5,
+                            style: .continuous
+                        )
+                    )
+            }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("AR 공간으로 이동")
-        .accessibilityHint("두 번 탭하면 카메라를 이용한 AR 화면을 엽니다.")
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityHint(accessibilityHint)
     }
 }
