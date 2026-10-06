@@ -8,7 +8,7 @@ struct PetCamBottomControlsView: View {
     let transcript: String
     let onBeginPushToTalk: () -> Void
     let onEndPushToTalk: () -> Void
-    let onSnackDropped: () -> Void
+    let onSnackDropped: (CGPoint?) -> Bool
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 25) {

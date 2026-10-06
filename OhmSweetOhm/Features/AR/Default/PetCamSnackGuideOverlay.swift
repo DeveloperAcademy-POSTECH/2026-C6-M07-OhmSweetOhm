@@ -1,7 +1,8 @@
 import SwiftUI
+import UIKit
 
 struct PetCamSnackGuideOverlay: View {
-    let onSnackDropped: () -> Void
+    let onSnackDropped: (CGPoint?) -> Bool
 
     @State private var dragOffset = CGSize.zero
     @State private var isDragging = false
@@ -63,14 +64,22 @@ struct PetCamSnackGuideOverlay: View {
                         return
                     }
 
-                    onSnackDropped()
+                    guard onSnackDropped(value.location) else {
+                        UINotificationFeedbackGenerator()
+                            .notificationOccurred(.warning)
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.78)) {
+                            dragOffset = .zero
+                            isDragging = false
+                        }
+                        return
+                    }
                 }
         )
         .accessibilityElement()
         .accessibilityLabel("당근 간식")
         .accessibilityHint("화면에서 원하는 위치로 끌어놓으세요")
         .accessibilityAction(named: "간식 놓기") {
-            onSnackDropped()
+            _ = onSnackDropped(nil)
         }
         .zIndex(1)
     }

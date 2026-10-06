@@ -13,6 +13,11 @@ final class PetCamAudioViewModel: ObservableObject {
 
     private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "ko-KR"))
     private let audioEngine = AVAudioEngine()
+    private var responseAudioPlayer: AVAudioPlayer?
+    private var snackEatingAudioPlayer: AVAudioPlayer?
+    private var searchingAudioPlayer: AVAudioPlayer?
+    private var discoveryAudioPlayer: AVAudioPlayer?
+    private var pettingAudioPlayer: AVAudioPlayer?
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
     private var recognitionTask: SFSpeechRecognitionTask?
     private var hasInputTap = false
@@ -72,6 +77,153 @@ final class PetCamAudioViewModel: ObservableObject {
         isYampacaCalled = false
     }
 
+    func playYampacaResponseSound() {
+        do {
+            let audioSession = AVAudioSession.sharedInstance()
+            try audioSession.setCategory(
+                .ambient,
+                mode: .default,
+                options: [.mixWithOthers]
+            )
+            try audioSession.setActive(true)
+
+            if responseAudioPlayer == nil {
+                guard let url = Bundle.main.url(
+                    forResource: "YampacaGreeting",
+                    withExtension: "wav"
+                ) else {
+                    throw CocoaError(.fileNoSuchFile)
+                }
+                responseAudioPlayer = try AVAudioPlayer(contentsOf: url)
+                responseAudioPlayer?.prepareToPlay()
+            }
+            responseAudioPlayer?.currentTime = 0
+            responseAudioPlayer?.play()
+        } catch {
+#if DEBUG
+            print("양파카 응답 효과음을 재생하지 못했습니다: \(error)")
+#endif
+        }
+    }
+
+    func playSnackEatingSound() {
+        do {
+            let audioSession = AVAudioSession.sharedInstance()
+            try audioSession.setCategory(
+                .ambient,
+                mode: .default,
+                options: [.mixWithOthers]
+            )
+            try audioSession.setActive(true)
+
+            if snackEatingAudioPlayer == nil {
+                guard let url = Bundle.main.url(
+                    forResource: "YampacaSnackEating",
+                    withExtension: "wav"
+                ) else {
+                    throw CocoaError(.fileNoSuchFile)
+                }
+                snackEatingAudioPlayer = try AVAudioPlayer(contentsOf: url)
+                snackEatingAudioPlayer?.prepareToPlay()
+            }
+            snackEatingAudioPlayer?.currentTime = 0
+            snackEatingAudioPlayer?.play()
+        } catch {
+#if DEBUG
+            print("양파카 간식 효과음을 재생하지 못했습니다: \(error)")
+#endif
+        }
+    }
+
+    func startSearchingSound() {
+        do {
+            let audioSession = AVAudioSession.sharedInstance()
+            try audioSession.setCategory(
+                .ambient,
+                mode: .default,
+                options: [.mixWithOthers]
+            )
+            try audioSession.setActive(true)
+
+            if searchingAudioPlayer == nil {
+                guard let url = Bundle.main.url(
+                    forResource: "YampacaSearching",
+                    withExtension: "wav"
+                ) else {
+                    throw CocoaError(.fileNoSuchFile)
+                }
+                searchingAudioPlayer = try AVAudioPlayer(contentsOf: url)
+                searchingAudioPlayer?.numberOfLoops = -1
+                searchingAudioPlayer?.volume = 0.48
+                searchingAudioPlayer?.prepareToPlay()
+            }
+            guard searchingAudioPlayer?.isPlaying != true else { return }
+            searchingAudioPlayer?.currentTime = 0
+            searchingAudioPlayer?.play()
+        } catch {
+#if DEBUG
+            print("양파카 수색 효과음을 재생하지 못했습니다: \(error)")
+#endif
+        }
+    }
+
+    func stopSearchingSound() {
+        searchingAudioPlayer?.stop()
+        searchingAudioPlayer?.currentTime = 0
+    }
+
+    func playDiscoveryCelebrationSound() {
+        do {
+            let audioSession = AVAudioSession.sharedInstance()
+            try audioSession.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
+            try audioSession.setActive(true)
+
+            if discoveryAudioPlayer == nil {
+                guard let url = Bundle.main.url(
+                    forResource: "YampacaDiscovery",
+                    withExtension: "wav"
+                ) else {
+                    throw CocoaError(.fileNoSuchFile)
+                }
+                discoveryAudioPlayer = try AVAudioPlayer(contentsOf: url)
+                discoveryAudioPlayer?.volume = 0.72
+                discoveryAudioPlayer?.prepareToPlay()
+            }
+            discoveryAudioPlayer?.currentTime = 0
+            discoveryAudioPlayer?.play()
+        } catch {
+#if DEBUG
+            print("양파카 발견 효과음을 재생하지 못했습니다: \(error)")
+#endif
+        }
+    }
+
+    func playPettingHappinessSound() {
+        do {
+            let audioSession = AVAudioSession.sharedInstance()
+            try audioSession.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
+            try audioSession.setActive(true)
+
+            if pettingAudioPlayer == nil {
+                guard let url = Bundle.main.url(
+                    forResource: "YampacaPettingHappy",
+                    withExtension: "wav"
+                ) else {
+                    throw CocoaError(.fileNoSuchFile)
+                }
+                pettingAudioPlayer = try AVAudioPlayer(contentsOf: url)
+                pettingAudioPlayer?.volume = 0.72
+                pettingAudioPlayer?.prepareToPlay()
+            }
+            pettingAudioPlayer?.currentTime = 0
+            pettingAudioPlayer?.play()
+        } catch {
+#if DEBUG
+            print("양파카 쓰다듬기 효과음을 재생하지 못했습니다: \(error)")
+#endif
+        }
+    }
+
     func setYampacaCallTriggerEnabled(_ isEnabled: Bool) {
         isYampacaCallTriggerEnabled = isEnabled
         if !isEnabled {
@@ -103,6 +255,11 @@ final class PetCamAudioViewModel: ObservableObject {
         isYampacaCalled = false
         isYampacaCallTriggerEnabled = true
         tearDownRecognition()
+        responseAudioPlayer?.stop()
+        snackEatingAudioPlayer?.stop()
+        discoveryAudioPlayer?.stop()
+        pettingAudioPlayer?.stop()
+        stopSearchingSound()
         microphoneState = .idle
         try? AVAudioSession.sharedInstance().setActive(
             false,
@@ -132,7 +289,12 @@ final class PetCamAudioViewModel: ObservableObject {
 
             let request = SFSpeechAudioBufferRecognitionRequest()
             request.shouldReportPartialResults = true
-            request.contextualStrings = ["양파카", "산책", "산책 가자", "같이 걷자"]
+            request.contextualStrings = [
+                currentYampacaName,
+                "산책",
+                "산책 가자",
+                "같이 걷자"
+            ]
             recognitionRequest = request
 
             let inputNode = audioEngine.inputNode
@@ -236,12 +398,12 @@ final class PetCamAudioViewModel: ObservableObject {
 
     @discardableResult
     private func processRecognizedText() -> Bool {
-        let normalizedText = displayedText.filter {
-            !$0.isWhitespace && !$0.isPunctuation
-        }
+        let normalizedText = normalizedSpeechText(displayedText)
+        let normalizedYampacaName = normalizedSpeechText(currentYampacaName)
 
         if isYampacaCallTriggerEnabled,
-           normalizedText.contains("양파카"),
+           !normalizedYampacaName.isEmpty,
+           normalizedText.contains(normalizedYampacaName),
            !isYampacaCalled {
             isYampacaCalled = true
             return true
@@ -258,6 +420,25 @@ final class PetCamAudioViewModel: ObservableObject {
             return true
         }
         return false
+    }
+
+    private var currentYampacaName: String {
+        guard let savedName = UserDefaults.standard
+            .string(forKey: OSOAppPreferences.yampacaNameKey)?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+              !savedName.isEmpty
+        else {
+            return "양파카"
+        }
+        return savedName
+    }
+
+    private func normalizedSpeechText(_ text: String) -> String {
+        text.folding(
+            options: [.caseInsensitive, .diacriticInsensitive],
+            locale: .current
+        )
+        .filter { $0.isLetter || $0.isNumber }
     }
 
     private func tearDownRecognition() {

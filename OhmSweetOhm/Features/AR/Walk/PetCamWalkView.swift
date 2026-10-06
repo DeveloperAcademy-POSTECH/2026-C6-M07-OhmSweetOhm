@@ -4,6 +4,9 @@ struct PetCamWalkView: View {
     @Binding var selectedSnack: PetCamSnack
     @ObservedObject var viewModel: PetCamWalkViewModel
     @ObservedObject var audioViewModel: PetCamAudioViewModel
+    let sheepFaceScreenPoint: CGPoint?
+    @State private var snackSoundTask: Task<Void, Never>?
+    @State private var searchingSoundResumeTask: Task<Void, Never>?
 
     var body: some View {
         ZStack {
@@ -14,7 +17,7 @@ struct PetCamWalkView: View {
                 onWalkEndTapped: viewModel.presentEndConfirmation,
                 onBeginPushToTalk: audioViewModel.beginPushToTalk,
                 onEndPushToTalk: audioViewModel.endPushToTalk,
-                onSnackDropped: viewModel.snackWasDropped
+                onSnackDropped: handleSnackDropped
             )
 
 #if DEBUG
@@ -43,11 +46,59 @@ struct PetCamWalkView: View {
             .spring(response: 0.32, dampingFraction: 0.82),
             value: viewModel.isEndConfirmationPresented
         )
+        .onChange(of: viewModel.discoveryEventID) { oldValue, newValue in
+            guard oldValue != newValue, viewModel.isActive else { return }
+            pauseSearchingSound(for: 4.5)
+            audioViewModel.playDiscoveryCelebrationSound()
+        }
+        .onChange(of: viewModel.snackFeedEventID) { oldValue, newValue in
+            guard oldValue != newValue, viewModel.isActive else { return }
+            pauseSearchingSound(for: 4.6)
+        }
+        .onDisappear {
+            snackSoundTask?.cancel()
+            searchingSoundResumeTask?.cancel()
+            audioViewModel.stopSearchingSound()
+        }
     }
 
     private func finishWalk() {
+        snackSoundTask?.cancel()
+        searchingSoundResumeTask?.cancel()
+        audioViewModel.stopSearchingSound()
         audioViewModel.resetInteraction()
         viewModel.finish()
+    }
+
+    private func handleSnackDropped(at location: CGPoint?) -> Bool {
+        if let location {
+            guard let sheepFaceScreenPoint,
+                  hypot(
+                      location.x - sheepFaceScreenPoint.x,
+                      location.y - sheepFaceScreenPoint.y
+                  ) <= 120 else {
+                return false
+            }
+        }
+
+        viewModel.snackWasDropped()
+        snackSoundTask?.cancel()
+        snackSoundTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.8))
+            guard !Task.isCancelled, viewModel.isActive else { return }
+            audioViewModel.playSnackEatingSound()
+        }
+        return true
+    }
+
+    private func pauseSearchingSound(for seconds: Double) {
+        searchingSoundResumeTask?.cancel()
+        audioViewModel.stopSearchingSound()
+        searchingSoundResumeTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled, viewModel.isActive else { return }
+            audioViewModel.startSearchingSound()
+        }
     }
 }
 

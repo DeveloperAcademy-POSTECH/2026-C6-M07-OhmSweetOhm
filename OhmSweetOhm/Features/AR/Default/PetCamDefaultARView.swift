@@ -5,11 +5,10 @@ struct PetCamDefaultARView: View {
     @Environment(\.modelContext) private var modelContext
     @ObservedObject var viewModel: PetCamDefaultARViewModel
     @ObservedObject var audioViewModel: PetCamAudioViewModel
+    let sheepFaceScreenPoint: CGPoint?
 
     let onHomeTapped: () -> Void
     let onStartWalk: () -> Void
-
-    @State private var selectedTrainingAction: PetCamTrainingAction?
 
     var body: some View {
         ZStack {
@@ -22,21 +21,21 @@ struct PetCamDefaultARView: View {
                 onHelpTapped: viewModel.presentGuidebook,
                 onBeginPushToTalk: beginPushToTalk,
                 onEndPushToTalk: endPushToTalk,
-                onSnackDropped: viewModel.snackWasDropped
+                onSnackDropped: handleSnackDropped
             )
-            .allowsHitTesting(!viewModel.onboardingStep.isActive)
-            .accessibilityHidden(viewModel.onboardingStep.isActive)
+            .opacity(viewModel.isARSpaceReady ? 1 : 0)
+            .allowsHitTesting(
+                viewModel.isARSpaceReady && !viewModel.onboardingStep.isActive
+            )
+            .accessibilityHidden(
+                !viewModel.isARSpaceReady || viewModel.onboardingStep.isActive
+            )
             .zIndex(2)
 
-            if !viewModel.isWalkConfirmationPresented,
-               !viewModel.onboardingStep.isActive,
-               viewModel.isTrainingMenuPresented {
-                PetCamTrainingMenuOverlay(
-                    selectedAction: selectedTrainingAction,
-                    onActionTapped: selectTrainingAction,
-                    onDismissTapped: dismissTrainingMenu
-                )
-                .zIndex(6)
+            if !viewModel.isARSpaceReady {
+                PetCamSpaceScanningOverlay()
+                    .transition(.opacity)
+                    .zIndex(25)
             }
 
             if viewModel.handTrainingPhase.isActive {
@@ -57,11 +56,13 @@ struct PetCamDefaultARView: View {
             }
 
 #if DEBUG
-            if !viewModel.isWalkConfirmationPresented {
+            if viewModel.isARSpaceReady,
+               !viewModel.isWalkConfirmationPresented {
                 debugYampacaButton
             }
 
-            if !viewModel.isWalkConfirmationPresented,
+            if viewModel.isARSpaceReady,
+               !viewModel.isWalkConfirmationPresented,
                !viewModel.onboardingStep.isActive {
                 debugWalkButton
             }
@@ -77,6 +78,7 @@ struct PetCamDefaultARView: View {
             }
 
             if !viewModel.isWalkConfirmationPresented,
+               viewModel.isARSpaceReady,
                viewModel.onboardingStep.showsMicrophoneOverlay {
                 PetCamMicrophoneGuideOverlay(
                     message: viewModel.onboardingStep.microphoneMessage,
@@ -92,15 +94,17 @@ struct PetCamDefaultARView: View {
             }
 
             if !viewModel.isWalkConfirmationPresented,
+               viewModel.isARSpaceReady,
                viewModel.onboardingStep == .snackDrag {
                 PetCamSnackGuideOverlay(
-                    onSnackDropped: viewModel.finishSnackDragGuide
+                    onSnackDropped: handleOnboardingSnackDropped
                 )
                 .transition(.opacity)
                 .zIndex(20)
             }
 
             if !viewModel.isWalkConfirmationPresented,
+               viewModel.isARSpaceReady,
                viewModel.onboardingStep == .snackSelection {
                 PetCamSnackSelectionGuideOverlay(
                     selectedSnack: viewModel.selectedSnack,
@@ -124,6 +128,7 @@ struct PetCamDefaultARView: View {
             value: viewModel.isWalkConfirmationPresented
         )
         .animation(.easeInOut(duration: 0.25), value: viewModel.onboardingStep)
+        .animation(.easeInOut(duration: 0.3), value: viewModel.isARSpaceReady)
         .animation(.easeInOut(duration: 0.2), value: viewModel.isGuidebookPresented)
         .animation(
             .spring(response: 0.34, dampingFraction: 0.82),
@@ -141,6 +146,7 @@ struct PetCamDefaultARView: View {
         }
         .onChange(of: audioViewModel.isYampacaCalled) { _, isCalled in
             guard isCalled else { return }
+            audioViewModel.playYampacaResponseSound()
             viewModel.yampacaWasCalled()
             audioViewModel.consumeYampacaCall()
         }
@@ -165,7 +171,31 @@ struct PetCamDefaultARView: View {
 
     private func callYampaca() {
         audioViewModel.endPushToTalk()
+        audioViewModel.playYampacaResponseSound()
         viewModel.yampacaWasCalled()
+    }
+
+    private func handleSnackDropped(at location: CGPoint?) -> Bool {
+        guard isValidSnackDrop(location) else { return false }
+        audioViewModel.playSnackEatingSound()
+        viewModel.snackWasDropped()
+        return true
+    }
+
+    private func handleOnboardingSnackDropped(at location: CGPoint?) -> Bool {
+        guard isValidSnackDrop(location) else { return false }
+        audioViewModel.playSnackEatingSound()
+        viewModel.finishSnackDragGuide()
+        return true
+    }
+
+    private func isValidSnackDrop(_ location: CGPoint?) -> Bool {
+        guard let location else { return true }
+        guard let sheepFaceScreenPoint else { return false }
+        return hypot(
+            location.x - sheepFaceScreenPoint.x,
+            location.y - sheepFaceScreenPoint.y
+        ) <= 120
     }
 
     private func startWalk() {
@@ -177,28 +207,6 @@ struct PetCamDefaultARView: View {
     private func toggleTrainingMenu() {
         withAnimation {
             viewModel.toggleTrainingMenu()
-        }
-    }
-
-    private func dismissTrainingMenu() {
-        withAnimation {
-            viewModel.dismissTrainingMenu()
-        }
-    }
-
-    private func selectTrainingAction(_ action: PetCamTrainingAction) {
-        selectedTrainingAction = action
-        dismissTrainingMenu()
-
-        switch action {
-        case .callName:
-            callYampaca()
-        case .walk:
-            viewModel.presentWalkConfirmation()
-        case .extendHand:
-            viewModel.presentHandTrainingIntro()
-        case .wink, .turnAround:
-            break
         }
     }
 

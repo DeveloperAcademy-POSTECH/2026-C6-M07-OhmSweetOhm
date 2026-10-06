@@ -10,7 +10,7 @@ struct PetCamDefaultControlsView: View {
     let onHelpTapped: () -> Void
     let onBeginPushToTalk: () -> Void
     let onEndPushToTalk: () -> Void
-    let onSnackDropped: () -> Void
+    let onSnackDropped: (CGPoint?) -> Bool
 
     var body: some View {
         VStack {
