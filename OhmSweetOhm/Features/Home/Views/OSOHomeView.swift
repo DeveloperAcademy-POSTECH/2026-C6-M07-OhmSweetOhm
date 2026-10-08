@@ -1,14 +1,11 @@
 import SwiftUI
 
 struct OSOHomeView: View {
+    @EnvironmentObject private var deviceConnectionManager: OSODeviceConnectionManager
     @StateObject private var viewModel = OSOHomeViewModel()
     @State private var isGuideBookPresented = false
     @State private var isSettingsPresented = false
     @State private var homeScrollOffsetX: CGFloat = 0
-#if DEBUG
-    @StateObject private var esp32Connector = OSOESP32DebugConnector()
-#endif
-
     var body: some View {
         ZStack {
             GeometryReader { geometry in
@@ -111,14 +108,14 @@ struct OSOHomeView: View {
             Spacer()
 
             HStack {
-                Button(action: esp32Connector.toggleConnection) {
+                Button(action: deviceConnectionManager.toggleConnection) {
                     HStack(spacing: 8) {
                         Image(
-                            systemName: esp32Connector.state.isConnected
+                            systemName: deviceConnectionManager.state.isReady
                                 ? "antenna.radiowaves.left.and.right.circle.fill"
                                 : "antenna.radiowaves.left.and.right"
                         )
-                        Text(esp32Connector.state.buttonTitle)
+                        Text(deviceConnectionManager.state.buttonTitle)
                             .lineLimit(1)
                     }
                     .font(.system(size: 14, weight: .bold))
@@ -126,7 +123,7 @@ struct OSOHomeView: View {
                     .padding(.horizontal, 14)
                     .frame(height: 44)
                     .background(
-                        esp32Connector.state.isConnected
+                        deviceConnectionManager.state.isReady
                             ? Color.green.opacity(0.92)
                             : Color.black.opacity(0.72),
                         in: Capsule()
@@ -134,7 +131,25 @@ struct OSOHomeView: View {
                     .shadow(color: .black.opacity(0.22), radius: 6, y: 3)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(esp32Connector.state.buttonTitle)
+                .accessibilityLabel(deviceConnectionManager.state.buttonTitle)
+
+                Menu {
+                    ForEach(OSOEmotion.allCases, id: \.rawValue) { emotion in
+                        Button(emotionTitle(emotion)) {
+                            deviceConnectionManager.sendEmotion(emotion)
+                        }
+                    }
+                } label: {
+                    Image(systemName: "waveform.path")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                        .background(Color.black.opacity(0.72), in: Circle())
+                        .shadow(color: .black.opacity(0.22), radius: 6, y: 3)
+                }
+                .disabled(!deviceConnectionManager.state.isReady)
+                .opacity(deviceConnectionManager.state.isReady ? 1 : 0.45)
+                .accessibilityLabel("ESP32 Emotion 전송")
 
                 Spacer()
             }
@@ -143,9 +158,22 @@ struct OSOHomeView: View {
         .safeAreaPadding(.bottom, 18)
         .zIndex(20)
     }
+
+    private func emotionTitle(_ emotion: OSOEmotion) -> String {
+        switch emotion {
+        case .idle: "Idle"
+        case .greeting: "Greeting"
+        case .happy: "Happy"
+        case .surprised: "Surprised"
+        case .questioned: "Questioned"
+        case .disappointed: "Disappointed"
+        case .angry: "Angry"
+        }
+    }
 #endif
 }
 
 #Preview {
     OSOHomeView()
+        .environmentObject(OSODeviceConnectionManager())
 }
