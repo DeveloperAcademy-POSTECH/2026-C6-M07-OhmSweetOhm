@@ -14,14 +14,14 @@ struct PetCamHandTrainingIntroOverlay: View {
             VStack(spacing: 0) {
                 header
 
-                Text("손 위에 간식이 놓이면 양파카가 눈치채고 앞발을 내밀 거예요.")
+                Text("간식을 꾹 눌러 내민 채 ‘손’이라고 불러보세요. 양파카가 앞발을 내밀고 간식을 먹을 거예요.")
                     .font(.system(size: 18, weight: .medium))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 28)
 
                 Button(action: onStartTapped) {
-                    Text("양파카와 놀기")
+                    Text("튜토리얼 시작하기")
                         .font(.system(size: 19, weight: .bold))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)

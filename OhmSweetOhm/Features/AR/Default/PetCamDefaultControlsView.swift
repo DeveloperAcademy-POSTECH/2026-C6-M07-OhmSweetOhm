@@ -24,20 +24,24 @@ struct PetCamDefaultControlsView: View {
                         action: onHomeTapped
                     )
 
-                    PetCamCircularControlButton(
-                        systemName: "pawprint.fill",
-                        accessibilityLabel: "양파카 훈련 메뉴",
-                        action: onTrainingTapped
-                    )
+                    if !isHandTrainingActive {
+                        PetCamCircularControlButton(
+                            systemName: "pawprint.fill",
+                            accessibilityLabel: "양파카 훈련 메뉴",
+                            action: onTrainingTapped
+                        )
+                    }
                 }
 
                 Spacer()
 
-                PetCamCircularControlButton(
-                    systemName: "questionmark",
-                    accessibilityLabel: "AR 도움말",
-                    action: onHelpTapped
-                )
+                if !isHandTrainingActive {
+                    PetCamCircularControlButton(
+                        systemName: "questionmark",
+                        accessibilityLabel: "AR 도움말",
+                        action: onHelpTapped
+                    )
+                }
             }
 
             Spacer()

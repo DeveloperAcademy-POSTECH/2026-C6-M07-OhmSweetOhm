@@ -10,14 +10,21 @@ final class PetCamAudioViewModel: ObservableObject {
     @Published private(set) var displayedText = ""
     @Published private(set) var isWalkRequested = false
     @Published private(set) var isYampacaCalled = false
+    @Published private(set) var isHandCommandHeard = false
 
     private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "ko-KR"))
     private let audioEngine = AVAudioEngine()
     private let reactionAudioEngine = AVAudioEngine()
     private let callFallAudioNode = AVAudioPlayerNode()
+    private let callApproachAudioNode = AVAudioPlayerNode()
     private let snackAnticipationAudioNode = AVAudioPlayerNode()
+    private let handRequestAudioNode = AVAudioPlayerNode()
+    private let handSniffAudioNode = AVAudioPlayerNode()
     private var isCallFallAudioConfigured = false
+    private var isCallApproachAudioConfigured = false
     private var isSnackAnticipationAudioConfigured = false
+    private var isHandRequestAudioConfigured = false
+    private var isHandSniffAudioConfigured = false
     private var responseAudioPlayer: AVAudioPlayer?
     private var snackEatingAudioPlayer: AVAudioPlayer?
     private var searchingAudioPlayer: AVAudioPlayer?
@@ -35,6 +42,7 @@ final class PetCamAudioViewModel: ObservableObject {
     private var latestRecognitionCandidates: [String] = []
     private var isWalkTriggerEnabled = true
     private var isYampacaCallTriggerEnabled = true
+    private var isHandCommandTriggerEnabled = false
 
     func beginPushToTalk() {
         guard microphoneState != .disabled,
@@ -104,6 +112,10 @@ final class PetCamAudioViewModel: ObservableObject {
         isYampacaCalled = false
     }
 
+    func consumeHandCommand() {
+        isHandCommandHeard = false
+    }
+
     func playYampacaResponseSound() {
         do {
             let audioSession = AVAudioSession.sharedInstance()
@@ -129,6 +141,56 @@ final class PetCamAudioViewModel: ObservableObject {
         } catch {
 #if DEBUG
             print("양파카 응답 효과음을 재생하지 못했습니다: \(error)")
+#endif
+        }
+    }
+
+    func playYampacaCallApproachSound() {
+        let voice = Int.random(in: 0..<3)
+        guard voice != 0 else {
+            callApproachAudioNode.stop()
+            playYampacaResponseSound()
+            return
+        }
+
+        do {
+            let audioSession = AVAudioSession.sharedInstance()
+            try audioSession.setCategory(
+                .ambient,
+                mode: .default,
+                options: [.mixWithOthers]
+            )
+            try audioSession.setActive(true)
+
+            guard let format = AVAudioFormat(
+                standardFormatWithSampleRate: 44_100,
+                channels: 1
+            ), let buffer = makeCallApproachBuffer(
+                format: format,
+                doubleBark: voice == 1
+            ) else { return }
+
+            if !isCallApproachAudioConfigured {
+                reactionAudioEngine.attach(callApproachAudioNode)
+                reactionAudioEngine.connect(
+                    callApproachAudioNode,
+                    to: reactionAudioEngine.mainMixerNode,
+                    format: format
+                )
+                isCallApproachAudioConfigured = true
+            }
+            if !reactionAudioEngine.isRunning {
+                reactionAudioEngine.prepare()
+                try reactionAudioEngine.start()
+            }
+
+            responseAudioPlayer?.stop()
+            callApproachAudioNode.stop()
+            callApproachAudioNode.scheduleBuffer(buffer, at: nil)
+            callApproachAudioNode.play()
+        } catch {
+#if DEBUG
+            print("양파카 호출 울음소리를 재생하지 못했습니다: \(error)")
 #endif
         }
     }
@@ -190,6 +252,70 @@ final class PetCamAudioViewModel: ObservableObject {
         } catch {
 #if DEBUG
             print("양파카 간식 기대 효과음을 재생하지 못했습니다: \(error)")
+#endif
+        }
+    }
+
+    func playHandRequestSound() {
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
+            try session.setActive(true)
+            guard let format = AVAudioFormat(
+                standardFormatWithSampleRate: 44_100,
+                channels: 1
+            ), let buffer = makeHandRequestBuffer(format: format) else { return }
+            if !isHandRequestAudioConfigured {
+                reactionAudioEngine.attach(handRequestAudioNode)
+                reactionAudioEngine.connect(
+                    handRequestAudioNode,
+                    to: reactionAudioEngine.mainMixerNode,
+                    format: format
+                )
+                isHandRequestAudioConfigured = true
+            }
+            if !reactionAudioEngine.isRunning {
+                reactionAudioEngine.prepare()
+                try reactionAudioEngine.start()
+            }
+            handRequestAudioNode.stop()
+            handRequestAudioNode.scheduleBuffer(buffer, at: nil)
+            handRequestAudioNode.play()
+        } catch {
+#if DEBUG
+            print("양파카 손 요청 효과음을 재생하지 못했습니다: \(error)")
+#endif
+        }
+    }
+
+    func playHandSniffSound() {
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
+            try session.setActive(true)
+            guard let format = AVAudioFormat(
+                standardFormatWithSampleRate: 44_100,
+                channels: 1
+            ), let buffer = makeHandSniffBuffer(format: format) else { return }
+            if !isHandSniffAudioConfigured {
+                reactionAudioEngine.attach(handSniffAudioNode)
+                reactionAudioEngine.connect(
+                    handSniffAudioNode,
+                    to: reactionAudioEngine.mainMixerNode,
+                    format: format
+                )
+                isHandSniffAudioConfigured = true
+            }
+            if !reactionAudioEngine.isRunning {
+                reactionAudioEngine.prepare()
+                try reactionAudioEngine.start()
+            }
+            handSniffAudioNode.stop()
+            handSniffAudioNode.scheduleBuffer(buffer, at: nil)
+            handSniffAudioNode.play()
+        } catch {
+#if DEBUG
+            print("양파카 킁킁 효과음을 재생하지 못했습니다: \(error)")
 #endif
         }
     }
@@ -332,6 +458,13 @@ final class PetCamAudioViewModel: ObservableObject {
         }
     }
 
+    func setHandCommandTriggerEnabled(_ isEnabled: Bool) {
+        isHandCommandTriggerEnabled = isEnabled
+        if !isEnabled {
+            isHandCommandHeard = false
+        }
+    }
+
     func setWalkTriggerEnabled(_ isEnabled: Bool) {
         isWalkTriggerEnabled = isEnabled
         if !isEnabled {
@@ -348,6 +481,8 @@ final class PetCamAudioViewModel: ObservableObject {
         microphoneState = .idle
         displayedText = ""
         isYampacaCalled = false
+        isHandCommandHeard = false
+        isHandCommandTriggerEnabled = false
         isYampacaCallTriggerEnabled = true
     }
 
@@ -358,6 +493,8 @@ final class PetCamAudioViewModel: ObservableObject {
         wantsToListen = false
         isWalkRequested = false
         isYampacaCalled = false
+        isHandCommandHeard = false
+        isHandCommandTriggerEnabled = false
         isYampacaCallTriggerEnabled = true
         tearDownRecognition()
         responseAudioPlayer?.stop()
@@ -365,7 +502,10 @@ final class PetCamAudioViewModel: ObservableObject {
         discoveryAudioPlayer?.stop()
         pettingAudioPlayer?.stop()
         callFallAudioNode.stop()
+        callApproachAudioNode.stop()
         snackAnticipationAudioNode.stop()
+        handRequestAudioNode.stop()
+        handSniffAudioNode.stop()
         reactionAudioEngine.stop()
         stopSearchingSound()
         microphoneState = .idle
@@ -400,7 +540,7 @@ final class PetCamAudioViewModel: ObservableObject {
             let request = SFSpeechAudioBufferRecognitionRequest()
             request.shouldReportPartialResults = true
             activeYampacaName = currentYampacaName
-            request.contextualStrings = Array(Set([
+            var contextualStrings = [
                 activeYampacaName,
                 "\(activeYampacaName)아",
                 "\(activeYampacaName)야",
@@ -409,7 +549,11 @@ final class PetCamAudioViewModel: ObservableObject {
                 "산책",
                 "산책 가자",
                 "같이 걷자"
-            ]))
+            ]
+            if isHandCommandTriggerEnabled {
+                contextualStrings += ["손", "손 줘", "손 내밀어", "손 내밀어 줘"]
+            }
+            request.contextualStrings = Array(Set(contextualStrings))
             recognitionRequest = request
 
             let inputNode = audioEngine.inputNode
@@ -563,6 +707,15 @@ final class PetCamAudioViewModel: ObservableObject {
         let recognitionCandidates = latestRecognitionCandidates.isEmpty
             ? [displayedText]
             : latestRecognitionCandidates
+
+        if isHandCommandTriggerEnabled,
+           !isHandCommandHeard,
+           ["손", "손줘", "손내밀어", "손내밀어줘",
+            "\(normalizedYampacaName)손", "\(normalizedYampacaName)손줘"]
+            .contains(normalizedText) {
+            isHandCommandHeard = true
+            return true
+        }
 
         if isYampacaCallTriggerEnabled,
            !normalizedYampacaName.isEmpty,
@@ -761,6 +914,55 @@ final class PetCamAudioViewModel: ObservableObject {
         return buffer
     }
 
+    private func makeCallApproachBuffer(
+        format: AVAudioFormat,
+        doubleBark: Bool
+    ) -> AVAudioPCMBuffer? {
+        let duration = doubleBark ? 0.72 : 1.05
+        let frameCount = AVAudioFrameCount(format.sampleRate * duration)
+        guard let buffer = AVAudioPCMBuffer(
+            pcmFormat: format,
+            frameCapacity: frameCount
+        ), let samples = buffer.floatChannelData?[0] else { return nil }
+        buffer.frameLength = frameCount
+
+        var phase = 0.0
+        for frame in 0..<Int(frameCount) {
+            let time = Double(frame) / format.sampleRate
+            let envelope: Double
+            let pitch: Double
+
+            if doubleBark {
+                let syllableStart = time < 0.31 ? 0.0 : 0.37
+                let progress = (time - syllableStart) / 0.29
+                if (0...1).contains(progress) {
+                    envelope = pow(sin(.pi * progress), 0.7)
+                    pitch = (time < 0.31 ? 435.0 : 485.0)
+                        - (135 * progress)
+                        + (sin(time * .pi * 26) * 14)
+                } else {
+                    envelope = 0
+                    pitch = 350
+                }
+            } else {
+                let progress = time / duration
+                envelope = min(1, time / 0.09)
+                    * min(1, (duration - time) / 0.22)
+                pitch = 530 + (265 * min(1, progress * 2.8))
+                    - (130 * max(0, progress - 0.34))
+                    + (sin(time * .pi * 15) * 19)
+            }
+
+            phase += (2 * .pi * pitch) / format.sampleRate
+            let voice = sin(phase) * 0.32
+                + sin(phase * 2.02) * 0.13
+                + sin(phase * 3.05) * 0.05
+            let breath = sin(time * 17_303) * 0.018
+            samples[frame] = Float((voice + breath) * envelope)
+        }
+        return buffer
+    }
+
     private func makeSnackAnticipationBuffer(format: AVAudioFormat) -> AVAudioPCMBuffer? {
         let duration = 0.72
         let frameCount = AVAudioFrameCount(format.sampleRate * duration)
@@ -777,6 +979,61 @@ final class PetCamAudioViewModel: ObservableObject {
             phase += 2 * .pi * pitch / format.sampleRate
             let breath = sin(phase) * 0.23 + sin(phase * 1.97) * 0.08
             samples[frame] = Float(breath * envelope)
+        }
+        return buffer
+    }
+
+    private func makeHandRequestBuffer(format: AVAudioFormat) -> AVAudioPCMBuffer? {
+        let duration = 0.48
+        let frameCount = AVAudioFrameCount(format.sampleRate * duration)
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount),
+              let samples = buffer.floatChannelData?[0] else { return nil }
+        buffer.frameLength = frameCount
+        var phase = 0.0
+        for frame in 0..<Int(frameCount) {
+            let time = Double(frame) / format.sampleRate
+            let progress = time / duration
+            let envelope = pow(max(0, sin(.pi * progress)), 1.4)
+            let questioningPitch = 320 + (100 * progress)
+                + (sin(time * .pi * 13) * 11)
+            phase += 2 * .pi * questioningPitch / format.sampleRate
+            samples[frame] = Float(
+                (sin(phase) * 0.24 + sin(phase * 2.03) * 0.06) * envelope
+            )
+        }
+        return buffer
+    }
+
+    private func makeHandSniffBuffer(format: AVAudioFormat) -> AVAudioPCMBuffer? {
+        let duration = 0.90
+        let frameCount = AVAudioFrameCount(format.sampleRate * duration)
+        guard let buffer = AVAudioPCMBuffer(
+            pcmFormat: format,
+            frameCapacity: frameCount
+        ), let samples = buffer.floatChannelData?[0] else { return nil }
+        buffer.frameLength = frameCount
+
+        let sniffs: [(Double, Double)] = [
+            (0.00, 0.22), (0.30, 0.53), (0.62, 0.87)
+        ]
+        var phase = 0.0
+        var noiseState: UInt32 = 0x51A7_1F03
+        var filteredNoise = 0.0
+
+        for frame in 0..<Int(frameCount) {
+            let time = Double(frame) / format.sampleRate
+            guard let sniff = sniffs.first(where: { time >= $0.0 && time <= $0.1 }) else {
+                samples[frame] = 0
+                continue
+            }
+            let progress = (time - sniff.0) / (sniff.1 - sniff.0)
+            let envelope = pow(max(0, sin(.pi * progress)), 1.4)
+            noiseState = noiseState &* 1_664_525 &+ 1_013_904_223
+            let whiteNoise = Double(noiseState & 0xFFFF) / 32_767.5 - 1
+            filteredNoise = filteredNoise * 0.72 + whiteNoise * 0.28
+            phase += (2 * .pi * (220 + 48 * progress)) / format.sampleRate
+            let nasalTone = sin(phase) * 0.08 + sin(phase * 2.02) * 0.025
+            samples[frame] = Float((filteredNoise * 0.26 + nasalTone) * envelope)
         }
         return buffer
     }

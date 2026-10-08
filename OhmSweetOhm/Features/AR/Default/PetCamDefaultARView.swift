@@ -5,6 +5,9 @@ struct PetCamDefaultARView: View {
     @Environment(\.modelContext) private var modelContext
     @ObservedObject var viewModel: PetCamDefaultARViewModel
     @ObservedObject var audioViewModel: PetCamAudioViewModel
+    @State private var showRescueHint = false
+    @State private var rescueHintTask: Task<Void, Never>?
+    @State private var isTrainingSnackDragging = false
     let sheepFaceScreenPoint: CGPoint?
 
     let onHomeTapped: () -> Void
@@ -12,12 +15,100 @@ struct PetCamDefaultARView: View {
     let onSnackDragChanged: (CGPoint?) -> Void
 
     var body: some View {
+        arContent
+        .animation(.easeInOut(duration: 0.2), value: audioViewModel.microphoneState)
+        .animation(
+            .spring(response: 0.32, dampingFraction: 0.82),
+            value: viewModel.isWalkConfirmationPresented
+        )
+        .animation(.easeInOut(duration: 0.25), value: viewModel.onboardingStep)
+        .animation(.easeInOut(duration: 0.3), value: viewModel.isARSpaceReady)
+        .animation(.easeInOut(duration: 0.2), value: viewModel.isGuidebookPresented)
+        .animation(
+            .spring(response: 0.34, dampingFraction: 0.82),
+            value: viewModel.isTrainingMenuPresented
+        )
+        .onChange(of: audioViewModel.microphoneState) { _, state in
+            viewModel.microphoneStateDidChange(state)
+        }
+        .onAppear {
+            viewModel.configureTrainingStorage(modelContext)
+            audioViewModel.setYampacaCallTriggerEnabled(
+                viewModel.handCommandTrainingStage == .idle
+            )
+            audioViewModel.setWalkTriggerEnabled(
+                viewModel.handCommandTrainingStage == .idle
+            )
+            audioViewModel.setHandCommandTriggerEnabled(
+                viewModel.handCommandTrainingStage == .waitingForCommand
+            )
+        }
+        .onDisappear {
+            rescueHintTask?.cancel()
+            audioViewModel.endPushToTalk()
+            onSnackDragChanged(nil)
+            audioViewModel.setHandCommandTriggerEnabled(false)
+        }
+        .onChange(of: viewModel.handCommandTrainingStage) { _, stage in
+            audioViewModel.setYampacaCallTriggerEnabled(stage == .idle)
+            audioViewModel.setWalkTriggerEnabled(stage == .idle)
+            audioViewModel.setHandCommandTriggerEnabled(stage == .waitingForCommand)
+            if stage == .pawOffered {
+                audioViewModel.endPushToTalk()
+                onSnackDragChanged(nil)
+                isTrainingSnackDragging = false
+            }
+            if stage == .rewarded {
+                audioViewModel.playSnackEatingSound()
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(650))
+                    guard viewModel.handCommandTrainingStage == .rewarded else { return }
+                    audioViewModel.playPettingHappinessSound()
+                }
+            }
+        }
+        .onChange(of: audioViewModel.isHandCommandHeard) { _, isHeard in
+            guard isHeard else { return }
+            viewModel.handCommandWasHeard()
+            audioViewModel.consumeHandCommand()
+        }
+        .onChange(of: viewModel.handCommandRequestID) { _, _ in
+            audioViewModel.playHandRequestSound()
+        }
+        .onChange(of: viewModel.isWaitingForCallFallRescue) { _, isWaiting in
+            rescueHintTask?.cancel()
+            showRescueHint = false
+            guard isWaiting else { return }
+            rescueHintTask = Task { @MainActor in
+                try? await Task.sleep(for: .seconds(1.6))
+                guard !Task.isCancelled,
+                      viewModel.isWaitingForCallFallRescue else { return }
+                withAnimation(.easeOut(duration: 0.2)) {
+                    showRescueHint = true
+                }
+            }
+        }
+        .onChange(of: audioViewModel.isYampacaCalled) { _, isCalled in
+            guard isCalled else { return }
+            audioViewModel.playYampacaCallApproachSound()
+            viewModel.yampacaWasCalled()
+            audioViewModel.consumeYampacaCall()
+        }
+        .onChange(of: audioViewModel.isWalkRequested) { _, isRequested in
+            guard isRequested else { return }
+            viewModel.presentWalkConfirmation()
+            audioViewModel.consumeWalkRequest()
+        }
+    }
+
+    private var arContent: some View {
         ZStack {
-            PetCamDefaultControlsView(
+            if viewModel.handCommandTrainingStage == .idle {
+                PetCamDefaultControlsView(
                 selectedSnack: $viewModel.selectedSnack,
                 microphoneState: audioViewModel.microphoneState,
                 transcript: audioViewModel.displayedText,
-                isHandTrainingActive: viewModel.handTrainingPhase.isActive,
+                isHandTrainingActive: false,
                 onHomeTapped: onHomeTapped,
                 onTrainingTapped: toggleTrainingMenu,
                 onHelpTapped: viewModel.presentGuidebook,
@@ -33,7 +124,12 @@ struct PetCamDefaultARView: View {
             .accessibilityHidden(
                 !viewModel.isARSpaceReady || viewModel.onboardingStep.isActive
             )
-            .zIndex(2)
+                .zIndex(2)
+            } else if viewModel.handCommandTrainingStage != .intro,
+                      viewModel.isARSpaceReady {
+                handCommandTrainingControls
+                    .zIndex(2)
+            }
 
             if !viewModel.isARSpaceReady {
                 PetCamSpaceScanningOverlay()
@@ -41,34 +137,50 @@ struct PetCamDefaultARView: View {
                     .zIndex(25)
             }
 
-            if viewModel.handTrainingPhase.isActive {
-                PetCamHandTrainingOverlay(
-                    phase: viewModel.handTrainingPhase,
-                    handPoint: viewModel.handTrackingPoint,
-                    snack: viewModel.selectedSnack,
-                    hintLevel: viewModel.handTrainingHintLevel
-                )
-                .zIndex(7)
-            }
+            handCommandSnackOverlay
+            handCommandFallbackButton
 
-            if viewModel.isHandTrainingIntroPresented {
-                PetCamHandTrainingIntroOverlay(
-                    monthlyTrainingCount: viewModel.monthlyHandTrainingCount,
-                    onStartTapped: viewModel.beginHandTrainingTutorial,
-                    onDismissTapped: viewModel.dismissHandTrainingIntro
-                )
-                .zIndex(15)
+            if viewModel.isWaitingForCallFallRescue,
+               showRescueHint,
+               let sheepFaceScreenPoint {
+                GeometryReader { geometry in
+                    HStack(spacing: 7) {
+                        Image(systemName: "hand.point.up.left.fill")
+                        Image(systemName: "arrow.up")
+                        Text("살짝 들어줘")
+                    }
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 13)
+                    .padding(.vertical, 9)
+                    .background(OSOColors.Orange.main, in: Capsule())
+                    .position(
+                        x: min(max(sheepFaceScreenPoint.x, 80), geometry.size.width - 80),
+                        y: min(max(sheepFaceScreenPoint.y - 92, 80), geometry.size.height - 80)
+                    )
+                }
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+                .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                .zIndex(6)
             }
 
 #if DEBUG
             if viewModel.isARSpaceReady,
-               !viewModel.isWalkConfirmationPresented {
+               !viewModel.isWalkConfirmationPresented,
+               viewModel.handCommandTrainingStage == .idle {
                 debugYampacaButton
             }
 
             if viewModel.isARSpaceReady,
+               viewModel.handCommandTrainingStage == .waitingForCommand {
+                debugHandCommandButton
+            }
+
+            if viewModel.isARSpaceReady,
                !viewModel.isWalkConfirmationPresented,
-               !viewModel.onboardingStep.isActive {
+               !viewModel.onboardingStep.isActive,
+               viewModel.handCommandTrainingStage == .idle {
                 debugWalkButton
             }
 #endif
@@ -126,46 +238,170 @@ struct PetCamDefaultARView: View {
                 .transition(.opacity)
                 .zIndex(30)
             }
-        }
-        .animation(.easeInOut(duration: 0.2), value: audioViewModel.microphoneState)
-        .animation(
-            .spring(response: 0.32, dampingFraction: 0.82),
-            value: viewModel.isWalkConfirmationPresented
-        )
-        .animation(.easeInOut(duration: 0.25), value: viewModel.onboardingStep)
-        .animation(.easeInOut(duration: 0.3), value: viewModel.isARSpaceReady)
-        .animation(.easeInOut(duration: 0.2), value: viewModel.isGuidebookPresented)
-        .animation(
-            .spring(response: 0.34, dampingFraction: 0.82),
-            value: viewModel.isTrainingMenuPresented
-        )
-        .animation(
-            .spring(response: 0.38, dampingFraction: 0.86),
-            value: viewModel.isHandTrainingIntroPresented
-        )
-        .onChange(of: audioViewModel.microphoneState) { _, state in
-            viewModel.microphoneStateDidChange(state)
-        }
-        .onAppear {
-            viewModel.configureTrainingStorage(modelContext)
-        }
-        .onChange(of: audioViewModel.isYampacaCalled) { _, isCalled in
-            guard isCalled else { return }
-            audioViewModel.playYampacaResponseSound()
-            viewModel.yampacaWasCalled()
-            audioViewModel.consumeYampacaCall()
-        }
-        .onChange(of: audioViewModel.isWalkRequested) { _, isRequested in
-            guard isRequested else { return }
-            viewModel.presentWalkConfirmation()
-            audioViewModel.consumeWalkRequest()
-        }
-        .onChange(of: viewModel.handTrainingPhase) { _, phase in
-            guard phase == .success else { return }
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(380))
-                audioViewModel.playSnackEatingSound()
+
+            if viewModel.handCommandTrainingStage == .intro {
+                PetCamHandTrainingIntroOverlay(
+                    monthlyTrainingCount: viewModel.monthlyHandTrainingCount,
+                    onStartTapped: viewModel.beginHandCommandTutorial,
+                    onDismissTapped: exitHandCommandTraining
+                )
+                .zIndex(40)
             }
+        }
+    }
+
+    private var handCommandTrainingControls: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Button(action: exitHandCommandTraining) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(.primary)
+                        .frame(width: 48, height: 48)
+                        .background(.regularMaterial, in: Circle())
+                }
+                .accessibilityLabel("손 내밀기 훈련 나가기")
+
+                Text("손 내밀기 훈련")
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 18)
+                    .frame(height: 48)
+                    .background(.regularMaterial, in: Capsule())
+
+                Spacer()
+            }
+
+            Spacer()
+
+            VStack(spacing: 12) {
+                Text(handCommandTrainingMessage)
+                    .font(.system(size: 17, weight: .semibold))
+                    .multilineTextAlignment(.center)
+
+                if viewModel.handCommandTrainingStage == .waitingForCommand {
+                    Label(
+                        audioViewModel.microphoneState == .listening
+                            ? "듣고 있어요" : "간식을 든 채 ‘손’이라고 말해요",
+                        systemImage: "waveform"
+                    )
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(OSOColors.Orange.main)
+                }
+
+                PetCamSnackIcon(
+                    assetName: viewModel.selectedSnack.assetName,
+                    isSelected: isTrainingSnackDragging
+                )
+                .opacity(isTrainingSnackDragging ? 0.15 : 1)
+                .frame(width: 90, height: 90)
+                .contentShape(Rectangle())
+                .gesture(handTrainingSnackGesture)
+                .accessibilityLabel("훈련용 간식")
+                .accessibilityHint("간식을 누른 채 양파카 쪽으로 끌고 ‘손’이라고 말하세요")
+            }
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 18)
+            .frame(maxWidth: .infinity)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 26))
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 16)
+        .padding(.bottom, 28)
+    }
+
+    private var handCommandTrainingMessage: String {
+        switch viewModel.handCommandTrainingStage {
+        case .waitingForSnack:
+            "간식을 꾹 눌러 양파카에게 내밀어보세요"
+        case .waitingForCommand:
+            "양파카가 간식을 보고 있어요"
+        case .pawOffered:
+            "양파카가 손을 내밀었어요!"
+        case .rewarded:
+            "잘했어! 간식으로 칭찬해요"
+        case .idle, .intro:
+            ""
+        }
+    }
+
+    private var handTrainingSnackGesture: some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            .onChanged { value in
+                guard viewModel.handCommandTrainingStage == .waitingForSnack
+                        || viewModel.handCommandTrainingStage == .waitingForCommand else { return }
+                if !isTrainingSnackDragging {
+                    isTrainingSnackDragging = true
+                    if audioViewModel.microphoneState == .analyzing {
+                        audioViewModel.resetInteraction()
+                    }
+                    audioViewModel.setYampacaCallTriggerEnabled(false)
+                    audioViewModel.setWalkTriggerEnabled(false)
+                    audioViewModel.setHandCommandTriggerEnabled(true)
+                    audioViewModel.beginPushToTalk()
+                }
+                viewModel.updateHandTrainingSnackDrag(at: value.location)
+                onSnackDragChanged(value.location)
+            }
+            .onEnded { _ in
+                guard isTrainingSnackDragging else { return }
+                audioViewModel.endPushToTalk()
+                onSnackDragChanged(nil)
+                isTrainingSnackDragging = false
+                viewModel.endHandTrainingSnackDrag()
+            }
+    }
+
+    private func exitHandCommandTraining() {
+        audioViewModel.endPushToTalk()
+        onSnackDragChanged(nil)
+        isTrainingSnackDragging = false
+        viewModel.cancelHandCommandTraining()
+    }
+
+    @ViewBuilder
+    private var handCommandSnackOverlay: some View {
+        let stage = viewModel.handCommandTrainingStage
+        if let snackPoint = viewModel.handTrainingSnackPoint,
+           stage == .waitingForCommand || stage == .pawOffered {
+            GeometryReader { geometry in
+                Image(viewModel.selectedSnack.assetName)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 62, height: 62)
+                    .shadow(color: OSOColors.Orange.main.opacity(0.7), radius: 12)
+                    .position(
+                        x: min(max(snackPoint.x + 62, 34), geometry.size.width - 34),
+                        y: min(max(snackPoint.y + 48, 34), geometry.size.height - 34)
+                    )
+            }
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .transition(.scale(scale: 0.6).combined(with: .opacity))
+            .zIndex(5)
+        }
+    }
+
+    @ViewBuilder
+    private var handCommandFallbackButton: some View {
+        if viewModel.handCommandTrainingStage == .waitingForCommand,
+           (audioViewModel.microphoneState == .error
+            || audioViewModel.microphoneState == .disabled) {
+            VStack {
+                Spacer()
+                Button("손") {
+                    viewModel.handCommandWasHeard()
+                }
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 24)
+                .frame(height: 44)
+                .background(OSOColors.Orange.main, in: Capsule())
+                .accessibilityLabel("음성 인식 없이 손 훈련 진행")
+            }
+            .padding(.bottom, 170)
+            .zIndex(8)
         }
     }
 
@@ -183,11 +419,12 @@ struct PetCamDefaultARView: View {
 
     private func callYampaca() {
         audioViewModel.endPushToTalk()
-        audioViewModel.playYampacaResponseSound()
+        audioViewModel.playYampacaCallApproachSound()
         viewModel.yampacaWasCalled()
     }
 
     private func handleSnackDropped(at location: CGPoint?) -> Bool {
+        guard viewModel.handCommandTrainingStage == .idle else { return false }
         guard isValidSnackDrop(location) else { return false }
         audioViewModel.playSnackEatingSound()
         viewModel.snackWasDropped()
@@ -223,6 +460,24 @@ struct PetCamDefaultARView: View {
     }
 
 #if DEBUG
+    private var debugHandCommandButton: some View {
+        VStack {
+            Button("손") {
+                viewModel.handCommandWasHeard()
+            }
+            .font(.footnote.weight(.bold))
+            .foregroundStyle(OSOColors.Icon.onAccent)
+            .padding(.horizontal, 20)
+            .frame(height: 44)
+            .background(OSOColors.Orange.main, in: Capsule())
+            .accessibilityLabel("디버그 손 명령")
+
+            Spacer()
+        }
+        .padding(.top, 70)
+        .zIndex(25)
+    }
+
     private var debugYampacaButton: some View {
         VStack {
             Button("양파카 호출", action: callYampaca)
