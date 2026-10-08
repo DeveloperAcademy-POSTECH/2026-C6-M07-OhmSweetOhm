@@ -9,6 +9,7 @@ struct PetCamBottomControlsView: View {
     let onBeginPushToTalk: () -> Void
     let onEndPushToTalk: () -> Void
     let onSnackDropped: (CGPoint?) -> Bool
+    var onSnackDragChanged: (CGPoint?) -> Void = { _ in }
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 25) {
@@ -22,7 +23,8 @@ struct PetCamBottomControlsView: View {
                 PetCamSnackButton(
                     selectedSnack: $selectedSnack,
                     isInteractionActive: $isSnackInteractionActive,
-                    onSnackDropped: onSnackDropped
+                    onSnackDropped: onSnackDropped,
+                    onSnackDragChanged: onSnackDragChanged
                 )
                 .zIndex(2)
 

@@ -5,12 +5,14 @@ struct PetCamDefaultControlsView: View {
 
     let microphoneState: PetCamMicrophoneState
     let transcript: String
+    let isHandTrainingActive: Bool
     let onHomeTapped: () -> Void
     let onTrainingTapped: () -> Void
     let onHelpTapped: () -> Void
     let onBeginPushToTalk: () -> Void
     let onEndPushToTalk: () -> Void
     let onSnackDropped: (CGPoint?) -> Bool
+    let onSnackDragChanged: (CGPoint?) -> Void
 
     var body: some View {
         VStack {
@@ -40,14 +42,17 @@ struct PetCamDefaultControlsView: View {
 
             Spacer()
 
-            PetCamBottomControlsView(
-                selectedSnack: $selectedSnack,
-                microphoneState: microphoneState,
-                transcript: transcript,
-                onBeginPushToTalk: onBeginPushToTalk,
-                onEndPushToTalk: onEndPushToTalk,
-                onSnackDropped: onSnackDropped
-            )
+            if !isHandTrainingActive {
+                PetCamBottomControlsView(
+                    selectedSnack: $selectedSnack,
+                    microphoneState: microphoneState,
+                    transcript: transcript,
+                    onBeginPushToTalk: onBeginPushToTalk,
+                    onEndPushToTalk: onEndPushToTalk,
+                    onSnackDropped: onSnackDropped,
+                    onSnackDragChanged: onSnackDragChanged
+                )
+            }
         }
         .padding(.horizontal, 20)
         .padding(.top, 16)

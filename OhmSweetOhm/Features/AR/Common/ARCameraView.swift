@@ -27,17 +27,24 @@ struct ARCameraView: UIViewRepresentable {
     let isHandTrackingEnabled: Bool
     let isPettingDetectionEnabled: Bool
     let handTrainingRequestID: Int
+    let handTrainingApproachRequestID: Int
     let handHighFiveRequestID: Int
+    let handTrainingSkill: Int
     let handTrackingPoint: CGPoint?
+    let snackDragScreenPoint: CGPoint?
     let onSpaceReady: () -> Void
     let onTrainingActionTapped: (PetCamTrainingAction) -> Void
     let onTrainingMenuDismissRequested: () -> Void
     let onSheepOffscreenDirectionChanged: (CGPoint?) -> Void
     let onSheepFaceScreenPointChanged: (CGPoint?) -> Void
     let onPettingDetected: () -> Void
+    let onCallFallDetected: () -> Void
+    let onCallFallStateChanged: (Bool) -> Void
     let onSearchingMotionChanged: (Bool) -> Void
     let onHandPresenceChanged: (Bool, CGPoint?) -> Void
     let onHandGestureCompleted: () -> Void
+    let onHandPawRetracted: () -> Void
+    let onHandTrainingApproachCompleted: () -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
@@ -66,17 +73,24 @@ struct ARCameraView: UIViewRepresentable {
             isHandTrackingEnabled: isHandTrackingEnabled,
             isPettingDetectionEnabled: isPettingDetectionEnabled,
             handTrainingRequestID: handTrainingRequestID,
+            handTrainingApproachRequestID: handTrainingApproachRequestID,
             handHighFiveRequestID: handHighFiveRequestID,
+            handTrainingSkill: handTrainingSkill,
             handTrackingPoint: handTrackingPoint,
+            snackDragScreenPoint: snackDragScreenPoint,
             onSpaceReady: onSpaceReady,
             onTrainingActionTapped: onTrainingActionTapped,
             onTrainingMenuDismissRequested: onTrainingMenuDismissRequested,
             onSheepOffscreenDirectionChanged: onSheepOffscreenDirectionChanged,
             onSheepFaceScreenPointChanged: onSheepFaceScreenPointChanged,
             onPettingDetected: onPettingDetected,
+            onCallFallDetected: onCallFallDetected,
+            onCallFallStateChanged: onCallFallStateChanged,
             onSearchingMotionChanged: onSearchingMotionChanged,
             onHandPresenceChanged: onHandPresenceChanged,
-            onHandGestureCompleted: onHandGestureCompleted
+            onHandGestureCompleted: onHandGestureCompleted,
+            onHandPawRetracted: onHandPawRetracted,
+            onHandTrainingApproachCompleted: onHandTrainingApproachCompleted
         )
 
         let configuration = ARWorldTrackingConfiguration()
@@ -106,17 +120,24 @@ struct ARCameraView: UIViewRepresentable {
             isHandTrackingEnabled: isHandTrackingEnabled,
             isPettingDetectionEnabled: isPettingDetectionEnabled,
             handTrainingRequestID: handTrainingRequestID,
+            handTrainingApproachRequestID: handTrainingApproachRequestID,
             handHighFiveRequestID: handHighFiveRequestID,
+            handTrainingSkill: handTrainingSkill,
             handTrackingPoint: handTrackingPoint,
+            snackDragScreenPoint: snackDragScreenPoint,
             onSpaceReady: onSpaceReady,
             onTrainingActionTapped: onTrainingActionTapped,
             onTrainingMenuDismissRequested: onTrainingMenuDismissRequested,
             onSheepOffscreenDirectionChanged: onSheepOffscreenDirectionChanged,
             onSheepFaceScreenPointChanged: onSheepFaceScreenPointChanged,
             onPettingDetected: onPettingDetected,
+            onCallFallDetected: onCallFallDetected,
+            onCallFallStateChanged: onCallFallStateChanged,
             onSearchingMotionChanged: onSearchingMotionChanged,
             onHandPresenceChanged: onHandPresenceChanged,
-            onHandGestureCompleted: onHandGestureCompleted
+            onHandGestureCompleted: onHandGestureCompleted,
+            onHandPawRetracted: onHandPawRetracted,
+            onHandTrainingApproachCompleted: onHandTrainingApproachCompleted
         )
     }
 
@@ -135,7 +156,9 @@ struct ARCameraView: UIViewRepresentable {
         private var trainingWaitTask: Task<Void, Never>?
         private var trainingBookTimeoutTask: Task<Void, Never>?
         private var handTrackingTask: Task<Void, Never>?
+        private var handPawAttemptTask: Task<Void, Never>?
         private var pettingReactionTask: Task<Void, Never>?
+        private var callReactionTask: Task<Void, Never>?
         private var screenTrackingDisplayLink: CADisplayLink?
         private let handDetectionQueue = DispatchQueue(
             label: "com.ohmsweetohm.hand-pose",
@@ -155,19 +178,26 @@ struct ARCameraView: UIViewRepresentable {
         private var isTrainingMenuPresentedRequested = false
         private var isWaitingAtTrainingMenu = false
         private var isHandTrainingActiveRequested = false
+        private var handTrainingSkill = 0
+        private var isHandTrackingRequestedByUI = false
         private var isHandTrackingEnabledRequested = false
         private var isPettingDetectionEnabledRequested = false
         private var isHandDetectionInFlight = false
         private var handMissingFrameCount = 0
         private var openPalmFrameCount = 0
         private var didCompleteHandGesture = false
-        private var didExtendPawTowardHand = false
         private var lastAppliedHandTrackingPoint: CGPoint?
+        private var isFollowingSnack = false
+        private var lastSnackPursuitDate = Date.distantPast
+        private var lastSnackTarget: SIMD3<Float>?
+        private var lastSnackGazePoint: CGPoint?
         private var isRoamingWalking = false
+        private var isApproachingCamera = false
         private var appliedCloseUp: Bool?
         private var appliedEating: Bool?
         private var appliedCallRequestID = 0
         private var appliedHandTrainingRequestID = 0
+        private var appliedHandTrainingApproachRequestID = 0
         private var appliedHandHighFiveRequestID = 0
         private var appliedDiscoveryEventID = 0
         private var appliedWalkSnackFeedEventID = 0
@@ -185,17 +215,27 @@ struct ARCameraView: UIViewRepresentable {
         private var onSheepOffscreenDirectionChanged: ((CGPoint?) -> Void)?
         private var onSheepFaceScreenPointChanged: ((CGPoint?) -> Void)?
         private var onPettingDetected: (() -> Void)?
+        private var onCallFallDetected: (() -> Void)?
+        private var onCallFallStateChanged: ((Bool) -> Void)?
         private var onSearchingMotionChanged: ((Bool) -> Void)?
         private var lastReportedOffscreenDirection: CGPoint?
         private var lastReportedFaceScreenPoint: CGPoint?
         private var lastPettingHandPoint: CGPoint?
         private var pettingTravel: CGFloat = 0
-        private var pettingDirectionChanges = 0
-        private var lastPettingHorizontalDirection: CGFloat = 0
         private var pettingNearbyFrameCount = 0
         private var pettingCooldownUntil = Date.distantPast
+        private var isAwaitingCallFallRescue = false
+        private var rescuePinchStartPoint: CGPoint?
+        private var rescuePinchStartWorldPoint: SIMD3<Float>?
+        private var rescueSheepStartPosition: SIMD3<Float>?
+        private var rescueSheepStartEulerAngles: SCNVector3?
+        private var rescueProjectionDepth: Float?
+        private var callFallFloorY: Float?
+        private var rescuePinchMissingFrameCount = 0
         private var onHandPresenceChanged: ((Bool, CGPoint?) -> Void)?
         private var onHandGestureCompleted: (() -> Void)?
+        private var onHandPawRetracted: (() -> Void)?
+        private var onHandTrainingApproachCompleted: (() -> Void)?
 
         func attach(to sceneView: ARSCNView) {
             self.sceneView = sceneView
@@ -276,17 +316,24 @@ struct ARCameraView: UIViewRepresentable {
             isHandTrackingEnabled: Bool,
             isPettingDetectionEnabled: Bool,
             handTrainingRequestID: Int,
+            handTrainingApproachRequestID: Int,
             handHighFiveRequestID: Int,
+            handTrainingSkill: Int,
             handTrackingPoint: CGPoint?,
+            snackDragScreenPoint: CGPoint?,
             onSpaceReady: @escaping () -> Void,
             onTrainingActionTapped: @escaping (PetCamTrainingAction) -> Void,
             onTrainingMenuDismissRequested: @escaping () -> Void,
             onSheepOffscreenDirectionChanged: @escaping (CGPoint?) -> Void,
             onSheepFaceScreenPointChanged: @escaping (CGPoint?) -> Void,
             onPettingDetected: @escaping () -> Void,
+            onCallFallDetected: @escaping () -> Void,
+            onCallFallStateChanged: @escaping (Bool) -> Void,
             onSearchingMotionChanged: @escaping (Bool) -> Void,
             onHandPresenceChanged: @escaping (Bool, CGPoint?) -> Void,
-            onHandGestureCompleted: @escaping () -> Void
+            onHandGestureCompleted: @escaping () -> Void,
+            onHandPawRetracted: @escaping () -> Void,
+            onHandTrainingApproachCompleted: @escaping () -> Void
         ) {
             let walkModeChanged = isWalkModeActiveRequested != isWalkModeActive
             let trainingMenuChanged = isTrainingMenuPresentedRequested
@@ -295,11 +342,14 @@ struct ARCameraView: UIViewRepresentable {
                 != isHandTrainingActive
             let receivedHandTrainingRequest = appliedHandTrainingRequestID
                 != handTrainingRequestID
+            let receivedHandTrainingApproach = appliedHandTrainingApproachRequestID
+                != handTrainingApproachRequestID
             let receivedHighFiveRequest = appliedHandHighFiveRequestID
                 != handHighFiveRequestID
             let receivedNewCall = appliedCallRequestID != callRequestID
             appliedCallRequestID = callRequestID
             appliedHandTrainingRequestID = handTrainingRequestID
+            appliedHandTrainingApproachRequestID = handTrainingApproachRequestID
             appliedHandHighFiveRequestID = handHighFiveRequestID
             self.onSpaceReady = onSpaceReady
             self.onTrainingActionTapped = onTrainingActionTapped
@@ -307,9 +357,13 @@ struct ARCameraView: UIViewRepresentable {
             self.onSheepOffscreenDirectionChanged = onSheepOffscreenDirectionChanged
             self.onSheepFaceScreenPointChanged = onSheepFaceScreenPointChanged
             self.onPettingDetected = onPettingDetected
+            self.onCallFallDetected = onCallFallDetected
+            self.onCallFallStateChanged = onCallFallStateChanged
             self.onSearchingMotionChanged = onSearchingMotionChanged
             self.onHandPresenceChanged = onHandPresenceChanged
             self.onHandGestureCompleted = onHandGestureCompleted
+            self.onHandPawRetracted = onHandPawRetracted
+            self.onHandTrainingApproachCompleted = onHandTrainingApproachCompleted
             isVisibleRequested = isVisible
             isWalkingRequested = isWalking
             isCloseUpRequested = isCloseUp
@@ -317,17 +371,32 @@ struct ARCameraView: UIViewRepresentable {
             isWalkModeActiveRequested = isWalkModeActive
             isTrainingMenuPresentedRequested = isTrainingMenuPresented
             isHandTrainingActiveRequested = isHandTrainingActive
+            self.handTrainingSkill = handTrainingSkill
+            isHandTrackingRequestedByUI = isHandTrackingEnabled
             isPettingDetectionEnabledRequested = isPettingDetectionEnabled
             if !isPettingDetectionEnabled {
                 resetPettingTracking()
             }
             sheepContainer?.isHidden = !isVisible || !isPlaced
-            setEating(isEating)
             setHandTrackingEnabled(
-                isHandTrackingEnabled || isPettingDetectionEnabled
+                isHandTrackingEnabled
+                    || isPettingDetectionEnabled
+                    || isAwaitingCallFallRescue
             )
 
-            if isHandTrainingActive {
+            if snackDragScreenPoint != nil, isPlaced, !isWalkModeActive {
+                if !isFollowingSnack {
+                    stopRoaming()
+                    isFollowingSnack = true
+                    playSnackExcitement()
+                }
+            } else if isFollowingSnack {
+                endSnackPursuit()
+            }
+
+            if isFollowingSnack {
+                // Drag pursuit owns the sheep's movement until the snack is released.
+            } else if isHandTrainingActive {
                 stopRoaming()
             } else if handTrainingChanged {
                 resetHandTrainingPose()
@@ -350,12 +419,18 @@ struct ARCameraView: UIViewRepresentable {
                    !receivedNewCall {
                     scheduleRoamingIfNeeded()
                 }
+            } else if isApproachingCamera {
+                // Re-rendering the AR view must not cancel an active approach.
             } else if isCloseUp || isEating || !isVisible || receivedNewCall {
                 stopRoaming()
             } else if isPlaced {
                 scheduleRoamingIfNeeded()
             }
-            setWalking(isWalkingRequested || isRoamingWalking)
+            setEating(isEating)
+            setWalking((isWalkingRequested || isRoamingWalking) && !isEating)
+            if let snackDragScreenPoint, isFollowingSnack {
+                followSnack(at: snackDragScreenPoint)
+            }
 
             if receivedHandTrainingRequest, isPlaced {
                 presentHandOffer()
@@ -397,7 +472,24 @@ struct ARCameraView: UIViewRepresentable {
 
             if receivedNewCall, isPlaced {
                 appliedCloseUp = true
-                moveSheep(isCloseUp: true)
+                playCalledGreetingAndApproach()
+                return
+            }
+
+            if receivedHandTrainingApproach, isPlaced {
+                appliedCloseUp = true
+                isApproachingCamera = true
+                let requestID = handTrainingApproachRequestID
+                moveSheep(isCloseUp: true) { [weak self] in
+                    guard let self,
+                          self.appliedHandTrainingApproachRequestID == requestID else { return }
+                    self.isApproachingCamera = false
+                    self.isRoamingWalking = false
+                    self.setWalking(false)
+                    self.onHandTrainingApproachCompleted?()
+                }
+                isRoamingWalking = true
+                setWalking(true)
                 return
             }
 
@@ -414,7 +506,13 @@ struct ARCameraView: UIViewRepresentable {
             trainingWaitTask?.cancel()
             trainingBookTimeoutTask?.cancel()
             handTrackingTask?.cancel()
+            handPawAttemptTask?.cancel()
             pettingReactionTask?.cancel()
+            callReactionTask?.cancel()
+            if isAwaitingCallFallRescue {
+                onCallFallStateChanged?(false)
+            }
+            isAwaitingCallFallRescue = false
             screenTrackingDisplayLink?.invalidate()
             screenTrackingDisplayLink = nil
             onSheepOffscreenDirectionChanged?(nil)
@@ -564,6 +662,9 @@ struct ARCameraView: UIViewRepresentable {
                 return
             }
 
+            // Show the book on the recognized floor as soon as the paw button
+            // is tapped; the sheep can arrive beside it afterward.
+            placeTrainingBook(beside: target)
             isWaitingAtTrainingMenu = false
             isRoamingWalking = true
             setWalking(true)
@@ -588,7 +689,6 @@ struct ARCameraView: UIViewRepresentable {
                 isWaitingAtTrainingMenu = true
                 setWalking(isWalkingRequested)
                 playCuriousLook()
-                placeTrainingBook(beside: target)
                 trainingWaitTask = nil
             }
         }
@@ -669,16 +769,15 @@ struct ARCameraView: UIViewRepresentable {
             let localOffset = SIMD4<Float>(0.35, 0, 0.04, 1)
             bookTransform.columns.3 = simd_mul(sheepTransform, localOffset)
             book.simdTransform = bookTransform
-            book.opacity = 0
-            book.scale = SCNVector3(0.35, 0.35, 0.35)
+            book.opacity = 1
+            book.scale = SCNVector3(0.82, 0.82, 0.82)
             sceneView.scene.rootNode.addChildNode(book)
             trainingBookNode = book
             addTrainingActionButtons(to: book)
 
             let appear = SCNAction.group([
-                .fadeIn(duration: 0.28),
-                .scale(to: 1, duration: 0.38),
-                .moveBy(x: 0, y: 0.018, z: 0, duration: 0.32)
+                .scale(to: 1, duration: 0.20),
+                .moveBy(x: 0, y: 0.018, z: 0, duration: 0.20)
             ])
             appear.timingMode = .easeOut
             book.runAction(appear, forKey: "trainingBookAppear")
@@ -1013,7 +1112,13 @@ struct ARCameraView: UIViewRepresentable {
 
         nonisolated private static func detectHand(
             in pixelBuffer: CVPixelBuffer
-        ) -> (isPresent: Bool, isOpenPalm: Bool, point: CGPoint?) {
+        ) -> (
+            isPresent: Bool,
+            isOpenPalm: Bool,
+            point: CGPoint?,
+            isPinching: Bool,
+            pinchPoint: CGPoint?
+        ) {
             let request = VNDetectHumanHandPoseRequest()
             request.maximumHandCount = 1
             let handler = VNImageRequestHandler(
@@ -1026,7 +1131,7 @@ struct ARCameraView: UIViewRepresentable {
                 let observation = request.results?.first,
                 let wrist = try? observation.recognizedPoint(.wrist),
                 wrist.confidence > 0.25
-            else { return (false, false, nil) }
+            else { return (false, false, nil, false, nil) }
 
             let fingerPairs: [(VNHumanHandPoseObservation.JointName,
                                VNHumanHandPoseObservation.JointName)] = [
@@ -1060,7 +1165,26 @@ struct ARCameraView: UIViewRepresentable {
                 x: average.x / CGFloat(visiblePoints.count),
                 y: average.y / CGFloat(visiblePoints.count)
             )
-            return (true, extendedFingerCount >= 3, point)
+            let thumbTip = try? observation.recognizedPoint(.thumbTip)
+            let indexTip = try? observation.recognizedPoint(.indexTip)
+            let hasReliablePinchPoints = (thumbTip?.confidence ?? 0) > 0.25
+                && (indexTip?.confidence ?? 0) > 0.25
+            let pinchDistance = hasReliablePinchPoints
+                ? distance(thumbTip!.location, indexTip!.location)
+                : .greatestFiniteMagnitude
+            let pinchPoint = hasReliablePinchPoints
+                ? CGPoint(
+                    x: (thumbTip!.location.x + indexTip!.location.x) * 0.5,
+                    y: (thumbTip!.location.y + indexTip!.location.y) * 0.5
+                )
+                : nil
+            return (
+                true,
+                extendedFingerCount >= 3,
+                point,
+                pinchDistance <= 0.10,
+                pinchPoint
+            )
         }
 
         nonisolated private static func distance(
@@ -1071,36 +1195,61 @@ struct ARCameraView: UIViewRepresentable {
         }
 
         private func handleHandDetection(
-            _ result: (isPresent: Bool, isOpenPalm: Bool, point: CGPoint?)
+            _ result: (
+                isPresent: Bool,
+                isOpenPalm: Bool,
+                point: CGPoint?,
+                isPinching: Bool,
+                pinchPoint: CGPoint?
+            )
         ) {
             isHandDetectionInFlight = false
             guard isHandTrackingEnabledRequested else { return }
 
             if result.isPresent {
-                handMissingFrameCount = 0
-                onHandPresenceChanged?(true, result.point)
-                if isPettingDetectionEnabledRequested,
+                if isAwaitingCallFallRescue {
+                    if result.isPinching, let pinchPoint = result.pinchPoint {
+                        handleCallFallRescuePinch(at: pinchPoint)
+                    } else {
+                        handleCallFallRescuePinchMissing()
+                    }
+                } else if isPettingDetectionEnabledRequested,
                    !isHandTrainingActiveRequested,
                    let point = result.point {
                     handlePettingHand(at: point)
                 }
-                openPalmFrameCount = result.isOpenPalm
-                    ? openPalmFrameCount + 1
-                    : 0
-
-                if openPalmFrameCount >= 3, !didCompleteHandGesture {
-                    didCompleteHandGesture = true
-                    onHandGestureCompleted?()
-                }
             } else {
-                if isPettingDetectionEnabledRequested {
+                if isAwaitingCallFallRescue {
+                    handleCallFallRescuePinchMissing()
+                }
+                if isPettingDetectionEnabledRequested,
+                   handMissingFrameCount >= 2 {
                     resetPettingTracking()
                 }
-                openPalmFrameCount = 0
-                handMissingFrameCount += 1
-                if handMissingFrameCount == 3 {
-                    onHandPresenceChanged?(false, nil)
+            }
+
+            if isHandTrainingActiveRequested {
+                if result.isOpenPalm, let point = result.point {
+                    handMissingFrameCount = 0
+                    openPalmFrameCount += 1
+                    onHandPresenceChanged?(true, point)
+                    if openPalmFrameCount >= 3 {
+                        scheduleHandPawAttempt(near: point)
+                    }
+                } else {
+                    handMissingFrameCount += 1
+                    openPalmFrameCount = 0
+                    if handMissingFrameCount == 3 {
+                        onHandPresenceChanged?(false, nil)
+                        retractHandPawAttempt()
+                        startHandInvitation()
+                    }
                 }
+            } else if !result.isPresent {
+                handMissingFrameCount += 1
+                openPalmFrameCount = 0
+            } else {
+                handMissingFrameCount = 0
             }
         }
 
@@ -1121,7 +1270,7 @@ struct ARCameraView: UIViewRepresentable {
             guard hypot(
                 handPoint.x - facePoint.x,
                 handPoint.y - facePoint.y
-            ) <= 125 else {
+            ) <= 165 else {
                 resetPettingTracking()
                 return
             }
@@ -1134,21 +1283,11 @@ struct ARCameraView: UIViewRepresentable {
                 if movement < 95 {
                     pettingTravel += movement
                 }
-
-                if abs(deltaX) >= 7 {
-                    let direction: CGFloat = deltaX > 0 ? 1 : -1
-                    if lastPettingHorizontalDirection != 0,
-                       direction != lastPettingHorizontalDirection {
-                        pettingDirectionChanges += 1
-                    }
-                    lastPettingHorizontalDirection = direction
-                }
             }
             lastPettingHandPoint = handPoint
 
-            guard pettingNearbyFrameCount >= 4,
-                  pettingTravel >= 85,
-                  pettingDirectionChanges >= 1 else { return }
+            guard pettingNearbyFrameCount >= 3,
+                  pettingTravel >= 50 else { return }
 
             pettingCooldownUntil = Date().addingTimeInterval(4.5)
             resetPettingTracking()
@@ -1159,9 +1298,171 @@ struct ARCameraView: UIViewRepresentable {
         private func resetPettingTracking() {
             lastPettingHandPoint = nil
             pettingTravel = 0
-            pettingDirectionChanges = 0
-            lastPettingHorizontalDirection = 0
             pettingNearbyFrameCount = 0
+        }
+
+        private func startCallFallStruggle() {
+            guard isAwaitingCallFallRescue,
+                  let sheepContainer else { return }
+
+            sheepContainer.removeAction(forKey: "callFallStruggle")
+            let wiggle = SCNAction.repeatForever(
+                .sequence([
+                    .rotateBy(x: 0.11, y: 0, z: -0.10, duration: 0.12),
+                    .rotateBy(x: -0.22, y: 0, z: 0.20, duration: 0.18),
+                    .rotateBy(x: 0.11, y: 0, z: -0.10, duration: 0.12),
+                    .wait(duration: 0.12)
+                ])
+            )
+            sheepContainer.runAction(wiggle, forKey: "callFallStruggle")
+            setWalking(true)
+        }
+
+        private func handleCallFallRescuePinch(at normalizedPoint: CGPoint) {
+            guard isAwaitingCallFallRescue,
+                  let sceneView,
+                  let sheepContainer,
+                  let facePoint = lastReportedFaceScreenPoint else { return }
+
+            let pinchPoint = CGPoint(
+                x: normalizedPoint.x * sceneView.bounds.width,
+                y: (1 - normalizedPoint.y) * sceneView.bounds.height
+            )
+            rescuePinchMissingFrameCount = 0
+
+            if rescuePinchStartPoint == nil {
+                guard hypot(
+                    pinchPoint.x - facePoint.x,
+                    pinchPoint.y - facePoint.y
+                ) <= 170 else { return }
+
+                let headWorldPosition = curiousNode?.presentation.worldPosition
+                    ?? sheepContainer.presentation.worldPosition
+                let projectedHead = sceneView.projectPoint(headWorldPosition)
+                let pinchWorld = sceneView.unprojectPoint(
+                    SCNVector3(
+                        Float(pinchPoint.x),
+                        Float(pinchPoint.y),
+                        projectedHead.z
+                    )
+                )
+
+                let visibleTransform = sheepContainer.presentation.simdWorldTransform
+                sheepContainer.removeAction(forKey: "callGreeting")
+                sheepContainer.removeAction(forKey: "callFallStruggle")
+                sheepContainer.simdWorldTransform = visibleTransform
+
+                rescuePinchStartPoint = pinchPoint
+                rescuePinchStartWorldPoint = SIMD3<Float>(
+                    pinchWorld.x,
+                    pinchWorld.y,
+                    pinchWorld.z
+                )
+                rescueSheepStartPosition = sheepContainer.simdWorldPosition
+                rescueSheepStartEulerAngles = sheepContainer.eulerAngles
+                rescueProjectionDepth = projectedHead.z
+                return
+            }
+
+            guard let startPoint = rescuePinchStartPoint,
+                  let startWorldPoint = rescuePinchStartWorldPoint,
+                  let startSheepPosition = rescueSheepStartPosition,
+                  let startEulerAngles = rescueSheepStartEulerAngles,
+                  let projectionDepth = rescueProjectionDepth else { return }
+
+            let currentWorldPoint = sceneView.unprojectPoint(
+                SCNVector3(
+                    Float(pinchPoint.x),
+                    Float(pinchPoint.y),
+                    projectionDepth
+                )
+            )
+            let worldDelta = SIMD3<Float>(
+                currentWorldPoint.x,
+                currentWorldPoint.y,
+                currentWorldPoint.z
+            ) - startWorldPoint
+            let upwardTravel = max(0, startPoint.y - pinchPoint.y)
+            let progress = min(1, Float(upwardTravel / 110))
+
+            sheepContainer.simdWorldPosition = startSheepPosition + worldDelta
+            sheepContainer.eulerAngles = SCNVector3(
+                startEulerAngles.x * (1 - progress),
+                startEulerAngles.y,
+                startEulerAngles.z * (1 - progress)
+            )
+
+            if progress >= 1 {
+                completeCallFallRescue()
+            }
+        }
+
+        private func handleCallFallRescuePinchMissing() {
+            guard isAwaitingCallFallRescue,
+                  rescuePinchStartPoint != nil else { return }
+            rescuePinchMissingFrameCount += 1
+            guard rescuePinchMissingFrameCount >= 3,
+                  let sheepContainer else { return }
+
+            if let floorY = callFallFloorY {
+                var position = sheepContainer.presentation.simdPosition
+                position.y = floorY
+                sheepContainer.simdPosition = position
+            }
+            if let fallenAngles = rescueSheepStartEulerAngles {
+                sheepContainer.eulerAngles = fallenAngles
+            }
+            resetCallFallRescueTracking()
+            startCallFallStruggle()
+        }
+
+        private func completeCallFallRescue() {
+            guard isAwaitingCallFallRescue,
+                  let sheepContainer else { return }
+            isAwaitingCallFallRescue = false
+            sheepContainer.removeAction(forKey: "callFallStruggle")
+            sheepContainer.removeAction(forKey: "callGreeting")
+
+            let currentPosition = sheepContainer.presentation.simdPosition
+            let floorY = callFallFloorY ?? currentPosition.y
+            let settlePosition = SCNVector3(
+                currentPosition.x,
+                floorY,
+                currentPosition.z
+            )
+            let settle = SCNAction.group([
+                .move(to: settlePosition, duration: 0.36),
+                .rotateTo(
+                    x: 0,
+                    y: CGFloat(sheepContainer.presentation.eulerAngles.y),
+                    z: 0,
+                    duration: 0.36,
+                    usesShortestUnitArc: true
+                )
+            ])
+            settle.timingMode = .easeOut
+            sheepContainer.runAction(settle, forKey: "callFallRescueSettle")
+            resetCallFallRescueTracking()
+            setHandTrackingEnabled(
+                isHandTrackingRequestedByUI
+                    || isPettingDetectionEnabledRequested
+            )
+
+            callReactionTask?.cancel()
+            callReactionTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(380))
+                guard !Task.isCancelled, let self else { return }
+                beginCalledApproach(finishesFallRescue: true)
+            }
+        }
+
+        private func resetCallFallRescueTracking() {
+            rescuePinchStartPoint = nil
+            rescuePinchStartWorldPoint = nil
+            rescueSheepStartPosition = nil
+            rescueSheepStartEulerAngles = nil
+            rescueProjectionDepth = nil
+            rescuePinchMissingFrameCount = 0
         }
 
         private func playPettingHappiness() {
@@ -1288,8 +1589,9 @@ struct ARCameraView: UIViewRepresentable {
             stopTrainingWait()
             stopRoaming()
             setWalking(false)
+            handPawAttemptTask?.cancel()
+            handPawAttemptTask = nil
             didCompleteHandGesture = false
-            didExtendPawTowardHand = false
 
             let paw = model.childNode(withName: "Arm_R", recursively: true)
                 ?? model.childNode(withName: "Foot_R", recursively: true)
@@ -1305,28 +1607,46 @@ struct ARCameraView: UIViewRepresentable {
                 model.transform = modelBaseTransform
             }
 
-            let reach = SCNAction.group([
-                .rotateBy(x: -0.95, y: 0, z: -0.16, duration: 0.48),
-                .moveBy(x: 0, y: 0.08, z: 0.20, duration: 0.48)
-            ])
-            reach.timingMode = .easeInEaseOut
-            let invite = SCNAction.sequence([
-                .rotateBy(x: 0, y: 0, z: 0.08, duration: 0.22),
-                .rotateBy(x: 0, y: 0, z: -0.08, duration: 0.22)
-            ])
-            paw.runAction(.sequence([reach, invite]), forKey: "handOffer")
-            model.runAction(
-                .group([
-                    .moveBy(x: 0, y: 0.025, z: 0.10, duration: 0.48),
-                    .rotateBy(x: -0.08, y: 0, z: 0, duration: 0.48)
-                ]),
-                forKey: "handOfferBody"
-            )
             playCuriousLook()
+            startHandInvitation()
+        }
+
+        private func startHandInvitation() {
+            guard let paw = offeredPawNode,
+                  let offeredPawBaseTransform,
+                  paw.action(forKey: "handInvite") == nil else { return }
+            paw.transform = offeredPawBaseTransform
+            let lift = SCNAction.group([
+                .moveBy(x: 0, y: 0.065, z: 0.08, duration: 0.32),
+                .rotateBy(x: -0.35, y: 0, z: -0.10, duration: 0.32)
+            ])
+            let lower = SCNAction.group([
+                .moveBy(x: 0, y: -0.065, z: -0.08, duration: 0.32),
+                .rotateBy(x: 0.35, y: 0, z: 0.10, duration: 0.32)
+            ])
+            paw.runAction(
+                .repeatForever(.sequence([
+                    lift,
+                    .wait(duration: 0.8),
+                    lower,
+                    .wait(duration: 1.8)
+                ])),
+                forKey: "handInvite"
+            )
         }
 
         private func lookTowardDetectedHand(at point: CGPoint) {
             guard let curiousNode, let curiousNodeBaseTransform else { return }
+            if let paw = offeredPawNode,
+               paw.action(forKey: "handInvite") != nil {
+                paw.removeAction(forKey: "handInvite")
+                if let offeredPawBaseTransform {
+                    SCNTransaction.begin()
+                    SCNTransaction.animationDuration = 0.18
+                    paw.transform = offeredPawBaseTransform
+                    SCNTransaction.commit()
+                }
+            }
             curiousNode.removeAction(forKey: "curiousLook")
             curiousNode.transform = curiousNodeBaseTransform
 
@@ -1337,16 +1657,6 @@ struct ARCameraView: UIViewRepresentable {
             SCNTransaction.commit()
 
             guard let model = sheepContainer?.childNodes.first else { return }
-            if !didExtendPawTowardHand, let offeredPawNode {
-                didExtendPawTowardHand = true
-                offeredPawNode.runAction(
-                    .group([
-                        .moveBy(x: 0, y: 0.045, z: 0.14, duration: 0.30),
-                        .rotateBy(x: -0.22, y: 0, z: 0, duration: 0.30)
-                    ]),
-                    forKey: "handReachTowardUser"
-                )
-            }
             for (name, direction) in [("Ear_L", 1.0), ("Ear_R", -1.0)] {
                 let ear = model.childNode(withName: name, recursively: true)
                 guard ear?.action(forKey: "handAlertEar") == nil else { continue }
@@ -1360,8 +1670,81 @@ struct ARCameraView: UIViewRepresentable {
             }
         }
 
+        private func scheduleHandPawAttempt(near handPoint: CGPoint) {
+            guard
+                handPawAttemptTask == nil,
+                !didCompleteHandGesture,
+                let sceneView,
+                let paw = offeredPawNode
+            else { return }
+
+            let projectedPaw = sceneView.projectPoint(
+                paw.presentation.worldPosition
+            )
+            let handScreenPoint = CGPoint(
+                x: handPoint.x * sceneView.bounds.width,
+                y: (1 - handPoint.y) * sceneView.bounds.height
+            )
+            guard projectedPaw.z > 0,
+                  hypot(
+                    handScreenPoint.x - CGFloat(projectedPaw.x),
+                    handScreenPoint.y - CGFloat(projectedPaw.y)
+                  ) < 240 else { return }
+
+            handPawAttemptTask = Task { @MainActor [weak self] in
+                guard let self else { return }
+                let hesitation = max(
+                    0.55,
+                    1.55 - Double(handTrainingSkill) * 0.18
+                )
+                try? await Task.sleep(for: .seconds(hesitation))
+                guard !Task.isCancelled,
+                      openPalmFrameCount >= 3,
+                      isHandTrainingActiveRequested,
+                      let paw = offeredPawNode else {
+                    handPawAttemptTask = nil
+                    return
+                }
+
+                didCompleteHandGesture = true
+                playCuriousLook()
+                let reach = CGFloat(0.13 + Double(handTrainingSkill) * 0.014)
+                await paw.runAction(
+                    .group([
+                        .moveBy(x: 0, y: 0.09, z: reach, duration: 0.45),
+                        .rotateBy(x: -0.52, y: 0, z: -0.12, duration: 0.45)
+                    ]),
+                    forKey: "handOffer"
+                )
+                guard !Task.isCancelled else { return }
+                onHandGestureCompleted?()
+
+                try? await Task.sleep(for: .seconds(3))
+                guard !Task.isCancelled else { return }
+                retractHandPawAttempt()
+            }
+        }
+
+        private func retractHandPawAttempt() {
+            handPawAttemptTask?.cancel()
+            handPawAttemptTask = nil
+            guard didCompleteHandGesture else { return }
+            didCompleteHandGesture = false
+            if let paw = offeredPawNode,
+               let offeredPawBaseTransform {
+                paw.removeAction(forKey: "handOffer")
+                SCNTransaction.begin()
+                SCNTransaction.animationDuration = 0.28
+                paw.transform = offeredPawBaseTransform
+                SCNTransaction.commit()
+            }
+            onHandPawRetracted?()
+        }
+
         private func playHandHighFive() {
             guard let paw = offeredPawNode else { return }
+            handPawAttemptTask?.cancel()
+            handPawAttemptTask = nil
             setHandTrackingEnabled(false)
             paw.removeAction(forKey: "handOffer")
 
@@ -1378,7 +1761,48 @@ struct ARCameraView: UIViewRepresentable {
                 guard let self, let paw = offeredPawNode else { return }
                 showHandContactBurst(at: paw.presentation.simdWorldPosition)
             }
-            playSnackHappiness()
+            playHandTrainingNibble()
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(1.2))
+                guard let self,
+                      isHandTrainingActiveRequested,
+                      let paw = offeredPawNode,
+                      let offeredPawBaseTransform else { return }
+                paw.removeAction(forKey: "handHighFive")
+                SCNTransaction.begin()
+                SCNTransaction.animationDuration = 0.3
+                paw.transform = offeredPawBaseTransform
+                SCNTransaction.commit()
+                didCompleteHandGesture = false
+            }
+        }
+
+        private func playHandTrainingNibble() {
+            guard let head = curiousNode else { return }
+            head.removeAction(forKey: "curiousLook")
+            let dip = SCNAction.moveBy(
+                x: 0,
+                y: -0.035,
+                z: 0.04,
+                duration: 0.18
+            )
+            let nibble = SCNAction.repeat(
+                .sequence([
+                    .moveBy(x: 0, y: -0.012, z: 0, duration: 0.10),
+                    .moveBy(x: 0, y: 0.012, z: 0, duration: 0.10)
+                ]),
+                count: 3
+            )
+            let rise = SCNAction.moveBy(
+                x: 0,
+                y: 0.035,
+                z: -0.04,
+                duration: 0.22
+            )
+            head.runAction(
+                .sequence([dip, nibble, rise]),
+                forKey: "handTrainingNibble"
+            )
         }
 
         private func showHandContactBurst(at position: SIMD3<Float>) {
@@ -1412,11 +1836,18 @@ struct ARCameraView: UIViewRepresentable {
         }
 
         private func resetHandTrainingPose() {
-            setHandTrackingEnabled(false)
+            handPawAttemptTask?.cancel()
+            handPawAttemptTask = nil
+            setHandTrackingEnabled(
+                isHandTrackingRequestedByUI
+                    || isPettingDetectionEnabledRequested
+                    || isAwaitingCallFallRescue
+            )
             lastAppliedHandTrackingPoint = nil
             resetCuriousNode()
             guard let offeredPawNode, let offeredPawBaseTransform else { return }
             offeredPawNode.removeAction(forKey: "handOffer")
+            offeredPawNode.removeAction(forKey: "handInvite")
             offeredPawNode.removeAction(forKey: "handHighFive")
             offeredPawNode.removeAction(forKey: "handReachTowardUser")
             SCNTransaction.begin()
@@ -1433,7 +1864,177 @@ struct ARCameraView: UIViewRepresentable {
             }
         }
 
-        private func moveSheep(isCloseUp: Bool) {
+        private func playCalledGreetingAndApproach() {
+            guard let sheepContainer else { return }
+            callReactionTask?.cancel()
+            onCallFallStateChanged?(false)
+            isAwaitingCallFallRescue = false
+            sheepContainer.removeAction(forKey: "callGreeting")
+            sheepContainer.removeAction(forKey: "callFallStruggle")
+            sheepContainer.removeAction(forKey: "callFallRescueSettle")
+            let currentPosition = sheepContainer.presentation.simdPosition
+            let currentYaw = sheepContainer.presentation.eulerAngles.y
+            sheepContainer.simdPosition = SIMD3<Float>(
+                currentPosition.x,
+                callFallFloorY ?? currentPosition.y,
+                currentPosition.z
+            )
+            sheepContainer.eulerAngles = SCNVector3(0, currentYaw, 0)
+            resetCallFallRescueTracking()
+            callFallFloorY = nil
+            // Every call approaches the camera first. A later playful fall must
+            // never prevent the sheep from reaching the user.
+            beginCalledApproach(finishesFallRescue: false, greetsOnArrival: true)
+        }
+
+        private func playCalledGreeting() {
+            guard let sheepContainer else { return }
+
+            onCallFallStateChanged?(false)
+            isAwaitingCallFallRescue = false
+            resetCallFallRescueTracking()
+            callReactionTask?.cancel()
+            callReactionTask = nil
+            stopRoaming()
+            resetCuriousNode()
+            resetSearchBody()
+
+            let visiblePosition = sheepContainer.presentation.simdPosition
+            let visibleYaw = sheepContainer.presentation.eulerAngles.y
+            sheepContainer.removeAction(forKey: "callGreeting")
+            sheepContainer.removeAction(forKey: "spatialMove")
+            sheepContainer.simdPosition = visiblePosition
+            sheepContainer.eulerAngles = SCNVector3(0, visibleYaw, 0)
+
+            isRoamingWalking = false
+            setWalking(false)
+
+            let hopUp = SCNAction.moveBy(
+                x: 0,
+                y: 0.075,
+                z: 0,
+                duration: 0.16
+            )
+            hopUp.timingMode = .easeOut
+            let hopDown = SCNAction.moveBy(
+                x: 0,
+                y: -0.075,
+                z: 0,
+                duration: 0.18
+            )
+            hopDown.timingMode = .easeIn
+            let doubleHop = SCNAction.repeat(
+                .sequence([hopUp, hopDown]),
+                count: 2
+            )
+
+            let circleDuration: TimeInterval = 2.1
+            let radius: Float = 0.25
+            let circleStart = visiblePosition
+            let circleCenter = SIMD3<Float>(
+                circleStart.x + radius,
+                circleStart.y,
+                circleStart.z
+            )
+            let circle = SCNAction.customAction(duration: circleDuration) {
+                node,
+                elapsedTime
+                in
+                let progress = min(
+                    1,
+                    Float(elapsedTime) / Float(circleDuration)
+                )
+                let angle = Float.pi + (progress * Float.pi * 2)
+                let bounce = abs(sin(progress * Float.pi * 8)) * 0.07
+                node.simdPosition = SIMD3<Float>(
+                    circleCenter.x + (cos(angle) * radius),
+                    circleStart.y + bounce,
+                    circleCenter.z + (sin(angle) * radius)
+                )
+
+                let tangentX = -sin(angle)
+                let tangentZ = cos(angle)
+                node.eulerAngles = SCNVector3(
+                    0,
+                    atan2(tangentX, tangentZ),
+                    0
+                )
+            }
+            circle.timingMode = .linear
+
+            let shouldFall = Int.random(in: 0..<3) == 0
+            var greetingActions: [SCNAction] = [doubleHop, circle]
+            let baseReactionDuration = 0.68 + circleDuration
+
+            if shouldFall {
+                let fallDirection: CGFloat = Bool.random() ? 1 : -1
+                let topple = SCNAction.rotateBy(
+                    x: 0.08,
+                    y: 0,
+                    z: 1.42 * fallDirection,
+                    duration: 0.34
+                )
+                topple.timingMode = .easeIn
+                greetingActions.append(topple)
+            }
+
+            sheepContainer.runAction(
+                .sequence(greetingActions),
+                forKey: "callGreeting"
+            )
+
+            callReactionTask = Task { @MainActor [weak self] in
+                guard let self else { return }
+                try? await Task.sleep(for: .seconds(baseReactionDuration))
+                guard !Task.isCancelled else { return }
+
+                if shouldFall {
+                    onCallFallDetected?()
+                    onCallFallStateChanged?(true)
+                    isAwaitingCallFallRescue = true
+                    callFallFloorY = circleStart.y
+                    setHandTrackingEnabled(true)
+                    try? await Task.sleep(for: .milliseconds(350))
+                    guard !Task.isCancelled else { return }
+                    startCallFallStruggle()
+                    callReactionTask = nil
+                    return
+                }
+
+                callReactionTask = nil
+            }
+        }
+
+        private func beginCalledApproach(
+            finishesFallRescue: Bool,
+            greetsOnArrival: Bool = false
+        ) {
+            isApproachingCamera = true
+            moveSheep(isCloseUp: true)
+            isRoamingWalking = true
+            setWalking(true)
+
+            callReactionTask?.cancel()
+            callReactionTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(1.05))
+                guard !Task.isCancelled, let self else { return }
+                isApproachingCamera = false
+                isRoamingWalking = false
+                setWalking(isWalkingRequested)
+                callReactionTask = nil
+                if finishesFallRescue {
+                    onCallFallStateChanged?(false)
+                }
+                if greetsOnArrival {
+                    playCalledGreeting()
+                }
+            }
+        }
+
+        private func moveSheep(
+            isCloseUp: Bool,
+            completion: (@MainActor @Sendable () -> Void)? = nil
+        ) {
             guard let sheepContainer else { return }
 
             if isCloseUp {
@@ -1475,13 +2076,43 @@ struct ARCameraView: UIViewRepresentable {
                     position: nearbyPosition,
                     cameraPosition: frame.camera.transform.columns.3
                 )
+            } else if isCloseUp,
+                      let frame = sceneView?.session.currentFrame,
+                      let homeTransform {
+                // The original plane anchor can disappear while tracking
+                // continues. Keep running toward the live camera position,
+                // using the last known floor height instead of walking home.
+                let camera = frame.camera.transform.columns.3
+                let current = sheepContainer.presentation.simdWorldPosition
+                let towardCamera = SIMD2<Float>(
+                    camera.x - current.x,
+                    camera.z - current.z
+                )
+                let distance = simd_length(towardCamera)
+                let direction = distance > 0.001
+                    ? towardCamera / distance
+                    : SIMD2<Float>(0, -1)
+                let destination = SIMD4<Float>(
+                    camera.x - direction.x * 0.34,
+                    homeTransform.columns.3.y,
+                    camera.z - direction.y * 0.34,
+                    1
+                )
+                target = uprightFacingTransform(
+                    position: destination,
+                    cameraPosition: camera
+                )
             } else if let homeTransform {
                 target = homeTransform
             } else {
                 return
             }
 
-            walkSheep(to: target, duration: 1.8)
+            walkSheep(
+                to: target,
+                duration: isCloseUp ? 1.05 : 1.8,
+                completion: completion
+            )
 
             if !isCloseUp {
                 isRoamingWalking = true
@@ -1492,6 +2123,7 @@ struct ARCameraView: UIViewRepresentable {
 
         private func scheduleRoamingIfNeeded() {
             guard roamingTask == nil,
+                  !isFollowingSnack,
                   discoveryTask == nil,
                   walkFeedingTask == nil,
                   trainingWaitTask == nil,
@@ -1902,12 +2534,15 @@ struct ARCameraView: UIViewRepresentable {
         }
 
         private func stopRoaming() {
+            let wasRoaming = roamingTask != nil || isRoamingWalking
             roamingTask?.cancel()
             roamingTask = nil
             onSearchingMotionChanged?(false)
             isRoamingWalking = false
-            resetCuriousNode()
-            resetSearchBody()
+            if wasRoaming {
+                resetCuriousNode()
+                resetSearchBody()
+            }
 
             if let sheepContainer,
                sheepContainer.action(forKey: "spatialMove") != nil {
@@ -1918,12 +2553,109 @@ struct ARCameraView: UIViewRepresentable {
                 sheepContainer.simdTransform = visibleTransform
                 SCNTransaction.commit()
             }
-            setWalking(isWalkingRequested)
+            setWalking(isWalkingRequested && !isEatingRequested)
+        }
+
+        private func playSnackExcitement() {
+            guard let model = sheepContainer?.childNodes.first else { return }
+            let up = SCNAction.moveBy(x: 0, y: 0.035, z: 0, duration: 0.13)
+            up.timingMode = .easeOut
+            let down = SCNAction.moveBy(x: 0, y: -0.035, z: 0, duration: 0.15)
+            down.timingMode = .easeIn
+            model.runAction(
+                .repeat(.sequence([up, down]), count: 2),
+                forKey: "snackExcitement"
+            )
+        }
+
+        private func followSnack(at point: CGPoint) {
+            guard let sceneView, let sheepContainer,
+                  sceneView.bounds.contains(point),
+                  let frame = sceneView.session.currentFrame else { return }
+
+            if lastSnackGazePoint.map({ hypot($0.x - point.x, $0.y - point.y) > 18 }) ?? true,
+               let curiousNode, let curiousNodeBaseTransform {
+                lastSnackGazePoint = point
+                curiousNode.removeAction(forKey: "curiousLook")
+                SCNTransaction.begin()
+                SCNTransaction.animationDuration = 0.17
+                curiousNode.transform = curiousNodeBaseTransform
+                curiousNode.eulerAngles.y += Float(
+                    (0.5 - point.x / sceneView.bounds.width) * 0.55
+                )
+                curiousNode.eulerAngles.x += Float(
+                    (point.y / sceneView.bounds.height - 0.5) * 0.25
+                )
+                SCNTransaction.commit()
+            }
+
+            // A screen point is only a lure when it lands on the detected floor.
+            guard let query = sceneView.raycastQuery(
+                from: point,
+                allowing: .existingPlaneGeometry,
+                alignment: .horizontal
+            ), let hit = sceneView.session.raycast(query).first(where: { result in
+                guard let placementPlaneIdentifier else { return false }
+                return result.anchor?.identifier == placementPlaneIdentifier
+            }) else { return }
+
+            let targetPosition = hit.worldTransform.columns.3
+            let cameraPosition = frame.camera.transform.columns.3
+            guard horizontalDistance(targetPosition, cameraPosition) < 2 else { return }
+            let now = Date()
+            let target = SIMD3<Float>(
+                targetPosition.x,
+                targetPosition.y,
+                targetPosition.z
+            )
+            guard now.timeIntervalSince(lastSnackPursuitDate) > 0.72,
+                  lastSnackTarget.map({ simd_distance($0, target) > 0.18 }) ?? true
+            else { return }
+
+            let start = sheepContainer.presentation.simdPosition
+            let direction = target - start
+            let distance = simd_length(direction)
+            guard distance > 0.22 else {
+                setWalking(false)
+                return
+            }
+            let destination = target - (direction / distance) * 0.18
+            lastSnackPursuitDate = now
+            lastSnackTarget = target
+            isRoamingWalking = true
+            setWalking(true)
+            walkSheep(
+                to: uprightFacingTransform(
+                    position: SIMD4<Float>(destination.x, destination.y, destination.z, 1),
+                    cameraPosition: targetPosition
+                ),
+                duration: max(0.65, min(1.35, TimeInterval(distance / 0.42)))
+            )
+        }
+
+        private func endSnackPursuit() {
+            isFollowingSnack = false
+            lastSnackTarget = nil
+            lastSnackGazePoint = nil
+            isRoamingWalking = false
+            if let sheepContainer,
+               sheepContainer.action(forKey: "spatialMove") != nil {
+                let visibleTransform = sheepContainer.presentation.simdTransform
+                sheepContainer.removeAction(forKey: "spatialMove")
+                sheepContainer.simdTransform = visibleTransform
+            }
+            setWalking(false)
+            if !isHandTrainingActiveRequested,
+               !isTrainingMenuPresentedRequested,
+               !isEatingRequested {
+                scheduleRoamingIfNeeded()
+            }
         }
 
         private func walkSheep(
             to target: simd_float4x4,
-            duration: TimeInterval
+            duration: TimeInterval,
+            completion: (@MainActor @Sendable () -> Void)? = nil
         ) {
             guard let sheepContainer else { return }
 
@@ -1945,7 +2677,10 @@ struct ARCameraView: UIViewRepresentable {
                         duration: min(0.28, duration),
                         usesShortestUnitArc: true
                     ),
-                    forKey: "spatialMove"
+                    forKey: "spatialMove",
+                    completionHandler: {
+                        Task { @MainActor in completion?() }
+                    }
                 )
                 return
             }
@@ -2009,7 +2744,10 @@ struct ARCameraView: UIViewRepresentable {
 
             sheepContainer.runAction(
                 .sequence(steps),
-                forKey: "spatialMove"
+                forKey: "spatialMove",
+                completionHandler: {
+                    Task { @MainActor in completion?() }
+                }
             )
         }
 
@@ -2141,6 +2879,7 @@ struct ARCameraView: UIViewRepresentable {
         private func resetCuriousNode() {
             guard let curiousNode else { return }
             curiousNode.removeAction(forKey: "curiousLook")
+            curiousNode.removeAction(forKey: "handTrainingNibble")
             if let curiousNodeBaseTransform {
                 curiousNode.transform = curiousNodeBaseTransform
             }
@@ -2159,22 +2898,28 @@ struct ARCameraView: UIViewRepresentable {
             _ plane: ARPlaneAnchor,
             cameraTransform: simd_float4x4
         ) -> simd_float4x4? {
+            guard let sheepContainer else { return nil }
+
             let cameraPosition = cameraTransform.columns.3
-            let cameraLocal = simd_mul(
-                simd_inverse(plane.transform),
-                cameraPosition
+            let inversePlaneTransform = simd_inverse(plane.transform)
+            let cameraLocal = simd_mul(inversePlaneTransform, cameraPosition)
+            let sheepWorldPosition = sheepContainer.presentation
+                .simdWorldTransform.columns.3
+            let sheepLocal = simd_mul(
+                inversePlaneTransform,
+                sheepWorldPosition
             )
             let center = plane.center
             let direction = SIMD2<Float>(
-                cameraLocal.x - center.x,
-                cameraLocal.z - center.z
+                cameraLocal.x - sheepLocal.x,
+                cameraLocal.z - sheepLocal.z
             )
             let distance = simd_length(direction)
             guard distance > 0.001 else { return nil }
 
             let normalizedDirection = direction / distance
-            let desiredTravel = max(0, distance - 0.55)
-            let unclampedTarget = SIMD2<Float>(center.x, center.z)
+            let desiredTravel = max(0, distance - 0.34)
+            let unclampedTarget = SIMD2<Float>(sheepLocal.x, sheepLocal.z)
                 + (normalizedDirection * desiredTravel)
             let margin: Float = 0.08
             let halfWidth = max(0, (plane.extent.x * 0.5) - margin)
@@ -2328,19 +3073,21 @@ struct ARCameraView: UIViewRepresentable {
             ])
             let nibbleDown = SCNAction.moveBy(
                 x: 0,
-                y: -0.025,
+                y: -0.018,
                 z: 0,
-                duration: 0.11
+                duration: 0.16
             )
+            nibbleDown.timingMode = .easeInEaseOut
             let nibbleUp = SCNAction.moveBy(
                 x: 0,
-                y: 0.025,
+                y: 0.018,
                 z: 0,
-                duration: 0.11
+                duration: 0.16
             )
+            nibbleUp.timingMode = .easeInEaseOut
             let nibble = SCNAction.repeat(
                 .sequence([nibbleDown, nibbleUp]),
-                count: 4
+                count: 3
             )
             let rise = SCNAction.group([
                 .moveBy(x: 0, y: 0.07, z: -0.04, duration: 0.28),

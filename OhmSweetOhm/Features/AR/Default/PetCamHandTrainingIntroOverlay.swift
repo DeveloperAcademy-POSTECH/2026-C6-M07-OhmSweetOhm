@@ -5,13 +5,6 @@ struct PetCamHandTrainingIntroOverlay: View {
     let onStartTapped: () -> Void
     let onDismissTapped: () -> Void
 
-    private let guideRows: [(icon: String, text: String)] = [
-        ("pawprint.fill", "양파카가 먼저 앞발을 내밀어요"),
-        ("hand.raised.fill", "카메라에 손바닥을 보여주세요"),
-        ("hand.tap.fill", "손을 마주 대면 훈련에 성공해요"),
-        ("carrot.fill", "성공하면 간식으로 칭찬해보세요")
-    ]
-
     var body: some View {
         ZStack(alignment: .bottom) {
             Color.black.opacity(0.22)
@@ -21,11 +14,14 @@ struct PetCamHandTrainingIntroOverlay: View {
             VStack(spacing: 0) {
                 header
 
-                guideList
+                Text("손 위에 간식이 놓이면 양파카가 눈치채고 앞발을 내밀 거예요.")
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 28)
 
                 Button(action: onStartTapped) {
-                    Text("튜토리얼 시작하기")
+                    Text("양파카와 놀기")
                         .font(.system(size: 19, weight: .bold))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
@@ -34,7 +30,7 @@ struct PetCamHandTrainingIntroOverlay: View {
                 }
                 .buttonStyle(.plain)
                 .padding(.top, 28)
-                .accessibilityHint("손 내밀기 훈련을 시작합니다")
+                .accessibilityHint("양파카와 손 내밀기 훈련을 시작합니다")
             }
             .padding(.horizontal, 28)
             .padding(.top, 30)
@@ -86,32 +82,6 @@ struct PetCamHandTrainingIntroOverlay: View {
         }
     }
 
-    private var guideList: some View {
-        VStack(spacing: 0) {
-            ForEach(Array(guideRows.enumerated()), id: \.offset) { index, row in
-                HStack(spacing: 10) {
-                    Image(systemName: row.icon)
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 22)
-
-                    Text(row.text)
-                        .font(.system(size: 17, weight: .medium))
-                        .foregroundStyle(.secondary)
-
-                    Spacer(minLength: 0)
-                }
-                .frame(minHeight: 58)
-
-                if index < guideRows.count - 1 {
-                    Divider()
-                }
-            }
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 4)
-        .background(.white.opacity(0.92), in: RoundedRectangle(cornerRadius: 28))
-    }
 }
 
 #Preview {

@@ -9,6 +9,7 @@ struct PetCamDefaultARView: View {
 
     let onHomeTapped: () -> Void
     let onStartWalk: () -> Void
+    let onSnackDragChanged: (CGPoint?) -> Void
 
     var body: some View {
         ZStack {
@@ -16,12 +17,14 @@ struct PetCamDefaultARView: View {
                 selectedSnack: $viewModel.selectedSnack,
                 microphoneState: audioViewModel.microphoneState,
                 transcript: audioViewModel.displayedText,
+                isHandTrainingActive: viewModel.handTrainingPhase.isActive,
                 onHomeTapped: onHomeTapped,
                 onTrainingTapped: toggleTrainingMenu,
                 onHelpTapped: viewModel.presentGuidebook,
                 onBeginPushToTalk: beginPushToTalk,
                 onEndPushToTalk: endPushToTalk,
-                onSnackDropped: handleSnackDropped
+                onSnackDropped: handleSnackDropped,
+                onSnackDragChanged: onSnackDragChanged
             )
             .opacity(viewModel.isARSpaceReady ? 1 : 0)
             .allowsHitTesting(
@@ -41,7 +44,9 @@ struct PetCamDefaultARView: View {
             if viewModel.handTrainingPhase.isActive {
                 PetCamHandTrainingOverlay(
                     phase: viewModel.handTrainingPhase,
-                    handPoint: viewModel.handTrackingPoint
+                    handPoint: viewModel.handTrackingPoint,
+                    snack: viewModel.selectedSnack,
+                    hintLevel: viewModel.handTrainingHintLevel
                 )
                 .zIndex(7)
             }
@@ -154,6 +159,13 @@ struct PetCamDefaultARView: View {
             guard isRequested else { return }
             viewModel.presentWalkConfirmation()
             audioViewModel.consumeWalkRequest()
+        }
+        .onChange(of: viewModel.handTrainingPhase) { _, phase in
+            guard phase == .success else { return }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(380))
+                audioViewModel.playSnackEatingSound()
+            }
         }
     }
 

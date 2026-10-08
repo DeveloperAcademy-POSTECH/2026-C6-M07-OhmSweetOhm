@@ -35,6 +35,8 @@ struct PetCamSnackButton: View {
     @Binding var selectedSnack: PetCamSnack
     @Binding var isInteractionActive: Bool
     let onSnackDropped: (CGPoint?) -> Bool
+    var onSnackDragChanged: (CGPoint?) -> Void = { _ in }
+    var onSnackTapped: (() -> Void)? = nil
 
     @State private var isMenuPresented = false
     @State private var isDispensing = false
@@ -136,8 +138,10 @@ struct PetCamSnackButton: View {
                 isDragging = true
                 isInteractionActive = true
                 dragOffset = value.translation
+                onSnackDragChanged(value.location)
             }
             .onEnded { value in
+                onSnackDragChanged(nil)
                 guard !isMenuPresented, !isDispensing else {
                     resetDrag()
                     return
@@ -149,6 +153,9 @@ struct PetCamSnackButton: View {
                 )
 
                 guard isDragging, distance >= 8 else {
+                    if distance < 8, !isDragging {
+                        onSnackTapped?()
+                    }
                     resetDrag()
                     return
                 }
@@ -214,6 +221,7 @@ struct PetCamSnackButton: View {
     }
 
     private func resetDrag() {
+        onSnackDragChanged(nil)
         withAnimation(.spring(response: 0.3, dampingFraction: 0.78)) {
             dragOffset = .zero
             isDragging = false
