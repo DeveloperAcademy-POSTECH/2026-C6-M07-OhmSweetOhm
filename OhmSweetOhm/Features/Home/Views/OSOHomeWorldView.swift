@@ -75,6 +75,7 @@ struct OSOHomeWorldView: View {
                 OSOSheepModelView(
                     isWalking: isSheepWalking,
                     isSinging: isSheepSinging,
+                    singingAudioPlayer: singingAudioPlayer,
                     movementDirection: sheepMovementDirection,
                     hurtReactionRequestID: hurtReactionRequestID
                 )
@@ -514,6 +515,7 @@ struct OSOHomeWorldView: View {
                 singingAudioPlayer = try AVAudioPlayer(contentsOf: url)
                 singingAudioPlayer?.volume = 0.66
                 singingAudioPlayer?.numberOfLoops = 1
+                singingAudioPlayer?.isMeteringEnabled = true
                 singingAudioPlayer?.prepareToPlay()
             }
             singingAudioPlayer?.currentTime = 0
