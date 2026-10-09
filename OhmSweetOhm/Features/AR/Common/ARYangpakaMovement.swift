@@ -400,7 +400,6 @@ extension ARCameraView.Coordinator {
             return
         }
 
-        let stepCount = max(4, min(12, Int(ceil(distance / 0.075))))
         let movement = destination - start
         let movementYaw = atan2(movement.x, movement.z)
         let finalYaw = atan2(target.columns.2.x, target.columns.2.z)
@@ -410,7 +409,6 @@ extension ARCameraView.Coordinator {
             0.4,
             duration - turnDuration - finishTurnDuration
         )
-        let halfStepDuration = walkingDuration / Double(stepCount * 2)
 
         let turn = SCNAction.rotateTo(
             x: 0,
@@ -421,31 +419,10 @@ extension ARCameraView.Coordinator {
         )
         turn.timingMode = .easeInEaseOut
 
-        var steps: [SCNAction] = [turn]
-        for index in 1...stepCount {
-            let previousProgress = Float(index - 1) / Float(stepCount)
-            let progress = Float(index) / Float(stepCount)
-            let midpointProgress = (previousProgress + progress) * 0.5
-            var midpoint = start
-                + ((destination - start) * midpointProgress)
-            midpoint.y += 0.022
-            let endpoint = start + ((destination - start) * progress)
-
-            let lift = SCNAction.move(
-                to: SCNVector3(midpoint),
-                duration: halfStepDuration
-            )
-            lift.timingMode = .easeOut
-            let land = SCNAction.move(
-                to: SCNVector3(endpoint),
-                duration: halfStepDuration * 0.82
-            )
-            land.timingMode = .easeIn
-            let beat = SCNAction.wait(
-                duration: halfStepDuration * 0.18
-            )
-            steps.append(contentsOf: [lift, land, beat])
-        }
+        // Keep the body on the detected surface while the two feet take turns.
+        // The old 2.2 cm hop repeated up to 12 times per move and looked like jitter.
+        let travel = SCNAction.move(to: SCNVector3(destination), duration: walkingDuration)
+        travel.timingMode = .linear
 
         let finishTurn = SCNAction.rotateTo(
             x: 0,
@@ -455,10 +432,8 @@ extension ARCameraView.Coordinator {
             usesShortestUnitArc: true
         )
         finishTurn.timingMode = .easeInEaseOut
-        steps.append(finishTurn)
-
         sheepContainer.runAction(
-            .sequence(steps),
+            .sequence([turn, travel, finishTurn]),
             forKey: "spatialMove",
             completionHandler: {
                 Task { @MainActor in completion?() }

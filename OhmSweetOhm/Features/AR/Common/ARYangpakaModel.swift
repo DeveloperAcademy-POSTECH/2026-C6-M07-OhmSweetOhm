@@ -4,6 +4,25 @@ import SwiftUI
 import UIKit
 import Vision
 
+private func arFootStepAngle(at progress: Float) -> Float {
+    let phase = progress - floor(progress)
+    func eased(_ value: Float) -> Float {
+        let t = min(1, max(0, value))
+        return t * t * (3 - 2 * t)
+    }
+
+    if phase < 0.30 {
+        return -0.32 + 1.10 * eased(phase / 0.30)
+    }
+    if phase < 0.46 {
+        return 0.78 - 0.60 * eased((phase - 0.30) / 0.16)
+    }
+    if phase < 0.82 {
+        return 0.18 - 0.50 * eased((phase - 0.46) / 0.36)
+    }
+    return -0.32
+}
+
 extension ARCameraView.Coordinator {
     func loadSheep() {
         guard
@@ -157,71 +176,84 @@ extension ARCameraView.Coordinator {
     func prepareWalkAnimation(in model: SCNNode) {
         addWalkAction(
             to: model.childNode(withName: "Foot_L", recursively: true),
-            angle: 0.28,
+            phaseOffset: 0.1,
+            amplitude: 1,
             key: "leftFoot"
         )
         addWalkAction(
             to: model.childNode(withName: "Foot_R", recursively: true),
-            angle: -0.28,
+            phaseOffset: 0.6,
+            amplitude: 1,
             key: "rightFoot"
         )
         addWalkAction(
             to: model.childNode(withName: "Arm_L", recursively: true),
-            angle: -0.20,
+            phaseOffset: 0.6,
+            amplitude: 0.38,
             key: "leftArm"
         )
         addWalkAction(
             to: model.childNode(withName: "Arm_R", recursively: true),
-            angle: 0.20,
+            phaseOffset: 0.1,
+            amplitude: 0.38,
             key: "rightArm"
         )
         addEarAction(
             to: model.childNode(withName: "Ear_L", recursively: true),
-            angle: 0.32,
+            angle: 0.12,
             key: "leftEar"
         )
         addEarAction(
             to: model.childNode(withName: "Ear_R", recursively: true),
-            angle: -0.32,
+            angle: -0.12,
             key: "rightEar"
         )
 
-        if isWalkingRequested {
-            setWalking(true)
-        }
+        setWalking(false)
     }
     func addWalkAction(
         to node: SCNNode?,
-        angle: CGFloat,
+        phaseOffset: Float,
+        amplitude: Float,
         key: String
     ) {
-        guard node != nil else { return }
-        let forward = SCNAction.rotateBy(x: angle, y: 0, z: 0, duration: 0.16)
-        let backward = SCNAction.rotateBy(x: -angle, y: 0, z: 0, duration: 0.16)
-        walkActions[key] = SCNAction.repeatForever(
-            .sequence([forward, backward])
-        )
+        guard let node else { return }
+        let restOrientation = node.simdOrientation
+        walkRestOrientations[key] = restOrientation
+        let cycleDuration: CGFloat = 1.6
+        let cycle = SCNAction.customAction(duration: cycleDuration) { node, elapsed in
+            let progress = Float(elapsed / cycleDuration) + phaseOffset
+            let angle = arFootStepAngle(at: progress) * amplitude
+            node.simdOrientation = restOrientation
+                * simd_quatf(angle: angle, axis: SIMD3<Float>(1, 0, 0))
+        }
+        walkActions[key] = .repeatForever(cycle)
     }
     func addEarAction(
         to node: SCNNode?,
         angle: CGFloat,
         key: String
     ) {
-        guard node != nil else { return }
+        guard let node else { return }
+        walkRestOrientations[key] = node.simdOrientation
         let outward = SCNAction.rotateBy(
             x: 0, y: isYangpakaModel ? 0 : angle,
-            z: isYangpakaModel ? angle : 0, duration: 0.13
+            z: isYangpakaModel ? angle : 0, duration: 0.8
         )
         let inward = SCNAction.rotateBy(
             x: 0, y: isYangpakaModel ? 0 : -angle,
-            z: isYangpakaModel ? -angle : 0, duration: 0.13
+            z: isYangpakaModel ? -angle : 0, duration: 0.8
         )
         walkActions[key] = SCNAction.repeatForever(
             .sequence([outward, inward])
         )
     }
     func setWalking(_ isWalking: Bool) {
-        guard let model = sheepContainer?.childNodes.first else { return }
+        guard let sheepContainer, let model = sheepContainer.childNodes.first else { return }
+        let shouldAnimate = isWalking
+            && isSpatiallyMoving
+            && sheepContainer.action(forKey: "spatialMove") != nil
+            && !isEatingRequested
         let nodes = [
             ("Foot_L", "leftFoot"),
             ("Foot_R", "rightFoot"),
@@ -234,12 +266,16 @@ extension ARCameraView.Coordinator {
         for (name, key) in nodes {
             let node = model.childNode(withName: name, recursively: true)
             guard let action = walkActions[key] else { continue }
-            if isWalking {
+            if shouldAnimate {
                 if node?.action(forKey: key) == nil {
                     node?.runAction(action, forKey: key)
                 }
             } else {
-                node?.removeAction(forKey: key)
+                guard let node, node.action(forKey: key) != nil else { continue }
+                node.removeAction(forKey: key)
+                if let restOrientation = walkRestOrientations[key] {
+                    node.simdOrientation = restOrientation
+                }
             }
         }
     }

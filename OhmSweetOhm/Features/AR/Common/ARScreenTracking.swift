@@ -8,6 +8,7 @@ extension ARCameraView.Coordinator {
     @objc
     func updateSheepScreenDirection() {
         updateYangpakaEyes()
+        updateSpatialWalkingState()
         guard
             isPlaced,
             isVisibleRequested,
@@ -72,6 +73,36 @@ extension ARCameraView.Coordinator {
                 y: rawDirection.y / length
             )
         )
+    }
+    private func updateSpatialWalkingState() {
+        guard isPlaced, isVisibleRequested,
+              let sheepContainer, !sheepContainer.isHidden else {
+            isSpatiallyMoving = false
+            lastWalkingPosition = nil
+            lastWalkingSampleTime = nil
+            setWalking(false)
+            return
+        }
+
+        let position = sheepContainer.presentation.simdPosition
+        let sampleTime = CACurrentMediaTime()
+        if let previous = lastWalkingPosition,
+           let previousTime = lastWalkingSampleTime {
+            let elapsed = sampleTime - previousTime
+            if elapsed > 0, elapsed < 0.3 {
+                let planarDistance = simd_length(
+                    SIMD2<Float>(position.x - previous.x, position.z - previous.z)
+                )
+                isSpatiallyMoving = planarDistance / Float(elapsed) > 0.025
+            } else {
+                isSpatiallyMoving = false
+            }
+        } else {
+            isSpatiallyMoving = false
+        }
+        lastWalkingPosition = position
+        lastWalkingSampleTime = sampleTime
+        setWalking(isSpatiallyMoving)
     }
     func reportOffscreenDirection(_ direction: CGPoint?) {
         if let direction, let previous = lastReportedOffscreenDirection,

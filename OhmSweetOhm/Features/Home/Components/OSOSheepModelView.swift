@@ -337,6 +337,28 @@ struct OSOSheepModelView: UIViewRepresentable {
             return singingEnergy
         }
 
+        private func footStepAngle(at progress: Float) -> Float {
+            let phase = progress - floor(progress)
+            func eased(_ value: Float) -> Float {
+                let t = min(1, max(0, value))
+                return t * t * (3 - 2 * t)
+            }
+
+            if phase < 0.30 {
+                // Lift and reach forward, rather than vibrating around the rest pose.
+                return -0.32 + 1.10 * eased(phase / 0.30)
+            }
+            if phase < 0.46 {
+                // Lower the foot onto the floor.
+                return 0.78 - 0.60 * eased((phase - 0.30) / 0.16)
+            }
+            if phase < 0.82 {
+                // Keep it planted while the body passes over it.
+                return 0.18 - 0.50 * eased((phase - 0.46) / 0.36)
+            }
+            return -0.32
+        }
+
         private func updateYangpakaCycle(elapsedTime: Float) {
             guard let sheep, let baseSheepTransform else { return }
             var body = baseSheepTransform
@@ -347,23 +369,25 @@ struct OSOSheepModelView: UIViewRepresentable {
                 : 0
             let walking = isWalkingRequested && !isSingingRequested && recoil == 0
             let walkElapsed = max(0, Float(CACurrentMediaTime() - walkMotionStartedAt))
-            let walkPhase = walkElapsed * 8
-            let walkBlend = walking ? min(1, walkElapsed / 0.22) : 0
-            let stride = sin(walkPhase) * walkBlend
+            let walkProgress = (walkElapsed / 1.6).truncatingRemainder(dividingBy: 1)
+            let walkBlend = walking ? min(1, walkElapsed / 0.28) : 0
+            let leftStep = footStepAngle(at: walkProgress) * walkBlend
+            let rightStep = footStepAngle(at: walkProgress + 0.5) * walkBlend
+            let weightShift = sin(walkProgress * 2 * .pi) * walkBlend
             let idlePhase = elapsedTime * 3.2
             body.translation.y += isSingingRequested
                 ? voice * 0.035 + abs(sin(elapsedTime * 1.7)) * 0.012
-                : (walking ? abs(sin(walkPhase * 2)) * 0.006 * walkBlend
+                : (walking ? (1 - cos(walkProgress * 2 * .pi)) * 0.0015 * walkBlend
                    : sin(elapsedTime * 2) * 0.012)
             if walking {
-                body.translation.x -= cos(walkPhase) * 0.014 * walkBlend
+                body.translation.x -= weightShift * 0.018
             }
             body.translation.z -= recoil * 0.065
             let singingSway = isSingingRequested ? sin(elapsedTime * 1.55) * 0.10 : 0
             let singingLean = isSingingRequested ? voice * -0.055 : 0
             body.rotation = simd_quatf(angle: recoil * -0.09 + singingLean, axis: [1, 0, 0])
                 * simd_quatf(angle: movementDirection * 0.72 + singingSway, axis: [0, 1, 0])
-                * simd_quatf(angle: walking ? stride * 0.035 : 0, axis: [0, 0, 1])
+                * simd_quatf(angle: walking ? weightShift * 0.035 : 0, axis: [0, 0, 1])
                 * baseSheepTransform.rotation
             sheep.transform = body
             updateYangpakaEyes(elapsedTime: elapsedTime, recoil: recoil, voice: voice)
@@ -376,18 +400,20 @@ struct OSOSheepModelView: UIViewRepresentable {
                     switch name {
                     case "foot_L", "foot_R":
                         let side: Float = name == "foot_L" ? 1 : -1
-                        let footPhase = stride * side
-                        let footSwing = footPhase > 0 ? footPhase * 0.62 : footPhase * 0.42
-                        rotation = simd_quatf(angle: recoil > 0 ? recoil * side * 0.22 : (walking ? footSwing : 0), axis: [1, 0, 0])
+                        let step = side > 0 ? leftStep : rightStep
+                        rotation = simd_quatf(angle: recoil > 0 ? recoil * side * 0.22 : (walking ? step : 0), axis: [1, 0, 0])
                     case "arm_R", "arm_L":
                         let side: Float = name == "arm_R" ? 1 : -1
                         let singingGesture = side * (0.30 + voice * 0.24)
                             + sin(elapsedTime * 2.8 + (side > 0 ? 0 : 0.7)) * 0.10
-                        rotation = simd_quatf(angle: recoil > 0 ? recoil * side * 0.22 : (walking ? stride * side * 0.27 : (isSingingRequested ? singingGesture : 0)), axis: [1, 0, 0])
+                        let counterStep = side > 0 ? leftStep : rightStep
+                        rotation = simd_quatf(angle: recoil > 0 ? recoil * side * 0.22 : (walking ? counterStep * 0.38 : (isSingingRequested ? singingGesture : 0)), axis: [1, 0, 0])
                     case "ear_L":
-                        rotation = simd_quatf(angle: recoil * 0.85 + (sin(idlePhase * 1.6) * 0.14 + (isSingingRequested ? voice * 0.22 : 0)) * (1 - recoil), axis: [0, 0, 1])
+                        let flutter = walking ? weightShift * 0.12 : sin(idlePhase * 1.6) * 0.14
+                        rotation = simd_quatf(angle: recoil * 0.85 + (flutter + (isSingingRequested ? voice * 0.22 : 0)) * (1 - recoil), axis: [0, 0, 1])
                     case "ear_R":
-                        rotation = simd_quatf(angle: -recoil * 0.85 - (sin(idlePhase * 1.6 + 0.4) * 0.14 + (isSingingRequested ? voice * 0.22 : 0)) * (1 - recoil), axis: [0, 0, 1])
+                        let flutter = walking ? weightShift * 0.12 : sin(idlePhase * 1.6 + 0.4) * 0.14
+                        rotation = simd_quatf(angle: -recoil * 0.85 - (flutter + (isSingingRequested ? voice * 0.22 : 0)) * (1 - recoil), axis: [0, 0, 1])
                     case "head":
                         let pitch = isSingingRequested
                             ? -0.04 - voice * 0.20 + sin(elapsedTime * 2.2) * 0.035

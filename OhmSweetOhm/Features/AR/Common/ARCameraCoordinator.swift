@@ -77,6 +77,9 @@ extension ARCameraView {
         var lastSnackTarget: SIMD3<Float>?
         var lastSnackGazePoint: CGPoint?
         var isRoamingWalking = false
+        var isSpatiallyMoving = false
+        var lastWalkingPosition: SIMD3<Float>?
+        var lastWalkingSampleTime: CFTimeInterval?
         var isApproachingCamera = false
         var appliedCloseUp: Bool?
         var appliedEating: Bool?
@@ -90,6 +93,7 @@ extension ARCameraView {
         var pendingWalkSnackFeed = false
         var pendingDiscoveredMaterial: OSOWalkMaterial?
         var walkActions: [String: SCNAction] = [:]
+        var walkRestOrientations: [String: simd_quatf] = [:]
         var modelBaseTransform: SCNMatrix4?
         var heldMaterialNode: SCNNode?
         var trainingBookNode: SCNNode?
@@ -418,6 +422,9 @@ extension ARCameraView {
             rescuePanRecognizer?.isEnabled = false
             screenTrackingDisplayLink?.invalidate()
             screenTrackingDisplayLink = nil
+            isSpatiallyMoving = false
+            lastWalkingPosition = nil
+            lastWalkingSampleTime = nil
             onSheepOffscreenDirectionChanged?(nil)
             onSheepFaceScreenPointChanged?(nil)
             heldMaterialNode?.removeFromParentNode()
