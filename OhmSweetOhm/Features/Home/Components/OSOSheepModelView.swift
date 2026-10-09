@@ -5,6 +5,7 @@ struct OSOSheepModelView: UIViewRepresentable {
     let isWalking: Bool
     let isSinging: Bool
     let movementDirection: CGFloat
+    let hurtReactionRequestID: Int
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
@@ -23,13 +24,21 @@ struct OSOSheepModelView: UIViewRepresentable {
         context.coordinator.isWalkingRequested = isWalking
         context.coordinator.isSingingRequested = isSinging
         context.coordinator.movementDirection = Float(movementDirection)
+        context.coordinator.lastHurtReactionRequestID = hurtReactionRequestID
 
         context.coordinator.loadTask = Task { @MainActor [weak realityView] in
             guard let realityView else { return }
 
             do {
-                let sheep = try await Entity(named: "Sheep", in: .main)
+                let sheep: Entity
+                do {
+                    sheep = try await Entity(named: "Yangpaka.usdz", in: .main)
+                } catch {
+                    sheep = try await Entity(named: "Sheep", in: .main)
+                }
                 guard !Task.isCancelled else { return }
+                sheep.stopAllAnimations(recursive: true)
+                context.coordinator.brightenWool(in: sheep)
 
                 let bounds = sheep.visualBounds(relativeTo: nil)
                 let largestExtent = max(bounds.extents.x, bounds.extents.y, bounds.extents.z)
@@ -53,7 +62,7 @@ struct OSOSheepModelView: UIViewRepresentable {
 
                 realityView.scene.addAnchor(anchor)
             } catch {
-                assertionFailure("Failed to load Sheep.usdz: \(error)")
+                assertionFailure("Failed to load Yangpaka.usdz or Sheep.usdz: \(error)")
             }
         }
 
@@ -64,6 +73,10 @@ struct OSOSheepModelView: UIViewRepresentable {
         context.coordinator.setWalking(isWalking)
         context.coordinator.setSinging(isSinging)
         context.coordinator.setMovementDirection(Float(movementDirection))
+        if context.coordinator.lastHurtReactionRequestID != hurtReactionRequestID {
+            context.coordinator.lastHurtReactionRequestID = hurtReactionRequestID
+            context.coordinator.triggerHurtReaction()
+        }
     }
 
     static func dismantleUIView(_ uiView: ARView, coordinator: Coordinator) {
@@ -77,6 +90,8 @@ struct OSOSheepModelView: UIViewRepresentable {
         var isWalkingRequested = false
         var isSingingRequested = false
         var movementDirection: Float = 0
+        var lastHurtReactionRequestID = 0
+        private var hurtReactionStartedAt: CFTimeInterval = -.infinity
 
         private var displayLink: CADisplayLink?
         private var walkStartTime: CFTimeInterval = 0
@@ -96,9 +111,73 @@ struct OSOSheepModelView: UIViewRepresentable {
         private var baseLeftEarTransform: Transform?
         private var baseRightEarTransform: Transform?
         private var baseHeadTransform: Transform?
+        private struct CharacterRig {
+            let model: ModelEntity
+            let rest: [Transform]
+            let names: [String]
+        }
+        private var characterRigs: [CharacterRig] = []
+        private var eyelidModels: [ModelEntity] = []
+
+        func brightenWool(in entity: Entity) {
+            if let model = entity as? ModelEntity, var component = model.model {
+                component.materials = component.materials.map { material in
+                    let name = (material.name ?? "")
+                        .lowercased()
+                        .replacingOccurrences(of: "_", with: " ")
+                    guard name.contains("emitter wool")
+                            || name.contains("soft cream wool")
+                            || name.contains("boucle") else { return material }
+                    let ivory = UIColor(red: 0.98, green: 0.97, blue: 0.94, alpha: 1)
+                    if var wool = material as? PhysicallyBasedMaterial {
+                        wool.baseColor = .init(tint: ivory)
+                        return wool
+                    }
+                    if var wool = material as? SimpleMaterial {
+                        wool.color = .init(tint: ivory)
+                        return wool
+                    }
+                    return material
+                }
+                model.model = component
+            }
+            for child in entity.children { brightenWool(in: child) }
+        }
+
+        private func collectCharacterRigs(in entity: Entity) {
+            if let model = entity as? ModelEntity {
+                if !model.jointNames.isEmpty {
+                    let names = model.jointNames.map { name in
+                        String(name.split(separator: "/").last ?? Substring(name))
+                            .replacingOccurrences(of: ".", with: "_")
+                    }
+                    characterRigs.append(.init(model: model, rest: model.jointTransforms, names: names))
+                }
+                if let mesh = model.model?.mesh {
+                    if model.components[BlendShapeWeightsComponent.self] == nil {
+                        model.components.set(BlendShapeWeightsComponent(
+                            weightsMapping: BlendShapeWeightsMapping(meshResource: mesh)
+                        ))
+                    }
+                    if let blend = model.components[BlendShapeWeightsComponent.self],
+                       blend.weightSet.contains(where: { weights in
+                           weights.weightNames.contains(where: { $0.contains("Blink_L") })
+                       }) {
+                        eyelidModels.append(model)
+                    }
+                }
+            }
+            for child in entity.children { collectCharacterRigs(in: child) }
+        }
 
         func prepareWalkAnimation(for sheep: Entity) {
             self.sheep = sheep
+            collectCharacterRigs(in: sheep)
+            if !characterRigs.isEmpty {
+                baseSheepTransform = sheep.transform
+                startAnimationLoop()
+                return
+            }
             leftFoot = sheep.findEntity(named: "Foot_L")
             rightFoot = sheep.findEntity(named: "Foot_R")
             leftArm = sheep.findEntity(named: "Arm_L")
@@ -135,6 +214,10 @@ struct OSOSheepModelView: UIViewRepresentable {
             isSingingRequested = isSinging
         }
 
+        func triggerHurtReaction() {
+            hurtReactionStartedAt = CACurrentMediaTime()
+        }
+
         private func startAnimationLoop() {
             guard sheep != nil, displayLink == nil else { return }
 
@@ -144,6 +227,7 @@ struct OSOSheepModelView: UIViewRepresentable {
                 selector: #selector(updateWalkCycle(_:))
             )
             displayLink.add(to: .main, forMode: .common)
+            displayLink.preferredFramesPerSecond = 30
             self.displayLink = displayLink
         }
 
@@ -168,6 +252,10 @@ struct OSOSheepModelView: UIViewRepresentable {
             else { return }
 
             let elapsedTime = Float(displayLink.timestamp - walkStartTime)
+            if !characterRigs.isEmpty {
+                updateYangpakaCycle(elapsedTime: elapsedTime)
+                return
+            }
             if isSingingRequested {
                 updateSingingCycle(elapsedTime: elapsedTime)
                 return
@@ -222,6 +310,86 @@ struct OSOSheepModelView: UIViewRepresentable {
                 baseTransform: baseRightEarTransform,
                 amount: -earFlutter
             )
+        }
+
+        private func updateYangpakaCycle(elapsedTime: Float) {
+            guard let sheep, let baseSheepTransform else { return }
+            var body = baseSheepTransform
+            let hurtElapsed = Float(CACurrentMediaTime() - hurtReactionStartedAt)
+            let recoil = hurtElapsed >= 0 && hurtElapsed < 1.5
+                ? min(1, hurtElapsed / 0.12) * max(0, 1 - max(0, hurtElapsed - 0.28) / 1.22)
+                : 0
+            let walking = isWalkingRequested && !isSingingRequested && recoil == 0
+            let phase = elapsedTime * (walking ? 8 : 3.2)
+            let beat = sin(phase)
+            body.translation.y += isSingingRequested
+                ? abs(beat) * 0.05 : (walking ? abs(beat) * 0.035 : sin(elapsedTime * 2) * 0.012)
+            body.translation.z -= recoil * 0.065
+            body.rotation = simd_quatf(angle: recoil * -0.09, axis: [1, 0, 0]) * simd_quatf(
+                angle: movementDirection * 0.72 + (isSingingRequested ? sin(phase * 0.5) * 0.1 : 0),
+                axis: SIMD3(0, 1, 0)
+            ) * baseSheepTransform.rotation
+            sheep.transform = body
+            updateYangpakaEyes(elapsedTime: elapsedTime, recoil: recoil)
+
+            for rig in characterRigs where rig.rest.count == rig.names.count {
+                var pose = rig.rest
+                for index in pose.indices {
+                    let name = rig.names[index]
+                    let rotation: simd_quatf
+                    switch name {
+                    case "foot_L", "arm_R":
+                        rotation = simd_quatf(angle: recoil > 0 ? recoil * 0.22 : (walking ? beat * 0.4 : (isSingingRequested ? 0.45 + beat * 0.16 : 0)), axis: [1, 0, 0])
+                    case "foot_R", "arm_L":
+                        rotation = simd_quatf(angle: recoil > 0 ? -recoil * 0.22 : (walking ? -beat * 0.4 : (isSingingRequested ? -0.45 - beat * 0.16 : 0)), axis: [1, 0, 0])
+                    case "ear_L":
+                        rotation = simd_quatf(angle: recoil * 0.85 + sin(phase * 1.6) * (isSingingRequested ? 0.36 : 0.15) * (1 - recoil), axis: [0, 0, 1])
+                    case "ear_R":
+                        rotation = simd_quatf(angle: -recoil * 0.85 - sin(phase * 1.6 + 0.4) * (isSingingRequested ? 0.36 : 0.15) * (1 - recoil), axis: [0, 0, 1])
+                    case "head":
+                        rotation = simd_quatf(angle: -recoil * 0.28 + (isSingingRequested ? beat * 0.13 : sin(elapsedTime * 0.72) * 0.08) * (1 - recoil), axis: [1, 0, 0])
+                    default:
+                        rotation = simd_quatf(angle: 0, axis: [0, 0, 1])
+                    }
+                    pose[index].rotation = rig.rest[index].rotation * rotation
+                }
+                rig.model.jointTransforms = pose
+            }
+        }
+
+        private func updateYangpakaEyes(elapsedTime: Float, recoil: Float) {
+            let blinkPhase = (elapsedTime + 2).truncatingRemainder(dividingBy: 3.8)
+            let blink: Float
+            if blinkPhase < 0.10 {
+                blink = blinkPhase / 0.10
+            } else if blinkPhase < 0.24 {
+                blink = 1
+            } else if blinkPhase < 0.40 {
+                blink = 1 - (blinkPhase - 0.24) / 0.16
+            } else {
+                blink = 0
+            }
+            for eyelids in eyelidModels {
+                guard var component = eyelids.components[BlendShapeWeightsComponent.self] else { continue }
+                for group in component.weightSet.indices {
+                    var weights = component.weightSet[group]
+                    for index in weights.weightNames.indices {
+                        let name = weights.weightNames[index]
+                        if name.contains("Blink") {
+                            let step: Float = name.contains("Blink25") ? 1
+                                : (name.contains("Blink50") ? 2
+                                : (name.contains("Blink75") ? 3 : 4))
+                            weights.weights[index] = max(0, 1 - abs(blink * 4 - step))
+                        } else if name.contains("Happy") {
+                            weights.weights[index] = isSingingRequested ? 0.65 * (1 - blink) * (1 - recoil) : 0
+                        } else if name.contains("Sad") {
+                            weights.weights[index] = recoil * 0.9 * (1 - blink)
+                        }
+                    }
+                    component.weightSet[group] = weights
+                }
+                eyelids.components.set(component)
+            }
         }
 
         private func updateIdleCycle(elapsedTime: Float) {

@@ -192,6 +192,10 @@ struct ARCameraView: UIViewRepresentable {
             qos: .userInitiated
         )
         private var sheepContainer: SCNNode?
+        private var isYangpakaModel = false
+        private var yangpakaEyeMorpher: SCNMorpher?
+        private var yangpakaEyeTargets: [String: Int] = [:]
+        private var yangpakaEyeAnimationStart = CACurrentMediaTime()
         private weak var curiousNode: SCNNode?
         private var curiousNodeBaseTransform: SCNMatrix4?
         private var homeTransform: simd_float4x4?
@@ -313,15 +317,41 @@ struct ARCameraView: UIViewRepresentable {
         func loadSheep() {
             guard
                 sheepContainer == nil,
-                let sceneView,
-                let url = Bundle.main.url(
-                    forResource: "Sheep",
-                    withExtension: "usdz"
-                )
+                let sceneView
             else { return }
 
-            guard let referenceNode = SCNReferenceNode(url: url) else { return }
-            referenceNode.load()
+            let modelNames = ["Yangpaka", "Sheep"]
+            var loadedModel: SCNNode?
+            for name in modelNames {
+                guard let url = Bundle.main.url(forResource: name, withExtension: "usdz") else {
+                    continue
+                }
+                if name == "Yangpaka" {
+                    // SCNReferenceNode loads a second bone tree for this skinned USDZ.
+                    // Loading the scene itself preserves bone identity in SCNSkinner.
+                    guard let scene = SCNSceneSource(url: url, options: nil)?.scene(options: nil),
+                          let candidate = scene.rootNode.childNodes.first else { continue }
+                    let joints = ["head", "arm_L", "arm_R", "foot_L", "foot_R", "ear_L", "ear_R"]
+                    guard joints.allSatisfy({ candidate.childNode(withName: $0, recursively: true) != nil }),
+                          hasConnectedYangpakaRig(candidate) else {
+                        continue
+                    }
+                    prepareYangpakaSceneKitModel(candidate)
+                    isYangpakaModel = true
+                    // The USD root already carries Blender Z-up → SceneKit Y-up.
+                    // Measure bounds on an identity parent, not in that root's local Z-up axes.
+                    let uprightModel = SCNNode()
+                    uprightModel.name = "YangpakaUprightModel"
+                    uprightModel.addChildNode(candidate)
+                    loadedModel = uprightModel
+                } else {
+                    guard let candidate = SCNReferenceNode(url: url) else { continue }
+                    candidate.load()
+                    loadedModel = candidate
+                }
+                break
+            }
+            guard let referenceNode = loadedModel else { return }
 
             let bounds = referenceNode.boundingBox
             let width = bounds.max.x - bounds.min.x
@@ -355,6 +385,52 @@ struct ARCameraView: UIViewRepresentable {
             modelBaseTransform = referenceNode.transform
             setEating(isEatingRequested)
             schedulePlacement()
+        }
+
+        private func hasConnectedYangpakaRig(_ model: SCNNode) -> Bool {
+            guard let foot = model.childNode(withName: "foot_L", recursively: true),
+                  let body = model.childNode(withName: "model_part1", recursively: true),
+                  let skinner = body.skinner else { return false }
+            return skinner.bones.contains(where: { $0 === foot })
+        }
+
+        private func prepareYangpakaSceneKitModel(_ model: SCNNode) {
+            // SceneKit's skinner retains the bone objects when their names change.
+            // Keep the existing AR actions targeting the same semantic joints.
+            let names = [
+                "head": "Head", "arm_L": "Arm_L", "arm_R": "Arm_R",
+                "foot_L": "Foot_L", "foot_R": "Foot_R",
+                "ear_L": "Ear_L", "ear_R": "Ear_R"
+            ]
+            for (joint, actionName) in names {
+                model.childNode(withName: joint, recursively: true)?.name = actionName
+            }
+            model.enumerateChildNodes { node, _ in
+                if let morpher = node.morpher,
+                   morpher.targets.contains(where: { ($0.name ?? "").contains("Blink_L") }) {
+                    yangpakaEyeMorpher = morpher
+                    yangpakaEyeTargets = Dictionary(
+                        uniqueKeysWithValues: morpher.targets.enumerated().compactMap { index, target in
+                            guard let name = target.name else { return nil }
+                            return (name, index)
+                        }
+                    )
+                    yangpakaEyeAnimationStart = CACurrentMediaTime()
+                }
+                guard let geometry = node.geometry else { return }
+                for material in geometry.materials {
+                    let name = (material.name ?? "")
+                        .lowercased()
+                        .replacingOccurrences(of: "_", with: " ")
+                    if name.contains("emitter wool")
+                        || name.contains("soft cream wool")
+                        || name.contains("boucle") {
+                        material.diffuse.contents = UIColor(
+                            red: 0.98, green: 0.97, blue: 0.94, alpha: 1
+                        )
+                    }
+                }
+            }
         }
 
         func update(
@@ -1086,6 +1162,7 @@ struct ARCameraView: UIViewRepresentable {
 
         @objc
         private func updateSheepScreenDirection() {
+            updateYangpakaEyes()
             guard
                 isPlaced,
                 isVisibleRequested,
@@ -1150,6 +1227,40 @@ struct ARCameraView: UIViewRepresentable {
                     y: rawDirection.y / length
                 )
             )
+        }
+
+        private func updateYangpakaEyes() {
+            guard let morpher = yangpakaEyeMorpher else { return }
+            let elapsed = CACurrentMediaTime() - yangpakaEyeAnimationStart
+            let phase = Float((elapsed + 2).truncatingRemainder(dividingBy: 3.8))
+            let blink: Float
+            if phase < 0.10 {
+                blink = phase / 0.10
+            } else if phase < 0.24 {
+                blink = 1
+            } else if phase < 0.40 {
+                blink = 1 - (phase - 0.24) / 0.16
+            } else {
+                blink = 0
+            }
+            for (name, index) in yangpakaEyeTargets {
+                let weight: Float
+                if name.contains("Blink") {
+                    let step: Float = name.contains("Blink25") ? 1
+                        : (name.contains("Blink50") ? 2
+                        : (name.contains("Blink75") ? 3 : 4))
+                    weight = max(0, 1 - abs(blink * 4 - step))
+                } else if name.contains("Happy") {
+                    weight = (isEatingRequested || isCloseUpRequested) ? 0.65 * (1 - blink) : 0
+                } else if name.contains("Sad") {
+                    weight = isAwaitingCallFallRescue ? 0.8 * (1 - blink) : 0
+                } else if name.contains("Wide") {
+                    weight = isFollowingSnack ? 0.45 * (1 - blink) : 0
+                } else {
+                    weight = 0
+                }
+                morpher.setWeight(CGFloat(weight), forTargetAt: index)
+            }
         }
 
         private func reportOffscreenDirection(_ direction: CGPoint?) {
@@ -2409,13 +2520,15 @@ struct ARCameraView: UIViewRepresentable {
             let restingTransform = paw.presentation.transform
             paw.removeAction(forKey: "handCommandPaw")
             paw.transform = restingTransform
+            let pawLift: CGFloat = isYangpakaModel ? 0.018 : 0.12
+            let pawReach: CGFloat = isYangpakaModel ? 0.025 : 0.14
             let lift = SCNAction.group([
-                .moveBy(x: 0, y: 0.12, z: 0.14, duration: 0.38),
+                .moveBy(x: 0, y: pawLift, z: pawReach, duration: 0.38),
                 .rotateBy(x: -0.48, y: 0, z: -0.08, duration: 0.38)
             ])
             lift.timingMode = .easeOut
             let lower = SCNAction.group([
-                .moveBy(x: 0, y: -0.12, z: -0.14, duration: 0.40),
+                .moveBy(x: 0, y: -pawLift, z: -pawReach, duration: 0.40),
                 .rotateBy(x: 0.48, y: 0, z: 0.08, duration: 0.40)
             ])
             lower.timingMode = .easeInEaseOut
@@ -3654,8 +3767,14 @@ struct ARCameraView: UIViewRepresentable {
             key: String
         ) {
             guard node != nil else { return }
-            let outward = SCNAction.rotateBy(x: 0, y: angle, z: 0, duration: 0.13)
-            let inward = SCNAction.rotateBy(x: 0, y: -angle, z: 0, duration: 0.13)
+            let outward = SCNAction.rotateBy(
+                x: 0, y: isYangpakaModel ? 0 : angle,
+                z: isYangpakaModel ? angle : 0, duration: 0.13
+            )
+            let inward = SCNAction.rotateBy(
+                x: 0, y: isYangpakaModel ? 0 : -angle,
+                z: isYangpakaModel ? -angle : 0, duration: 0.13
+            )
             walkActions[key] = SCNAction.repeatForever(
                 .sequence([outward, inward])
             )

@@ -1,8 +1,9 @@
 import AVFoundation
 import SwiftUI
+import UIKit
 
 struct OSOHomeWorldView: View {
-    private let homeSheepScale: CGFloat = 3
+    private let homeSheepScale: CGFloat = 2
 
     @State private var isSheepCloseUp = false
     @State private var isSheepWalking = false
@@ -17,6 +18,10 @@ struct OSOHomeWorldView: View {
     @State private var greetingAudioPlayer: AVAudioPlayer?
     @State private var singingAudioPlayer: AVAudioPlayer?
     @State private var hasPerformedWelcome = false
+    @State private var hurtReactionRequestID = 0
+    @State private var isHurtReacting = false
+    @State private var hurtReactionTask: Task<Void, Never>?
+    @State private var hurtSoundPlayer = OSOHomeHurtSoundPlayer()
 
     let worldSize: CGSize
     let viewportSize: CGSize
@@ -28,6 +33,7 @@ struct OSOHomeWorldView: View {
     let onEnterGallery: () -> Void
 
     var body: some View {
+        let sizeRatio = homeSheepScale / 3
         let sheepFrame = sheepArea.rendered(in: worldSize)
         let normalSheepFrame = scaledFrame(
             sheepFrame,
@@ -35,11 +41,11 @@ struct OSOHomeWorldView: View {
         )
         let closeUpSize = CGSize(
             width: max(
-                worldSize.height * 0.85,
+                worldSize.height * 0.85 * sizeRatio,
                 normalSheepFrame.width * 1.15
             ),
             height: max(
-                worldSize.height * 1.25,
+                worldSize.height * 1.25 * sizeRatio,
                 normalSheepFrame.height * 1.15
             )
         )
@@ -69,7 +75,8 @@ struct OSOHomeWorldView: View {
                 OSOSheepModelView(
                     isWalking: isSheepWalking,
                     isSinging: isSheepSinging,
-                    movementDirection: sheepMovementDirection
+                    movementDirection: sheepMovementDirection,
+                    hurtReactionRequestID: hurtReactionRequestID
                 )
                     .allowsHitTesting(false)
 
@@ -86,14 +93,12 @@ struct OSOHomeWorldView: View {
                     width: renderedSheepFrame.width,
                     height: renderedSheepFrame.height
                 )
-                .contentShape(Rectangle())
+                .contentShape(Ellipse())
                 .position(
                     x: renderedSheepFrame.midX,
                     y: renderedSheepFrame.midY
                 )
-                .onTapGesture {
-                    handleSheepTap(worldHeight: worldSize.height)
-                }
+                .gesture(sheepTapGesture(size: renderedSheepFrame.size))
                 .accessibilityLabel("양")
                 .accessibilityHint(
                     isSheepCloseUp
@@ -101,6 +106,9 @@ struct OSOHomeWorldView: View {
                         : "두 번 탭하면 화면 가까이 다가옵니다."
                 )
                 .accessibilityAddTraits(.isButton)
+                .accessibilityAction(named: "머리 톡톡") {
+                    reactToHeadPokes()
+                }
                 .zIndex(isSheepCloseUp ? 1 : 0)
 
             OSOHomeDoorInteractionView(
@@ -148,13 +156,82 @@ struct OSOHomeWorldView: View {
             roamingTask?.cancel()
             interactionTask?.cancel()
             singingTask?.cancel()
+            hurtReactionTask?.cancel()
+            hurtSoundPlayer.stop()
+            isHurtReacting = false
             greetingAudioPlayer?.stop()
             singingAudioPlayer?.stop()
             hasPerformedWelcome = false
         }
     }
 
+    private func sheepTapGesture(size: CGSize) -> AnyGesture<Void> {
+        if isSheepCloseUp && !isSheepWalking {
+            return AnyGesture(
+                SpatialTapGesture(count: 2)
+                    .exclusively(before: SpatialTapGesture(count: 1))
+                    .onEnded { result in
+                        switch result {
+                        case .first(let tap):
+                            if isHeadHit(tap.location, in: size) {
+                                reactToHeadPokes()
+                            } else {
+                                handleSheepTap(worldHeight: worldSize.height)
+                            }
+                        case .second:
+                            handleSheepTap(worldHeight: worldSize.height)
+                        }
+                    }
+                    .map { _ in () }
+            )
+        }
+
+        return AnyGesture(
+            SpatialTapGesture(count: 1)
+                .onEnded { _ in
+                    handleSheepTap(worldHeight: worldSize.height)
+                }
+                .map { _ in () }
+        )
+    }
+
+    private func isHeadHit(_ point: CGPoint, in size: CGSize) -> Bool {
+        guard size.width > 0, size.height > 0 else { return false }
+        let x = point.x / size.width
+        let y = point.y / size.height
+        return (0.15...0.85).contains(x) && (0.10...0.53).contains(y)
+    }
+
+    private func reactToHeadPokes() {
+        guard !isHurtReacting else { return }
+        roamingTask?.cancel()
+        interactionTask?.cancel()
+        hurtReactionTask?.cancel()
+        stopWelcomePerformance()
+        isUserInteractionInProgress = true
+        isSheepWalking = false
+        isSheepSinging = false
+        isHurtReacting = true
+        hurtReactionRequestID &+= 1
+        hurtSoundPlayer.play()
+        UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.7)
+
+        hurtReactionTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.5))
+            guard !Task.isCancelled else { return }
+            isHurtReacting = false
+            if isSheepCloseUp {
+                returnSheepToWorld(worldHeight: worldSize.height)
+            } else {
+                isUserInteractionInProgress = false
+                startRoaming(worldHeight: worldSize.height)
+            }
+        }
+    }
+
     private func handleSheepTap(worldHeight: CGFloat) {
+        guard !isHurtReacting else { return }
+        guard !isUserInteractionInProgress || !isSheepWalking else { return }
         if isSheepCloseUp {
             returnSheepToWorld(worldHeight: worldHeight)
             return
