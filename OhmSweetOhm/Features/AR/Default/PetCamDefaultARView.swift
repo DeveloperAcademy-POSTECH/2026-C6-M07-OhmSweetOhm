@@ -541,8 +541,6 @@ struct PetCamDefaultARView: View {
 
     private var debugWalkButton: some View {
         VStack {
-            Spacer()
-
             HStack {
                 Button("산책 시작") {
                     audioViewModel.resetInteraction()
@@ -562,9 +560,11 @@ struct PetCamDefaultARView: View {
 
                 Spacer()
             }
+
+            Spacer()
         }
         .padding(.leading, 20)
-        .padding(.bottom, 42)
+        .padding(.top, 136)
         .zIndex(5)
     }
 #endif

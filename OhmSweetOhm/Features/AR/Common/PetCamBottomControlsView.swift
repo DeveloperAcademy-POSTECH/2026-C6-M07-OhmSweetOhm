@@ -19,8 +19,10 @@ struct PetCamBottomControlsView: View {
             PetCamTranscriptView(
                 text: microphoneState == .listening ? transcript : ""
             )
-            .frame(maxWidth: .infinity, alignment: .leading)
 
+            Spacer(minLength: 0)
+
+            // 버튼 간격 
             VStack(spacing: 10) {
                 PetCamSnackButton(
                     selectedSnack: $selectedSnack,
@@ -48,5 +50,6 @@ struct PetCamBottomControlsView: View {
                 .zIndex(1)
             }
         }
+        .frame(maxWidth: .infinity)
     }
 }
