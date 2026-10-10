@@ -19,6 +19,7 @@ final class PetCamDefaultARViewModel: ObservableObject {
     @Published private(set) var handCommandTrainingStage = PetCamHandCommandTrainingStage.idle
     @Published private(set) var handTrainingSnackPoint: CGPoint?
     @Published private(set) var handCommandRequestID = 0
+    @Published private(set) var trainingClapEventID = 0
     @Published private(set) var handTrainingPhase = PetCamHandTrainingPhase.idle
     @Published private(set) var handTrainingHintLevel = 0
     @Published private(set) var handTrainingRound = 0
@@ -224,7 +225,7 @@ final class PetCamDefaultARViewModel: ObservableObject {
 
         handCommandTrainingTask?.cancel()
         handCommandTrainingTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(850))
+            try? await Task.sleep(for: .milliseconds(1_500))
             guard !Task.isCancelled,
                   let self,
                   handCommandTrainingStage == .pawOffered else { return }
@@ -240,6 +241,9 @@ final class PetCamDefaultARViewModel: ObservableObject {
             try? await Task.sleep(for: .seconds(1.5))
             guard !Task.isCancelled else { return }
             isSheepEating = false
+            trainingClapEventID &+= 1
+            try? await Task.sleep(for: .seconds(1.35))
+            guard !Task.isCancelled else { return }
             handCommandTrainingStage = .waitingForSnack
             handCommandTrainingTask = nil
         }

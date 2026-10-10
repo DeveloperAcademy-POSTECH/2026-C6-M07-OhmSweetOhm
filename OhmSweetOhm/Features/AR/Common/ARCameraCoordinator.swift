@@ -12,6 +12,7 @@ extension ARCameraView {
         var roamingTask: Task<Void, Never>?
         var discoveryTask: Task<Void, Never>?
         var walkFeedingTask: Task<Void, Never>?
+        var snackLoveTask: Task<Void, Never>?
         var trainingWaitTask: Task<Void, Never>?
         var trainingBookTimeoutTask: Task<Void, Never>?
         var handTrackingTask: Task<Void, Never>?
@@ -31,6 +32,7 @@ extension ARCameraView {
         var yangpakaEyeMorpher: SCNMorpher?
         var yangpakaEyeTargets: [String: Int] = [:]
         var yangpakaEyeAnimationStart = CACurrentMediaTime()
+        var trainingClapExpressionUntil: CFTimeInterval = 0
         weak var curiousNode: SCNNode?
         var curiousNodeBaseTransform: SCNMatrix4?
         var homeTransform: simd_float4x4?
@@ -43,6 +45,7 @@ extension ARCameraView {
         var isWalkModeActiveRequested = false
         var isTrainingMenuPresentedRequested = false
         var isHandCommandTrainingActiveRequested = false
+        var isHandCommandFocusMoving = false
         var isWaitingAtTrainingMenu = false
         var isHandTrainingActiveRequested = false
         var handTrainingSkill = 0
@@ -73,6 +76,9 @@ extension ARCameraView {
         var sniffHeadStartTransform: SCNMatrix4?
         var lastAppliedHandTrackingPoint: CGPoint?
         var isFollowingSnack = false
+        var isHandTrainingSnackPawRaised = false
+        var handTrainingSnackPawBaseTransform: SCNMatrix4?
+        var latestHandTrainingSnackPoint: CGPoint?
         var lastSnackPursuitDate = Date.distantPast
         var lastSnackTarget: SIMD3<Float>?
         var lastSnackGazePoint: CGPoint?
@@ -88,6 +94,7 @@ extension ARCameraView {
         var appliedHandTrainingApproachRequestID = 0
         var appliedHandHighFiveRequestID = 0
         var appliedHandCommandRequestID = 0
+        var appliedTrainingClapEventID = 0
         var appliedDiscoveryEventID = 0
         var appliedWalkSnackFeedEventID = 0
         var pendingWalkSnackFeed = false
@@ -96,6 +103,7 @@ extension ARCameraView {
         var walkRestOrientations: [String: simd_quatf] = [:]
         var modelBaseTransform: SCNMatrix4?
         var heldMaterialNode: SCNNode?
+        var snackLoveNode: SCNNode?
         var trainingBookNode: SCNNode?
         weak var offeredPawNode: SCNNode?
         var offeredPawBaseTransform: SCNMatrix4?
@@ -108,6 +116,9 @@ extension ARCameraView {
         var onCallFallDetected: (() -> Void)?
         var onCallFallStateChanged: ((Bool) -> Void)?
         var onSearchingMotionChanged: ((Bool) -> Void)?
+        var onSnackLove: (() -> Void)?
+        var onTrainingClap: (() -> Void)?
+        var onTrainingSnackPoked: (() -> Void)?
         var lastReportedOffscreenDirection: CGPoint?
         var lastReportedFaceScreenPoint: CGPoint?
         var lastPettingHandPoint: CGPoint?
@@ -165,6 +176,7 @@ extension ARCameraView {
             isTrainingMenuPresented: Bool,
             isHandCommandTrainingActive: Bool,
             handCommandRequestID: Int,
+            trainingClapEventID: Int,
             isHandTrainingActive: Bool,
             isHandTrackingEnabled: Bool,
             isPettingDetectionEnabled: Bool,
@@ -187,6 +199,9 @@ extension ARCameraView {
             onCallFallDetected: @escaping () -> Void,
             onCallFallStateChanged: @escaping (Bool) -> Void,
             onSearchingMotionChanged: @escaping (Bool) -> Void,
+            onSnackLove: @escaping () -> Void,
+            onTrainingClap: @escaping () -> Void,
+            onTrainingSnackPoked: @escaping () -> Void,
             onHandPresenceChanged: @escaping (Bool, CGPoint?) -> Void,
             onHandSniffStarted: @escaping () -> Void,
             onHandGestureCompleted: @escaping () -> Void,
@@ -199,6 +214,8 @@ extension ARCameraView {
                 != isTrainingMenuPresented
             let handTrainingChanged = isHandTrainingActiveRequested
                 != isHandTrainingActive
+            let handCommandTrainingChanged = isHandCommandTrainingActiveRequested
+                != isHandCommandTrainingActive
             let receivedHandTrainingRequest = appliedHandTrainingRequestID
                 != handTrainingRequestID
             let receivedHandTrainingApproach = appliedHandTrainingApproachRequestID
@@ -207,6 +224,8 @@ extension ARCameraView {
                 != handHighFiveRequestID
             let receivedHandCommand = appliedHandCommandRequestID
                 != handCommandRequestID
+            let receivedTrainingClap = appliedTrainingClapEventID
+                != trainingClapEventID
             let handHintChanged = appliedHandTrainingHintLevel
                 != handTrainingHintLevel
             let receivedEverydayInvitation = appliedEverydayHandInvitationRequestID
@@ -217,6 +236,7 @@ extension ARCameraView {
             appliedHandTrainingApproachRequestID = handTrainingApproachRequestID
             appliedHandHighFiveRequestID = handHighFiveRequestID
             appliedHandCommandRequestID = handCommandRequestID
+            appliedTrainingClapEventID = trainingClapEventID
             appliedHandTrainingHintLevel = handTrainingHintLevel
             appliedEverydayHandInvitationRequestID = everydayHandInvitationRequestID
             self.onSpaceReady = onSpaceReady
@@ -228,6 +248,9 @@ extension ARCameraView {
             self.onCallFallDetected = onCallFallDetected
             self.onCallFallStateChanged = onCallFallStateChanged
             self.onSearchingMotionChanged = onSearchingMotionChanged
+            self.onSnackLove = onSnackLove
+            self.onTrainingClap = onTrainingClap
+            self.onTrainingSnackPoked = onTrainingSnackPoked
             self.onHandPresenceChanged = onHandPresenceChanged
             self.onHandSniffStarted = onHandSniffStarted
             self.onHandGestureCompleted = onHandGestureCompleted
@@ -242,6 +265,10 @@ extension ARCameraView {
             isTrainingMenuPresentedRequested = isTrainingMenuPresented
             isHandCommandTrainingActiveRequested = isHandCommandTrainingActive
             isHandTrainingActiveRequested = isHandTrainingActive
+            if handCommandTrainingChanged && !isHandCommandTrainingActive {
+                isHandCommandFocusMoving = false
+                stopRoaming()
+            }
             self.handTrainingSkill = handTrainingSkill
             self.handTrainingRound = handTrainingRound
             isHandGestureLearnedRequested = isHandGestureLearned
@@ -265,10 +292,12 @@ extension ARCameraView {
                 if !isFollowingSnack {
                     stopRoaming()
                     isFollowingSnack = true
-                    playSnackExcitement()
+                    if !isHandCommandTrainingActive {
+                        playSnackExcitement()
+                    }
                 }
             } else if isFollowingSnack {
-                endSnackPursuit()
+                endSnackPursuit(animated: !receivedHandCommand)
             }
 
             if trainingMenuChanged && !isTrainingMenuPresented {
@@ -282,7 +311,11 @@ extension ARCameraView {
                     stopRoaming()
                 }
             } else if isHandCommandTrainingActive {
-                stopRoaming()
+                if handCommandTrainingChanged, isPlaced {
+                    moveSheepToHandCommandFocusPosition()
+                } else if !isHandCommandFocusMoving {
+                    stopRoaming()
+                }
             } else if isEverydayInvitationActive {
                 // Keep the character in place while it waits for a familiar hand.
             } else if handTrainingChanged {
@@ -314,12 +347,19 @@ extension ARCameraView {
                 scheduleRoamingIfNeeded()
             }
             setEating(isEating)
+            if receivedTrainingClap, isPlaced, isHandCommandTrainingActive {
+                playTrainingClap()
+            }
             setWalking(
                 (isWalkingRequested || isRoamingWalking || isHandSniffing
                     || isHandFollowMoving) && !isEating
             )
             if let snackDragScreenPoint, isFollowingSnack {
-                followSnack(at: snackDragScreenPoint)
+                if isHandCommandTrainingActive {
+                    followHandTrainingSnack(at: snackDragScreenPoint)
+                } else {
+                    followSnack(at: snackDragScreenPoint)
+                }
             }
 
             if receivedHandTrainingRequest, isPlaced {
@@ -407,6 +447,7 @@ extension ARCameraView {
             roamingTask?.cancel()
             discoveryTask?.cancel()
             walkFeedingTask?.cancel()
+            snackLoveTask?.cancel()
             trainingWaitTask?.cancel()
             trainingBookTimeoutTask?.cancel()
             handTrackingTask?.cancel()
@@ -428,6 +469,7 @@ extension ARCameraView {
             onSheepOffscreenDirectionChanged?(nil)
             onSheepFaceScreenPointChanged?(nil)
             heldMaterialNode?.removeFromParentNode()
+            snackLoveNode?.removeFromParentNode()
             trainingBookNode?.removeFromParentNode()
             sheepContainer?.removeAllActions()
             sheepContainer?.removeFromParentNode()

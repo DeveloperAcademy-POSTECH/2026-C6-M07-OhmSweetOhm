@@ -5,6 +5,288 @@ import UIKit
 import Vision
 
 extension ARCameraView.Coordinator {
+    func visibleTrainingPaw(side: Float) -> SCNNode? {
+        guard isYangpakaModel, let sheepContainer else { return nil }
+        let name = side > 0 ? "VisibleTrainingPaw_R" : "VisibleTrainingPaw_L"
+        if let existing = sheepContainer.childNode(withName: name, recursively: false) {
+            return existing
+        }
+
+        // Yangpaka has one skinned wool mesh and no elbow joint. This short
+        // sleeve starts inside the body so its visible paw stays connected.
+        let root = SCNNode()
+        root.name = name
+        root.simdPosition = SIMD3<Float>(side * 0.115, 0.28, 0.025)
+        let tip = SIMD3<Float>(-side * 0.075, 0.018, 0.195)
+        let material = SCNMaterial()
+        material.diffuse.contents = UIColor(
+            red: 0.085, green: 0.078, blue: 0.08, alpha: 1
+        )
+        material.lightingModel = .physicallyBased
+        material.roughness.contents = 0.94
+
+        let sleeve = SCNNode(geometry: SCNCapsule(
+            capRadius: 0.026,
+            height: CGFloat(simd_length(tip))
+        ))
+        sleeve.geometry?.firstMaterial = material
+        sleeve.simdPosition = tip * 0.5
+        sleeve.simdOrientation = simd_quatf(
+            from: SIMD3<Float>(0, 1, 0),
+            to: simd_normalize(tip)
+        )
+        root.addChildNode(sleeve)
+
+        let palm = SCNNode(geometry: SCNSphere(radius: 0.037))
+        palm.geometry?.firstMaterial = material
+        palm.simdPosition = tip
+        palm.scale = SCNVector3(1.05, 0.86, 0.68)
+        root.addChildNode(palm)
+        root.opacity = 0
+        sheepContainer.addChildNode(root)
+        return root
+    }
+
+    func followHandTrainingSnack(at point: CGPoint) {
+        guard let sceneView,
+              sceneView.bounds.contains(point),
+              let model = sheepContainer?.childNodes.first,
+              let paw = model.childNode(withName: "Arm_R", recursively: true)
+                ?? model.childNode(withName: "Foot_R", recursively: true) else { return }
+
+        latestHandTrainingSnackPoint = point
+        if lastSnackGazePoint.map({ hypot($0.x - point.x, $0.y - point.y) > 16 }) ?? true,
+           let curiousNode, let curiousNodeBaseTransform {
+            lastSnackGazePoint = point
+            curiousNode.removeAction(forKey: "curiousLook")
+            SCNTransaction.begin()
+            SCNTransaction.animationDuration = 0.16
+            curiousNode.transform = curiousNodeBaseTransform
+            curiousNode.eulerAngles.y += Float(
+                (0.5 - point.x / sceneView.bounds.width) * 0.55
+            )
+            curiousNode.eulerAngles.x += Float(
+                (point.y / sceneView.bounds.height - 0.5) * 0.25
+            )
+            SCNTransaction.commit()
+        }
+
+        guard !isHandTrainingSnackPawRaised else { return }
+        isHandTrainingSnackPawRaised = true
+        handTrainingSnackPawBaseTransform = paw.presentation.transform
+        let reach = SCNAction.group([
+            .moveBy(x: -0.07, y: 0.03, z: 0.13, duration: 0.32),
+            .rotateBy(x: -0.60, y: 0, z: -0.60, duration: 0.32)
+        ])
+        reach.timingMode = .easeOut
+        paw.runAction(reach, forKey: "handTrainingSnackReach")
+
+        let tapForward = SCNAction.group([
+            .moveBy(x: -0.025, y: 0.008, z: 0.045, duration: 0.13),
+            .rotateBy(x: -0.08, y: 0, z: -0.10, duration: 0.13)
+        ])
+        tapForward.timingMode = .easeIn
+        let tapBack = SCNAction.group([
+            .moveBy(x: 0.025, y: -0.008, z: -0.045, duration: 0.16),
+            .rotateBy(x: 0.08, y: 0, z: 0.10, duration: 0.16)
+        ])
+        tapBack.timingMode = .easeOut
+        let contact = SCNAction.run { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self,
+                      let sceneView = self.sceneView,
+                      let point = self.latestHandTrainingSnackPoint,
+                      let face = self.curiousNode?.presentation.worldPosition else { return }
+                let projected = sceneView.projectPoint(face)
+                guard hypot(CGFloat(projected.x) - point.x,
+                            CGFloat(projected.y) - point.y) < 135 else { return }
+                self.onTrainingSnackPoked?()
+            }
+        }
+        let tap = SCNAction.sequence([
+            tapForward, contact, tapBack, .wait(duration: 0.36)
+        ])
+        paw.runAction(
+            .sequence([.wait(duration: 0.32), .repeatForever(tap)]),
+            forKey: "handTrainingSnackTap"
+        )
+
+        if let visiblePaw = visibleTrainingPaw(side: 1) {
+            visiblePaw.removeAllActions()
+            visiblePaw.runAction(.fadeIn(duration: 0.2))
+            let touch = SCNAction.rotateBy(
+                x: -0.11, y: -0.07, z: 0, duration: 0.13
+            )
+            let retract = SCNAction.rotateBy(
+                x: 0.11, y: 0.07, z: 0, duration: 0.16
+            )
+            visiblePaw.runAction(
+                .sequence([
+                    .wait(duration: 0.32),
+                    .repeatForever(.sequence([
+                        touch, retract, .wait(duration: 0.36)
+                    ]))
+                ]),
+                forKey: "trainingSnackVisibleTap"
+            )
+        }
+    }
+
+    func stopHandTrainingSnackPoking(animated: Bool = true) {
+        latestHandTrainingSnackPoint = nil
+        guard isHandTrainingSnackPawRaised,
+              let model = sheepContainer?.childNodes.first,
+              let paw = model.childNode(withName: "Arm_R", recursively: true)
+                ?? model.childNode(withName: "Foot_R", recursively: true),
+              let handTrainingSnackPawBaseTransform else { return }
+        isHandTrainingSnackPawRaised = false
+        self.handTrainingSnackPawBaseTransform = nil
+        paw.removeAction(forKey: "handTrainingSnackReach")
+        paw.removeAction(forKey: "handTrainingSnackTap")
+        if let visiblePaw = visibleTrainingPaw(side: 1) {
+            visiblePaw.removeAllActions()
+            visiblePaw.runAction(.fadeOut(duration: animated ? 0.18 : 0))
+            visiblePaw.eulerAngles = SCNVector3Zero
+        }
+        SCNTransaction.begin()
+        SCNTransaction.animationDuration = animated ? 0.18 : 0
+        paw.transform = handTrainingSnackPawBaseTransform
+        SCNTransaction.commit()
+    }
+
+    func moveSheepToHandCommandFocusPosition() {
+        guard let sceneView,
+              let sheepContainer,
+              let frame = sceneView.session.currentFrame,
+              let placementPlaneIdentifier,
+              let plane = frame.anchors.compactMap({ $0 as? ARPlaneAnchor }).first(where: {
+                  $0.identifier == placementPlaneIdentifier
+              }),
+              let target = targetOnPlane(
+                  plane,
+                  cameraTransform: frame.camera.transform,
+                  preferredCameraDistance: 0.58
+              ) else { return }
+
+        stopRoaming()
+        isHandCommandFocusMoving = true
+        isRoamingWalking = true
+        let distance = simd_distance(
+            sheepContainer.presentation.simdPosition,
+            SIMD3<Float>(target.columns.3.x, target.columns.3.y, target.columns.3.z)
+        )
+        let duration = min(2.3, max(0.75, TimeInterval(distance / 0.35)))
+        walkSheep(to: target, duration: duration) { [weak self] in
+            guard let self else { return }
+            self.isHandCommandFocusMoving = false
+            self.isRoamingWalking = false
+            self.setWalking(false)
+        }
+        setWalking(true)
+    }
+
+    func playTrainingClap() {
+        guard let sheepContainer,
+              let model = sheepContainer.childNodes.first,
+              let leftArm = model.childNode(withName: "Arm_L", recursively: true),
+              let rightArm = model.childNode(withName: "Arm_R", recursively: true)
+        else { return }
+
+        stopRoaming()
+        setWalking(false)
+        trainingClapExpressionUntil = CACurrentMediaTime() + 1.3
+
+        if let frame = sceneView?.session.currentFrame {
+            let position = sheepContainer.presentation.simdWorldPosition
+            let camera = frame.camera.transform.columns.3
+            let yaw = atan2(camera.x - position.x, camera.z - position.z)
+            sheepContainer.runAction(
+                .rotateTo(
+                    x: 0, y: CGFloat(yaw), z: 0,
+                    duration: 0.16, usesShortestUnitArc: true
+                ),
+                forKey: "trainingClapFacing"
+            )
+        }
+
+        // Keep the shoulder joints close to the body. Large bone translations
+        // pull this single-piece paw mesh away from the wool silhouette.
+        for (arm, direction) in [(leftArm, 1.0), (rightArm, -1.0)] {
+            let prepare = SCNAction.group([
+                .moveBy(x: 0.07 * direction, y: 0.025, z: 0.12, duration: 0.18),
+                .rotateBy(x: -0.68, y: 0, z: 0.72 * direction, duration: 0.18)
+            ])
+            prepare.timingMode = .easeOut
+            let touch = SCNAction.group([
+                .moveBy(x: 0.045 * direction, y: 0, z: 0.02, duration: 0.15),
+                .rotateBy(x: 0, y: 0, z: 0.48 * direction, duration: 0.15)
+            ])
+            touch.timingMode = .easeIn
+            let release = SCNAction.group([
+                .moveBy(x: -0.045 * direction, y: 0, z: -0.02, duration: 0.15),
+                .rotateBy(x: 0, y: 0, z: -0.48 * direction, duration: 0.15)
+            ])
+            release.timingMode = .easeOut
+            let settle = SCNAction.group([
+                .moveBy(x: -0.07 * direction, y: -0.025, z: -0.12, duration: 0.20),
+                .rotateBy(x: 0.68, y: 0, z: -0.72 * direction, duration: 0.20)
+            ])
+            settle.timingMode = .easeInEaseOut
+            arm.runAction(
+                .sequence([prepare, .repeat(.sequence([touch, release]), count: 3), settle]),
+                forKey: "trainingClap"
+            )
+        }
+        for side: Float in [-1, 1] {
+            guard let visiblePaw = visibleTrainingPaw(side: side) else { continue }
+            visiblePaw.removeAllActions()
+            visiblePaw.eulerAngles = SCNVector3Zero
+            let touch = SCNAction.rotateBy(
+                x: 0, y: CGFloat(-0.18 * side), z: 0, duration: 0.15
+            )
+            let release = SCNAction.rotateBy(
+                x: 0, y: CGFloat(0.18 * side), z: 0, duration: 0.15
+            )
+            visiblePaw.runAction(
+                .sequence([
+                    .fadeIn(duration: 0.18),
+                    .repeat(.sequence([touch, release]), count: 3),
+                    .fadeOut(duration: 0.20)
+                ]),
+                forKey: "visibleTrainingClap"
+            )
+        }
+
+        let bounce = SCNAction.sequence([
+            .moveBy(x: 0, y: 0.014, z: 0, duration: 0.10),
+            .moveBy(x: 0, y: -0.014, z: 0, duration: 0.11)
+        ])
+        sheepContainer.runAction(
+            .sequence([.wait(duration: 0.18), .repeat(bounce, count: 3)]),
+            forKey: "trainingClapBounce"
+        )
+
+        if let head = curiousNode {
+            head.runAction(
+                .sequence([
+                    .rotateBy(x: -0.10, y: 0, z: 0, duration: 0.18),
+                    .wait(duration: 0.66),
+                    .rotateBy(x: 0.10, y: 0, z: 0, duration: 0.20)
+                ]),
+                forKey: "trainingClapHead"
+            )
+        }
+        for (name, direction) in [("Ear_L", 1.0), ("Ear_R", -1.0)] {
+            guard let ear = model.childNode(withName: name, recursively: true) else { continue }
+            let wiggle = SCNAction.sequence([
+                .rotateBy(x: 0, y: 0, z: 0.16 * direction, duration: 0.13),
+                .rotateBy(x: 0, y: 0, z: -0.16 * direction, duration: 0.13)
+            ])
+            ear.runAction(.repeat(wiggle, count: 3), forKey: "trainingClapEar")
+        }
+        onTrainingClap?()
+    }
+
     func presentHandOffer() {
         guard let model = sheepContainer?.childNodes.first else { return }
         stopHandSniff()
@@ -618,31 +900,66 @@ extension ARCameraView.Coordinator {
         onHandPawRetracted?()
     }
     func playHandCommandPaw() {
-        guard let model = sheepContainer?.childNodes.first,
+        stopHandTrainingSnackPoking(animated: false)
+        guard let sheepContainer,
+              let model = sheepContainer.childNodes.first,
               let paw = model.childNode(withName: "Arm_R", recursively: true)
                 ?? model.childNode(withName: "Foot_R", recursively: true) else { return }
+        isHandCommandFocusMoving = false
         stopRoaming()
         setWalking(false)
+
+        if let frame = sceneView?.session.currentFrame {
+            let position = sheepContainer.presentation.simdWorldPosition
+            let camera = frame.camera.transform.columns.3
+            let yaw = atan2(camera.x - position.x, camera.z - position.z)
+            sheepContainer.runAction(
+                .rotateTo(
+                    x: 0, y: CGFloat(yaw), z: 0,
+                    duration: 0.18, usesShortestUnitArc: true
+                ),
+                forKey: "handCommandFacing"
+            )
+        }
 
         let restingTransform = paw.presentation.transform
         paw.removeAction(forKey: "handCommandPaw")
         paw.transform = restingTransform
-        let pawLift: CGFloat = isYangpakaModel ? 0.018 : 0.12
-        let pawReach: CGFloat = isYangpakaModel ? 0.025 : 0.14
+        // The rig has no elbow to bridge a displaced paw back to its shoulder.
+        // Swing it forward while keeping the joint inside the wool silhouette.
+        let pawInward: CGFloat = isYangpakaModel ? -0.07 : -0.08
+        let pawLift: CGFloat = isYangpakaModel ? 0.03 : 0.12
+        let pawReach: CGFloat = isYangpakaModel ? 0.14 : 0.14
         let lift = SCNAction.group([
-            .moveBy(x: 0, y: pawLift, z: pawReach, duration: 0.38),
-            .rotateBy(x: -0.48, y: 0, z: -0.08, duration: 0.38)
+            .moveBy(x: pawInward, y: pawLift, z: pawReach, duration: 0.34),
+            .rotateBy(x: -0.78, y: 0, z: -0.72, duration: 0.34)
         ])
         lift.timingMode = .easeOut
+        let beckon = SCNAction.sequence([
+            .rotateBy(x: 0, y: 0, z: -0.10, duration: 0.13),
+            .rotateBy(x: 0, y: 0, z: 0.10, duration: 0.13)
+        ])
         let lower = SCNAction.group([
-            .moveBy(x: 0, y: -pawLift, z: -pawReach, duration: 0.40),
-            .rotateBy(x: 0.48, y: 0, z: 0.08, duration: 0.40)
+            .moveBy(x: -pawInward, y: -pawLift, z: -pawReach, duration: 0.30),
+            .rotateBy(x: 0.78, y: 0, z: 0.72, duration: 0.30)
         ])
         lower.timingMode = .easeInEaseOut
         paw.runAction(
-            .sequence([lift, .wait(duration: 0.72), lower]),
+            .sequence([lift, .wait(duration: 0.16), beckon, .wait(duration: 0.45), lower]),
             forKey: "handCommandPaw"
         )
+        if let visiblePaw = visibleTrainingPaw(side: 1) {
+            visiblePaw.removeAllActions()
+            visiblePaw.eulerAngles = SCNVector3Zero
+            visiblePaw.runAction(
+                .sequence([
+                    .fadeIn(duration: 0.25),
+                    .wait(duration: 0.98),
+                    .fadeOut(duration: 0.28)
+                ]),
+                forKey: "visibleHandCommandPaw"
+            )
+        }
 
         curiousNode?.runAction(
             .sequence([

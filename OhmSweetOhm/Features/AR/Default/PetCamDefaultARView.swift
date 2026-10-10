@@ -8,7 +8,10 @@ struct PetCamDefaultARView: View {
     @State private var showRescueHint = false
     @State private var rescueHintTask: Task<Void, Never>?
     @State private var isTrainingSnackDragging = false
+    @State private var isTrainingSnackPulsing = false
+    @State private var trainingSnackPulseTask: Task<Void, Never>?
     let sheepFaceScreenPoint: CGPoint?
+    let trainingSnackPokeEventID: Int
 
     let onHomeTapped: () -> Void
     let onStartWalk: () -> Void
@@ -45,6 +48,7 @@ struct PetCamDefaultARView: View {
         }
         .onDisappear {
             rescueHintTask?.cancel()
+            trainingSnackPulseTask?.cancel()
             audioViewModel.endPushToTalk()
             onSnackDragChanged(nil)
             audioViewModel.setHandCommandTriggerEnabled(false)
@@ -60,17 +64,25 @@ struct PetCamDefaultARView: View {
             }
             if stage == .rewarded {
                 audioViewModel.playSnackEatingSound()
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(650))
-                    guard viewModel.handCommandTrainingStage == .rewarded else { return }
-                    audioViewModel.playPettingHappinessSound()
-                }
             }
         }
         .onChange(of: audioViewModel.isHandCommandHeard) { _, isHeard in
             guard isHeard else { return }
             viewModel.handCommandWasHeard()
             audioViewModel.consumeHandCommand()
+        }
+        .onChange(of: trainingSnackPokeEventID) { _, _ in
+            trainingSnackPulseTask?.cancel()
+            withAnimation(.easeOut(duration: 0.09)) {
+                isTrainingSnackPulsing = true
+            }
+            trainingSnackPulseTask = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(130))
+                guard !Task.isCancelled else { return }
+                withAnimation(.spring(response: 0.2, dampingFraction: 0.55)) {
+                    isTrainingSnackPulsing = false
+                }
+            }
         }
         .onChange(of: viewModel.handCommandRequestID) { _, _ in
             audioViewModel.playHandRequestSound()
@@ -342,7 +354,10 @@ struct PetCamDefaultARView: View {
                     audioViewModel.beginPushToTalk()
                 }
                 viewModel.updateHandTrainingSnackDrag(at: value.location)
-                onSnackDragChanged(value.location)
+                onSnackDragChanged(CGPoint(
+                    x: value.location.x + 62,
+                    y: value.location.y + 48
+                ))
             }
             .onEnded { _ in
                 guard isTrainingSnackDragging else { return }
@@ -364,12 +379,14 @@ struct PetCamDefaultARView: View {
     private var handCommandSnackOverlay: some View {
         let stage = viewModel.handCommandTrainingStage
         if let snackPoint = viewModel.handTrainingSnackPoint,
-           stage == .waitingForCommand || stage == .pawOffered {
+           stage == .waitingForCommand {
             GeometryReader { geometry in
                 Image(viewModel.selectedSnack.assetName)
                     .resizable()
                     .scaledToFit()
                     .frame(width: 62, height: 62)
+                    .scaleEffect(isTrainingSnackPulsing ? 0.84 : 1)
+                    .rotationEffect(.degrees(isTrainingSnackPulsing ? 9 : 0))
                     .shadow(color: OSOColors.Orange.main.opacity(0.7), radius: 12)
                     .position(
                         x: min(max(snackPoint.x + 62, 34), geometry.size.width - 34),

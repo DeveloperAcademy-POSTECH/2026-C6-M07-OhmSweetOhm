@@ -135,7 +135,8 @@ extension ARCameraView.Coordinator {
     }
     func targetOnPlane(
         _ plane: ARPlaneAnchor,
-        cameraTransform: simd_float4x4
+        cameraTransform: simd_float4x4,
+        preferredCameraDistance: Float = 0.34
     ) -> simd_float4x4? {
         guard let sheepContainer else { return nil }
 
@@ -157,7 +158,7 @@ extension ARCameraView.Coordinator {
         guard distance > 0.001 else { return nil }
 
         let normalizedDirection = direction / distance
-        let desiredTravel = max(0, distance - 0.34)
+        let desiredTravel = max(0, distance - preferredCameraDistance)
         let unclampedTarget = SIMD2<Float>(sheepLocal.x, sheepLocal.z)
             + (normalizedDirection * desiredTravel)
         let margin: Float = 0.08

@@ -2,6 +2,8 @@ import SwiftUI
 import UIKit
 
 struct PetCamMicrophoneButton: View {
+    @State private var isTouchDown = false
+
     let state: PetCamMicrophoneState
     let onBeginPushToTalk: () -> Void
     let onEndPushToTalk: () -> Void
@@ -16,7 +18,7 @@ struct PetCamMicrophoneButton: View {
                 .overlay {
                     Circle()
                         .stroke(
-                            state == .listening
+                            state == .listening || isTouchDown
                                 ? OSOColors.Orange.main
                                 : .white.opacity(0.9),
                             lineWidth: 1.5
@@ -24,23 +26,34 @@ struct PetCamMicrophoneButton: View {
                 }
                 .shadow(
                     color: OSOColors.Orange.main.opacity(
-                        state == .listening ? 0.58 : 0.30
+                        state == .listening || isTouchDown ? 0.58 : 0.30
                     ),
-                    radius: state == .listening ? 20 : 14,
+                    radius: state == .listening || isTouchDown ? 20 : 14,
                     y: 5
                 )
-                .scaleEffect(state == .listening ? 0.96 : 1)
+                .scaleEffect(state == .listening || isTouchDown ? 0.96 : 1)
         }
         .frame(width: 90, height: 90)
         .contentShape(Rectangle())
         .opacity(state == .disabled ? 0.2 : 1)
         .overlay {
             PetCamImmediatePressSurface(
-                onPressBegan: onBeginPushToTalk,
-                onPressEnded: onEndPushToTalk
+                onPressBegan: {
+                    isTouchDown = true
+                    onBeginPushToTalk()
+                },
+                onPressEnded: {
+                    isTouchDown = false
+                    onEndPushToTalk()
+                }
             )
         }
         .allowsHitTesting(state != .disabled && state != .analyzing)
+        .onChange(of: state) { _, newState in
+            if newState == .analyzing || newState == .disabled || newState == .error {
+                isTouchDown = false
+            }
+        }
         .accessibilityElement()
         .accessibilityLabel(accessibilityLabel)
         .accessibilityHint("누르고 있는 동안 음성을 인식합니다")

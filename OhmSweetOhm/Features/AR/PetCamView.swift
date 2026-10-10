@@ -13,6 +13,7 @@ struct PetCamView: View {
     @State private var sheepOffscreenDirection: CGPoint?
     @State private var sheepFaceScreenPoint: CGPoint?
     @State private var snackDragScreenPoint: CGPoint?
+    @State private var trainingSnackPokeEventID = 0
     @State private var everydayHandInvitationRequestID = 0
 
     var body: some View {
@@ -36,6 +37,7 @@ struct PetCamView: View {
                 isTrainingMenuPresented: defaultARViewModel.isTrainingMenuPresented,
                 isHandCommandTrainingActive: defaultARViewModel.handCommandTrainingStage != .idle,
                 handCommandRequestID: defaultARViewModel.handCommandRequestID,
+                trainingClapEventID: defaultARViewModel.trainingClapEventID,
                 isHandTrainingActive: defaultARViewModel.handTrainingPhase.isActive,
                 isHandTrackingEnabled: defaultARViewModel.handTrainingPhase.detectsHand,
                 isPettingDetectionEnabled: !walkViewModel.isActive
@@ -76,6 +78,11 @@ struct PetCamView: View {
                         audioViewModel.stopSearchingSound()
                     }
                 },
+                onSnackLove: audioViewModel.playSnackLoveSound,
+                onTrainingClap: audioViewModel.playTrainingClapSound,
+                onTrainingSnackPoked: {
+                    trainingSnackPokeEventID &+= 1
+                },
                 onHandPresenceChanged: defaultARViewModel.handPresenceChanged,
                 onHandSniffStarted: audioViewModel.playHandSniffSound,
                 onHandGestureCompleted: defaultARViewModel.completeHandTraining,
@@ -114,6 +121,7 @@ struct PetCamView: View {
                     viewModel: defaultARViewModel,
                     audioViewModel: audioViewModel,
                     sheepFaceScreenPoint: sheepFaceScreenPoint,
+                    trainingSnackPokeEventID: trainingSnackPokeEventID,
                     onHomeTapped: onHomeTapped,
                     onStartWalk: walkViewModel.start,
                     onSnackDragChanged: handleSnackDragChanged

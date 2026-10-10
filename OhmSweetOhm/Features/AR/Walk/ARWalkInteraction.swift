@@ -133,6 +133,7 @@ extension ARCameraView.Coordinator {
         )
     }
     func playSnackHappiness() {
+        if playSnackLoveIfSelected() { return }
         guard
             let sheepContainer,
             let model = sheepContainer.childNodes.first

@@ -162,7 +162,9 @@ extension ARCameraView.Coordinator {
                     : (name.contains("Blink75") ? 3 : 4))
                 weight = max(0, 1 - abs(blink * 4 - step))
             } else if name.contains("Happy") {
-                weight = (isEatingRequested || isCloseUpRequested) ? 0.65 * (1 - blink) : 0
+                weight = CACurrentMediaTime() < trainingClapExpressionUntil
+                    ? 0.9 * (1 - blink)
+                    : ((isEatingRequested || isCloseUpRequested) ? 0.65 * (1 - blink) : 0)
             } else if name.contains("Sad") {
                 weight = isAwaitingCallFallRescue ? 0.8 * (1 - blink) : 0
             } else if name.contains("Wide") {
@@ -289,6 +291,8 @@ extension ARCameraView.Coordinator {
         model.removeAction(forKey: "eating")
 
         guard isEating else {
+            snackLoveTask?.cancel()
+            snackLoveTask = nil
             if let modelBaseTransform {
                 SCNTransaction.begin()
                 SCNTransaction.animationDuration = 0.18
@@ -328,5 +332,122 @@ extension ARCameraView.Coordinator {
             .sequence([bowDown, nibble, rise]),
             forKey: "eating"
         )
+        if !isHandCommandTrainingActiveRequested {
+            scheduleSnackLove(after: .seconds(1.25))
+        }
+    }
+
+    func scheduleSnackLove(after delay: Duration) {
+        snackLoveTask?.cancel()
+        snackLoveTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self, isEatingRequested else { return }
+            playSnackLoveIfSelected()
+            snackLoveTask = nil
+        }
+    }
+
+    @discardableResult
+    func playSnackLoveIfSelected() -> Bool {
+        guard isPlaced, isVisibleRequested,
+              let sheepContainer,
+              let model = sheepContainer.childNodes.first,
+              let heartImage = UIImage(systemName: "heart.fill")?.withTintColor(
+                  UIColor(red: 1, green: 0.31, blue: 0.45, alpha: 1),
+                  renderingMode: .alwaysOriginal
+              ) else { return false }
+
+        let defaults = UserDefaults.standard
+        let firstSnackKey = "hasShownARSnackLove"
+        guard !defaults.bool(forKey: firstSnackKey)
+                || Double.random(in: 0..<1) < 0.35 else { return false }
+        defaults.set(true, forKey: firstSnackKey)
+
+        snackLoveNode?.removeFromParentNode()
+        let hearts = SCNNode()
+        hearts.name = "SnackLoveHearts"
+        let head = curiousNode ?? model
+        let headPosition = head.presentation.convertPosition(
+            SCNVector3Zero,
+            to: sheepContainer
+        )
+        let heartLayout: [(x: Float, size: CGFloat, delay: TimeInterval)] = [
+            (0, 0.13, 0),
+            (-0.105, 0.085, 0.16),
+            (0.105, 0.075, 0.28)
+        ]
+        for item in heartLayout {
+            let plane = SCNPlane(width: item.size, height: item.size)
+            let material = SCNMaterial()
+            material.diffuse.contents = heartImage
+            material.lightingModel = .constant
+            material.isDoubleSided = true
+            material.writesToDepthBuffer = false
+            plane.materials = [material]
+
+            let heart = SCNNode(geometry: plane)
+            heart.position = SCNVector3(
+                headPosition.x + item.x,
+                headPosition.y + 0.18,
+                headPosition.z + 0.035
+            )
+            heart.opacity = 0
+            heart.scale = SCNVector3(0.2, 0.2, 0.2)
+            heart.renderingOrder = 100
+            let billboard = SCNBillboardConstraint()
+            billboard.freeAxes = .all
+            heart.constraints = [billboard]
+            hearts.addChildNode(heart)
+
+            let appear = SCNAction.group([
+                .fadeIn(duration: 0.16),
+                .scale(to: 1.12, duration: 0.22)
+            ])
+            appear.timingMode = .easeOut
+            let floatAway = SCNAction.group([
+                .moveBy(x: CGFloat(item.x) * 0.25, y: 0.16, z: 0, duration: 0.72),
+                .fadeOut(duration: 0.72),
+                .scale(to: 1.28, duration: 0.72)
+            ])
+            floatAway.timingMode = .easeInEaseOut
+            heart.runAction(.sequence([
+                .wait(duration: item.delay), appear, floatAway, .removeFromParentNode()
+            ]))
+        }
+        sheepContainer.addChildNode(hearts)
+        hearts.runAction(.sequence([
+            .wait(duration: 1.55),
+            .removeFromParentNode()
+        ]))
+        snackLoveNode = hearts
+
+        sheepContainer.removeAction(forKey: "snackHappiness")
+        let hop = SCNAction.sequence([
+            .moveBy(x: 0, y: 0.075, z: 0, duration: 0.16),
+            .moveBy(x: 0, y: -0.075, z: 0, duration: 0.20)
+        ])
+        sheepContainer.runAction(
+            .repeat(.sequence([hop, .wait(duration: 0.09)]), count: 2),
+            forKey: "snackLoveHop"
+        )
+
+        for (name, direction) in [("Ear_L", 1.0), ("Ear_R", -1.0)] {
+            guard let ear = model.childNode(withName: name, recursively: true) else { continue }
+            ear.removeAction(forKey: "snackHappyEar")
+            let flap = SCNAction.sequence([
+                .rotateBy(x: 0, y: 0, z: 0.48 * direction, duration: 0.13),
+                .rotateBy(x: 0, y: 0, z: -0.48 * direction, duration: 0.13)
+            ])
+            ear.runAction(.repeat(flap, count: 3), forKey: "snackLoveEar")
+        }
+        if let head = curiousNode {
+            let tilt = SCNAction.sequence([
+                .rotateBy(x: -0.16, y: 0, z: 0.12, duration: 0.22),
+                .rotateBy(x: 0.16, y: 0, z: -0.12, duration: 0.26)
+            ])
+            head.runAction(tilt, forKey: "snackLoveHead")
+        }
+        onSnackLove?()
+        return true
     }
 }

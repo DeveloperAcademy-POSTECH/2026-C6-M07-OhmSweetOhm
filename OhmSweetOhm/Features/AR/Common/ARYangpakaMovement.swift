@@ -348,7 +348,8 @@ extension ARCameraView.Coordinator {
             duration: max(0.65, min(1.35, TimeInterval(distance / 0.42)))
         )
     }
-    func endSnackPursuit() {
+    func endSnackPursuit(animated: Bool = true) {
+        stopHandTrainingSnackPoking(animated: animated)
         isFollowingSnack = false
         lastSnackTarget = nil
         lastSnackGazePoint = nil

@@ -18,11 +18,15 @@ final class PetCamAudioViewModel: ObservableObject {
     private let callFallAudioNode = AVAudioPlayerNode()
     private let callApproachAudioNode = AVAudioPlayerNode()
     private let snackAnticipationAudioNode = AVAudioPlayerNode()
+    private let snackLoveAudioNode = AVAudioPlayerNode()
+    private let trainingClapAudioNode = AVAudioPlayerNode()
     private let handRequestAudioNode = AVAudioPlayerNode()
     private let handSniffAudioNode = AVAudioPlayerNode()
     private var isCallFallAudioConfigured = false
     private var isCallApproachAudioConfigured = false
     private var isSnackAnticipationAudioConfigured = false
+    private var isSnackLoveAudioConfigured = false
+    private var isTrainingClapAudioConfigured = false
     private var isHandRequestAudioConfigured = false
     private var isHandSniffAudioConfigured = false
     private var responseAudioPlayer: AVAudioPlayer?
@@ -56,6 +60,18 @@ final class PetCamAudioViewModel: ObservableObject {
         wantsToListen = true
         displayedText = ""
         latestRecognitionCandidates = []
+
+        // The common case should not wait for a new Task and two permission awaits.
+        if SFSpeechRecognizer.authorizationStatus() == .authorized,
+           AVAudioApplication.shared.recordPermission == .granted {
+            Task { @MainActor [weak self] in
+                guard let self,
+                      generation == recognitionGeneration,
+                      wantsToListen else { return }
+                startRecognition(generation: generation)
+            }
+            return
+        }
 
         Task { @MainActor [weak self] in
             guard let self else { return }
@@ -220,6 +236,78 @@ final class PetCamAudioViewModel: ObservableObject {
         } catch {
 #if DEBUG
             print("양파카 간식 효과음을 재생하지 못했습니다: \(error)")
+#endif
+        }
+    }
+
+    func playSnackLoveSound() {
+        do {
+            let audioSession = AVAudioSession.sharedInstance()
+            try audioSession.setCategory(
+                .ambient,
+                mode: .default,
+                options: [.mixWithOthers]
+            )
+            try audioSession.setActive(true)
+
+            guard let format = AVAudioFormat(
+                standardFormatWithSampleRate: 44_100,
+                channels: 1
+            ), let buffer = makeSnackLoveBuffer(format: format) else { return }
+
+            if !isSnackLoveAudioConfigured {
+                reactionAudioEngine.attach(snackLoveAudioNode)
+                reactionAudioEngine.connect(
+                    snackLoveAudioNode,
+                    to: reactionAudioEngine.mainMixerNode,
+                    format: format
+                )
+                isSnackLoveAudioConfigured = true
+            }
+            if !reactionAudioEngine.isRunning {
+                reactionAudioEngine.prepare()
+                try reactionAudioEngine.start()
+            }
+            snackLoveAudioNode.stop()
+            snackLoveAudioNode.scheduleBuffer(buffer, at: nil)
+            snackLoveAudioNode.play()
+        } catch {
+#if DEBUG
+            print("양파카 간식 감사 울음소리를 재생하지 못했습니다: \(error)")
+#endif
+        }
+    }
+
+    func playTrainingClapSound() {
+        do {
+            let audioSession = AVAudioSession.sharedInstance()
+            try audioSession.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
+            try audioSession.setActive(true)
+
+            guard let format = AVAudioFormat(
+                standardFormatWithSampleRate: 44_100,
+                channels: 1
+            ), let buffer = makeTrainingClapBuffer(format: format) else { return }
+
+            if !isTrainingClapAudioConfigured {
+                reactionAudioEngine.attach(trainingClapAudioNode)
+                reactionAudioEngine.connect(
+                    trainingClapAudioNode,
+                    to: reactionAudioEngine.mainMixerNode,
+                    format: format
+                )
+                isTrainingClapAudioConfigured = true
+            }
+            if !reactionAudioEngine.isRunning {
+                reactionAudioEngine.prepare()
+                try reactionAudioEngine.start()
+            }
+            trainingClapAudioNode.stop()
+            trainingClapAudioNode.scheduleBuffer(buffer, at: nil)
+            trainingClapAudioNode.play()
+        } catch {
+#if DEBUG
+            print("양파카 훈련 박수소리를 재생하지 못했습니다: \(error)")
 #endif
         }
     }
@@ -504,6 +592,8 @@ final class PetCamAudioViewModel: ObservableObject {
         callFallAudioNode.stop()
         callApproachAudioNode.stop()
         snackAnticipationAudioNode.stop()
+        snackLoveAudioNode.stop()
+        trainingClapAudioNode.stop()
         handRequestAudioNode.stop()
         handSniffAudioNode.stop()
         reactionAudioEngine.stop()
@@ -576,6 +666,13 @@ final class PetCamAudioViewModel: ObservableObject {
             }
             hasInputTap = true
 
+            // Start capturing before creating the recognition task. Buffers are
+            // appended to the request even while Speech is starting up.
+            audioEngine.prepare()
+            try audioEngine.start()
+            isListening = true
+            microphoneState = .listening
+
             recognitionTask = recognizer?.recognitionTask(with: request) { [weak self] result, error in
                 Task { @MainActor in
                     guard let self,
@@ -616,10 +713,6 @@ final class PetCamAudioViewModel: ObservableObject {
                 }
             }
 
-            audioEngine.prepare()
-            try audioEngine.start()
-            isListening = true
-            microphoneState = .listening
         } catch {
             recognitionGeneration &+= 1
             tearDownRecognition()
@@ -983,6 +1076,75 @@ final class PetCamAudioViewModel: ObservableObject {
         return buffer
     }
 
+    private func makeSnackLoveBuffer(format: AVAudioFormat) -> AVAudioPCMBuffer? {
+        let duration = 1.35
+        let frameCount = AVAudioFrameCount(format.sampleRate * duration)
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount),
+              let samples = buffer.floatChannelData?[0] else { return nil }
+        buffer.frameLength = frameCount
+
+        var phase = 0.0
+        for frame in 0..<Int(frameCount) {
+            let time = Double(frame) / format.sampleRate
+            let syllable: (start: Double, length: Double, basePitch: Double)
+            switch time {
+            case ..<0.25:
+                syllable = (0, 0.23, 405)
+            case 0.34..<0.64:
+                syllable = (0.34, 0.28, 465)
+            default:
+                syllable = (0.73, 0.60, 505)
+            }
+            let progress = (time - syllable.start) / syllable.length
+            guard (0...1).contains(progress) else {
+                samples[frame] = 0
+                continue
+            }
+            let envelope = pow(sin(.pi * progress), 0.8)
+            let pitch = syllable.basePitch
+                + 95 * sin(.pi * progress)
+                + (time > 0.73 ? 55 * progress : 0)
+                + 9 * sin(time * .pi * 16)
+            phase += 2 * .pi * pitch / format.sampleRate
+            let voice = sin(phase) * 0.28
+                + sin(phase * 2.01) * 0.10
+                + sin(phase * 3.02) * 0.035
+            let breath = sin(time * 13_971) * 0.009
+            samples[frame] = Float((voice + breath) * envelope)
+        }
+        return buffer
+    }
+
+    private func makeTrainingClapBuffer(format: AVAudioFormat) -> AVAudioPCMBuffer? {
+        let duration = 1.20
+        let frameCount = AVAudioFrameCount(format.sampleRate * duration)
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount),
+              let samples = buffer.floatChannelData?[0] else { return nil }
+        buffer.frameLength = frameCount
+
+        let contacts = [0.33, 0.63, 0.93]
+        var seed: UInt32 = 0xC1A9_2026
+        var previousNoise = 0.0
+        for frame in 0..<Int(frameCount) {
+            let time = Double(frame) / format.sampleRate
+            seed = 1_664_525 &* seed &+ 1_013_904_223
+            let noise = Double(seed) / Double(UInt32.max) * 2 - 1
+            let crispNoise = noise - previousNoise * 0.55
+            previousNoise = noise
+
+            var sample = 0.0
+            for contact in contacts {
+                let age = time - contact
+                guard age >= 0, age < 0.13 else { continue }
+                let envelope = min(1, age / 0.003) * exp(-age * 39)
+                let pawTone = sin(2 * .pi * 185 * age) * exp(-age * 28)
+                sample += (crispNoise * 0.24 + pawTone * 0.075) * envelope
+            }
+            samples[frame] = Float(sample)
+        }
+        return buffer
+    }
+
     private func makeHandRequestBuffer(format: AVAudioFormat) -> AVAudioPCMBuffer? {
         let duration = 0.48
         let frameCount = AVAudioFrameCount(format.sampleRate * duration)
@@ -1052,7 +1214,6 @@ final class PetCamAudioViewModel: ObservableObject {
         recognitionTask?.cancel()
         recognitionTask = nil
         isListening = false
-        audioEngine.reset()
     }
 
     private func requestSpeechPermission() async -> Bool {

@@ -16,6 +16,7 @@ struct ARCameraView: UIViewRepresentable {
     let isTrainingMenuPresented: Bool
     let isHandCommandTrainingActive: Bool
     let handCommandRequestID: Int
+    let trainingClapEventID: Int
     let isHandTrainingActive: Bool
     let isHandTrackingEnabled: Bool
     let isPettingDetectionEnabled: Bool
@@ -38,6 +39,9 @@ struct ARCameraView: UIViewRepresentable {
     let onCallFallDetected: () -> Void
     let onCallFallStateChanged: (Bool) -> Void
     let onSearchingMotionChanged: (Bool) -> Void
+    let onSnackLove: () -> Void
+    let onTrainingClap: () -> Void
+    let onTrainingSnackPoked: () -> Void
     let onHandPresenceChanged: (Bool, CGPoint?) -> Void
     let onHandSniffStarted: () -> Void
     let onHandGestureCompleted: () -> Void
@@ -70,6 +74,7 @@ struct ARCameraView: UIViewRepresentable {
             isTrainingMenuPresented: isTrainingMenuPresented,
             isHandCommandTrainingActive: isHandCommandTrainingActive,
             handCommandRequestID: handCommandRequestID,
+            trainingClapEventID: trainingClapEventID,
             isHandTrainingActive: isHandTrainingActive,
             isHandTrackingEnabled: isHandTrackingEnabled,
             isPettingDetectionEnabled: isPettingDetectionEnabled,
@@ -92,6 +97,9 @@ struct ARCameraView: UIViewRepresentable {
             onCallFallDetected: onCallFallDetected,
             onCallFallStateChanged: onCallFallStateChanged,
             onSearchingMotionChanged: onSearchingMotionChanged,
+            onSnackLove: onSnackLove,
+            onTrainingClap: onTrainingClap,
+            onTrainingSnackPoked: onTrainingSnackPoked,
             onHandPresenceChanged: onHandPresenceChanged,
             onHandSniffStarted: onHandSniffStarted,
             onHandGestureCompleted: onHandGestureCompleted,
@@ -125,6 +133,7 @@ struct ARCameraView: UIViewRepresentable {
             isTrainingMenuPresented: isTrainingMenuPresented,
             isHandCommandTrainingActive: isHandCommandTrainingActive,
             handCommandRequestID: handCommandRequestID,
+            trainingClapEventID: trainingClapEventID,
             isHandTrainingActive: isHandTrainingActive,
             isHandTrackingEnabled: isHandTrackingEnabled,
             isPettingDetectionEnabled: isPettingDetectionEnabled,
@@ -147,6 +156,9 @@ struct ARCameraView: UIViewRepresentable {
             onCallFallDetected: onCallFallDetected,
             onCallFallStateChanged: onCallFallStateChanged,
             onSearchingMotionChanged: onSearchingMotionChanged,
+            onSnackLove: onSnackLove,
+            onTrainingClap: onTrainingClap,
+            onTrainingSnackPoked: onTrainingSnackPoked,
             onHandPresenceChanged: onHandPresenceChanged,
             onHandSniffStarted: onHandSniffStarted,
             onHandGestureCompleted: onHandGestureCompleted,
