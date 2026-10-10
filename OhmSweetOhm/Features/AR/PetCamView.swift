@@ -156,12 +156,35 @@ struct PetCamView: View {
             value: walkViewModel.result
         )
         .onChange(of: defaultARViewModel.handTrainingPhase) { _, phase in
-            guard phase == .success else { return }
-            UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 1)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
+            switch phase {
+            case .observing:
+                defaultARViewModel.scheduleHintBook(
+                    .teachPaw,
+                    after: 0.5,
+                    duration: 3.5
+                )
+            case .success:
+                defaultARViewModel.presentHintBook(.rewardSuccess, duration: 2)
+                UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 1)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                }
+                AudioServicesPlaySystemSound(1104)
+            case .mastered:
+                defaultARViewModel.presentHintBook(
+                    .pawTrainingCompleted,
+                    duration: 3
+                )
+            case .idle:
+                defaultARViewModel.hideHintBook()
+            case .offering, .tracking, .pawOffered:
+                break
             }
-            AudioServicesPlaySystemSound(1104)
+        }
+        .onChange(of: defaultARViewModel.handTrainingHintLevel) { _, level in
+            guard level == 1,
+                  defaultARViewModel.handTrainingPhase == .offering else { return }
+            defaultARViewModel.presentHintBook(.showHand, duration: 4)
         }
         .onChange(of: walkViewModel.isActive) { _, isActive in
             audioViewModel.setWalkTriggerEnabled(!isActive)
@@ -213,7 +236,7 @@ struct PetCamView: View {
         case .extendHand:
             defaultARViewModel.startHandCommandTraining()
         case .wink, .turnAround:
-            break
+            defaultARViewModel.presentUnavailableTrainingHint()
         }
     }
 

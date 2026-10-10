@@ -35,6 +35,7 @@ final class PetCamDefaultARViewModel: ObservableObject {
     @Published private(set) var hasLearnedHandGesture = UserDefaults.standard.bool(
         forKey: "hasLearnedHandGesture"
     )
+    @Published private(set) var hintBook: OSOHintBookKind?
 
     private var greetingTask: Task<Void, Never>?
     private var eatingTask: Task<Void, Never>?
@@ -42,6 +43,7 @@ final class PetCamDefaultARViewModel: ObservableObject {
     private var handTrainingHintTask: Task<Void, Never>?
     private var handTrainingStartTask: Task<Void, Never>?
     private var handCommandTrainingTask: Task<Void, Never>?
+    private var hintBookTask: Task<Void, Never>?
     private var mustReleaseHandBeforeNextRound = false
     private var previousContactHandPoint: CGPoint?
     private var isHandTrainingApproaching = false
@@ -147,6 +149,7 @@ final class PetCamDefaultARViewModel: ObservableObject {
 
     func presentGuidebook() {
         isTrainingMenuPresented = false
+        hideHintBook()
         isGuidebookPresented = true
     }
 
@@ -157,6 +160,7 @@ final class PetCamDefaultARViewModel: ObservableObject {
     func presentWalkConfirmation() {
         isTrainingMenuPresented = false
         guard !isWalkConfirmationPresented else { return }
+        hideHintBook()
         isWalkConfirmationPresented = true
     }
 
@@ -166,6 +170,7 @@ final class PetCamDefaultARViewModel: ObservableObject {
 
     func toggleTrainingMenu() {
         guard !isHandTrainingApproaching else { return }
+        hideHintBook()
         if handCommandTrainingStage != .idle {
             cancelHandCommandTraining()
         }
@@ -187,12 +192,14 @@ final class PetCamDefaultARViewModel: ObservableObject {
         handCommandTrainingTask?.cancel()
         isTrainingMenuPresented = false
         handTrainingSnackPoint = nil
+        hideHintBook()
         handCommandTrainingStage = .intro
     }
 
     func beginHandCommandTutorial() {
         guard handCommandTrainingStage == .intro else { return }
         handCommandTrainingStage = .waitingForSnack
+        scheduleHintBook(.teachPaw, after: 0.8, duration: 4)
     }
 
     func updateHandTrainingSnackDrag(at point: CGPoint) {
@@ -200,6 +207,7 @@ final class PetCamDefaultARViewModel: ObservableObject {
                 || handCommandTrainingStage == .waitingForCommand else { return }
         handTrainingSnackPoint = point
         handCommandTrainingStage = .waitingForCommand
+        presentHintBook(.askForPaw, duration: 4)
     }
 
     func endHandTrainingSnackDrag() {
@@ -222,6 +230,7 @@ final class PetCamDefaultARViewModel: ObservableObject {
               handTrainingSnackPoint != nil else { return }
         handCommandTrainingStage = .pawOffered
         handCommandRequestID &+= 1
+        presentHintBook(.rewardSuccess, duration: 2)
 
         handCommandTrainingTask?.cancel()
         handCommandTrainingTask = Task { @MainActor [weak self] in
@@ -237,6 +246,7 @@ final class PetCamDefaultARViewModel: ObservableObject {
             recordHandTrainingCompletion()
             handTrainingSkill = min(handTrainingSkill + 1, 5)
             UserDefaults.standard.set(handTrainingSkill, forKey: "handTrainingSkill")
+            presentHintBook(.pawTrainingCompleted, duration: 2.5)
 
             try? await Task.sleep(for: .seconds(1.5))
             guard !Task.isCancelled else { return }
@@ -255,6 +265,45 @@ final class PetCamDefaultARViewModel: ObservableObject {
         handTrainingSnackPoint = nil
         handCommandTrainingStage = .idle
         isSheepEating = false
+        hideHintBook()
+    }
+
+    func presentUnavailableTrainingHint() {
+        presentHintBook(.trainingUnavailable, duration: 2.5)
+    }
+
+    func presentHintBook(
+        _ kind: OSOHintBookKind,
+        duration: TimeInterval = 3
+    ) {
+        hintBookTask?.cancel()
+        hintBook = kind
+        hintBookTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(duration))
+            guard !Task.isCancelled else { return }
+            self?.hintBook = nil
+            self?.hintBookTask = nil
+        }
+    }
+
+    func scheduleHintBook(
+        _ kind: OSOHintBookKind,
+        after delay: TimeInterval,
+        duration: TimeInterval = 3
+    ) {
+        hintBookTask?.cancel()
+        hintBook = nil
+        hintBookTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self else { return }
+            presentHintBook(kind, duration: duration)
+        }
+    }
+
+    func hideHintBook() {
+        hintBookTask?.cancel()
+        hintBookTask = nil
+        hintBook = nil
     }
 
     func beginHandTrainingApproach() {

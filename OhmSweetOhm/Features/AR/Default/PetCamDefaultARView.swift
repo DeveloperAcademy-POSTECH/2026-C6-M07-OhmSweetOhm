@@ -11,6 +11,10 @@ struct PetCamDefaultARView: View {
     @State private var isOnboardingSnackDragging = false
     @State private var isTrainingSnackPulsing = false
     @State private var trainingSnackPulseTask: Task<Void, Never>?
+    @State private var voiceAttemptSucceeded = false
+    @State private var callFailureCount = 0
+    @State private var handCommandFailureCount = 0
+    @State private var shouldSuggestWalkAfterCall = false
     let sheepFaceScreenPoint: CGPoint?
     let trainingSnackPokeEventID: Int
 
@@ -32,8 +36,14 @@ struct PetCamDefaultARView: View {
             .spring(response: 0.34, dampingFraction: 0.82),
             value: viewModel.isTrainingMenuPresented
         )
-        .onChange(of: audioViewModel.microphoneState) { _, state in
+        .onChange(of: audioViewModel.microphoneState) { oldState, state in
             viewModel.microphoneStateDidChange(state)
+            if state == .listening {
+                voiceAttemptSucceeded = false
+                viewModel.hideHintBook()
+            } else if oldState == .analyzing, state == .idle {
+                handleCompletedVoiceAttempt()
+            }
         }
         .onAppear {
             viewModel.configureTrainingStorage(modelContext)
@@ -59,12 +69,17 @@ struct PetCamDefaultARView: View {
             audioViewModel.setWalkTriggerEnabled(stage == .idle)
             audioViewModel.setHandCommandTriggerEnabled(stage == .waitingForCommand)
             if stage == .pawOffered {
+                voiceAttemptSucceeded = true
+                handCommandFailureCount = 0
                 audioViewModel.endPushToTalk()
                 onSnackDragChanged(nil)
                 isTrainingSnackDragging = false
             }
             if stage == .rewarded {
                 audioViewModel.playSnackEatingSound()
+            }
+            if stage == .idle {
+                handCommandFailureCount = 0
             }
         }
         .onChange(of: audioViewModel.isHandCommandHeard) { _, isHeard in
@@ -105,14 +120,35 @@ struct PetCamDefaultARView: View {
         }
         .onChange(of: audioViewModel.isYampacaCalled) { _, isCalled in
             guard isCalled else { return }
+            voiceAttemptSucceeded = true
+            callFailureCount = 0
+            shouldSuggestWalkAfterCall = viewModel.onboardingStep == .hidden
+            viewModel.hideHintBook()
             audioViewModel.playYampacaCallApproachSound()
             viewModel.yampacaWasCalled()
             audioViewModel.consumeYampacaCall()
         }
         .onChange(of: audioViewModel.isWalkRequested) { _, isRequested in
             guard isRequested else { return }
+            voiceAttemptSucceeded = true
+            viewModel.hideHintBook()
             viewModel.presentWalkConfirmation()
             audioViewModel.consumeWalkRequest()
+        }
+        .onChange(of: viewModel.onboardingStep) { _, step in
+            guard step == .hidden else {
+                viewModel.hideHintBook()
+                return
+            }
+            viewModel.scheduleHintBook(.microphoneCall, after: 1, duration: 4)
+        }
+        .onChange(of: viewModel.isSheepCloseUp) { _, isCloseUp in
+            guard !isCloseUp,
+                  shouldSuggestWalkAfterCall,
+                  viewModel.onboardingStep == .hidden,
+                  viewModel.handCommandTrainingStage == .idle else { return }
+            shouldSuggestWalkAfterCall = false
+            viewModel.scheduleHintBook(.startWalkVoice, after: 0.8, duration: 4)
         }
     }
 
@@ -154,14 +190,26 @@ struct PetCamDefaultARView: View {
             handCommandSnackOverlay
             handCommandFallbackButton
 
+            if let hintBook = viewModel.hintBook,
+               viewModel.isARSpaceReady,
+               !viewModel.onboardingStep.isActive,
+               !viewModel.isWalkConfirmationPresented,
+               !viewModel.isGuidebookPresented,
+               !viewModel.isTrainingMenuPresented,
+               viewModel.handCommandTrainingStage != .intro {
+                OSOHintBookOverlay(kind: hintBook)
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .zIndex(9)
+            }
+
             if viewModel.isWaitingForCallFallRescue,
                showRescueHint,
                let sheepFaceScreenPoint {
                 GeometryReader { geometry in
                     HStack(spacing: 7) {
-                        Image(systemName: "hand.point.up.left.fill")
+                        Image(systemName: "hand.draw.fill")
                         Image(systemName: "arrow.up")
-                        Text("살짝 들어줘")
+                        Text("화면을 위로 끌어올려줘")
                     }
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.white)
@@ -449,6 +497,41 @@ struct PetCamDefaultARView: View {
 
     private func endPushToTalk() {
         audioViewModel.endPushToTalk()
+    }
+
+    private func handleCompletedVoiceAttempt() {
+        guard !voiceAttemptSucceeded,
+              viewModel.onboardingStep == .hidden,
+              !viewModel.isWalkConfirmationPresented,
+              !viewModel.isGuidebookPresented,
+              !viewModel.isTrainingMenuPresented,
+              !audioViewModel.displayedText
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .isEmpty else { return }
+
+        if viewModel.handCommandTrainingStage == .waitingForCommand {
+            handCommandFailureCount += 1
+            viewModel.presentHintBook(
+                handCommandFailureCount == 1
+                    ? .unknownTrainingCommand
+                    : .retryPawTraining,
+                duration: 3
+            )
+            return
+        }
+
+        guard viewModel.handCommandTrainingStage == .idle else { return }
+        if audioViewModel.displayedText.contains("산책") {
+            viewModel.presentHintBook(.retryWalkVoice, duration: 4)
+        } else {
+            callFailureCount += 1
+            viewModel.presentHintBook(
+                callFailureCount == 1
+                    ? .yampacaDidNotUnderstand
+                    : .retryCall,
+                duration: 3
+            )
+        }
     }
 
     private func callYampaca() {

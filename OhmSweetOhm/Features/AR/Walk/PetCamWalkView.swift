@@ -7,6 +7,8 @@ struct PetCamWalkView: View {
     let sheepFaceScreenPoint: CGPoint?
     @State private var snackSoundTask: Task<Void, Never>?
     @State private var searchingSoundResumeTask: Task<Void, Never>?
+    @State private var showsEndWalkHint = false
+    @State private var endWalkHintTask: Task<Void, Never>?
 
     var body: some View {
         ZStack {
@@ -40,6 +42,13 @@ struct PetCamWalkView: View {
                 .transition(.opacity)
                 .zIndex(10)
             }
+
+            if showsEndWalkHint,
+               !viewModel.isEndConfirmationPresented {
+                OSOHintBookOverlay(kind: .endWalk)
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .zIndex(9)
+            }
         }
         .animation(.easeInOut(duration: 0.2), value: audioViewModel.microphoneState)
         .animation(
@@ -48,16 +57,32 @@ struct PetCamWalkView: View {
         )
         .onChange(of: viewModel.discoveryEventID) { oldValue, newValue in
             guard oldValue != newValue, viewModel.isActive else { return }
+            hideEndWalkHint()
             pauseSearchingSound(for: 4.5)
             audioViewModel.playDiscoveryCelebrationSound()
         }
         .onChange(of: viewModel.snackFeedEventID) { oldValue, newValue in
             guard oldValue != newValue, viewModel.isActive else { return }
+            hideEndWalkHint()
             pauseSearchingSound(for: 4.6)
+        }
+        .onChange(of: viewModel.isEndConfirmationPresented) { _, isPresented in
+            if isPresented {
+                hideEndWalkHint()
+            }
+        }
+        .onChange(of: audioViewModel.microphoneState) { _, state in
+            if state == .listening {
+                hideEndWalkHint()
+            }
+        }
+        .onAppear {
+            scheduleEndWalkHint()
         }
         .onDisappear {
             snackSoundTask?.cancel()
             searchingSoundResumeTask?.cancel()
+            endWalkHintTask?.cancel()
             audioViewModel.stopSearchingSound()
         }
     }
@@ -98,6 +123,32 @@ struct PetCamWalkView: View {
             try? await Task.sleep(for: .seconds(seconds))
             guard !Task.isCancelled, viewModel.isActive else { return }
             audioViewModel.startSearchingSound()
+        }
+    }
+
+    private func scheduleEndWalkHint() {
+        endWalkHintTask?.cancel()
+        endWalkHintTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.2))
+            guard !Task.isCancelled,
+                  viewModel.isActive,
+                  !viewModel.isEndConfirmationPresented else { return }
+            withAnimation(.easeOut(duration: 0.2)) {
+                showsEndWalkHint = true
+            }
+            try? await Task.sleep(for: .seconds(3.5))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.2)) {
+                showsEndWalkHint = false
+            }
+        }
+    }
+
+    private func hideEndWalkHint() {
+        endWalkHintTask?.cancel()
+        endWalkHintTask = nil
+        withAnimation(.easeOut(duration: 0.2)) {
+            showsEndWalkHint = false
         }
     }
 }

@@ -47,6 +47,8 @@ final class PetCamAudioViewModel: ObservableObject {
     private var isWalkTriggerEnabled = true
     private var isYampacaCallTriggerEnabled = true
     private var isHandCommandTriggerEnabled = false
+    private var committedWalkKeywordCount = 0
+    private var currentRecognitionWalkKeywordCount = 0
 
     func beginPushToTalk() {
         guard microphoneState != .disabled,
@@ -60,6 +62,7 @@ final class PetCamAudioViewModel: ObservableObject {
         wantsToListen = true
         displayedText = ""
         latestRecognitionCandidates = []
+        currentRecognitionWalkKeywordCount = 0
 
         // The common case should not wait for a new Task and two permission awaits.
         if SFSpeechRecognizer.authorizationStatus() == .authorized,
@@ -557,6 +560,7 @@ final class PetCamAudioViewModel: ObservableObject {
         isWalkTriggerEnabled = isEnabled
         if !isEnabled {
             isWalkRequested = false
+            resetWalkKeywordSequence()
         }
     }
 
@@ -572,6 +576,7 @@ final class PetCamAudioViewModel: ObservableObject {
         isHandCommandHeard = false
         isHandCommandTriggerEnabled = false
         isYampacaCallTriggerEnabled = true
+        resetWalkKeywordSequence()
     }
 
     func stop() {
@@ -584,6 +589,7 @@ final class PetCamAudioViewModel: ObservableObject {
         isHandCommandHeard = false
         isHandCommandTriggerEnabled = false
         isYampacaCallTriggerEnabled = true
+        resetWalkKeywordSequence()
         tearDownRecognition()
         responseAudioPlayer?.stop()
         snackEatingAudioPlayer?.stop()
@@ -738,6 +744,7 @@ final class PetCamAudioViewModel: ObservableObject {
 
     private func completeRecognition(generation: Int) {
         guard generation == recognitionGeneration else { return }
+        commitCurrentWalkKeywords()
         analysisTimeoutTask?.cancel()
         analysisTimeoutTask = nil
         recognitionGeneration &+= 1
@@ -828,12 +835,35 @@ final class PetCamAudioViewModel: ObservableObject {
         let walkKeywordCount = normalizedText
             .components(separatedBy: "산책")
             .count - 1
+        currentRecognitionWalkKeywordCount = max(
+            currentRecognitionWalkKeywordCount,
+            walkKeywordCount
+        )
 
-        if walkKeywordCount >= 2, !isWalkRequested {
+        if committedWalkKeywordCount + currentRecognitionWalkKeywordCount >= 2,
+           !isWalkRequested {
             isWalkRequested = true
+            resetWalkKeywordSequence()
             return true
         }
         return false
+    }
+
+    private func commitCurrentWalkKeywords() {
+        if currentRecognitionWalkKeywordCount > 0 {
+            committedWalkKeywordCount = min(
+                committedWalkKeywordCount + currentRecognitionWalkKeywordCount,
+                1
+            )
+        } else {
+            committedWalkKeywordCount = 0
+        }
+        currentRecognitionWalkKeywordCount = 0
+    }
+
+    private func resetWalkKeywordSequence() {
+        committedWalkKeywordCount = 0
+        currentRecognitionWalkKeywordCount = 0
     }
 
     private var currentYampacaName: String {

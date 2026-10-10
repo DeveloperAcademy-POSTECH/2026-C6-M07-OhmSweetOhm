@@ -57,7 +57,7 @@ extension ARCameraView.Coordinator {
                 rescuePanRecognizer?.isEnabled = true
                 onCallFallStateChanged?(true)
                 onCallFallDetected?()
-                setHandTrackingEnabled(true)
+                setHandTrackingEnabled(false)
 
                 let fallDirection: CGFloat = Bool.random() ? 1 : -1
                 let topple = SCNAction.rotateBy(

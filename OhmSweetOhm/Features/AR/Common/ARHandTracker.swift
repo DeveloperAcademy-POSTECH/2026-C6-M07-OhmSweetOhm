@@ -146,27 +146,14 @@ extension ARCameraView.Coordinator {
         guard isHandTrackingEnabledRequested else { return }
 
         if result.isPresent {
-            if isAwaitingCallFallRescue {
-                if rescueTouchStartPoint == nil {
-                    let handPoint = result.isPinching
-                        ? result.pinchPoint
-                        : (result.isOpenPalm ? result.point : nil)
-                    if let handPoint {
-                        handleCallFallRescueHand(at: handPoint)
-                    } else {
-                        handleCallFallRescueHandMissing()
-                    }
-                }
-            } else if isPettingDetectionEnabledRequested,
+            if !isAwaitingCallFallRescue,
+               isPettingDetectionEnabledRequested,
                !isHandTrainingActiveRequested,
                !isEverydayInvitationActive,
                let point = result.point {
                 handlePettingHand(at: point)
             }
         } else {
-            if isAwaitingCallFallRescue {
-                handleCallFallRescueHandMissing()
-            }
             if isPettingDetectionEnabledRequested,
                handMissingFrameCount >= 2 {
                 resetPettingTracking()

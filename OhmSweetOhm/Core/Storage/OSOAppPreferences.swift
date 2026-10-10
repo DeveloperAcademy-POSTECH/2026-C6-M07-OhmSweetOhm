@@ -4,6 +4,8 @@ enum OSOAppPreferences {
     static let yampacaNameKey = "yampaca.name.v1"
     static let notificationsEnabledKey = "notifications.enabled.v1"
     static let firstLaunchTimestampKey = "app.first-launch-timestamp.v1"
+    static let hasDiscoveredHomeHorizontalScrollKey =
+        "home.has-discovered-horizontal-scroll.v4"
 
     static func prepareDefaults(userDefaults: UserDefaults = .standard) {
         userDefaults.register(defaults: [

@@ -1,10 +1,18 @@
 import SwiftUI
+import UIKit
 
 struct OSOHomeView: View {
+    @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
+    @AppStorage(OSOAppPreferences.hasDiscoveredHomeHorizontalScrollKey)
+    private var hasDiscoveredHorizontalScroll = false
+
     @StateObject private var viewModel = OSOHomeViewModel()
     @State private var isGuideBookPresented = false
     @State private var isSettingsPresented = false
     @State private var homeScrollOffsetX: CGFloat = 0
+    @State private var homeScrollView: UIScrollView?
+    @State private var isScrollHintVisible = false
+    @State private var scrollHintIconOffset: CGFloat = 0
 #if DEBUG
     @StateObject private var esp32Connector = OSOESP32DebugConnector()
 #endif
@@ -32,6 +40,12 @@ struct OSOHomeView: View {
 
             homeHUD
 
+            if isScrollHintVisible {
+                homeScrollHint
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .zIndex(5)
+            }
+
 #if DEBUG
             esp32DebugButton
 #endif
@@ -57,6 +71,9 @@ struct OSOHomeView: View {
         .fullScreenCover(isPresented: $viewModel.isARModePresented) {
             OSOARContainerView()
         }
+        .task {
+            await presentScrollHintIfNeeded()
+        }
     }
     
 
@@ -75,13 +92,112 @@ struct OSOHomeView: View {
                 onEnterARMode: viewModel.enterARMode,
                 onEnterGallery: viewModel.enterGallery
             )
-            .background(HorizontalScrollBounceDisabler())
+            .background(
+                HorizontalScrollBounceDisabler { scrollView in
+                    if homeScrollView !== scrollView {
+                        homeScrollView = scrollView
+                    }
+                }
+            )
         }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 3)
+                .onChanged { _ in
+                    discoverHorizontalScroll()
+                }
+        )
         .onScrollGeometryChange(for: CGFloat.self) { geometry in
             max(0, geometry.contentOffset.x + geometry.contentInsets.leading)
         } action: { _, newOffset in
             homeScrollOffsetX = newOffset
         }
+    }
+
+    private var homeScrollHint: some View {
+        VStack {
+            Spacer()
+
+            HStack(spacing: 10) {
+                Image(systemName: "arrow.left.and.right")
+                    .font(.system(size: 15, weight: .bold))
+                    .offset(x: scrollHintIconOffset)
+
+                Text("옆으로 밀어 공간을 둘러보세요")
+                    .font(.system(size: 15, weight: .semibold))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, OSOHomeDesignTokens.scrollHintHorizontalPadding)
+            .frame(height: OSOHomeDesignTokens.scrollHintHeight)
+            .background(.black.opacity(0.66), in: Capsule())
+            .shadow(color: .black.opacity(0.22), radius: 8, y: 4)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("좌우로 쓸어 공간을 둘러볼 수 있습니다")
+            .safeAreaPadding(.bottom, scrollHintBottomPadding)
+        }
+        .allowsHitTesting(false)
+    }
+
+    @MainActor
+    private func presentScrollHintIfNeeded() async {
+        guard !hasDiscoveredHorizontalScroll else { return }
+
+        try? await Task.sleep(for: .milliseconds(700))
+        guard !Task.isCancelled, !hasDiscoveredHorizontalScroll else { return }
+
+        withAnimation(.easeOut(duration: 0.25)) {
+            isScrollHintVisible = true
+        }
+
+        if !accessibilityReduceMotion {
+            withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) {
+                scrollHintIconOffset = OSOHomeDesignTokens.scrollHintIconTravel
+            }
+
+            guard let homeScrollView else { return }
+
+            homeScrollView.setContentOffset(
+                CGPoint(
+                    x: OSOHomeDesignTokens.scrollHintNudgeDistance,
+                    y: homeScrollView.contentOffset.y
+                ),
+                animated: true
+            )
+
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled, !hasDiscoveredHorizontalScroll else {
+                return
+            }
+
+            homeScrollView.setContentOffset(
+                CGPoint(x: 0, y: homeScrollView.contentOffset.y),
+                animated: true
+            )
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+
+        try? await Task.sleep(for: .seconds(3))
+        guard !Task.isCancelled, !hasDiscoveredHorizontalScroll else { return }
+
+        withAnimation(.easeIn(duration: 0.25)) {
+            isScrollHintVisible = false
+        }
+    }
+
+    private func discoverHorizontalScroll() {
+        guard !hasDiscoveredHorizontalScroll else { return }
+
+        hasDiscoveredHorizontalScroll = true
+        withAnimation(.easeIn(duration: 0.2)) {
+            isScrollHintVisible = false
+        }
+    }
+
+    private var scrollHintBottomPadding: CGFloat {
+#if DEBUG
+        84
+#else
+        OSOHomeDesignTokens.scrollHintBottomPadding
+#endif
     }
 
     @ViewBuilder

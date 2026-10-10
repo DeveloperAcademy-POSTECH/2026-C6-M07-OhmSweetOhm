@@ -8,26 +8,11 @@ extension ARCameraView.Coordinator {
     @objc
     func handleRescuePan(_ recognizer: UIPanGestureRecognizer) {
         guard isAwaitingCallFallRescue,
-              let sceneView,
-              let sheepContainer else { return }
+              let sceneView else { return }
 
         let location = recognizer.location(in: sceneView)
         switch recognizer.state {
         case .began:
-            let body = sceneView.projectPoint(
-                sheepContainer.presentation.worldPosition
-            )
-            let bodyPoint = CGPoint(x: CGFloat(body.x), y: CGFloat(body.y))
-            let isNearBody = hypot(
-                location.x - bodyPoint.x,
-                location.y - bodyPoint.y
-            ) <= 160
-            let isNearFace = lastReportedFaceScreenPoint.map {
-                hypot(location.x - $0.x, location.y - $0.y) <= 160
-            } ?? false
-            guard isNearBody || isNearFace else { return }
-
-            rescuePinchStartPoint = nil
             rescueTouchStartPoint = location
             beginCallFallRescueGesture()
             UIImpactFeedbackGenerator(style: .soft).impactOccurred()
@@ -35,7 +20,7 @@ extension ARCameraView.Coordinator {
             guard let startPoint = rescueTouchStartPoint else { return }
             advanceCallFallRescue(
                 upwardTravel: startPoint.y - location.y,
-                requiredTravel: 48
+                requiredTravel: 90
             )
         case .ended, .cancelled, .failed:
             guard rescueTouchStartPoint != nil else { return }
@@ -113,44 +98,6 @@ extension ARCameraView.Coordinator {
         setWalking(true)
     }
 
-    func handleCallFallRescueHand(at normalizedPoint: CGPoint) {
-        guard isAwaitingCallFallRescue,
-              let sceneView,
-              let facePoint = lastReportedFaceScreenPoint else { return }
-
-        let handPoint = CGPoint(
-            x: normalizedPoint.x * sceneView.bounds.width,
-            y: (1 - normalizedPoint.y) * sceneView.bounds.height
-        )
-        rescuePinchMissingFrameCount = 0
-
-        if rescuePinchStartPoint == nil {
-            guard hypot(
-                handPoint.x - facePoint.x,
-                handPoint.y - facePoint.y
-            ) <= 190 else { return }
-
-            rescuePinchStartPoint = handPoint
-            beginCallFallRescueGesture()
-            return
-        }
-
-        guard let startPoint = rescuePinchStartPoint else { return }
-        advanceCallFallRescue(
-            upwardTravel: startPoint.y - handPoint.y,
-            requiredTravel: 55
-        )
-    }
-
-    func handleCallFallRescueHandMissing() {
-        guard isAwaitingCallFallRescue,
-              rescuePinchStartPoint != nil,
-              rescueTouchStartPoint == nil else { return }
-        rescuePinchMissingFrameCount += 1
-        guard rescuePinchMissingFrameCount >= 8 else { return }
-        cancelCallFallRescueGesture()
-    }
-
     func beginCallFallRescueGesture() {
         guard let sheepContainer else { return }
         callReactionTask?.cancel()
@@ -163,6 +110,8 @@ extension ARCameraView.Coordinator {
         sheepContainer.simdTransform = visibleTransform
         SCNTransaction.commit()
         rescueSheepStartEulerAngles = sheepContainer.eulerAngles
+        rescueSheepStartPosition = sheepContainer.position
+        rescueFallDirection = sheepContainer.eulerAngles.z >= 0 ? 1 : -1
         setWalking(false)
     }
 
@@ -171,38 +120,54 @@ extension ARCameraView.Coordinator {
         requiredTravel: CGFloat
     ) {
         guard let sheepContainer,
-              let fallenAngles = rescueSheepStartEulerAngles else { return }
-        let progress = min(1, max(0, upwardTravel / requiredTravel))
-        if progress >= 1 {
+              let fallenAngles = rescueSheepStartEulerAngles,
+              let fallenPosition = rescueSheepStartPosition else { return }
+        let rawProgress = min(1, max(0, upwardTravel / requiredTravel))
+        if rawProgress >= 1 {
             completeCallFallRescue()
             return
         }
 
-        // The user's lift is only a nudge; the sheep finishes standing itself.
+        // The drag supplies only the first part of the lift. The character
+        // finishes standing under its own weight after the threshold.
+        let easedProgress = rawProgress * rawProgress * (3 - 2 * rawProgress)
+        let recoveryProgress = easedProgress * 0.70
         SCNTransaction.begin()
-        SCNTransaction.animationDuration = 0.07
+        SCNTransaction.animationDuration = 0.045
+        SCNTransaction.animationTimingFunction = CAMediaTimingFunction(
+            name: .easeInEaseOut
+        )
         sheepContainer.eulerAngles = SCNVector3(
-            fallenAngles.x * (1 - Float(progress) * 0.55),
+            fallenAngles.x * (1 - Float(recoveryProgress)),
             fallenAngles.y,
-            fallenAngles.z * (1 - Float(progress) * 0.55)
+            fallenAngles.z * (1 - Float(recoveryProgress))
+        )
+        sheepContainer.position = SCNVector3(
+            fallenPosition.x + Float(rescueFallDirection * 0.018 * easedProgress),
+            fallenPosition.y + Float(0.024 * easedProgress),
+            fallenPosition.z
         )
         SCNTransaction.commit()
     }
 
     func cancelCallFallRescueGesture() {
         guard let sheepContainer,
-              let fallenAngles = rescueSheepStartEulerAngles else {
+              let fallenAngles = rescueSheepStartEulerAngles,
+              let fallenPosition = rescueSheepStartPosition else {
             resetCallFallRescueTracking()
             return
         }
         resetCallFallRescueTracking()
-        let returnToSide = SCNAction.rotateTo(
-            x: CGFloat(fallenAngles.x),
-            y: CGFloat(fallenAngles.y),
-            z: CGFloat(fallenAngles.z),
-            duration: 0.18,
-            usesShortestUnitArc: true
-        )
+        let returnToSide = SCNAction.group([
+            .move(to: fallenPosition, duration: 0.30),
+            .rotateTo(
+                x: CGFloat(fallenAngles.x),
+                y: CGFloat(fallenAngles.y),
+                z: CGFloat(fallenAngles.z),
+                duration: 0.30,
+                usesShortestUnitArc: true
+            )
+        ])
         returnToSide.timingMode = .easeOut
         sheepContainer.runAction(
             returnToSide,
@@ -210,7 +175,7 @@ extension ARCameraView.Coordinator {
         )
         callReactionTask?.cancel()
         callReactionTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(190))
+            try? await Task.sleep(for: .milliseconds(310))
             guard !Task.isCancelled, let self else { return }
             startCallFallStruggle()
             callReactionTask = nil
@@ -226,25 +191,53 @@ extension ARCameraView.Coordinator {
         sheepContainer.removeAction(forKey: "callGreeting")
         setWalking(false)
 
-        let currentPosition = sheepContainer.presentation.simdPosition
-        let floorY = callFallFloorY ?? currentPosition.y
-        let settlePosition = SCNVector3(
-            currentPosition.x,
-            floorY,
-            currentPosition.z
+        let visibleTransform = sheepContainer.presentation.simdTransform
+        SCNTransaction.begin()
+        SCNTransaction.animationDuration = 0
+        sheepContainer.simdTransform = visibleTransform
+        SCNTransaction.commit()
+
+        let startingPosition = rescueSheepStartPosition
+            ?? sheepContainer.presentation.position
+        let standingY = callFallFloorY ?? startingPosition.y
+        let yaw = rescueSheepStartEulerAngles?.y
+            ?? sheepContainer.presentation.eulerAngles.y
+        let overshootPosition = SCNVector3(
+            startingPosition.x,
+            standingY + 0.012,
+            startingPosition.z
         )
-        let settle = SCNAction.group([
-            .move(to: settlePosition, duration: 0.48),
+        let standingPosition = SCNVector3(
+            startingPosition.x,
+            standingY,
+            startingPosition.z
+        )
+        let standUp = SCNAction.group([
+            .move(to: overshootPosition, duration: 0.48),
             .rotateTo(
-                x: 0,
-                y: CGFloat(sheepContainer.presentation.eulerAngles.y),
-                z: 0,
+                x: -0.025,
+                y: CGFloat(yaw),
+                z: -rescueFallDirection * 0.055,
                 duration: 0.48,
                 usesShortestUnitArc: true
             )
         ])
+        standUp.timingMode = .easeOut
+        let settle = SCNAction.group([
+            .move(to: standingPosition, duration: 0.20),
+            .rotateTo(
+                x: 0,
+                y: CGFloat(yaw),
+                z: 0,
+                duration: 0.20,
+                usesShortestUnitArc: true
+            )
+        ])
         settle.timingMode = .easeInEaseOut
-        sheepContainer.runAction(settle, forKey: "callFallRescueSettle")
+        sheepContainer.runAction(
+            .sequence([standUp, settle]),
+            forKey: "callFallRescueSettle"
+        )
         resetCallFallRescueTracking()
         onCallFallStateChanged?(false)
         setHandTrackingEnabled(
@@ -254,7 +247,7 @@ extension ARCameraView.Coordinator {
 
         callReactionTask?.cancel()
         callReactionTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(500))
+            try? await Task.sleep(for: .milliseconds(720))
             guard !Task.isCancelled, let self else { return }
             onPettingDetected?()
             callReactionTask = nil
@@ -262,10 +255,10 @@ extension ARCameraView.Coordinator {
     }
 
     func resetCallFallRescueTracking() {
-        rescuePinchStartPoint = nil
         rescueTouchStartPoint = nil
         rescueSheepStartEulerAngles = nil
-        rescuePinchMissingFrameCount = 0
+        rescueSheepStartPosition = nil
+        rescueFallDirection = 1
     }
 
     func playPettingHappiness() {

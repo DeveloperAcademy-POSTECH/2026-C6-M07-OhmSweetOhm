@@ -126,11 +126,11 @@ extension ARCameraView {
         var pettingNearbyFrameCount = 0
         var pettingCooldownUntil = Date.distantPast
         var isAwaitingCallFallRescue = false
-        var rescuePinchStartPoint: CGPoint?
         var rescueTouchStartPoint: CGPoint?
         var rescueSheepStartEulerAngles: SCNVector3?
+        var rescueSheepStartPosition: SCNVector3?
+        var rescueFallDirection: CGFloat = 1
         var callFallFloorY: Float?
-        var rescuePinchMissingFrameCount = 0
         var onHandPresenceChanged: ((Bool, CGPoint?) -> Void)?
         var onHandSniffStarted: (() -> Void)?
         var onHandGestureCompleted: (() -> Void)?
@@ -283,9 +283,8 @@ extension ARCameraView {
             }
             sheepContainer?.isHidden = !isVisible || !isPlaced
             setHandTrackingEnabled(
-                isHandTrackingEnabled
-                    || isPettingDetectionEnabled
-                    || isAwaitingCallFallRescue
+                !isAwaitingCallFallRescue
+                    && (isHandTrackingEnabled || isPettingDetectionEnabled)
             )
 
             if snackDragScreenPoint != nil, isPlaced, !isWalkModeActive {
