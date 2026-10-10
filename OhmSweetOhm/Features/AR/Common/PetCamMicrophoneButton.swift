@@ -24,13 +24,6 @@ struct PetCamMicrophoneButton: View {
                             lineWidth: 1.5
                         )
                 }
-                .shadow(
-                    color: OSOColors.Orange.main.opacity(
-                        state == .listening || isTouchDown ? 0.58 : 0.30
-                    ),
-                    radius: state == .listening || isTouchDown ? 20 : 14,
-                    y: 5
-                )
                 .scaleEffect(state == .listening || isTouchDown ? 0.96 : 1)
         }
         .frame(width: 90, height: 90)

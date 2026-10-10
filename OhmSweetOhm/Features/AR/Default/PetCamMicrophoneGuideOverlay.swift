@@ -4,9 +4,6 @@ struct PetCamMicrophoneGuideOverlay: View {
     let message: String?
     let isDimmed: Bool
     let showsYampacaButton: Bool
-    let microphoneState: PetCamMicrophoneState
-    let onBeginPushToTalk: () -> Void
-    let onEndPushToTalk: () -> Void
     let onYampacaTapped: () -> Void
 
     var body: some View {
@@ -28,6 +25,7 @@ struct PetCamMicrophoneGuideOverlay: View {
                             .foregroundStyle(OSOColors.Text.onColor)
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
+                            .offset(x: -10)
                     }
 
                     if showsYampacaButton {
@@ -38,13 +36,11 @@ struct PetCamMicrophoneGuideOverlay: View {
                             .frame(height: 54)
                             .background(OSOColors.Orange.main, in: Capsule())
                             .accessibilityHint("양파카를 불러 가까이 오게 합니다")
-                    } else {
-                        PetCamMicrophoneButton(
-                            state: microphoneState,
-                            onBeginPushToTalk: onBeginPushToTalk,
-                            onEndPushToTalk: onEndPushToTalk
-                        )
                     }
+
+                    Color.clear
+                        .frame(width: 90, height: 90)
+                        .allowsHitTesting(false)
                 }
             }
             .padding(.horizontal, 20)

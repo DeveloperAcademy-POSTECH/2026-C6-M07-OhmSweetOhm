@@ -7,7 +7,7 @@ struct OSOHomeTopMenuView: View {
     var body: some View {
         HStack(spacing: OSOHomeDesignTokens.topMenuButtonSpacing) {
             menuButton(
-                systemImage: "book.closed.fill",
+                systemImage: "questionmark",
                 accessibilityLabel: "책 열기",
                 action: onBookTapped
             )
@@ -37,7 +37,6 @@ struct OSOHomeTopMenuView: View {
                     OSOColors.Background.icon,
                     in: Circle()
                 )
-                .shadow(color: .black.opacity(0.12), radius: 5, y: 2)
         }
         .buttonStyle(.plain)
         .contentShape(Circle())

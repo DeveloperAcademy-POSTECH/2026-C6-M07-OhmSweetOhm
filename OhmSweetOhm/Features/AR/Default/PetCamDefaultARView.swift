@@ -8,6 +8,7 @@ struct PetCamDefaultARView: View {
     @State private var showRescueHint = false
     @State private var rescueHintTask: Task<Void, Never>?
     @State private var isTrainingSnackDragging = false
+    @State private var isOnboardingSnackDragging = false
     @State private var isTrainingSnackPulsing = false
     @State private var trainingSnackPulseTask: Task<Void, Never>?
     let sheepFaceScreenPoint: CGPoint?
@@ -72,6 +73,8 @@ struct PetCamDefaultARView: View {
             audioViewModel.consumeHandCommand()
         }
         .onChange(of: trainingSnackPokeEventID) { _, _ in
+            guard viewModel.handCommandTrainingStage == .waitingForCommand,
+                  isTrainingSnackDragging else { return }
             trainingSnackPulseTask?.cancel()
             withAnimation(.easeOut(duration: 0.09)) {
                 isTrainingSnackPulsing = true
@@ -127,16 +130,15 @@ struct PetCamDefaultARView: View {
                 onBeginPushToTalk: beginPushToTalk,
                 onEndPushToTalk: endPushToTalk,
                 onSnackDropped: handleSnackDropped,
-                onSnackDragChanged: onSnackDragChanged
+                onSnackDragChanged: handleSnackDragChanged,
+                isSnackAvailable: isSnackAvailable,
+                isMicrophoneAvailable: isMicrophoneAvailable,
+                onSnackSelected: handleSnackSelected
             )
             .opacity(viewModel.isARSpaceReady ? 1 : 0)
-            .allowsHitTesting(
-                viewModel.isARSpaceReady && !viewModel.onboardingStep.isActive
-            )
-            .accessibilityHidden(
-                !viewModel.isARSpaceReady || viewModel.onboardingStep.isActive
-            )
-                .zIndex(2)
+            .allowsHitTesting(viewModel.isARSpaceReady)
+            .accessibilityHidden(!viewModel.isARSpaceReady)
+                .zIndex(viewModel.onboardingStep.isActive ? 21 : 2)
             } else if viewModel.handCommandTrainingStage != .intro,
                       viewModel.isARSpaceReady {
                 handCommandTrainingControls
@@ -213,9 +215,6 @@ struct PetCamDefaultARView: View {
                     message: viewModel.onboardingStep.microphoneMessage,
                     isDimmed: viewModel.onboardingStep.dimsMicrophoneOverlay,
                     showsYampacaButton: viewModel.onboardingStep == .microphoneCalling,
-                    microphoneState: audioViewModel.microphoneState,
-                    onBeginPushToTalk: beginPushToTalk,
-                    onEndPushToTalk: endPushToTalk,
                     onYampacaTapped: callYampaca
                 )
                 .transition(.opacity)
@@ -226,7 +225,8 @@ struct PetCamDefaultARView: View {
                viewModel.isARSpaceReady,
                viewModel.onboardingStep == .snackDrag {
                 PetCamSnackGuideOverlay(
-                    onSnackDropped: handleOnboardingSnackDropped
+                    isDragging: isOnboardingSnackDragging,
+                    hasDeliveredSnack: viewModel.isSheepEating
                 )
                 .transition(.opacity)
                 .zIndex(20)
@@ -235,10 +235,7 @@ struct PetCamDefaultARView: View {
             if !viewModel.isWalkConfirmationPresented,
                viewModel.isARSpaceReady,
                viewModel.onboardingStep == .snackSelection {
-                PetCamSnackSelectionGuideOverlay(
-                    selectedSnack: viewModel.selectedSnack,
-                    onSnackSelected: viewModel.finishSnackSelectionGuide
-                )
+                PetCamSnackSelectionGuideOverlay()
                 .transition(.opacity)
                 .zIndex(20)
             }
@@ -270,7 +267,7 @@ struct PetCamDefaultARView: View {
                         .font(.system(size: 18, weight: .bold))
                         .foregroundStyle(.primary)
                         .frame(width: 48, height: 48)
-                        .background(.regularMaterial, in: Circle())
+                        .background(OSOColors.Background.icon, in: Circle())
                 }
                 .accessibilityLabel("손 내밀기 훈련 나가기")
 
@@ -422,12 +419,32 @@ struct PetCamDefaultARView: View {
         }
     }
 
-    private func beginPushToTalk() {
-        let isOnboarding = viewModel.onboardingStep.isActive
-        viewModel.beginMicrophoneGuidePushToTalk()
+    private var isSnackAvailable: Bool {
+        switch viewModel.onboardingStep {
+        case .snackDrag, .snackSelection, .hidden:
+            true
+        case .microphoneExplanation, .microphonePrompt, .microphoneCalling,
+             .sheepGreeting:
+            false
+        }
+    }
 
-        guard !isOnboarding else { return }
-        audioViewModel.beginPushToTalk()
+    private var isMicrophoneAvailable: Bool {
+        switch viewModel.onboardingStep {
+        case .microphoneExplanation, .microphonePrompt, .microphoneCalling,
+             .hidden:
+            true
+        case .sheepGreeting, .snackDrag, .snackSelection:
+            false
+        }
+    }
+
+    private func beginPushToTalk() {
+        viewModel.beginMicrophoneGuidePushToTalk()
+        if viewModel.onboardingStep == .microphoneCalling
+            || viewModel.onboardingStep == .hidden {
+            audioViewModel.beginPushToTalk()
+        }
     }
 
     private func endPushToTalk() {
@@ -442,17 +459,23 @@ struct PetCamDefaultARView: View {
 
     private func handleSnackDropped(at location: CGPoint?) -> Bool {
         guard viewModel.handCommandTrainingStage == .idle else { return false }
+        guard viewModel.onboardingStep == .snackDrag
+                || viewModel.onboardingStep == .hidden else { return false }
         guard isValidSnackDrop(location) else { return false }
         audioViewModel.playSnackEatingSound()
         viewModel.snackWasDropped()
         return true
     }
 
-    private func handleOnboardingSnackDropped(at location: CGPoint?) -> Bool {
-        guard isValidSnackDrop(location) else { return false }
-        audioViewModel.playSnackEatingSound()
-        viewModel.finishSnackDragGuide()
-        return true
+    private func handleSnackDragChanged(_ point: CGPoint?) {
+        isOnboardingSnackDragging = viewModel.onboardingStep == .snackDrag
+            && point != nil
+        onSnackDragChanged(point)
+    }
+
+    private func handleSnackSelected(_ snack: PetCamSnack) {
+        guard viewModel.onboardingStep == .snackSelection else { return }
+        viewModel.finishSnackSelectionGuide(with: snack)
     }
 
     private func isValidSnackDrop(_ location: CGPoint?) -> Bool {

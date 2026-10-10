@@ -94,12 +94,7 @@ extension ARCameraView.Coordinator {
         let contact = SCNAction.run { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self,
-                      let sceneView = self.sceneView,
-                      let point = self.latestHandTrainingSnackPoint,
-                      let face = self.curiousNode?.presentation.worldPosition else { return }
-                let projected = sceneView.projectPoint(face)
-                guard hypot(CGFloat(projected.x) - point.x,
-                            CGFloat(projected.y) - point.y) < 135 else { return }
+                      self.latestHandTrainingSnackPoint != nil else { return }
                 self.onTrainingSnackPoked?()
             }
         }

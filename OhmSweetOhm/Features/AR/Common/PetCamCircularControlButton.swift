@@ -12,7 +12,7 @@ struct PetCamCircularControlButton: View {
                 .font(.system(size: 21, weight: .semibold))
                 .foregroundStyle(foreground)
                 .frame(width: 44, height: 44)
-                .background(.ultraThinMaterial, in: Circle())
+                .background(OSOColors.Background.icon, in: Circle())
                 .overlay {
                     Circle()
                         .stroke(.white.opacity(0.78), lineWidth: 1)
@@ -36,7 +36,7 @@ struct PetCamCircularTextControlButton: View {
                 .font(.system(size: 21, weight: .semibold))
                 .foregroundStyle(Color.secondary)
                 .frame(width: 44, height: 44)
-                .background(.ultraThinMaterial, in: Circle())
+                .background(OSOColors.Background.icon, in: Circle())
                 .overlay {
                     Circle()
                         .stroke(.white.opacity(0.78), lineWidth: 1)

@@ -15,6 +15,7 @@ struct GalleryWorldView: View {
                     .scaledToFill()
                     .frame(width: worldWidth, height: viewportSize.height)
                     .clipped()
+                    .background(HorizontalScrollBounceDisabler())
             }
         }
         .ignoresSafeArea()

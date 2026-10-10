@@ -92,7 +92,7 @@ final class PetCamDefaultARViewModel: ObservableObject {
         sheepCallRequestID &+= 1
 
         greetingTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(5.6))
+            try? await Task.sleep(for: .seconds(isOnboardingCall ? 1.0 : 5.6))
             guard !Task.isCancelled else { return }
             self?.isSheepWalking = false
 

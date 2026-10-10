@@ -13,6 +13,9 @@ struct PetCamDefaultControlsView: View {
     let onEndPushToTalk: () -> Void
     let onSnackDropped: (CGPoint?) -> Bool
     let onSnackDragChanged: (CGPoint?) -> Void
+    let isSnackAvailable: Bool
+    let isMicrophoneAvailable: Bool
+    let onSnackSelected: (PetCamSnack) -> Void
 
     var body: some View {
         VStack {
@@ -54,7 +57,10 @@ struct PetCamDefaultControlsView: View {
                     onBeginPushToTalk: onBeginPushToTalk,
                     onEndPushToTalk: onEndPushToTalk,
                     onSnackDropped: onSnackDropped,
-                    onSnackDragChanged: onSnackDragChanged
+                    onSnackDragChanged: onSnackDragChanged,
+                    isSnackAvailable: isSnackAvailable,
+                    isMicrophoneAvailable: isMicrophoneAvailable,
+                    onSnackSelected: onSnackSelected
                 )
             }
         }

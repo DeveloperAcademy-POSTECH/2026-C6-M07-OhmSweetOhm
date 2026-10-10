@@ -10,7 +10,7 @@ struct PetCamTranscriptView: View {
                 Text(text)
                     .font(.headline.weight(.semibold))
                     .foregroundStyle(OSOColors.Text.secondary)
-                    .multilineTextAlignment(.trailing)
+                    .multilineTextAlignment(.leading)
                     .lineLimit(2)
                     .minimumScaleFactor(0.8)
                     .frame(height: 90, alignment: .center)

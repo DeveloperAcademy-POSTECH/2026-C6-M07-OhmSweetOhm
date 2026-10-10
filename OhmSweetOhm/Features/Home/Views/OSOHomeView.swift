@@ -75,6 +75,7 @@ struct OSOHomeView: View {
                 onEnterARMode: viewModel.enterARMode,
                 onEnterGallery: viewModel.enterGallery
             )
+            .background(HorizontalScrollBounceDisabler())
         }
         .onScrollGeometryChange(for: CGFloat.self) { geometry in
             max(0, geometry.contentOffset.x + geometry.contentInsets.leading)

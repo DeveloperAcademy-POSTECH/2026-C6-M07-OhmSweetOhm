@@ -14,6 +14,7 @@ struct PetCamView: View {
     @State private var sheepFaceScreenPoint: CGPoint?
     @State private var snackDragScreenPoint: CGPoint?
     @State private var trainingSnackPokeEventID = 0
+    @State private var trainingSnackPokeFeedback = UIImpactFeedbackGenerator(style: .medium)
     @State private var everydayHandInvitationRequestID = 0
 
     var body: some View {
@@ -81,6 +82,10 @@ struct PetCamView: View {
                 onSnackLove: audioViewModel.playSnackLoveSound,
                 onTrainingClap: audioViewModel.playTrainingClapSound,
                 onTrainingSnackPoked: {
+                    guard defaultARViewModel.handCommandTrainingStage == .waitingForCommand,
+                          snackDragScreenPoint != nil else { return }
+                    trainingSnackPokeFeedback.impactOccurred(intensity: 0.8)
+                    trainingSnackPokeFeedback.prepare()
                     trainingSnackPokeEventID &+= 1
                 },
                 onHandPresenceChanged: defaultARViewModel.handPresenceChanged,
@@ -184,6 +189,9 @@ struct PetCamView: View {
     private func handleSnackDragChanged(_ point: CGPoint?) {
         if point != nil, snackDragScreenPoint == nil {
             audioViewModel.playSnackAnticipationSound()
+            if defaultARViewModel.handCommandTrainingStage == .waitingForCommand {
+                trainingSnackPokeFeedback.prepare()
+            }
         }
         snackDragScreenPoint = point
     }

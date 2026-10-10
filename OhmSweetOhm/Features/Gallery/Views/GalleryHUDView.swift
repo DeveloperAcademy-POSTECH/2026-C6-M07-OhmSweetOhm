@@ -6,7 +6,7 @@ struct GalleryHUDView: View {
     let onBack: () -> Void
     let onHelp: () -> Void
 
-    @State private var isMaterialInventoryExpanded = true
+    @State private var isMaterialInventoryExpanded = false
 
     var body: some View {
         VStack(spacing: 8) {
