@@ -6,63 +6,94 @@ struct OSOEmotionControlView: View {
     @EnvironmentObject private var presentationController: OSOEmotionPresentationController
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 20) {
-                ZStack {
-                    Color.black
-                    OSOAnimatedEyesView(
-                        presentationController: presentationController
-                    )
+        ZStack {
+            Color.black.ignoresSafeArea()
+
+            OSOAnimatedEyesView(
+                presentationController: presentationController
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                HStack {
+                    Text("표시 중: \(presentationController.displayedEmotion.title)")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.72))
+                        .accessibilityIdentifier("production-emotion-status")
+
+                    Spacer()
+
+                    Button(action: close) {
+                        Image(systemName: "xmark")
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                            .frame(width: 38, height: 38)
+                            .background(.black.opacity(0.62), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("AI Pet 눈 닫기")
+                    .accessibilityIdentifier("production-eye-close")
                 }
-                .aspectRatio(874 / 402, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
 
-                Text("표시 중: \(presentationController.displayedEmotion.title)")
-                    .font(.headline)
-                    .accessibilityIdentifier("production-emotion-status")
+                Spacer(minLength: 0)
 
-                LazyVGrid(
-                    columns: [
-                        GridItem(.flexible(), spacing: 10),
-                        GridItem(.flexible(), spacing: 10)
-                    ],
-                    spacing: 10
-                ) {
+                controls
+            }
+            .safeAreaPadding(12)
+        }
+        .persistentSystemOverlays(.hidden)
+        .accessibilityIdentifier("production-eye-landscape-screen")
+        .task {
+            OSOInterfaceOrientationCoordinator.shared.enterEyeLandscape()
+        }
+        .onDisappear {
+            OSOInterfaceOrientationCoordinator.shared.restoreAppPortrait()
+        }
+    }
+
+    private var controls: some View {
+        HStack(spacing: 8) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
                     ForEach(OSOEmotion.allCases, id: \.rawValue) { emotion in
                         Button(emotion.title) {
                             presentationController.presentEmotion(emotion)
                         }
+                        .font(.caption.weight(.semibold))
                         .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
                         .tint(
                             presentationController.displayedEmotion == emotion
                                 ? .orange
-                                : .gray
+                                : .gray.opacity(0.78)
                         )
                         .accessibilityIdentifier("production-emotion-\(emotion.rawValue)")
                     }
                 }
-
-                Button(action: deviceConnectionManager.toggleConnection) {
-                    Label(
-                        deviceConnectionManager.state.buttonTitle,
-                        systemImage: deviceConnectionManager.state.isReady
-                            ? "antenna.radiowaves.left.and.right.circle.fill"
-                            : "antenna.radiowaves.left.and.right"
-                    )
-                }
-                .buttonStyle(.bordered)
-                .accessibilityIdentifier("production-ble-connection")
-
-                Spacer(minLength: 0)
             }
-            .padding()
-            .navigationTitle("AI Pet Eyes")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("닫기") { dismiss() }
-                }
+
+            Button(action: deviceConnectionManager.toggleConnection) {
+                Image(
+                    systemName: deviceConnectionManager.state.isReady
+                        ? "antenna.radiowaves.left.and.right.circle.fill"
+                        : "antenna.radiowaves.left.and.right"
+                )
             }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.circle)
+            .controlSize(.small)
+            .tint(.white)
+            .accessibilityLabel(deviceConnectionManager.state.buttonTitle)
+            .accessibilityIdentifier("production-ble-connection")
         }
+        .padding(8)
+        .background(.black.opacity(0.62), in: Capsule())
+    }
+
+    private func close() {
+        OSOInterfaceOrientationCoordinator.shared.restoreAppPortrait()
+        dismiss()
     }
 }
 
