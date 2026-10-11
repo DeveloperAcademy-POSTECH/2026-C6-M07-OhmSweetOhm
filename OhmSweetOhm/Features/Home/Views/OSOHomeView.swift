@@ -2,10 +2,15 @@ import SwiftUI
 
 struct OSOHomeView: View {
     @EnvironmentObject private var deviceConnectionManager: OSODeviceConnectionManager
+    @EnvironmentObject private var emotionPresentationController: OSOEmotionPresentationController
     @StateObject private var viewModel = OSOHomeViewModel()
     @State private var isGuideBookPresented = false
     @State private var isSettingsPresented = false
     @State private var homeScrollOffsetX: CGFloat = 0
+    @State private var isEyeControlPresented = false
+#if DEBUG
+    @State private var isEyeValidationPresented = false
+#endif
     var body: some View {
         ZStack {
             GeometryReader { geometry in
@@ -28,6 +33,8 @@ struct OSOHomeView: View {
             .ignoresSafeArea(.container, edges: .all)
 
             homeHUD
+
+            productionEyeButton
 
 #if DEBUG
             esp32DebugButton
@@ -54,6 +61,39 @@ struct OSOHomeView: View {
         .fullScreenCover(isPresented: $viewModel.isARModePresented) {
             OSOARContainerView()
         }
+        .fullScreenCover(isPresented: $isEyeControlPresented) {
+            OSOEmotionControlView()
+        }
+#if DEBUG
+        .fullScreenCover(isPresented: $isEyeValidationPresented) {
+            OSOEmotionValidationView()
+        }
+#endif
+    }
+
+    private var productionEyeButton: some View {
+        VStack {
+            Spacer()
+            HStack {
+                Spacer()
+                Button {
+                    isEyeControlPresented = true
+                } label: {
+                    Label("AI Pet 눈", systemImage: "eye.fill")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 16)
+                        .frame(height: 44)
+                        .background(Color.black.opacity(0.72), in: Capsule())
+                        .shadow(color: .black.opacity(0.22), radius: 6, y: 3)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("AI Pet 눈 열기")
+            }
+        }
+        .padding(.trailing, 18)
+        .safeAreaPadding(.bottom, 18)
+        .zIndex(20)
     }
     
 
@@ -136,7 +176,7 @@ struct OSOHomeView: View {
                 Menu {
                     ForEach(OSOEmotion.allCases, id: \.rawValue) { emotion in
                         Button(emotionTitle(emotion)) {
-                            deviceConnectionManager.sendEmotion(emotion)
+                            emotionPresentationController.presentEmotion(emotion)
                         }
                     }
                 } label: {
@@ -147,9 +187,20 @@ struct OSOHomeView: View {
                         .background(Color.black.opacity(0.72), in: Circle())
                         .shadow(color: .black.opacity(0.22), radius: 6, y: 3)
                 }
-                .disabled(!deviceConnectionManager.state.isReady)
-                .opacity(deviceConnectionManager.state.isReady ? 1 : 0.45)
-                .accessibilityLabel("ESP32 Emotion 전송")
+                .accessibilityLabel("Emotion 실행")
+
+                Button {
+                    isEyeValidationPresented = true
+                } label: {
+                    Image(systemName: "eye.fill")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                        .background(Color.black.opacity(0.72), in: Circle())
+                        .shadow(color: .black.opacity(0.22), radius: 6, y: 3)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("눈 감정 검증 열기")
 
                 Spacer()
             }
@@ -176,4 +227,5 @@ struct OSOHomeView: View {
 #Preview {
     OSOHomeView()
         .environmentObject(OSODeviceConnectionManager())
+        .environmentObject(OSOEmotionPresentationController())
 }

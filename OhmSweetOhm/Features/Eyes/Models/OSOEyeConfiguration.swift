@@ -1,0 +1,340 @@
+import CoreGraphics
+
+struct OSOPupilVisualOverride: Equatable, Sendable {
+    let ellipseFrame: CGRect
+    let figmaBlurRadius: CGFloat
+    var layerScale: CGFloat = 1
+}
+
+enum OSOEyeSide: Equatable, Sendable {
+    case left
+    case right
+}
+
+enum OSOEmotionOverlayRole: Equatable, Sendable {
+    case positiveLower
+    case positiveUpper
+    case disappointed
+    case angry
+}
+
+enum OSOFlattenedPathCommand: Equatable, Sendable {
+    case move(CGPoint)
+    case line(CGPoint)
+    case curve(to: CGPoint, control1: CGPoint, control2: CGPoint)
+    case close
+}
+
+struct OSOFlattenedEmotionOverlay: Equatable, Sendable {
+    let eye: OSOEyeSide
+    let role: OSOEmotionOverlayRole
+    let commands: [OSOFlattenedPathCommand]
+}
+
+struct OSOEyeConfiguration: Equatable, Sendable {
+    let irisAssemblyScale: CGFloat
+    let pupil: OSOPupilVisualOverride
+    let showsLargeHighlight: Bool
+    let showsSmallHighlights: Bool
+    let showsSparkles: Bool
+    let showsHeartHighlights: Bool
+    let irisAssemblyOffsets: [CGSize]
+    var pupilOffsets: [CGSize] = [.zero, .zero]
+    var pupilEllipseFrames: [CGRect]? = nil
+    let overlays: [OSOFlattenedEmotionOverlay]
+}
+
+extension OSOEmotion {
+    var eyeConfiguration: OSOEyeConfiguration {
+        switch self {
+        case .idle:
+            .idle
+        case .greeting, .happy:
+            .positiveReaction
+        case .surprised:
+            .surprised
+        case .questioned:
+            .questioned
+        case .disappointed:
+            .disappointed
+        case .angry:
+            .angry
+        }
+    }
+}
+
+private extension OSOEyeConfiguration {
+    enum Source {
+        static let idlePupilFrameSize: CGFloat = 146.1575
+        static let finalPupilFrameSize: CGFloat = 329.183014
+        static let pupilScale = finalPupilFrameSize / idlePupilFrameSize
+
+        static let idlePupil = OSOPupilVisualOverride(
+            ellipseFrame: CGRect(
+                x: -0.70703125,
+                y: 8.4208984375,
+                width: 310,
+                height: 310
+            ),
+            figmaBlurRadius: 11.429965
+        )
+
+        // Every coordinate below is already flattened into the final 874×402
+        // landscape validation canvas and re-anchored to the confirmed Final
+        // BaseEye sclera bounds. No Figma hierarchy transform remains at runtime.
+        static let positiveOverlays = [
+            OSOFlattenedEmotionOverlay(
+                eye: .left,
+                role: .positiveLower,
+                commands: [
+                    .move(CGPoint(x: 46.934784239, y: 295.097187633)),
+                    .curve(
+                        to: CGPoint(x: 384.699362211, y: 321.218915249),
+                        control1: CGPoint(x: 186.535529146, y: 239.172875220),
+                        control2: CGPoint(x: 261.358762034, y: 233.281572289)
+                    ),
+                    .line(CGPoint(x: 374.419439668, y: 456.289577781)),
+                    .line(CGPoint(x: 36.654861696, y: 430.167850165)),
+                    .close
+                ]
+            ),
+            OSOFlattenedEmotionOverlay(
+                eye: .right,
+                role: .positiveLower,
+                commands: [
+                    .move(CGPoint(x: 786.172481754, y: 295.097187633)),
+                    .curve(
+                        to: CGPoint(x: 448.407903782, y: 321.218915249),
+                        control1: CGPoint(x: 646.571736847, y: 239.172875220),
+                        control2: CGPoint(x: 571.748503959, y: 233.281572289)
+                    ),
+                    .line(CGPoint(x: 458.687826324, y: 456.289577781)),
+                    .line(CGPoint(x: 796.452404297, y: 430.167850165)),
+                    .close
+                ]
+            ),
+            OSOFlattenedEmotionOverlay(
+                eye: .left,
+                role: .positiveUpper,
+                commands: [
+                    .move(CGPoint(x: 7.817100121, y: 11.741103170)),
+                    .line(CGPoint(x: 317.266266920, y: -76.466240695)),
+                    .curve(
+                        to: CGPoint(x: 353.134284438, y: 109.227293233),
+                        control1: CGPoint(x: 317.266266920, y: -76.466240695),
+                        control2: CGPoint(x: 495.734268726, y: 200.083109045)
+                    ),
+                    .curve(
+                        to: CGPoint(x: 46.437910492, y: 215.374455019),
+                        control1: CGPoint(x: 210.534300149, y: 18.371477420),
+                        control2: CGPoint(x: 101.655906993, y: 90.255517250)
+                    ),
+                    .curve(
+                        to: CGPoint(x: 7.817100121, y: 11.741103170),
+                        control1: CGPoint(x: -8.780086008, y: 340.493392788),
+                        control2: CGPoint(x: 7.817100121, y: 11.741103170)
+                    ),
+                    .close
+                ]
+            ),
+            OSOFlattenedEmotionOverlay(
+                eye: .right,
+                role: .positiveUpper,
+                commands: [
+                    .move(CGPoint(x: 844.991415581, y: 11.741103170)),
+                    .line(CGPoint(x: 535.542248782, y: -76.466240695)),
+                    .curve(
+                        to: CGPoint(x: 499.674231265, y: 109.227293233),
+                        control1: CGPoint(x: 535.542248782, y: -76.466240695),
+                        control2: CGPoint(x: 357.074246976, y: 200.083109045)
+                    ),
+                    .curve(
+                        to: CGPoint(x: 806.370605210, y: 215.374455019),
+                        control1: CGPoint(x: 642.274215553, y: 18.371477420),
+                        control2: CGPoint(x: 751.152608710, y: 90.255517250)
+                    ),
+                    .curve(
+                        to: CGPoint(x: 844.991415581, y: 11.741103170),
+                        control1: CGPoint(x: 861.588601711, y: 340.493392788),
+                        control2: CGPoint(x: 844.991415581, y: 11.741103170)
+                    ),
+                    .close
+                ]
+            )
+        ]
+
+        static let disappointedOverlays = [
+            OSOFlattenedEmotionOverlay(
+                eye: .left,
+                role: .disappointed,
+                commands: [
+                    .move(CGPoint(x: -34.819175306, y: 45.519959168)),
+                    .line(CGPoint(x: 261.191075087, y: -100.664425161)),
+                    .line(CGPoint(x: 329.192844777, y: 100.815645775)),
+                    .curve(
+                        to: CGPoint(x: 37.148278611, y: 235.715317063),
+                        control1: CGPoint(x: 199.628065912, y: 88.614081901),
+                        control2: CGPoint(x: 120.214592620, y: 125.752616551)
+                    ),
+                    .line(CGPoint(x: -34.819175306, y: 45.519959168)),
+                    .close
+                ]
+            ),
+            OSOFlattenedEmotionOverlay(
+                eye: .right,
+                role: .disappointed,
+                commands: [
+                    .move(CGPoint(x: 873.238328248, y: 45.519959168)),
+                    .line(CGPoint(x: 577.228077855, y: -100.664425161)),
+                    .line(CGPoint(x: 509.226308165, y: 100.815645775)),
+                    .curve(
+                        to: CGPoint(x: 801.270874331, y: 235.715317063),
+                        control1: CGPoint(x: 638.791087029, y: 88.614081901),
+                        control2: CGPoint(x: 718.204560321, y: 125.752616551)
+                    ),
+                    .line(CGPoint(x: 873.238328248, y: 45.519959168)),
+                    .close
+                ]
+            )
+        ]
+
+        static let angryOverlays = [
+            OSOFlattenedEmotionOverlay(
+                eye: .left,
+                role: .angry,
+                commands: [
+                    .move(CGPoint(x: 66.309336996, y: -38.809816995)),
+                    .line(CGPoint(x: 436.527513951, y: 53.730448136)),
+                    .line(CGPoint(x: 389.813224385, y: 240.616426419)),
+                    .line(CGPoint(x: 19.595047430, y: 148.076155076)),
+                    .close
+                ]
+            ),
+            OSOFlattenedEmotionOverlay(
+                eye: .right,
+                role: .angry,
+                commands: [
+                    .move(CGPoint(x: 786.778731004, y: -38.809816995)),
+                    .line(CGPoint(x: 416.560554048, y: 53.730448136)),
+                    .line(CGPoint(x: 463.274843614, y: 240.616426419)),
+                    .line(CGPoint(x: 833.493020569, y: 148.076155076)),
+                    .close
+                ]
+            )
+        ]
+    }
+
+    static let idle = OSOEyeConfiguration(
+        irisAssemblyScale: 1,
+        pupil: Source.idlePupil,
+        showsLargeHighlight: true,
+        showsSmallHighlights: true,
+        showsSparkles: true,
+        showsHeartHighlights: false,
+        irisAssemblyOffsets: [.zero, .zero],
+        overlays: []
+    )
+
+    static let positiveReaction = OSOEyeConfiguration(
+        irisAssemblyScale: 219.723663 / 211.300446,
+        pupil: OSOPupilVisualOverride(
+            ellipseFrame: CGRect(
+                origin: .zero,
+                size: CGSize(
+                    width: Source.finalPupilFrameSize,
+                    height: Source.finalPupilFrameSize
+                )
+            ),
+            figmaBlurRadius: 5.27719593
+        ),
+        showsLargeHighlight: false,
+        showsSmallHighlights: true,
+        showsSparkles: true,
+        showsHeartHighlights: true,
+        irisAssemblyOffsets: [.zero, .zero],
+        overlays: Source.positiveOverlays
+    )
+
+    static let surprised = OSOEyeConfiguration(
+        irisAssemblyScale: 1,
+        pupil: OSOPupilVisualOverride(
+            ellipseFrame: Source.idlePupil.ellipseFrame,
+            figmaBlurRadius: Source.idlePupil.figmaBlurRadius,
+            layerScale: 0.9
+        ),
+        showsLargeHighlight: true,
+        showsSmallHighlights: true,
+        showsSparkles: true,
+        showsHeartHighlights: false,
+        irisAssemblyOffsets: [.zero, .zero],
+        pupilOffsets: [
+            CGSize(
+                width: (8.1796875 - 4.125) * Source.pupilScale,
+                height: 0
+            ),
+            .zero
+        ],
+        overlays: []
+    )
+
+    static let questioned = OSOEyeConfiguration(
+        irisAssemblyScale: 1,
+        pupil: Source.idlePupil,
+        showsLargeHighlight: true,
+        showsSmallHighlights: true,
+        showsSparkles: true,
+        showsHeartHighlights: false,
+        irisAssemblyOffsets: [.zero, .zero],
+        // Figma Group 30 maps to the first landscape eye; Group 29 maps to
+        // the second. Apply only each leaf's delta from its matching Idle
+        // pupil, then express that delta in the confirmed Final BaseEye scale.
+        pupilEllipseFrames: [
+            CGRect(
+                x: Source.idlePupil.ellipseFrame.minX
+                    + ((5.60546875 - 4.12504196) * Source.pupilScale),
+                y: Source.idlePupil.ellipseFrame.minY
+                    + ((5.55126953 - 8.62290668) * Source.pupilScale),
+                width: Source.idlePupil.ellipseFrame.width
+                    + ((140 - 137.64025879) * Source.pupilScale),
+                height: Source.idlePupil.ellipseFrame.height
+                    + ((140 - 137.64025879) * Source.pupilScale)
+            ),
+            CGRect(
+                x: Source.idlePupil.ellipseFrame.minX
+                    + ((2.607421875 + 0.31403589) * Source.pupilScale),
+                y: Source.idlePupil.ellipseFrame.minY
+                    + ((6.5517578125 - 3.73910761) * Source.pupilScale),
+                width: Source.idlePupil.ellipseFrame.width
+                    + ((141 - 137.64025879) * Source.pupilScale),
+                height: Source.idlePupil.ellipseFrame.height
+                    + ((140 - 137.64025879) * Source.pupilScale)
+            )
+        ],
+        overlays: []
+    )
+
+    static let disappointed = OSOEyeConfiguration(
+        irisAssemblyScale: 1,
+        pupil: Source.idlePupil,
+        showsLargeHighlight: true,
+        showsSmallHighlights: true,
+        showsSparkles: true,
+        showsHeartHighlights: false,
+        irisAssemblyOffsets: [.zero, .zero],
+        overlays: Source.disappointedOverlays
+    )
+
+    static let angry = OSOEyeConfiguration(
+        irisAssemblyScale: 1,
+        pupil: Source.idlePupil,
+        showsLargeHighlight: false,
+        showsSmallHighlights: true,
+        showsSparkles: true,
+        showsHeartHighlights: false,
+        irisAssemblyOffsets: [
+            CGSize(width: -15.36842105263158, height: 19.210526315789476),
+            CGSize(width: 13.447368421052632, height: 19.210526315789476)
+        ],
+        overlays: Source.angryOverlays
+    )
+}
