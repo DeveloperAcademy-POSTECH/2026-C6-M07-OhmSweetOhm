@@ -49,7 +49,7 @@ struct YangpacaEyesView: View {
                 }
 
                 OSOEmotionOverlayView(
-                    placements: configuration.overlays,
+                    placements: emotion.eyeConfiguration.overlays,
                     progress: progress
                 )
                     .frame(
@@ -1002,28 +1002,22 @@ private struct OSOEmotionOverlayView: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            if progress > 0 {
-                ForEach(placements.indices, id: \.self) { index in
-                    let placement = placements[index]
+            ForEach(placements.indices, id: \.self) { index in
+                let placement = placements[index]
 
-                    if progress >= 1 {
-                        OSOEmotionOverlayShape(commands: placement.commands)
-                            .fill(.black)
-                            .mask {
-                                OSOEmotionScleraMask(eye: placement.eye)
-                            }
-                    } else {
-                        OSOEmotionOverlayShape(commands: placement.commands)
-                            .fill(.black)
-                            .offset(
-                                y: OSOEyelidMotionSpec.spec(for: placement.role)
-                                    .hiddenTranslationY * (1 - progress)
-                            )
-                            .mask {
-                                OSOEmotionScleraMask(eye: placement.eye)
-                            }
+                OSOEmotionOverlayShape(commands: placement.commands)
+                    .fill(.black)
+                    .offset(
+                        y: OSOEyelidMotionSpec.spec(for: placement.role)
+                            .hiddenTranslationY * (1 - progress)
+                    )
+                    .mask {
+                        OSOEmotionScleraMask(eye: placement.eye)
                     }
-                }
+                    // The overlay must exist before the animated progress update.
+                    // Otherwise SwiftUI's default insertion transition adds an
+                    // opacity fade on top of the physical translation.
+                    .transition(.identity)
             }
         }
         .allowsHitTesting(false)

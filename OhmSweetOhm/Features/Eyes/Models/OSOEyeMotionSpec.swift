@@ -98,11 +98,11 @@ struct OSOEyeMotionSpec: Sendable {
         case .angry:
             OSOEyeMotionSpec(
                 enterTransitionStyle: .morph,
-                enterDuration: 0.40,
+                enterDuration: 0.65,
                 fullyPresentedDuration: 0.35,
                 emotionBlinkCount: 1 ... 3,
                 finalHoldDuration: 0.40,
-                enterCurve: .easeOut,
+                enterCurve: .easeInOut,
                 includesTensionJitter: true
             )
         }
@@ -145,9 +145,11 @@ struct OSOEyelidMotionSpec: Sendable {
         case .positiveUpper:
             OSOEyelidMotionSpec(hiddenTranslationY: -300)
         case .disappointed:
-            // Starts just above the curved sclera boundary, then remains visible
-            // throughout the full enter transition instead of arriving at the end.
-            OSOEyelidMotionSpec(hiddenTranslationY: -170)
+            // The flattened path's lower control points already sit close to the
+            // sclera boundary. A larger offset spends most of the animation fully
+            // clipped, so begin immediately above the mask and expose the moving
+            // edge throughout the enter transition.
+            OSOEyelidMotionSpec(hiddenTranslationY: -55)
         case .angry:
             OSOEyelidMotionSpec(hiddenTranslationY: -170)
         }
