@@ -7,6 +7,7 @@ final class OSOEmotionPresentationController: ObservableObject {
     @Published private(set) var displayedEmotion: OSOEmotion = .idle
     @Published private(set) var transitionProgress: CGFloat = 0
     @Published private(set) var blinkProgress: CGFloat = 0
+    @Published private(set) var blinkPresentationPhase: OSOBlinkPresentationPhase = .generalClosing
     @Published private(set) var tensionOffsetX: CGFloat = 0
 
     private let blinkSpec: OSOBlinkMotionSpec
@@ -154,6 +155,7 @@ final class OSOEmotionPresentationController: ObservableObject {
     ) async throws {
         // A single shared blinkProgress keeps both eyes fully synchronized. The
         // geometry and BLE-visible emotion switch only while both eyes are closed.
+        blinkPresentationPhase = .transition
         animateBlink(to: 1, duration: spec.closeDuration, curve: .easeIn)
         try await sleep(spec.closeDuration, token: token)
         try await sleep(spec.closedHoldDuration, token: token)
@@ -189,11 +191,13 @@ final class OSOEmotionPresentationController: ObservableObject {
     private func performBlink(token: UInt64) async throws {
         try ensureCurrent(token)
 
-        animateBlink(to: 1, duration: blinkSpec.closeDuration, curve: .easeIn)
+        blinkPresentationPhase = .generalClosing
+        animateBlink(to: 1, duration: blinkSpec.closeDuration, curve: .linear)
         try await sleep(blinkSpec.closeDuration, token: token)
         try await sleep(blinkSpec.closedHoldDuration, token: token)
 
-        animateBlink(to: 0, duration: blinkSpec.openDuration, curve: .easeOut)
+        blinkPresentationPhase = .generalOpening
+        animateBlink(to: 0, duration: blinkSpec.openDuration, curve: .linear)
         try await sleep(blinkSpec.openDuration, token: token)
     }
 
@@ -242,6 +246,8 @@ final class OSOEmotionPresentationController: ObservableObject {
         duration: TimeInterval
     ) -> Animation {
         switch curve {
+        case .linear:
+            .linear(duration: duration)
         case .easeIn:
             .easeIn(duration: duration)
         case .easeOut:
@@ -274,6 +280,7 @@ final class OSOEmotionPresentationController: ObservableObject {
 
     private func resetTransientState() {
         blinkProgress = 0
+        blinkPresentationPhase = .generalClosing
         tensionOffsetX = 0
     }
 

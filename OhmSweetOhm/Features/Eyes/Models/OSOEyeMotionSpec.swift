@@ -2,9 +2,16 @@ import CoreGraphics
 import Foundation
 
 enum OSOEyeMotionCurve: Sendable {
+    case linear
     case easeIn
     case easeOut
     case easeInOut
+}
+
+enum OSOBlinkPresentationPhase: Sendable {
+    case generalClosing
+    case generalOpening
+    case transition
 }
 
 enum OSOEmotionEnterTransitionStyle: Sendable {
@@ -118,9 +125,9 @@ struct OSOBlinkMotionSpec: Sendable {
 
     static let standard = OSOBlinkMotionSpec(
         idleInterval: 2 ... 4,
-        closeDuration: 0.13,
-        closedHoldDuration: 0.05,
-        openDuration: 0.18,
+        closeDuration: 0.126,
+        closedHoldDuration: 0,
+        openDuration: 0.275,
         emotionBlinkInterval: 0.45 ... 0.85
     )
 }
