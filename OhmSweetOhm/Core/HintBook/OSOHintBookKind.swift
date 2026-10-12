@@ -66,7 +66,7 @@ struct OSOHintBookOverlay: View {
             OSOHintBookContentView(kind: kind)
                 .position(
                     x: geometry.size.width / 2,
-                    y: geometry.size.height * 0.58
+                    y: geometry.size.height * 0.65
                 )
         }
         .ignoresSafeArea()

@@ -3,8 +3,6 @@ import UIKit
 
 struct OSOHomeView: View {
     @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
-    @AppStorage(OSOAppPreferences.hasDiscoveredHomeHorizontalScrollKey)
-    private var hasDiscoveredHorizontalScroll = false
 
     @StateObject private var viewModel = OSOHomeViewModel()
     @State private var isGuideBookPresented = false
@@ -13,6 +11,7 @@ struct OSOHomeView: View {
     @State private var homeScrollView: UIScrollView?
     @State private var isScrollHintVisible = false
     @State private var scrollHintIconOffset: CGFloat = 0
+    @State private var hasDiscoveredHorizontalScrollThisVisit = false
 #if DEBUG
     @StateObject private var esp32Connector = OSOESP32DebugConnector()
 #endif
@@ -72,6 +71,9 @@ struct OSOHomeView: View {
             OSOARContainerView()
         }
         .task {
+            hasDiscoveredHorizontalScrollThisVisit = false
+            isScrollHintVisible = false
+            scrollHintIconOffset = 0
             await presentScrollHintIfNeeded()
         }
     }
@@ -117,20 +119,12 @@ struct OSOHomeView: View {
         VStack {
             Spacer()
 
-            HStack(spacing: 10) {
-                Image(systemName: "arrow.left.and.right")
-                    .font(.system(size: 15, weight: .bold))
-                    .offset(x: scrollHintIconOffset)
-
-                Text("옆으로 밀어 공간을 둘러보세요")
-                    .font(.system(size: 15, weight: .semibold))
-            }
-            .foregroundStyle(.white)
-            .padding(.horizontal, OSOHomeDesignTokens.scrollHintHorizontalPadding)
-            .frame(height: OSOHomeDesignTokens.scrollHintHeight)
-            .background(.black.opacity(0.66), in: Capsule())
+            OSOHintBookView(
+                systemImage: "arrow.left.and.right",
+                message: "옆으로 밀어 공간을 둘러보세요",
+                symbolOffsetX: scrollHintIconOffset
+            )
             .shadow(color: .black.opacity(0.22), radius: 8, y: 4)
-            .accessibilityElement(children: .ignore)
             .accessibilityLabel("좌우로 쓸어 공간을 둘러볼 수 있습니다")
             .safeAreaPadding(.bottom, scrollHintBottomPadding)
         }
@@ -139,10 +133,11 @@ struct OSOHomeView: View {
 
     @MainActor
     private func presentScrollHintIfNeeded() async {
-        guard !hasDiscoveredHorizontalScroll else { return }
+        guard !hasDiscoveredHorizontalScrollThisVisit else { return }
 
         try? await Task.sleep(for: .milliseconds(700))
-        guard !Task.isCancelled, !hasDiscoveredHorizontalScroll else { return }
+        guard !Task.isCancelled,
+              !hasDiscoveredHorizontalScrollThisVisit else { return }
 
         withAnimation(.easeOut(duration: 0.25)) {
             isScrollHintVisible = true
@@ -164,7 +159,8 @@ struct OSOHomeView: View {
             )
 
             try? await Task.sleep(for: .milliseconds(600))
-            guard !Task.isCancelled, !hasDiscoveredHorizontalScroll else {
+            guard !Task.isCancelled,
+                  !hasDiscoveredHorizontalScrollThisVisit else {
                 return
             }
 
@@ -176,7 +172,8 @@ struct OSOHomeView: View {
         }
 
         try? await Task.sleep(for: .seconds(3))
-        guard !Task.isCancelled, !hasDiscoveredHorizontalScroll else { return }
+        guard !Task.isCancelled,
+              !hasDiscoveredHorizontalScrollThisVisit else { return }
 
         withAnimation(.easeIn(duration: 0.25)) {
             isScrollHintVisible = false
@@ -184,9 +181,9 @@ struct OSOHomeView: View {
     }
 
     private func discoverHorizontalScroll() {
-        guard !hasDiscoveredHorizontalScroll else { return }
+        guard !hasDiscoveredHorizontalScrollThisVisit else { return }
 
-        hasDiscoveredHorizontalScroll = true
+        hasDiscoveredHorizontalScrollThisVisit = true
         withAnimation(.easeIn(duration: 0.2)) {
             isScrollHintVisible = false
         }

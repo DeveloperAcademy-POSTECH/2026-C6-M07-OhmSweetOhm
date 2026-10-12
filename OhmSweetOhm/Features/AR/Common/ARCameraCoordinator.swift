@@ -442,6 +442,24 @@ extension ARCameraView {
             moveSheep(isCloseUp: isCloseUp)
         }
         func stop() {
+            onSpaceReady = nil
+            onTrainingActionTapped = nil
+            onTrainingMenuDismissRequested = nil
+            onSheepOffscreenDirectionChanged = nil
+            onSheepFaceScreenPointChanged = nil
+            onPettingDetected = nil
+            onCallFallDetected = nil
+            onCallFallStateChanged = nil
+            onSearchingMotionChanged = nil
+            onSnackLove = nil
+            onTrainingClap = nil
+            onTrainingSnackPoked = nil
+            onHandPresenceChanged = nil
+            onHandSniffStarted = nil
+            onHandGestureCompleted = nil
+            onHandPawRetracted = nil
+            onHandTrainingApproachCompleted = nil
+            onEverydayHandContact = nil
             placementTask?.cancel()
             roamingTask?.cancel()
             discoveryTask?.cancel()
@@ -455,9 +473,6 @@ extension ARCameraView {
             everydayInvitationTask?.cancel()
             pettingReactionTask?.cancel()
             callReactionTask?.cancel()
-            if isAwaitingCallFallRescue {
-                onCallFallStateChanged?(false)
-            }
             isAwaitingCallFallRescue = false
             rescuePanRecognizer?.isEnabled = false
             screenTrackingDisplayLink?.invalidate()
@@ -465,8 +480,6 @@ extension ARCameraView {
             isSpatiallyMoving = false
             lastWalkingPosition = nil
             lastWalkingSampleTime = nil
-            onSheepOffscreenDirectionChanged?(nil)
-            onSheepFaceScreenPointChanged?(nil)
             heldMaterialNode?.removeFromParentNode()
             snackLoveNode?.removeFromParentNode()
             trainingBookNode?.removeFromParentNode()

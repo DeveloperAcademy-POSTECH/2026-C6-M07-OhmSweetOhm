@@ -3,6 +3,17 @@ import SwiftUI
 struct OSOHintBookView: View {
     let systemImage: String
     let message: String
+    let symbolOffsetX: CGFloat
+
+    init(
+        systemImage: String,
+        message: String,
+        symbolOffsetX: CGFloat = 0
+    ) {
+        self.systemImage = systemImage
+        self.message = message
+        self.symbolOffsetX = symbolOffsetX
+    }
 
     var body: some View {
         HStack(spacing: OSOHintBookDesignTokens.contentSpacing) {
@@ -13,6 +24,7 @@ struct OSOHintBookView: View {
                         weight: .medium
                     )
                 )
+                .offset(x: symbolOffsetX)
 
             Text(message)
                 .font(
