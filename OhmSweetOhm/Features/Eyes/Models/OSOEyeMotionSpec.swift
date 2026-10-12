@@ -9,10 +9,10 @@ enum OSOEyeMotionCurve: Sendable {
 
 enum OSOEmotionEnterTransitionStyle: Sendable {
     case morph
-    case blinkSwap(OSOBlinkSwapEnterMotionSpec)
+    case blinkSwap(OSOBlinkSwapMotionSpec)
 }
 
-struct OSOBlinkSwapEnterMotionSpec: Sendable {
+struct OSOBlinkSwapMotionSpec: Sendable {
     let closeDuration: TimeInterval
     let closedHoldDuration: TimeInterval
     let openDuration: TimeInterval
@@ -21,7 +21,13 @@ struct OSOBlinkSwapEnterMotionSpec: Sendable {
         closeDuration + closedHoldDuration + openDuration
     }
 
-    static let positiveReaction = OSOBlinkSwapEnterMotionSpec(
+    static let positiveReaction = OSOBlinkSwapMotionSpec(
+        closeDuration: 0.16,
+        closedHoldDuration: 0.06,
+        openDuration: 0.20
+    )
+
+    static let emotionToIdle = OSOBlinkSwapMotionSpec(
         closeDuration: 0.16,
         closedHoldDuration: 0.06,
         openDuration: 0.20
@@ -34,9 +40,7 @@ struct OSOEyeMotionSpec: Sendable {
     let fullyPresentedDuration: TimeInterval
     let emotionBlinkCount: ClosedRange<Int>
     let finalHoldDuration: TimeInterval
-    let exitDuration: TimeInterval
     let enterCurve: OSOEyeMotionCurve
-    let exitCurve: OSOEyeMotionCurve
     let includesTensionJitter: Bool
 
     static func spec(for emotion: OSOEmotion) -> OSOEyeMotionSpec {
@@ -48,21 +52,17 @@ struct OSOEyeMotionSpec: Sendable {
                 fullyPresentedDuration: 0,
                 emotionBlinkCount: 0 ... 0,
                 finalHoldDuration: 0,
-                exitDuration: 0,
                 enterCurve: .easeInOut,
-                exitCurve: .easeInOut,
                 includesTensionJitter: false
             )
         case .greeting, .happy:
             OSOEyeMotionSpec(
                 enterTransitionStyle: .blinkSwap(.positiveReaction),
-                enterDuration: OSOBlinkSwapEnterMotionSpec.positiveReaction.totalDuration,
+                enterDuration: OSOBlinkSwapMotionSpec.positiveReaction.totalDuration,
                 fullyPresentedDuration: 0.35,
                 emotionBlinkCount: 2 ... 3,
                 finalHoldDuration: 0.40,
-                exitDuration: 0.22,
                 enterCurve: .easeInOut,
-                exitCurve: .easeInOut,
                 includesTensionJitter: false
             )
         case .surprised:
@@ -72,9 +72,7 @@ struct OSOEyeMotionSpec: Sendable {
                 fullyPresentedDuration: 0.85,
                 emotionBlinkCount: 1 ... 3,
                 finalHoldDuration: 0.40,
-                exitDuration: 0.18,
                 enterCurve: .easeInOut,
-                exitCurve: .easeInOut,
                 includesTensionJitter: false
             )
         case .questioned:
@@ -84,9 +82,7 @@ struct OSOEyeMotionSpec: Sendable {
                 fullyPresentedDuration: 0.35,
                 emotionBlinkCount: 2 ... 3,
                 finalHoldDuration: 0.40,
-                exitDuration: 0.20,
                 enterCurve: .easeInOut,
-                exitCurve: .easeInOut,
                 includesTensionJitter: false
             )
         case .disappointed:
@@ -96,9 +92,7 @@ struct OSOEyeMotionSpec: Sendable {
                 fullyPresentedDuration: 0.35,
                 emotionBlinkCount: 1 ... 3,
                 finalHoldDuration: 0.45,
-                exitDuration: 0.30,
                 enterCurve: .easeInOut,
-                exitCurve: .easeInOut,
                 includesTensionJitter: false
             )
         case .angry:
@@ -108,9 +102,7 @@ struct OSOEyeMotionSpec: Sendable {
                 fullyPresentedDuration: 0.35,
                 emotionBlinkCount: 1 ... 3,
                 finalHoldDuration: 0.40,
-                exitDuration: 0.18,
                 enterCurve: .easeOut,
-                exitCurve: .easeInOut,
                 includesTensionJitter: true
             )
         }
@@ -153,9 +145,11 @@ struct OSOEyelidMotionSpec: Sendable {
         case .positiveUpper:
             OSOEyelidMotionSpec(hiddenTranslationY: -300)
         case .disappointed:
-            OSOEyelidMotionSpec(hiddenTranslationY: -200)
+            // Starts just above the curved sclera boundary, then remains visible
+            // throughout the full enter transition instead of arriving at the end.
+            OSOEyelidMotionSpec(hiddenTranslationY: -170)
         case .angry:
-            OSOEyelidMotionSpec(hiddenTranslationY: -260)
+            OSOEyelidMotionSpec(hiddenTranslationY: -170)
         }
     }
 }
