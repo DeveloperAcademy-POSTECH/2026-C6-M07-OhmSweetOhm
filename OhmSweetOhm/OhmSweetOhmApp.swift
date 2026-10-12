@@ -10,6 +10,7 @@ import SwiftData
 
 @main
 struct OhmSweetOhmApp: App {
+    @UIApplicationDelegateAdaptor(OSOAppDelegate.self) private var appDelegate
     @StateObject private var deviceConnectionManager: OSODeviceConnectionManager
     @StateObject private var emotionPresentationController: OSOEmotionPresentationController
 
