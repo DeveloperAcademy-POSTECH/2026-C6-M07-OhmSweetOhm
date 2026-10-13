@@ -9,6 +9,7 @@ struct YangpacaEyesView: View {
     let emotion: OSOEmotion
     var transitionProgress: CGFloat = 1
     var blinkProgress: CGFloat = 0
+    var blinkPresentationPhase: OSOBlinkPresentationPhase = .transition
     var tensionOffsetX: CGFloat = 0
 
     var body: some View {
@@ -31,6 +32,7 @@ struct YangpacaEyesView: View {
                     configuration: configuration,
                     transitionProgress: progress,
                     blinkProgresses: [blinkProgress, blinkProgress],
+                    blinkPresentationPhase: blinkPresentationPhase,
                     renderScale: stageScale
                 )
                 .frame(
@@ -49,7 +51,7 @@ struct YangpacaEyesView: View {
                 }
 
                 OSOEmotionOverlayView(
-                    placements: configuration.overlays,
+                    placements: emotion.eyeConfiguration.overlays,
                     progress: progress
                 )
                     .frame(
@@ -59,7 +61,10 @@ struct YangpacaEyesView: View {
                     .scaleEffect(canvasScale)
 
                 if emotion == .greeting || emotion == .happy {
-                    OSOPositiveBlinkCoverView(progress: blinkProgress)
+                    OSOPositiveBlinkCoverView(
+                        progress: blinkProgress,
+                        phase: blinkPresentationPhase
+                    )
                         .frame(
                             width: Layout.landscapeDesignSize.width,
                             height: Layout.landscapeDesignSize.height
@@ -164,6 +169,7 @@ struct OSOAnimatedEyesView: View {
             emotion: presentationController.displayedEmotion,
             transitionProgress: presentationController.transitionProgress,
             blinkProgress: presentationController.blinkProgress,
+            blinkPresentationPhase: presentationController.blinkPresentationPhase,
             tensionOffsetX: presentationController.tensionOffsetX
         )
         .task {
@@ -188,11 +194,13 @@ private struct OSOFinalEyesStage: View {
         // Figma x is intentionally not treated as an axis-aligned frame origin.
         static let placements = [
             FinalEyePlacement(
+                eye: .left,
                 irisGroupOrigin: CGPoint(x: 204.001, y: 88),
                 scleraScaleX: -1,
                 irisAssemblyOrigin: CGPoint(x: 96, y: 25)
             ),
             FinalEyePlacement(
+                eye: .right,
                 irisGroupOrigin: CGPoint(x: 925.001, y: 88),
                 scleraScaleX: 1,
                 irisAssemblyOrigin: CGPoint(x: 8.001221, y: 25)
@@ -224,6 +232,7 @@ private struct OSOFinalEyesStage: View {
     }
 
     private struct FinalEyePlacement {
+        let eye: OSOEyeSide
         let irisGroupOrigin: CGPoint
         let scleraScaleX: CGFloat
         let irisAssemblyOrigin: CGPoint
@@ -239,16 +248,19 @@ private struct OSOFinalEyesStage: View {
     let configuration: OSOEyeConfiguration
     let transitionProgress: CGFloat
     let blinkProgresses: [CGFloat]
+    let blinkPresentationPhase: OSOBlinkPresentationPhase
 
     init(
         configuration: OSOEyeConfiguration,
         transitionProgress: CGFloat,
         blinkProgresses: [CGFloat],
+        blinkPresentationPhase: OSOBlinkPresentationPhase,
         renderScale: CGFloat
     ) {
         self.configuration = configuration
         self.transitionProgress = transitionProgress
         self.blinkProgresses = blinkProgresses
+        self.blinkPresentationPhase = blinkPresentationPhase
 
         #if DEBUG
         assert(configuration.irisAssemblyOffsets.count == Layout.placements.count)
@@ -267,9 +279,11 @@ private struct OSOFinalEyesStage: View {
                 let irisOffset = configuration.irisAssemblyOffsets[index]
 
                 OSOFinalEyeCompositionView(
+                    eye: placement.eye,
                     configuration: configuration,
                     transitionProgress: transitionProgress,
                     blinkProgress: blinkProgresses[index],
+                    blinkPresentationPhase: blinkPresentationPhase,
                     scleraScaleX: placement.scleraScaleX,
                     pupilOffset: configuration.pupilOffsets[index],
                     pupilEllipseFrame: configuration.pupilEllipseFrames?[index]
@@ -297,9 +311,11 @@ private struct OSOFinalEyesStage: View {
 private struct OSOFinalEyeCompositionView: View {
     private static let scleraSize = CGSize(width: 578.203613, height: 564)
 
+    let eye: OSOEyeSide
     let configuration: OSOEyeConfiguration
     let transitionProgress: CGFloat
     let blinkProgress: CGFloat
+    let blinkPresentationPhase: OSOBlinkPresentationPhase
     let scleraScaleX: CGFloat
     let pupilOffset: CGSize
     let pupilEllipseFrame: CGRect
@@ -340,7 +356,11 @@ private struct OSOFinalEyeCompositionView: View {
                     )
             }
 
-            OSOBlinkOverlay(progress: blinkProgress)
+            OSOBlinkOverlay(
+                eye: eye,
+                progress: blinkProgress,
+                phase: blinkPresentationPhase
+            )
                 .frame(width: Self.scleraSize.width, height: Self.scleraSize.height)
                 .position(x: Self.scleraSize.width / 2, y: Self.scleraSize.height / 2)
         }
@@ -673,6 +693,7 @@ private struct OSOEyesCanvasView: View {
         ZStack(alignment: .topLeading) {
             ForEach(configuration.eyes.indices, id: \.self) { index in
                 OSOSingleEyeView(
+                    eye: index == 0 ? .left : .right,
                     placement: configuration.eyes[index],
                     configuration: configuration,
                     blinkProgress: blinkProgress
@@ -688,6 +709,7 @@ private struct OSOEyesCanvasView: View {
 }
 
 private struct OSOSingleEyeView: View {
+    let eye: OSOEyeSide
     let placement: OSOEyePlacement
     let configuration: OSOEyeConfiguration
     let blinkProgress: CGFloat
@@ -701,7 +723,11 @@ private struct OSOSingleEyeView: View {
             OSOIrisAssemblyView(configuration: configuration)
                 .figmaFrame(placement.irisAssembly)
 
-            OSOBlinkOverlay(progress: blinkProgress)
+            OSOBlinkOverlay(
+                eye: eye,
+                progress: blinkProgress,
+                phase: .generalClosing
+            )
                 .figmaFrame(placement.sclera)
         }
         .mask {
@@ -1002,28 +1028,22 @@ private struct OSOEmotionOverlayView: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            if progress > 0 {
-                ForEach(placements.indices, id: \.self) { index in
-                    let placement = placements[index]
+            ForEach(placements.indices, id: \.self) { index in
+                let placement = placements[index]
 
-                    if progress >= 1 {
-                        OSOEmotionOverlayShape(commands: placement.commands)
-                            .fill(.black)
-                            .mask {
-                                OSOEmotionScleraMask(eye: placement.eye)
-                            }
-                    } else {
-                        OSOEmotionOverlayShape(commands: placement.commands)
-                            .fill(.black)
-                            .offset(
-                                y: OSOEyelidMotionSpec.spec(for: placement.role)
-                                    .hiddenTranslationY * (1 - progress)
-                            )
-                            .mask {
-                                OSOEmotionScleraMask(eye: placement.eye)
-                            }
+                OSOEmotionOverlayShape(commands: placement.commands)
+                    .fill(.black)
+                    .offset(
+                        y: OSOEyelidMotionSpec.spec(for: placement.role)
+                            .hiddenTranslationY * (1 - progress)
+                    )
+                    .mask {
+                        OSOEmotionScleraMask(eye: placement.eye)
                     }
-                }
+                    // The overlay must exist before the animated progress update.
+                    // Otherwise SwiftUI's default insertion transition adds an
+                    // opacity fade on top of the physical translation.
+                    .transition(.identity)
             }
         }
         .allowsHitTesting(false)
@@ -1103,6 +1123,7 @@ private struct OSOPositiveBlinkCoverView: View {
     }
 
     let progress: CGFloat
+    let phase: OSOBlinkPresentationPhase
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -1110,7 +1131,11 @@ private struct OSOPositiveBlinkCoverView: View {
                 let origin = OSOEmotionScleraLayout.origin(for: Layout.eyes[index])
 
                 ZStack(alignment: .topLeading) {
-                    OSOBlinkOverlay(progress: progress)
+                    OSOBlinkOverlay(
+                        eye: Layout.eyes[index],
+                        progress: progress,
+                        phase: phase
+                    )
                         .frame(
                             width: OSOEmotionScleraLayout.size.width,
                             height: OSOEmotionScleraLayout.size.height
@@ -1422,18 +1447,44 @@ private struct OSOEmotionEyelidView: View {
 #endif
 
 private struct OSOBlinkOverlay: View {
+    let eye: OSOEyeSide
     let progress: CGFloat
+    let phase: OSOBlinkPresentationPhase
 
     var body: some View {
-        GeometryReader { proxy in
-            VStack(spacing: 0) {
-                Rectangle()
+        Group {
+            switch phase {
+            case .generalClosing, .generalOpening:
+                ZStack {
+                    OSOFigmaBlinkEyelidShape(
+                        eye: eye,
+                        layer: .upper,
+                        progress: progress,
+                        phase: phase
+                    )
                     .fill(.black)
-                    .frame(height: (proxy.size.height / 2) * progress)
-                Spacer(minLength: 0)
-                Rectangle()
+
+                    OSOFigmaBlinkEyelidShape(
+                        eye: eye,
+                        layer: .lower,
+                        progress: progress,
+                        phase: phase
+                    )
                     .fill(.black)
-                    .frame(height: (proxy.size.height / 2) * progress)
+                }
+
+            case .transition:
+                GeometryReader { proxy in
+                    VStack(spacing: 0) {
+                        Rectangle()
+                            .fill(.black)
+                            .frame(height: (proxy.size.height / 2) * progress)
+                        Spacer(minLength: 0)
+                        Rectangle()
+                            .fill(.black)
+                            .frame(height: (proxy.size.height / 2) * progress)
+                    }
+                }
             }
         }
         .allowsHitTesting(false)

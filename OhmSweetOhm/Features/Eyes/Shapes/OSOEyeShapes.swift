@@ -321,6 +321,182 @@ struct OSOHeartHighlightShape: Shape {
     }
 }
 
+enum OSOFigmaBlinkEyelidLayer: Sendable {
+    case upper
+    case lower
+}
+
+/// The four eyelid vectors from Figma node 2050:37309, flattened into each
+/// sclera's 578.203613 × 564 local coordinate space. The animation only changes
+/// the source node's Y translation; no opacity, rotation, or scale is introduced.
+struct OSOFigmaBlinkEyelidShape: Shape {
+    private static let scleraSize = CGSize(width: 578.203613, height: 564)
+
+    let eye: OSOEyeSide
+    let layer: OSOFigmaBlinkEyelidLayer
+    var progress: CGFloat
+    let phase: OSOBlinkPresentationPhase
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let clampedProgress = min(max(progress, 0), 1)
+        let motionY = interpolatedMotionY(progress: clampedProgress)
+        let point: (CGPoint) -> CGPoint = {
+            transformedPoint($0, motionY: motionY, in: rect)
+        }
+
+        var path = Path()
+        switch layer {
+        case .upper:
+            let geometry = upperGeometry
+            path.move(to: point(geometry.start))
+            path.addLine(to: point(geometry.topRight))
+            path.addLine(to: point(geometry.curveStart))
+            path.addCurve(
+                to: point(geometry.curveEnd),
+                control1: point(geometry.control1),
+                control2: point(geometry.control2)
+            )
+            path.addLine(to: point(geometry.start))
+
+        case .lower:
+            path.move(to: point(CGPoint(x: 0, y: 56.26653289794922)))
+            path.addCurve(
+                to: point(CGPoint(x: 789, y: 56.26653289794922)),
+                control1: point(CGPoint(x: 317.1665344238281, y: -15.886329650878906)),
+                control2: point(CGPoint(x: 490.63018798828125, y: -21.570701599121094))
+            )
+            path.addLine(to: point(CGPoint(x: 789, y: 369.26654052734375)))
+            path.addLine(to: point(CGPoint(x: 0, y: 369.26654052734375)))
+            path.addLine(to: point(CGPoint(x: 0, y: 56.26653289794922)))
+        }
+        path.closeSubpath()
+        return path
+    }
+
+    private func transformedPoint(
+        _ point: CGPoint,
+        motionY: CGFloat,
+        in rect: CGRect
+    ) -> CGPoint {
+        let transform = nodeTransform
+        let stagePoint = CGPoint(
+            x: (transform.a * point.x) + (transform.c * point.y) + transform.tx,
+            y: (transform.b * point.x) + (transform.d * point.y) + transform.ty + motionY
+        )
+        let localPoint = CGPoint(
+            x: stagePoint.x - scleraOrigin.x,
+            y: stagePoint.y - scleraOrigin.y
+        )
+        return CGPoint(
+            x: rect.minX + (localPoint.x * rect.width / Self.scleraSize.width),
+            y: rect.minY + (localPoint.y * rect.height / Self.scleraSize.height)
+        )
+    }
+
+    private var scleraOrigin: CGPoint {
+        eye == .left
+            ? CGPoint(x: 279, y: 258)
+            : CGPoint(x: 1063, y: 258)
+    }
+
+    private var nodeTransform: CGAffineTransform {
+        switch (eye, layer) {
+        case (.left, .upper):
+            CGAffineTransform(
+                a: 0.9546236991882324,
+                b: -0.29781466722488403,
+                c: 0.29781466722488403,
+                d: 0.9546236991882324,
+                tx: 35.3544921875,
+                ty: -54.6328125
+            )
+        case (.right, .upper):
+            CGAffineTransform(
+                a: -0.9729786515235901,
+                b: -0.23089516162872314,
+                c: -0.23089516162872314,
+                d: 0.9729786515235901,
+                tx: 1868.080078125,
+                ty: -171.86376953125
+            )
+        case (.left, .lower):
+            CGAffineTransform(
+                a: 0.993174135684967,
+                b: -0.11664111167192459,
+                c: 0.11664111167192459,
+                d: 0.993174135684967,
+                tx: 152.1572265625,
+                ty: 872.02978515625
+            )
+        case (.right, .lower):
+            CGAffineTransform(
+                a: 0.9895235300064087,
+                b: 0.1443718522787094,
+                c: -0.1443718522787094,
+                d: 0.9895235300064087,
+                tx: 1012.7890625,
+                ty: 780
+            )
+        }
+    }
+
+    private var upperGeometry: UpperGeometry {
+        if eye == .left {
+            UpperGeometry(
+                start: CGPoint(x: 44.671810150146484, y: 0),
+                topRight: CGPoint(x: 793.6718139648438, y: 0),
+                curveStart: CGPoint(x: 749, y: 459.1935729980469),
+                control1: CGPoint(x: 466.4306640625, y: 381.3851013183594),
+                control2: CGPoint(x: 301.4209289550781, y: 389.3441925048828),
+                curveEnd: CGPoint(x: 0, y: 459.1935729980469)
+            )
+        } else {
+            UpperGeometry(
+                start: CGPoint(x: 48.48841857910156, y: 0),
+                topRight: CGPoint(x: 797.4884033203125, y: 0),
+                curveStart: CGPoint(x: 749, y: 520.3253784179688),
+                control1: CGPoint(x: 466.4306640625, y: 442.51690673828125),
+                control2: CGPoint(x: 301.4209289550781, y: 450.4759979248047),
+                curveEnd: CGPoint(x: 0, y: 520.3253784179688)
+            )
+        }
+    }
+
+    private func interpolatedMotionY(progress: CGFloat) -> CGFloat {
+        let maximum = layer == .upper
+            ? CGFloat(388.9999084472656)
+            : CGFloat(-230.99989318847656)
+        let open: CGFloat
+
+        switch phase {
+        case .generalClosing:
+            open = 0
+        case .generalOpening:
+            open = layer == .upper
+                ? -76.00017547607422
+                : 42.00011444091797
+        case .transition:
+            open = 0
+        }
+
+        return open + ((maximum - open) * progress)
+    }
+
+    private struct UpperGeometry {
+        let start: CGPoint
+        let topRight: CGPoint
+        let curveStart: CGPoint
+        let control1: CGPoint
+        let control2: CGPoint
+        let curveEnd: CGPoint
+    }
+}
+
 private func sourceTransform(from sourceSize: CGSize, to rect: CGRect) -> CGAffineTransform {
     CGAffineTransform(
         a: rect.width / sourceSize.width,
