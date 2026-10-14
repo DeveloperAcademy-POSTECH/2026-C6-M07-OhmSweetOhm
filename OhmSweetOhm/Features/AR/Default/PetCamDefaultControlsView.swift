@@ -5,12 +5,17 @@ struct PetCamDefaultControlsView: View {
 
     let microphoneState: PetCamMicrophoneState
     let transcript: String
+    let isHandTrainingActive: Bool
     let onHomeTapped: () -> Void
     let onTrainingTapped: () -> Void
     let onHelpTapped: () -> Void
     let onBeginPushToTalk: () -> Void
     let onEndPushToTalk: () -> Void
     let onSnackDropped: (CGPoint?) -> Bool
+    let onSnackDragChanged: (CGPoint?) -> Void
+    let isSnackAvailable: Bool
+    let isMicrophoneAvailable: Bool
+    let onSnackSelected: (PetCamSnack) -> Void
 
     var body: some View {
         VStack {
@@ -22,32 +27,42 @@ struct PetCamDefaultControlsView: View {
                         action: onHomeTapped
                     )
 
-                    PetCamCircularControlButton(
-                        systemName: "pawprint.fill",
-                        accessibilityLabel: "양파카 훈련 메뉴",
-                        action: onTrainingTapped
-                    )
+                    if !isHandTrainingActive {
+                        PetCamCircularControlButton(
+                            systemName: "pawprint.fill",
+                            accessibilityLabel: "양파카 훈련 메뉴",
+                            action: onTrainingTapped
+                        )
+                    }
                 }
 
                 Spacer()
 
-                PetCamCircularControlButton(
-                    systemName: "questionmark",
-                    accessibilityLabel: "AR 도움말",
-                    action: onHelpTapped
-                )
+                if !isHandTrainingActive {
+                    PetCamCircularControlButton(
+                        systemName: "questionmark",
+                        accessibilityLabel: "AR 도움말",
+                        action: onHelpTapped
+                    )
+                }
             }
 
             Spacer()
 
-            PetCamBottomControlsView(
-                selectedSnack: $selectedSnack,
-                microphoneState: microphoneState,
-                transcript: transcript,
-                onBeginPushToTalk: onBeginPushToTalk,
-                onEndPushToTalk: onEndPushToTalk,
-                onSnackDropped: onSnackDropped
-            )
+            if !isHandTrainingActive {
+                PetCamBottomControlsView(
+                    selectedSnack: $selectedSnack,
+                    microphoneState: microphoneState,
+                    transcript: transcript,
+                    onBeginPushToTalk: onBeginPushToTalk,
+                    onEndPushToTalk: onEndPushToTalk,
+                    onSnackDropped: onSnackDropped,
+                    onSnackDragChanged: onSnackDragChanged,
+                    isSnackAvailable: isSnackAvailable,
+                    isMicrophoneAvailable: isMicrophoneAvailable,
+                    onSnackSelected: onSnackSelected
+                )
+            }
         }
         .padding(.horizontal, 20)
         .padding(.top, 16)

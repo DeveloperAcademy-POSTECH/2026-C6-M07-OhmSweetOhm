@@ -5,6 +5,9 @@ enum OSOHomeDesignTokens {
     static let topMenuButtonSize: CGFloat = 52
     static let topMenuButtonSpacing: CGFloat = 12
     static let topMenuTopPadding: CGFloat = 12
+    static let scrollHintBottomPadding: CGFloat = 24
+    static let scrollHintIconTravel: CGFloat = 5
+    static let scrollHintNudgeDistance: CGFloat = 72
     static let guideOverlayOpacity: Double = 0.70
     static let guideBookWidth: CGFloat = 336
     static let guideBookHeight: CGFloat = 528

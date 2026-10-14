@@ -12,6 +12,10 @@ struct PetCamView: View {
     @StateObject private var walkViewModel = PetCamWalkViewModel()
     @State private var sheepOffscreenDirection: CGPoint?
     @State private var sheepFaceScreenPoint: CGPoint?
+    @State private var snackDragScreenPoint: CGPoint?
+    @State private var trainingSnackPokeEventID = 0
+    @State private var trainingSnackPokeFeedback = UIImpactFeedbackGenerator(style: .medium)
+    @State private var everydayHandInvitationRequestID = 0
 
     var body: some View {
         ZStack {
@@ -31,18 +35,31 @@ struct PetCamView: View {
                 discoveredMaterial: walkViewModel.latestDiscoveredMaterial,
                 discoveryEventID: walkViewModel.discoveryEventID,
                 walkSnackFeedEventID: walkViewModel.snackFeedEventID,
-                isTrainingMenuPresented: defaultARViewModel.isTrainingMenuPresented
-                    || defaultARViewModel.isHandTrainingIntroPresented,
+                isTrainingMenuPresented: defaultARViewModel.isTrainingMenuPresented,
+                isHandCommandTrainingActive: defaultARViewModel.handCommandTrainingStage != .idle,
+                handCommandRequestID: defaultARViewModel.handCommandRequestID,
+                trainingClapEventID: defaultARViewModel.trainingClapEventID,
                 isHandTrainingActive: defaultARViewModel.handTrainingPhase.isActive,
                 isHandTrackingEnabled: defaultARViewModel.handTrainingPhase.detectsHand,
                 isPettingDetectionEnabled: !walkViewModel.isActive
+                    && walkViewModel.result == nil
                     && defaultARViewModel.isARSpaceReady
                     && !defaultARViewModel.onboardingStep.isActive
                     && !defaultARViewModel.isTrainingMenuPresented
-                    && !defaultARViewModel.handTrainingPhase.isActive,
+                    && !defaultARViewModel.handTrainingPhase.isActive
+                    && defaultARViewModel.handCommandTrainingStage == .idle
+                    && !audioViewModel.isPushToTalkPressed
+                    && audioViewModel.microphoneState != .analyzing,
                 handTrainingRequestID: defaultARViewModel.handTrainingRequestID,
+                handTrainingApproachRequestID: defaultARViewModel.handTrainingApproachRequestID,
                 handHighFiveRequestID: defaultARViewModel.handHighFiveRequestID,
+                handTrainingSkill: defaultARViewModel.handTrainingSkill,
+                handTrainingRound: defaultARViewModel.handTrainingRound,
+                handTrainingHintLevel: defaultARViewModel.handTrainingHintLevel,
+                isHandGestureLearned: false,
+                everydayHandInvitationRequestID: everydayHandInvitationRequestID,
                 handTrackingPoint: defaultARViewModel.handTrackingPoint,
+                snackDragScreenPoint: snackDragScreenPoint,
                 onSpaceReady: defaultARViewModel.arSpaceDidBecomeReady,
                 onTrainingActionTapped: handleTrainingAction,
                 onTrainingMenuDismissRequested: defaultARViewModel.dismissTrainingMenu,
@@ -53,6 +70,8 @@ struct PetCamView: View {
                     sheepFaceScreenPoint = point
                 },
                 onPettingDetected: handlePettingDetected,
+                onCallFallDetected: audioViewModel.playCallFallWhimperSound,
+                onCallFallStateChanged: defaultARViewModel.callFallStateChanged,
                 onSearchingMotionChanged: { isSearching in
                     if isSearching {
                         audioViewModel.startSearchingSound()
@@ -60,8 +79,21 @@ struct PetCamView: View {
                         audioViewModel.stopSearchingSound()
                     }
                 },
+                onSnackLove: audioViewModel.playSnackLoveSound,
+                onTrainingClap: audioViewModel.playTrainingClapSound,
+                onTrainingSnackPoked: {
+                    guard defaultARViewModel.handCommandTrainingStage == .waitingForCommand,
+                          snackDragScreenPoint != nil else { return }
+                    trainingSnackPokeFeedback.impactOccurred(intensity: 0.8)
+                    trainingSnackPokeFeedback.prepare()
+                    trainingSnackPokeEventID &+= 1
+                },
                 onHandPresenceChanged: defaultARViewModel.handPresenceChanged,
-                onHandGestureCompleted: defaultARViewModel.completeHandTraining
+                onHandSniffStarted: audioViewModel.playHandSniffSound,
+                onHandGestureCompleted: defaultARViewModel.completeHandTraining,
+                onHandPawRetracted: defaultARViewModel.handPawWasRetracted,
+                onHandTrainingApproachCompleted: defaultARViewModel.handTrainingApproachDidComplete,
+                onEverydayHandContact: handleEverydayHandContact
             )
             .ignoresSafeArea()
 
@@ -72,8 +104,10 @@ struct PetCamView: View {
             PetCamListeningGradientView(
                 isActive: audioViewModel.isPushToTalkPressed
             )
+            .ignoresSafeArea()
 
-            if let sheepOffscreenDirection {
+            if let sheepOffscreenDirection,
+               defaultARViewModel.handCommandTrainingStage != .intro {
                 PetCamSheepDirectionHint(direction: sheepOffscreenDirection)
                     .transition(.scale(scale: 0.72).combined(with: .opacity))
                     .zIndex(35)
@@ -92,8 +126,10 @@ struct PetCamView: View {
                     viewModel: defaultARViewModel,
                     audioViewModel: audioViewModel,
                     sheepFaceScreenPoint: sheepFaceScreenPoint,
+                    trainingSnackPokeEventID: trainingSnackPokeEventID,
                     onHomeTapped: onHomeTapped,
-                    onStartWalk: walkViewModel.start
+                    onStartWalk: walkViewModel.start,
+                    onSnackDragChanged: handleSnackDragChanged
                 )
                 .transition(.opacity)
             }
@@ -102,7 +138,7 @@ struct PetCamView: View {
                 PetCamWalkResultOverlay(
                     result: result,
                     onOpenGalleryTapped: openGallery,
-                    onReturnToARTapped: walkViewModel.dismissResult
+                    onReturnToARTapped: returnFromWalkResult
                 )
                 .transition(.opacity)
                 .zIndex(40)
@@ -120,12 +156,35 @@ struct PetCamView: View {
             value: walkViewModel.result
         )
         .onChange(of: defaultARViewModel.handTrainingPhase) { _, phase in
-            guard phase == .success else { return }
-            UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 1)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
+            switch phase {
+            case .observing:
+                defaultARViewModel.scheduleHintBook(
+                    .teachPaw,
+                    after: 0.5,
+                    duration: 3.5
+                )
+            case .success:
+                defaultARViewModel.presentHintBook(.rewardSuccess, duration: 2)
+                UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 1)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                }
+                AudioServicesPlaySystemSound(1104)
+            case .mastered:
+                defaultARViewModel.presentHintBook(
+                    .pawTrainingCompleted,
+                    duration: 3
+                )
+            case .idle:
+                defaultARViewModel.hideHintBook()
+            case .offering, .tracking, .pawOffered:
+                break
             }
-            AudioServicesPlaySystemSound(1104)
+        }
+        .onChange(of: defaultARViewModel.handTrainingHintLevel) { _, level in
+            guard level == 1,
+                  defaultARViewModel.handTrainingPhase == .offering else { return }
+            defaultARViewModel.presentHintBook(.showHand, duration: 4)
         }
         .onChange(of: walkViewModel.isActive) { _, isActive in
             audioViewModel.setWalkTriggerEnabled(!isActive)
@@ -150,6 +209,16 @@ struct PetCamView: View {
         }
     }
 
+    private func handleSnackDragChanged(_ point: CGPoint?) {
+        if point != nil, snackDragScreenPoint == nil {
+            audioViewModel.playSnackAnticipationSound()
+            if defaultARViewModel.handCommandTrainingStage == .waitingForCommand {
+                trainingSnackPokeFeedback.prepare()
+            }
+        }
+        snackDragScreenPoint = point
+    }
+
     private func openGallery() {
         walkViewModel.dismissResult()
         onGalleryTapped()
@@ -160,20 +229,32 @@ struct PetCamView: View {
 
         switch action {
         case .callName:
-            audioViewModel.playYampacaResponseSound()
+            audioViewModel.playYampacaCallApproachSound()
             defaultARViewModel.yampacaWasCalled()
         case .walk:
             defaultARViewModel.presentWalkConfirmation()
         case .extendHand:
-            defaultARViewModel.presentHandTrainingIntro()
+            defaultARViewModel.startHandCommandTraining()
         case .wink, .turnAround:
-            break
+            defaultARViewModel.presentUnavailableTrainingHint()
         }
     }
 
     private func handlePettingDetected() {
         audioViewModel.playPettingHappinessSound()
         UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+
+    private func handleEverydayHandContact() {
+        audioViewModel.playPettingHappinessSound()
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+
+    private func returnFromWalkResult() {
+        walkViewModel.dismissResult()
+        if defaultARViewModel.hasLearnedHandGesture {
+            everydayHandInvitationRequestID &+= 1
+        }
     }
 
 }

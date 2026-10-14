@@ -1,16 +1,31 @@
 import SwiftUI
+import UIKit
 
 struct OSOHomeView: View {
+    @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
     @EnvironmentObject private var deviceConnectionManager: OSODeviceConnectionManager
     @EnvironmentObject private var emotionPresentationController: OSOEmotionPresentationController
+
     @StateObject private var viewModel = OSOHomeViewModel()
+
     @State private var isGuideBookPresented = false
     @State private var isSettingsPresented = false
     @State private var homeScrollOffsetX: CGFloat = 0
+
+    // MARK: - Home Scroll Hint
+    @State private var homeScrollView: UIScrollView?
+    @State private var isScrollHintVisible = false
+    @State private var scrollHintIconOffset: CGFloat = 0
+    @State private var hasDiscoveredHorizontalScrollThisVisit = false
+
+    // MARK: - Eye Control
     @State private var isEyeControlPresented = false
+
 #if DEBUG
     @State private var isEyeValidationPresented = false
 #endif
+
+    // MARK: - Body
     var body: some View {
         ZStack {
             GeometryReader { geometry in
@@ -34,6 +49,14 @@ struct OSOHomeView: View {
 
             homeHUD
 
+            // 홈 가로 스크롤 안내
+            if isScrollHintVisible {
+                homeScrollHint
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .zIndex(5)
+            }
+
+            // 눈 제어 화면 진입 버튼
             productionEyeButton
 
 #if DEBUG
@@ -69,13 +92,23 @@ struct OSOHomeView: View {
             OSOEmotionValidationView()
         }
 #endif
+        .task {
+            hasDiscoveredHorizontalScrollThisVisit = false
+            isScrollHintVisible = false
+            scrollHintIconOffset = 0
+
+            await presentScrollHintIfNeeded()
+        }
     }
 
+    // MARK: - Eye Control Button
     private var productionEyeButton: some View {
         VStack {
             Spacer()
+
             HStack {
                 Spacer()
+
                 Button {
                     isEyeControlPresented = true
                 } label: {
@@ -84,8 +117,15 @@ struct OSOHomeView: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 16)
                         .frame(height: 44)
-                        .background(Color.black.opacity(0.72), in: Capsule())
-                        .shadow(color: .black.opacity(0.22), radius: 6, y: 3)
+                        .background(
+                            Color.black.opacity(0.72),
+                            in: Capsule()
+                        )
+                        .shadow(
+                            color: .black.opacity(0.22),
+                            radius: 6,
+                            y: 3
+                        )
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("AI Pet 눈 열기")
@@ -95,8 +135,8 @@ struct OSOHomeView: View {
         .safeAreaPadding(.bottom, 18)
         .zIndex(20)
     }
-    
 
+    // MARK: - Scrolling World
     private func scrollingWorld(
         worldSize: CGSize,
         viewportSize: CGSize
@@ -112,19 +152,152 @@ struct OSOHomeView: View {
                 onEnterARMode: viewModel.enterARMode,
                 onEnterGallery: viewModel.enterGallery
             )
+            .background(
+                HorizontalScrollBounceDisabler { scrollView in
+                    if homeScrollView !== scrollView {
+                        homeScrollView = scrollView
+                    }
+                }
+            )
         }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 3)
+                .onChanged { _ in
+                    discoverHorizontalScroll()
+                }
+        )
         .onScrollGeometryChange(for: CGFloat.self) { geometry in
-            max(0, geometry.contentOffset.x + geometry.contentInsets.leading)
+            max(
+                0,
+                geometry.contentOffset.x
+                    + geometry.contentInsets.leading
+            )
         } action: { _, newOffset in
             homeScrollOffsetX = newOffset
         }
     }
 
+    // MARK: - Home Scroll Hint
+    private var homeScrollHint: some View {
+        VStack {
+            Spacer()
+
+            OSOHintBookView(
+                systemImage: "arrow.left.and.right",
+                message: "옆으로 밀어 공간을 둘러보세요",
+                symbolOffsetX: scrollHintIconOffset
+            )
+            .shadow(
+                color: .black.opacity(0.22),
+                radius: 8,
+                y: 4
+            )
+            .accessibilityLabel(
+                "좌우로 쓸어 공간을 둘러볼 수 있습니다"
+            )
+            .safeAreaPadding(
+                .bottom,
+                scrollHintBottomPadding
+            )
+        }
+        .allowsHitTesting(false)
+    }
+
+    // MARK: - Scroll Hint Presentation
+    @MainActor
+    private func presentScrollHintIfNeeded() async {
+        guard !hasDiscoveredHorizontalScrollThisVisit else {
+            return
+        }
+
+        try? await Task.sleep(for: .milliseconds(700))
+
+        guard !Task.isCancelled,
+              !hasDiscoveredHorizontalScrollThisVisit else {
+            return
+        }
+
+        withAnimation(.easeOut(duration: 0.25)) {
+            isScrollHintVisible = true
+        }
+
+        if !accessibilityReduceMotion {
+            withAnimation(
+                .easeInOut(duration: 0.7)
+                    .repeatForever(autoreverses: true)
+            ) {
+                scrollHintIconOffset =
+                    OSOHomeDesignTokens.scrollHintIconTravel
+            }
+
+            if let homeScrollView {
+                homeScrollView.setContentOffset(
+                    CGPoint(
+                        x: OSOHomeDesignTokens.scrollHintNudgeDistance,
+                        y: homeScrollView.contentOffset.y
+                    ),
+                    animated: true
+                )
+
+                try? await Task.sleep(for: .milliseconds(600))
+
+                guard !Task.isCancelled,
+                      !hasDiscoveredHorizontalScrollThisVisit else {
+                    return
+                }
+
+                homeScrollView.setContentOffset(
+                    CGPoint(
+                        x: 0,
+                        y: homeScrollView.contentOffset.y
+                    ),
+                    animated: true
+                )
+
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+        }
+
+        try? await Task.sleep(for: .seconds(3))
+
+        guard !Task.isCancelled,
+              !hasDiscoveredHorizontalScrollThisVisit else {
+            return
+        }
+
+        withAnimation(.easeIn(duration: 0.25)) {
+            isScrollHintVisible = false
+        }
+    }
+
+    // MARK: - Scroll Discovery
+    private func discoverHorizontalScroll() {
+        guard !hasDiscoveredHorizontalScrollThisVisit else {
+            return
+        }
+
+        hasDiscoveredHorizontalScrollThisVisit = true
+
+        withAnimation(.easeIn(duration: 0.2)) {
+            isScrollHintVisible = false
+        }
+    }
+
+    private var scrollHintBottomPadding: CGFloat {
+#if DEBUG
+        84
+#else
+        OSOHomeDesignTokens.scrollHintBottomPadding
+#endif
+    }
+
+    // MARK: - Home HUD
     @ViewBuilder
     private var homeHUD: some View {
         VStack {
             HStack {
                 Spacer()
+
                 OSOHomeTopMenuView(
                     onBookTapped: {
                         withAnimation(.easeInOut(duration: 0.2)) {
@@ -136,25 +309,36 @@ struct OSOHomeView: View {
                     }
                 )
             }
+
             Spacer()
         }
-        .safeAreaPadding(.top, OSOHomeDesignTokens.topMenuTopPadding)
-        .padding(.trailing, OSOHomeDesignTokens.hudEdgePadding)
+        .safeAreaPadding(
+            .top,
+            OSOHomeDesignTokens.topMenuTopPadding
+        )
+        .padding(
+            .trailing,
+            OSOHomeDesignTokens.hudEdgePadding
+        )
     }
 
+    // MARK: - ESP32 Debug Controls
 #if DEBUG
     private var esp32DebugButton: some View {
         VStack {
             Spacer()
 
             HStack {
-                Button(action: deviceConnectionManager.toggleConnection) {
+                Button(
+                    action: deviceConnectionManager.toggleConnection
+                ) {
                     HStack(spacing: 8) {
                         Image(
                             systemName: deviceConnectionManager.state.isReady
                                 ? "antenna.radiowaves.left.and.right.circle.fill"
                                 : "antenna.radiowaves.left.and.right"
                         )
+
                         Text(deviceConnectionManager.state.buttonTitle)
                             .lineLimit(1)
                     }
@@ -168,15 +352,26 @@ struct OSOHomeView: View {
                             : Color.black.opacity(0.72),
                         in: Capsule()
                     )
-                    .shadow(color: .black.opacity(0.22), radius: 6, y: 3)
+                    .shadow(
+                        color: .black.opacity(0.22),
+                        radius: 6,
+                        y: 3
+                    )
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(deviceConnectionManager.state.buttonTitle)
+                .accessibilityLabel(
+                    deviceConnectionManager.state.buttonTitle
+                )
 
+                // 감정 테스트 메뉴
                 Menu {
-                    ForEach(OSOEmotion.allCases, id: \.rawValue) { emotion in
+                    ForEach(
+                        OSOEmotion.allCases,
+                        id: \.rawValue
+                    ) { emotion in
                         Button(emotionTitle(emotion)) {
-                            emotionPresentationController.presentEmotion(emotion)
+                            emotionPresentationController
+                                .presentEmotion(emotion)
                         }
                     }
                 } label: {
@@ -184,11 +379,19 @@ struct OSOHomeView: View {
                         .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(.white)
                         .frame(width: 44, height: 44)
-                        .background(Color.black.opacity(0.72), in: Circle())
-                        .shadow(color: .black.opacity(0.22), radius: 6, y: 3)
+                        .background(
+                            Color.black.opacity(0.72),
+                            in: Circle()
+                        )
+                        .shadow(
+                            color: .black.opacity(0.22),
+                            radius: 6,
+                            y: 3
+                        )
                 }
                 .accessibilityLabel("Emotion 실행")
 
+                // 눈 감정 검증 화면
                 Button {
                     isEyeValidationPresented = true
                 } label: {
@@ -196,8 +399,15 @@ struct OSOHomeView: View {
                         .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(.white)
                         .frame(width: 44, height: 44)
-                        .background(Color.black.opacity(0.72), in: Circle())
-                        .shadow(color: .black.opacity(0.22), radius: 6, y: 3)
+                        .background(
+                            Color.black.opacity(0.72),
+                            in: Circle()
+                        )
+                        .shadow(
+                            color: .black.opacity(0.22),
+                            radius: 6,
+                            y: 3
+                        )
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("눈 감정 검증 열기")
@@ -210,22 +420,37 @@ struct OSOHomeView: View {
         .zIndex(20)
     }
 
-    private func emotionTitle(_ emotion: OSOEmotion) -> String {
+    // MARK: - Emotion Title
+    private func emotionTitle(
+        _ emotion: OSOEmotion
+    ) -> String {
         switch emotion {
-        case .idle: "Idle"
-        case .greeting: "Greeting"
-        case .happy: "Happy"
-        case .surprised: "Surprised"
-        case .questioned: "Questioned"
-        case .disappointed: "Disappointed"
-        case .angry: "Angry"
+        case .idle:
+            "Idle"
+        case .greeting:
+            "Greeting"
+        case .happy:
+            "Happy"
+        case .surprised:
+            "Surprised"
+        case .questioned:
+            "Questioned"
+        case .disappointed:
+            "Disappointed"
+        case .angry:
+            "Angry"
         }
     }
 #endif
 }
 
+// MARK: - Preview
 #Preview {
     OSOHomeView()
-        .environmentObject(OSODeviceConnectionManager())
-        .environmentObject(OSOEmotionPresentationController())
+        .environmentObject(
+            OSODeviceConnectionManager()
+        )
+        .environmentObject(
+            OSOEmotionPresentationController()
+        )
 }

@@ -4,6 +4,7 @@ import UIKit
 struct PetCamSnackIcon: View {
     let assetName: String
     let isSelected: Bool
+    var showsBackground = true
 
     var body: some View {
         Image(assetName)
@@ -11,7 +12,10 @@ struct PetCamSnackIcon: View {
             .scaledToFit()
             .frame(width: 48, height: 48)
             .frame(width: 74, height: 74)
-            .background(OSOColors.Background.icon, in: Circle())
+            .background(
+                showsBackground ? OSOColors.Background.icon : Color.clear,
+                in: Circle()
+            )
             .overlay {
                 Circle()
                     .stroke(
@@ -20,14 +24,8 @@ struct PetCamSnackIcon: View {
                             : .white.opacity(0.9),
                         lineWidth: isSelected ? 3 : 1.5
                     )
+                    .opacity(showsBackground ? 1 : 0)
             }
-            .shadow(
-                color: OSOColors.Orange.main.opacity(
-                    isSelected ? 0.58 : 0.30
-                ),
-                radius: isSelected ? 20 : 14,
-                y: 5
-            )
     }
 }
 
@@ -35,6 +33,9 @@ struct PetCamSnackButton: View {
     @Binding var selectedSnack: PetCamSnack
     @Binding var isInteractionActive: Bool
     let onSnackDropped: (CGPoint?) -> Bool
+    var onSnackDragChanged: (CGPoint?) -> Void = { _ in }
+    var onSnackTapped: (() -> Void)? = nil
+    var onSnackSelected: ((PetCamSnack) -> Void)? = nil
 
     @State private var isMenuPresented = false
     @State private var isDispensing = false
@@ -59,11 +60,6 @@ struct PetCamSnackButton: View {
                     .resizable()
                     .scaledToFit()
                     .frame(width: 82, height: 82)
-                    .shadow(
-                        color: OSOColors.Orange.main.opacity(0.55),
-                        radius: 15,
-                        y: 7
-                    )
                     .scaleEffect(flightProgress ? 1.45 : 0.9)
                     .offset(
                         x: flightOffset.width,
@@ -91,9 +87,10 @@ struct PetCamSnackButton: View {
     private var mainSnackButton: some View {
         PetCamSnackIcon(
             assetName: selectedSnack.assetName,
-            isSelected: isMenuPresented
+            isSelected: isMenuPresented,
+            showsBackground: !isDragging
         )
-        .opacity(isDispensing ? 0.2 : 1)
+        .opacity(isDispensing ? 0 : 1)
         .scaleEffect(isDragging ? 1.06 : 1)
         .offset(dragOffset)
         .frame(width: 90, height: 90)
@@ -136,8 +133,10 @@ struct PetCamSnackButton: View {
                 isDragging = true
                 isInteractionActive = true
                 dragOffset = value.translation
+                onSnackDragChanged(value.location)
             }
             .onEnded { value in
+                onSnackDragChanged(nil)
                 guard !isMenuPresented, !isDispensing else {
                     resetDrag()
                     return
@@ -149,6 +148,9 @@ struct PetCamSnackButton: View {
                 )
 
                 guard isDragging, distance >= 8 else {
+                    if distance < 8, !isDragging {
+                        onSnackTapped?()
+                    }
                     resetDrag()
                     return
                 }
@@ -204,6 +206,7 @@ struct PetCamSnackButton: View {
     private func selectSnack(_ snack: PetCamSnack) {
         selectedSnack = snack
         closeSnackMenu()
+        onSnackSelected?(snack)
     }
 
     private func closeSnackMenu() {
@@ -214,6 +217,7 @@ struct PetCamSnackButton: View {
     }
 
     private func resetDrag() {
+        onSnackDragChanged(nil)
         withAnimation(.spring(response: 0.3, dampingFraction: 0.78)) {
             dragOffset = .zero
             isDragging = false

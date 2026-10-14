@@ -3,23 +3,6 @@ import CoreGraphics
 import Foundation
 import SwiftData
 
-enum PetCamHandTrainingPhase: Equatable {
-    case idle
-    case offering
-    case silhouette
-    case explicitGuide
-    case tracking
-    case success
-
-    var isActive: Bool { self != .idle }
-    var detectsHand: Bool {
-        switch self {
-        case .offering, .silhouette, .explicitGuide, .tracking: true
-        case .idle, .success: false
-        }
-    }
-}
-
 @MainActor
 final class PetCamDefaultARViewModel: ObservableObject {
     @Published var selectedSnack = PetCamSnack.carrot
@@ -33,18 +16,38 @@ final class PetCamDefaultARViewModel: ObservableObject {
     @Published private(set) var isSheepEating = false
     @Published private(set) var sheepCallRequestID = 0
     @Published private(set) var isTrainingMenuPresented = false
-    @Published private(set) var isHandTrainingIntroPresented = false
+    @Published private(set) var handCommandTrainingStage = PetCamHandCommandTrainingStage.idle
+    @Published private(set) var handTrainingSnackPoint: CGPoint?
+    @Published private(set) var handCommandRequestID = 0
+    @Published private(set) var trainingClapEventID = 0
     @Published private(set) var handTrainingPhase = PetCamHandTrainingPhase.idle
+    @Published private(set) var handTrainingHintLevel = 0
+    @Published private(set) var handTrainingRound = 0
     @Published private(set) var handTrackingPoint: CGPoint?
     @Published private(set) var handTrainingRequestID = 0
+    @Published private(set) var handTrainingApproachRequestID = 0
     @Published private(set) var handHighFiveRequestID = 0
     @Published private(set) var monthlyHandTrainingCount = 0
+    @Published private(set) var handTrainingSkill = min(
+        UserDefaults.standard.integer(forKey: "handTrainingSkill"),
+        5
+    )
+    @Published private(set) var hasLearnedHandGesture = UserDefaults.standard.bool(
+        forKey: "hasLearnedHandGesture"
+    )
+    @Published private(set) var hintBook: OSOHintBookKind?
 
     private var greetingTask: Task<Void, Never>?
     private var eatingTask: Task<Void, Never>?
-    private var handHintTask: Task<Void, Never>?
     private var handTrainingFinishTask: Task<Void, Never>?
-    private var handHintLevel = 0
+    private var handTrainingHintTask: Task<Void, Never>?
+    private var handTrainingStartTask: Task<Void, Never>?
+    private var handCommandTrainingTask: Task<Void, Never>?
+    private var hintBookTask: Task<Void, Never>?
+    private var mustReleaseHandBeforeNextRound = false
+    private var previousContactHandPoint: CGPoint?
+    private var isHandTrainingApproaching = false
+    @Published private(set) var isWaitingForCallFallRescue = false
     private var modelContext: ModelContext?
 
     func arSpaceDidBecomeReady() {
@@ -91,12 +94,16 @@ final class PetCamDefaultARViewModel: ObservableObject {
         sheepCallRequestID &+= 1
 
         greetingTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(1.8))
+            try? await Task.sleep(for: .seconds(isOnboardingCall ? 1.0 : 5.6))
             guard !Task.isCancelled else { return }
             self?.isSheepWalking = false
 
             try? await Task.sleep(for: .seconds(2.2))
             guard !Task.isCancelled else { return }
+            while self?.isWaitingForCallFallRescue == true {
+                try? await Task.sleep(for: .milliseconds(200))
+                guard !Task.isCancelled else { return }
+            }
             self?.isSheepCloseUp = false
 
             guard isOnboardingCall else { return }
@@ -106,6 +113,13 @@ final class PetCamDefaultARViewModel: ObservableObject {
                 self?.onboardingStep = .snackDrag
             }
         }
+    }
+
+    func callFallStateChanged(_ isWaitingForRescue: Bool) {
+        if isWaitingForCallFallRescue && !isWaitingForRescue {
+            isSheepWalking = false
+        }
+        isWaitingForCallFallRescue = isWaitingForRescue
     }
 
     func finishSnackDragGuide() {
@@ -135,6 +149,7 @@ final class PetCamDefaultARViewModel: ObservableObject {
 
     func presentGuidebook() {
         isTrainingMenuPresented = false
+        hideHintBook()
         isGuidebookPresented = true
     }
 
@@ -145,6 +160,7 @@ final class PetCamDefaultARViewModel: ObservableObject {
     func presentWalkConfirmation() {
         isTrainingMenuPresented = false
         guard !isWalkConfirmationPresented else { return }
+        hideHintBook()
         isWalkConfirmationPresented = true
     }
 
@@ -153,10 +169,14 @@ final class PetCamDefaultARViewModel: ObservableObject {
     }
 
     func toggleTrainingMenu() {
+        guard !isHandTrainingApproaching else { return }
+        hideHintBook()
+        if handCommandTrainingStage != .idle {
+            cancelHandCommandTraining()
+        }
         if handTrainingPhase.isActive {
             cancelHandTraining()
         }
-        isHandTrainingIntroPresented = false
         isTrainingMenuPresented.toggle()
     }
 
@@ -164,90 +184,276 @@ final class PetCamDefaultARViewModel: ObservableObject {
         isTrainingMenuPresented = false
     }
 
-    func presentHandTrainingIntro() {
+    func startHandCommandTraining() {
+        refreshMonthlyHandTrainingCount()
+        if handTrainingPhase.isActive {
+            cancelHandTraining()
+        }
+        handCommandTrainingTask?.cancel()
+        isTrainingMenuPresented = false
+        handTrainingSnackPoint = nil
+        hideHintBook()
+        handCommandTrainingStage = .intro
+    }
+
+    func beginHandCommandTutorial() {
+        guard handCommandTrainingStage == .intro else { return }
+        handCommandTrainingStage = .waitingForSnack
+        scheduleHintBook(.teachPaw, after: 0.8, duration: 4)
+    }
+
+    func updateHandTrainingSnackDrag(at point: CGPoint) {
+        guard handCommandTrainingStage == .waitingForSnack
+                || handCommandTrainingStage == .waitingForCommand else { return }
+        handTrainingSnackPoint = point
+        handCommandTrainingStage = .waitingForCommand
+        presentHintBook(.askForPaw, duration: 4)
+    }
+
+    func endHandTrainingSnackDrag() {
+        guard handCommandTrainingStage == .waitingForCommand else { return }
+        handCommandTrainingTask?.cancel()
+        handCommandTrainingTask = Task { @MainActor [weak self] in
+            // 음성 인식의 마지막 결과가 손을 놓은 직후 도착할 수 있다.
+            try? await Task.sleep(for: .milliseconds(1_400))
+            guard !Task.isCancelled,
+                  let self,
+                  handCommandTrainingStage == .waitingForCommand else { return }
+            handTrainingSnackPoint = nil
+            handCommandTrainingStage = .waitingForSnack
+            handCommandTrainingTask = nil
+        }
+    }
+
+    func handCommandWasHeard() {
+        guard handCommandTrainingStage == .waitingForCommand,
+              handTrainingSnackPoint != nil else { return }
+        handCommandTrainingStage = .pawOffered
+        handCommandRequestID &+= 1
+        presentHintBook(.rewardSuccess, duration: 2)
+
+        handCommandTrainingTask?.cancel()
+        handCommandTrainingTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(1_500))
+            guard !Task.isCancelled,
+                  let self,
+                  handCommandTrainingStage == .pawOffered else { return }
+            handCommandTrainingStage = .rewarded
+            handTrainingSnackPoint = nil
+            isSheepEating = true
+            hasLearnedHandGesture = true
+            UserDefaults.standard.set(true, forKey: "hasLearnedHandGesture")
+            recordHandTrainingCompletion()
+            handTrainingSkill = min(handTrainingSkill + 1, 5)
+            UserDefaults.standard.set(handTrainingSkill, forKey: "handTrainingSkill")
+            presentHintBook(.pawTrainingCompleted, duration: 2.5)
+
+            try? await Task.sleep(for: .seconds(1.5))
+            guard !Task.isCancelled else { return }
+            isSheepEating = false
+            trainingClapEventID &+= 1
+            try? await Task.sleep(for: .seconds(1.35))
+            guard !Task.isCancelled else { return }
+            handCommandTrainingStage = .waitingForSnack
+            handCommandTrainingTask = nil
+        }
+    }
+
+    func cancelHandCommandTraining() {
+        handCommandTrainingTask?.cancel()
+        handCommandTrainingTask = nil
+        handTrainingSnackPoint = nil
+        handCommandTrainingStage = .idle
+        isSheepEating = false
+        hideHintBook()
+    }
+
+    func presentUnavailableTrainingHint() {
+        presentHintBook(.trainingUnavailable, duration: 2.5)
+    }
+
+    func presentHintBook(
+        _ kind: OSOHintBookKind,
+        duration: TimeInterval = 3
+    ) {
+        hintBookTask?.cancel()
+        hintBook = kind
+        hintBookTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(duration))
+            guard !Task.isCancelled else { return }
+            self?.hintBook = nil
+            self?.hintBookTask = nil
+        }
+    }
+
+    func scheduleHintBook(
+        _ kind: OSOHintBookKind,
+        after delay: TimeInterval,
+        duration: TimeInterval = 3
+    ) {
+        hintBookTask?.cancel()
+        hintBook = nil
+        hintBookTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self else { return }
+            presentHintBook(kind, duration: duration)
+        }
+    }
+
+    func hideHintBook() {
+        hintBookTask?.cancel()
+        hintBookTask = nil
+        hintBook = nil
+    }
+
+    func beginHandTrainingApproach() {
         refreshMonthlyHandTrainingCount()
         isTrainingMenuPresented = false
-        isHandTrainingIntroPresented = true
+        isHandTrainingApproaching = true
+        isSheepCloseUp = true
+        isSheepWalking = true
+        handTrainingApproachRequestID &+= 1
     }
 
-    func dismissHandTrainingIntro() {
-        isHandTrainingIntroPresented = false
-    }
-
-    func beginHandTrainingTutorial() {
-        isHandTrainingIntroPresented = false
+    func handTrainingApproachDidComplete() {
+        guard isHandTrainingApproaching else { return }
+        isHandTrainingApproaching = false
+        isSheepWalking = false
         startHandTraining()
     }
 
     func startHandTraining() {
-        handHintTask?.cancel()
+        handTrainingStartTask?.cancel()
         handTrainingFinishTask?.cancel()
+        handTrainingHintTask?.cancel()
         isTrainingMenuPresented = false
-        isHandTrainingIntroPresented = false
-        handHintLevel = 0
         handTrackingPoint = nil
+        handTrainingHintLevel = 0
+        handTrainingRound = 0
+        mustReleaseHandBeforeNextRound = false
+        previousContactHandPoint = nil
+        handTrainingPhase = .observing
+        handTrainingStartTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            self?.beginHandOffer()
+        }
+    }
+
+    private func beginHandOffer() {
         handTrainingPhase = .offering
+        handTrainingHintLevel = 0
         handTrainingRequestID &+= 1
+        scheduleHandHints()
+    }
 
-        handHintTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(3))
-            guard !Task.isCancelled, let self,
-                  handTrainingPhase.isActive,
-                  handTrainingPhase != .success else { return }
-            handHintLevel = 1
-            if handTrainingPhase != .tracking {
-                handTrainingPhase = .silhouette
-            }
-
-            try? await Task.sleep(for: .seconds(3))
-            guard !Task.isCancelled,
-                  handTrainingPhase.isActive,
-                  handTrainingPhase != .success else { return }
-            handHintLevel = 2
-            if handTrainingPhase != .tracking {
-                handTrainingPhase = .explicitGuide
+    private func scheduleHandHints() {
+        handTrainingHintTask?.cancel()
+        guard handTrainingPhase == .offering,
+              handTrainingRound == 0 else { return }
+        handTrainingHintTask = Task { @MainActor [weak self] in
+            for level in 1...3 {
+                try? await Task.sleep(for: .seconds(3))
+                guard !Task.isCancelled,
+                      self?.handTrainingPhase == .offering else { return }
+                self?.handTrainingHintLevel = level
             }
         }
     }
 
     func handPresenceChanged(isPresent: Bool, at point: CGPoint?) {
-        guard handTrainingPhase.detectsHand || handTrainingPhase == .tracking else {
+        guard handTrainingPhase.detectsHand else {
             return
+        }
+
+        if mustReleaseHandBeforeNextRound {
+            if !isPresent || point.map({ point in
+                guard let previousContactHandPoint else { return false }
+                return hypot(
+                    point.x - previousContactHandPoint.x,
+                    point.y - previousContactHandPoint.y
+                ) > 0.12
+            }) == true {
+                mustReleaseHandBeforeNextRound = false
+            } else {
+                return
+            }
         }
 
         handTrackingPoint = isPresent ? point : nil
         if isPresent {
+            handTrainingHintTask?.cancel()
+            handTrainingHintLevel = 0
+        }
+        if handTrainingPhase == .pawOffered && isPresent {
+            return
+        }
+        if isPresent {
             handTrainingPhase = .tracking
         } else {
-            switch handHintLevel {
-            case 0: handTrainingPhase = .offering
-            case 1: handTrainingPhase = .silhouette
-            default: handTrainingPhase = .explicitGuide
+            handTrainingPhase = .offering
+            if handTrainingHintTask == nil || handTrainingHintTask?.isCancelled == true {
+                handTrainingHintLevel = 0
+                scheduleHandHints()
             }
         }
     }
 
     func completeHandTraining() {
-        guard handTrainingPhase.isActive,
-              handTrainingPhase != .success else { return }
-        handHintTask?.cancel()
-        handTrackingPoint = nil
+        guard handTrainingPhase == .tracking,
+              handTrackingPoint != nil else { return }
+        handTrainingHintTask?.cancel()
+        previousContactHandPoint = handTrackingPoint
         handTrainingPhase = .success
         handHighFiveRequestID &+= 1
-        recordHandTrainingCompletion()
 
+        handTrainingFinishTask?.cancel()
         handTrainingFinishTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(2))
+            try? await Task.sleep(for: .seconds(1.4))
+            guard !Task.isCancelled, let self else { return }
+            handTrackingPoint = nil
+            if handTrainingRound < 2 {
+                handTrainingRound += 1
+                mustReleaseHandBeforeNextRound = true
+                handTrainingPhase = .observing
+                try? await Task.sleep(for: .milliseconds(650))
+                guard !Task.isCancelled else { return }
+                beginHandOffer()
+            } else {
+                completeHandPromise()
+            }
+        }
+    }
+
+    func handPawWasRetracted() {
+        guard handTrainingPhase == .pawOffered else { return }
+        handTrainingPhase = handTrackingPoint == nil ? .offering : .tracking
+    }
+
+    private func completeHandPromise() {
+        handTrainingPhase = .mastered
+        hasLearnedHandGesture = true
+        UserDefaults.standard.set(true, forKey: "hasLearnedHandGesture")
+        recordHandTrainingCompletion()
+        handTrainingSkill = min(handTrainingSkill + 1, 5)
+        UserDefaults.standard.set(handTrainingSkill, forKey: "handTrainingSkill")
+        handTrainingFinishTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(3))
             guard !Task.isCancelled else { return }
             self?.handTrainingPhase = .idle
+            self?.isSheepCloseUp = false
         }
     }
 
     func cancelHandTraining() {
-        handHintTask?.cancel()
+        handTrainingStartTask?.cancel()
         handTrainingFinishTask?.cancel()
+        handTrainingHintTask?.cancel()
         handTrackingPoint = nil
+        handTrainingHintLevel = 0
+        handTrainingRound = 0
         handTrainingPhase = .idle
+        isSheepCloseUp = false
     }
 
     private func recordHandTrainingCompletion() {
