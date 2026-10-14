@@ -1,0 +1,847 @@
+import Combine
+@preconcurrency import CoreBluetooth
+import Foundation
+
+@MainActor
+final class OSODeviceConnectionManager: NSObject, ObservableObject {
+    enum ConnectionState: Equatable {
+        case idle
+        case waitingForBluetooth
+        case scanning
+        case connecting(deviceName: String)
+        case discoveringServices(deviceName: String)
+        case discoveringCharacteristics(deviceName: String)
+        case subscribing(deviceName: String)
+        case handshaking(deviceName: String)
+        case ready(deviceName: String)
+        case disconnecting(deviceName: String)
+        case reconnecting(deviceName: String)
+        case failed(message: String)
+
+        var buttonTitle: String {
+            switch self {
+            case .idle, .failed:
+                "ESP32 연결"
+            case .waitingForBluetooth:
+                "Bluetooth 준비 중"
+            case .scanning:
+                "ESP32 검색 중"
+            case let .connecting(deviceName):
+                "\(deviceName) 연결 중"
+            case let .discoveringServices(deviceName):
+                "\(deviceName) 서비스 확인 중"
+            case let .discoveringCharacteristics(deviceName):
+                "\(deviceName) 채널 확인 중"
+            case let .subscribing(deviceName):
+                "\(deviceName) Notify 설정 중"
+            case let .handshaking(deviceName):
+                "\(deviceName) 응답 확인 중"
+            case let .ready(deviceName):
+                "\(deviceName) 연결됨"
+            case let .disconnecting(deviceName):
+                "\(deviceName) 연결 해제 중"
+            case let .reconnecting(deviceName):
+                "\(deviceName) 재연결 중"
+            }
+        }
+
+        var isReady: Bool {
+            if case .ready = self { true } else { false }
+        }
+    }
+
+    @Published private(set) var state: ConnectionState = .idle
+    @Published private(set) var lastRequestedEmotion: OSOEmotion?
+    @Published private(set) var lastReceivedMessage: Data?
+    @Published private(set) var writeErrorMessage: String?
+
+    private var centralManager: CBCentralManager?
+    private var targetPeripheral: CBPeripheral?
+    private var commandCharacteristic: CBCharacteristic?
+    private var deviceMessageCharacteristic: CBCharacteristic?
+    private var scanTimeoutTask: Task<Void, Never>?
+    private var setupTimeoutTask: Task<Void, Never>?
+    private var reconnectTask: Task<Void, Never>?
+
+    private enum SetupPhase {
+        case connecting
+        case discoveringServices
+        case discoveringCharacteristics
+        case subscribing
+        case handshaking
+    }
+
+    private struct IntentionalDisconnect {
+        let peripheralIdentifier: UUID
+        let generation: UInt
+    }
+
+    private var selectedPeripheralIdentifier: UUID?
+    private var selectedPeripheralName: String?
+    private var shouldReconnectAutomatically = false
+    private var intentionalDisconnect: IntentionalDisconnect?
+    private var isReconnectScan = false
+    private var hasTriedReconnectScan = false
+    private var directReconnectAttempts = 0
+    private var connectionGeneration: UInt = 0
+    private var isConnectionRequestInFlight = false
+    private var isAwaitingFailureDisconnect = false
+    private var pingWriteGeneration: UInt?
+
+    override init() {
+        if let identifier = UserDefaults.standard.string(
+            forKey: OSOBluetoothGATT.StorageKey.peripheralIdentifier
+        ) {
+            selectedPeripheralIdentifier = UUID(uuidString: identifier)
+        }
+        selectedPeripheralName = UserDefaults.standard.string(
+            forKey: OSOBluetoothGATT.StorageKey.peripheralName
+        )
+        super.init()
+    }
+
+    func toggleConnection() {
+        switch state {
+        case .idle, .failed:
+            connect()
+        case .waitingForBluetooth,
+             .scanning,
+             .connecting,
+             .discoveringServices,
+             .discoveringCharacteristics,
+             .subscribing,
+             .handshaking,
+             .ready,
+             .reconnecting:
+            disconnect()
+        case .disconnecting:
+            break
+        }
+    }
+
+    func connect() {
+        guard !isDisconnecting else { return }
+
+        cancelTasks()
+        centralManager?.stopScan()
+        advanceConnectionGeneration()
+        resetTransportState()
+        shouldReconnectAutomatically = true
+        intentionalDisconnect = nil
+        isConnectionRequestInFlight = false
+        isAwaitingFailureDisconnect = false
+        isReconnectScan = false
+        directReconnectAttempts = 0
+        hasTriedReconnectScan = false
+        writeErrorMessage = nil
+        lastReceivedMessage = nil
+
+        guard let centralManager else {
+            state = .waitingForBluetooth
+            self.centralManager = CBCentralManager(
+                delegate: self,
+                queue: .main,
+                options: [CBCentralManagerOptionShowPowerAlertKey: true]
+            )
+            return
+        }
+
+        startConnectionIfPossible(using: centralManager)
+    }
+
+    func disconnect() {
+        guard !isDisconnecting else { return }
+
+        let peripheralToDisconnect = targetPeripheral
+        shouldReconnectAutomatically = false
+        isReconnectScan = false
+        cancelTasks()
+        centralManager?.stopScan()
+        let disconnectGeneration = advanceConnectionGeneration()
+        resetCharacteristics()
+        lastRequestedEmotion = nil
+        lastReceivedMessage = nil
+        writeErrorMessage = nil
+
+        guard let peripheralToDisconnect else {
+            intentionalDisconnect = nil
+            resetTransportState()
+            isConnectionRequestInFlight = false
+            isAwaitingFailureDisconnect = false
+            state = .idle
+            return
+        }
+
+        intentionalDisconnect = IntentionalDisconnect(
+            peripheralIdentifier: peripheralToDisconnect.identifier,
+            generation: disconnectGeneration
+        )
+        isConnectionRequestInFlight = false
+        isAwaitingFailureDisconnect = false
+        state = .disconnecting(deviceName: displayName(for: peripheralToDisconnect))
+
+        guard peripheralToDisconnect.state != .disconnected else {
+            finishIntentionalDisconnect(for: peripheralToDisconnect)
+            return
+        }
+        centralManager?.cancelPeripheralConnection(peripheralToDisconnect)
+    }
+
+    @discardableResult
+    func sendEmotion(_ emotion: OSOEmotion) -> Bool {
+        guard state.isReady,
+              let targetPeripheral,
+              let commandCharacteristic else {
+            reportError("ESP32가 READY 상태가 아닙니다.")
+            return false
+        }
+
+        writeErrorMessage = nil
+        targetPeripheral.writeValue(
+            OSOBinaryProtocolV1.encodeSetEmotion(emotion),
+            for: commandCharacteristic,
+            type: .withResponse
+        )
+        lastRequestedEmotion = emotion
+        return true
+    }
+
+    private func startConnectionIfPossible(using central: CBCentralManager) {
+        switch central.state {
+        case .poweredOn:
+            if let selectedPeripheralIdentifier,
+               let peripheral = central.retrievePeripherals(
+                   withIdentifiers: [selectedPeripheralIdentifier]
+               ).first {
+                connect(to: peripheral, isReconnect: false)
+            } else {
+                startScanning(isReconnect: false)
+            }
+        case .unknown, .resetting:
+            state = .waitingForBluetooth
+        case .poweredOff:
+            handleUnavailableBluetooth("Bluetooth가 꺼져 있어요")
+        case .unauthorized:
+            handleUnavailableBluetooth("Bluetooth 권한이 필요해요")
+        case .unsupported:
+            handleUnavailableBluetooth("Bluetooth를 지원하지 않아요")
+        @unknown default:
+            handleUnavailableBluetooth("Bluetooth 상태를 확인할 수 없어요")
+        }
+    }
+
+    private func startScanning(isReconnect: Bool) {
+        guard shouldReconnectAutomatically,
+              let centralManager,
+              centralManager.state == .poweredOn else {
+            return
+        }
+
+        scanTimeoutTask?.cancel()
+        centralManager.stopScan()
+        resetTransportState()
+        let generation = advanceConnectionGeneration()
+        isReconnectScan = isReconnect
+        state = isReconnect
+            ? .reconnecting(deviceName: currentDeviceName)
+            : .scanning
+        centralManager.scanForPeripherals(
+            withServices: [OSOBluetoothGATT.serviceUUID],
+            options: [CBCentralManagerScanOptionAllowDuplicatesKey: false]
+        )
+
+        scanTimeoutTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: OSOBluetoothGATT.scanTimeout)
+            } catch {
+                return
+            }
+
+            guard let self,
+                  self.connectionGeneration == generation,
+                  self.shouldReconnectAutomatically,
+                  self.targetPeripheral == nil,
+                  self.isScanningPhase(isReconnect: isReconnect),
+                  self.centralManager?.state == .poweredOn else {
+                return
+            }
+            self.centralManager?.stopScan()
+            self.isReconnectScan = false
+            self.shouldReconnectAutomatically = false
+            self.reportError("ESP32를 찾지 못했어요")
+            self.state = .failed(message: "ESP32를 찾지 못했어요")
+        }
+    }
+
+    private func connect(to peripheral: CBPeripheral, isReconnect: Bool) {
+        guard shouldReconnectAutomatically,
+              centralManager?.state == .poweredOn else {
+            return
+        }
+
+        cancelTasks()
+        centralManager?.stopScan()
+        advanceConnectionGeneration()
+        isReconnectScan = false
+        resetTransportState()
+        targetPeripheral = peripheral
+        isConnectionRequestInFlight = true
+        isAwaitingFailureDisconnect = false
+        state = isReconnect
+            ? .reconnecting(deviceName: displayName(for: peripheral))
+            : .connecting(deviceName: displayName(for: peripheral))
+        startSetupTimeout(
+            message: "ESP32 연결 시간이 초과됐어요",
+            peripheral: peripheral,
+            expectedPhase: .connecting
+        )
+        centralManager?.connect(peripheral)
+    }
+
+    private func startSetupTimeout(
+        message: String,
+        peripheral: CBPeripheral,
+        expectedPhase: SetupPhase
+    ) {
+        setupTimeoutTask?.cancel()
+        let generation = connectionGeneration
+        setupTimeoutTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: OSOBluetoothGATT.setupTimeout)
+            } catch {
+                return
+            }
+
+            guard let self,
+                  self.connectionGeneration == generation,
+                  self.isInSetupPhase(expectedPhase),
+                  self.targetPeripheral?.identifier == peripheral.identifier else {
+                return
+            }
+            self.handleConnectionFailure(message, peripheral: peripheral)
+        }
+    }
+
+    private func handleConnectionFailure(_ message: String, peripheral: CBPeripheral) {
+        guard targetPeripheral?.identifier == peripheral.identifier else { return }
+
+        reportError(message)
+        setupTimeoutTask?.cancel()
+        setupTimeoutTask = nil
+        resetCharacteristics()
+        isConnectionRequestInFlight = false
+
+        if shouldReconnectAutomatically {
+            state = .reconnecting(deviceName: displayName(for: peripheral))
+            isAwaitingFailureDisconnect = true
+            centralManager?.cancelPeripheralConnection(peripheral)
+        } else {
+            isAwaitingFailureDisconnect = false
+            state = .failed(message: message)
+        }
+    }
+
+    private func scheduleReconnect(to peripheral: CBPeripheral) {
+        guard shouldReconnectAutomatically else {
+            state = .idle
+            return
+        }
+
+        reconnectTask?.cancel()
+        reconnectTask = nil
+        resetCharacteristics()
+        isConnectionRequestInFlight = false
+        isAwaitingFailureDisconnect = false
+        let generation = advanceConnectionGeneration()
+
+        if directReconnectAttempts < OSOBluetoothGATT.maximumDirectReconnectAttempts {
+            directReconnectAttempts += 1
+            state = .reconnecting(deviceName: displayName(for: peripheral))
+            reconnectTask = Task { [weak self] in
+                do {
+                    try await Task.sleep(for: OSOBluetoothGATT.reconnectDelay)
+                } catch {
+                    return
+                }
+
+                guard let self,
+                      self.connectionGeneration == generation,
+                      self.shouldReconnectAutomatically,
+                      self.targetPeripheral?.identifier == peripheral.identifier,
+                      self.isWaitingForDirectReconnect else {
+                    return
+                }
+                self.connect(to: peripheral, isReconnect: true)
+            }
+            return
+        }
+
+        guard !hasTriedReconnectScan else {
+            shouldReconnectAutomatically = false
+            reportError("ESP32에 다시 연결하지 못했어요")
+            state = .failed(message: "ESP32에 다시 연결하지 못했어요")
+            targetPeripheral = nil
+            return
+        }
+
+        hasTriedReconnectScan = true
+        targetPeripheral = nil
+        startScanning(isReconnect: true)
+    }
+
+    private func markReady(peripheral: CBPeripheral) {
+        guard targetPeripheral?.identifier == peripheral.identifier,
+              isInSetupPhase(.handshaking) else {
+            return
+        }
+
+        setupTimeoutTask?.cancel()
+        setupTimeoutTask = nil
+        reconnectTask?.cancel()
+        reconnectTask = nil
+        directReconnectAttempts = 0
+        hasTriedReconnectScan = false
+        writeErrorMessage = nil
+
+        selectedPeripheralIdentifier = peripheral.identifier
+        selectedPeripheralName = displayName(for: peripheral)
+        UserDefaults.standard.set(
+            peripheral.identifier.uuidString,
+            forKey: OSOBluetoothGATT.StorageKey.peripheralIdentifier
+        )
+        UserDefaults.standard.set(
+            selectedPeripheralName,
+            forKey: OSOBluetoothGATT.StorageKey.peripheralName
+        )
+        state = .ready(deviceName: currentDeviceName)
+    }
+
+    private func cancelTasks() {
+        scanTimeoutTask?.cancel()
+        scanTimeoutTask = nil
+        setupTimeoutTask?.cancel()
+        setupTimeoutTask = nil
+        reconnectTask?.cancel()
+        reconnectTask = nil
+    }
+
+    private func resetTransportState() {
+        resetCharacteristics()
+        targetPeripheral = nil
+    }
+
+    private func resetCharacteristics() {
+        commandCharacteristic = nil
+        deviceMessageCharacteristic = nil
+        pingWriteGeneration = nil
+    }
+
+    @discardableResult
+    private func advanceConnectionGeneration() -> UInt {
+        connectionGeneration &+= 1
+        return connectionGeneration
+    }
+
+    private func handleUnavailableBluetooth(_ message: String) {
+        let peripheralToDisconnect = targetPeripheral
+        shouldReconnectAutomatically = false
+        intentionalDisconnect = nil
+        isReconnectScan = false
+        isConnectionRequestInFlight = false
+        isAwaitingFailureDisconnect = false
+        cancelTasks()
+        centralManager?.stopScan()
+        advanceConnectionGeneration()
+        resetTransportState()
+        reportError(message)
+        state = .failed(message: message)
+
+        if let peripheralToDisconnect {
+            peripheralToDisconnect.delegate = nil
+            centralManager?.cancelPeripheralConnection(peripheralToDisconnect)
+        }
+    }
+
+    private func finishIntentionalDisconnect(for peripheral: CBPeripheral) {
+        guard let intentionalDisconnect,
+              intentionalDisconnect.peripheralIdentifier == peripheral.identifier,
+              intentionalDisconnect.generation == connectionGeneration,
+              targetPeripheral?.identifier == peripheral.identifier,
+              isDisconnecting else {
+            return
+        }
+
+        self.intentionalDisconnect = nil
+        peripheral.delegate = nil
+        isConnectionRequestInFlight = false
+        isAwaitingFailureDisconnect = false
+        resetTransportState()
+        advanceConnectionGeneration()
+        state = .idle
+    }
+
+    private func reportError(_ message: String) {
+        writeErrorMessage = message
+#if DEBUG
+        print("[OSOBluetooth] \(message)")
+#endif
+    }
+
+    private func isCurrentTarget(_ peripheral: CBPeripheral) -> Bool {
+        targetPeripheral?.identifier == peripheral.identifier
+    }
+
+    private var isDisconnecting: Bool {
+        if case .disconnecting = state { true } else { false }
+    }
+
+    private var isWaitingForDirectReconnect: Bool {
+        guard !isReconnectScan, !isConnectionRequestInFlight else { return false }
+        if case .reconnecting = state { return true }
+        return false
+    }
+
+    private func isScanningPhase(isReconnect: Bool) -> Bool {
+        if isReconnect {
+            guard isReconnectScan else { return false }
+            if case .reconnecting = state { return true }
+            return false
+        }
+
+        guard !isReconnectScan else { return false }
+        if case .scanning = state { return true }
+        return false
+    }
+
+    private func isInSetupPhase(_ phase: SetupPhase) -> Bool {
+        switch (phase, state) {
+        case (.connecting, .connecting),
+             (.connecting, .reconnecting),
+             (.discoveringServices, .discoveringServices),
+             (.discoveringCharacteristics, .discoveringCharacteristics),
+             (.subscribing, .subscribing),
+             (.handshaking, .handshaking):
+            true
+        default:
+            false
+        }
+    }
+
+    private func displayName(for peripheral: CBPeripheral) -> String {
+        peripheral.name ?? selectedPeripheralName ?? "ESP32"
+    }
+
+    private var currentDeviceName: String {
+        if let targetPeripheral {
+            displayName(for: targetPeripheral)
+        } else {
+            selectedPeripheralName ?? "ESP32"
+        }
+    }
+}
+
+extension OSODeviceConnectionManager: CBCentralManagerDelegate {
+    func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        guard shouldReconnectAutomatically else {
+            if central.state == .poweredOn, case .waitingForBluetooth = state {
+                state = .idle
+            }
+            return
+        }
+        startConnectionIfPossible(using: central)
+    }
+
+    func centralManager(
+        _ central: CBCentralManager,
+        didDiscover peripheral: CBPeripheral,
+        advertisementData: [String: Any],
+        rssi RSSI: NSNumber
+    ) {
+        guard targetPeripheral == nil,
+              isScanningPhase(isReconnect: isReconnectScan) else {
+            return
+        }
+
+        let wasReconnectScan = isReconnectScan
+        connect(to: peripheral, isReconnect: wasReconnectScan)
+    }
+
+    func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        guard isCurrentTarget(peripheral),
+              isConnectionRequestInFlight,
+              isInSetupPhase(.connecting) else {
+            return
+        }
+
+        setupTimeoutTask?.cancel()
+        isConnectionRequestInFlight = false
+        peripheral.delegate = self
+        state = .discoveringServices(deviceName: displayName(for: peripheral))
+        startSetupTimeout(
+            message: "ESP32 서비스를 확인하지 못했어요",
+            peripheral: peripheral,
+            expectedPhase: .discoveringServices
+        )
+        peripheral.discoverServices([OSOBluetoothGATT.serviceUUID])
+    }
+
+    func centralManager(
+        _ central: CBCentralManager,
+        didFailToConnect peripheral: CBPeripheral,
+        error: Error?
+    ) {
+        guard isCurrentTarget(peripheral) else { return }
+
+        setupTimeoutTask?.cancel()
+        setupTimeoutTask = nil
+
+        if isDisconnecting {
+            finishIntentionalDisconnect(for: peripheral)
+            return
+        }
+
+        guard isConnectionRequestInFlight || isAwaitingFailureDisconnect,
+              isInSetupPhase(.connecting) || isWaitingForDirectReconnect else {
+            return
+        }
+
+        isConnectionRequestInFlight = false
+
+        reportError(
+            error.map { "ESP32 연결 실패: \($0.localizedDescription)" }
+                ?? "ESP32 연결에 실패했어요"
+        )
+        peripheral.delegate = nil
+        scheduleReconnect(to: peripheral)
+    }
+
+    func centralManager(
+        _ central: CBCentralManager,
+        didDisconnectPeripheral peripheral: CBPeripheral,
+        timestamp: CFAbsoluteTime,
+        isReconnecting: Bool,
+        error: Error?
+    ) {
+        guard isCurrentTarget(peripheral) else { return }
+
+        setupTimeoutTask?.cancel()
+        setupTimeoutTask = nil
+
+        if isDisconnecting {
+            finishIntentionalDisconnect(for: peripheral)
+            return
+        }
+
+        let acceptsUnexpectedDisconnect: Bool = switch state {
+        case .connecting,
+             .discoveringServices,
+             .discoveringCharacteristics,
+             .subscribing,
+             .handshaking,
+             .ready:
+            true
+        case .idle,
+             .waitingForBluetooth,
+             .scanning,
+             .disconnecting,
+             .reconnecting,
+             .failed:
+            false
+        }
+
+        guard acceptsUnexpectedDisconnect || isAwaitingFailureDisconnect else { return }
+
+        reportError(
+            error.map { "ESP32 연결 끊김: \($0.localizedDescription)" }
+                ?? "ESP32 연결이 예기치 않게 끊어졌어요"
+        )
+        peripheral.delegate = nil
+        scheduleReconnect(to: peripheral)
+    }
+}
+
+extension OSODeviceConnectionManager: CBPeripheralDelegate {
+    func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
+        guard isCurrentTarget(peripheral),
+              isInSetupPhase(.discoveringServices) else {
+            return
+        }
+
+        setupTimeoutTask?.cancel()
+
+        if let error {
+            handleConnectionFailure(
+                "ESP32 서비스 확인 실패: \(error.localizedDescription)",
+                peripheral: peripheral
+            )
+            return
+        }
+
+        guard let service = peripheral.services?.first(where: {
+            $0.uuid == OSOBluetoothGATT.serviceUUID
+        }) else {
+            handleConnectionFailure("필요한 ESP32 서비스를 찾지 못했어요", peripheral: peripheral)
+            return
+        }
+
+        state = .discoveringCharacteristics(deviceName: displayName(for: peripheral))
+        startSetupTimeout(
+            message: "ESP32 통신 채널을 확인하지 못했어요",
+            peripheral: peripheral,
+            expectedPhase: .discoveringCharacteristics
+        )
+        peripheral.discoverCharacteristics(
+            [
+                OSOBluetoothGATT.commandCharacteristicUUID,
+                OSOBluetoothGATT.deviceMessageCharacteristicUUID
+            ],
+            for: service
+        )
+    }
+
+    func peripheral(
+        _ peripheral: CBPeripheral,
+        didDiscoverCharacteristicsFor service: CBService,
+        error: Error?
+    ) {
+        guard isCurrentTarget(peripheral),
+              isInSetupPhase(.discoveringCharacteristics),
+              service.uuid == OSOBluetoothGATT.serviceUUID else {
+            return
+        }
+        setupTimeoutTask?.cancel()
+
+        if let error {
+            handleConnectionFailure(
+                "ESP32 통신 채널 확인 실패: \(error.localizedDescription)",
+                peripheral: peripheral
+            )
+            return
+        }
+
+        guard let command = service.characteristics?.first(where: {
+            $0.uuid == OSOBluetoothGATT.commandCharacteristicUUID
+        }), command.properties.contains(.write) else {
+            handleConnectionFailure("WRITE Command 채널을 찾지 못했어요", peripheral: peripheral)
+            return
+        }
+
+        guard let deviceMessage = service.characteristics?.first(where: {
+            $0.uuid == OSOBluetoothGATT.deviceMessageCharacteristicUUID
+        }), deviceMessage.properties.contains(.notify) else {
+            handleConnectionFailure("NOTIFY Device Message 채널을 찾지 못했어요", peripheral: peripheral)
+            return
+        }
+
+        commandCharacteristic = command
+        deviceMessageCharacteristic = deviceMessage
+        state = .subscribing(deviceName: displayName(for: peripheral))
+        startSetupTimeout(
+            message: "ESP32 Notify 설정 시간이 초과됐어요",
+            peripheral: peripheral,
+            expectedPhase: .subscribing
+        )
+        peripheral.setNotifyValue(true, for: deviceMessage)
+    }
+
+    func peripheral(
+        _ peripheral: CBPeripheral,
+        didUpdateNotificationStateFor characteristic: CBCharacteristic,
+        error: Error?
+    ) {
+        guard isCurrentTarget(peripheral),
+              isInSetupPhase(.subscribing),
+              characteristic === deviceMessageCharacteristic,
+              characteristic.uuid == OSOBluetoothGATT.deviceMessageCharacteristicUUID else {
+            return
+        }
+        setupTimeoutTask?.cancel()
+
+        if let error {
+            handleConnectionFailure(
+                "ESP32 Notify 설정 실패: \(error.localizedDescription)",
+                peripheral: peripheral
+            )
+            return
+        }
+
+        guard characteristic.isNotifying, let commandCharacteristic else {
+            handleConnectionFailure("ESP32 Notify를 활성화하지 못했어요", peripheral: peripheral)
+            return
+        }
+
+        state = .handshaking(deviceName: displayName(for: peripheral))
+        startSetupTimeout(
+            message: "ESP32 READY 응답 시간이 초과됐어요",
+            peripheral: peripheral,
+            expectedPhase: .handshaking
+        )
+        pingWriteGeneration = connectionGeneration
+        peripheral.writeValue(
+            OSOBluetoothGATT.ping,
+            for: commandCharacteristic,
+            type: .withResponse
+        )
+    }
+
+    func peripheral(
+        _ peripheral: CBPeripheral,
+        didWriteValueFor characteristic: CBCharacteristic,
+        error: Error?
+    ) {
+        guard isCurrentTarget(peripheral),
+              characteristic === commandCharacteristic,
+              characteristic.uuid == OSOBluetoothGATT.commandCharacteristicUUID else {
+            return
+        }
+
+        if pingWriteGeneration == connectionGeneration {
+            pingWriteGeneration = nil
+            guard let error else { return }
+            handleConnectionFailure(
+                "ESP32 PING 전송 실패: \(error.localizedDescription)",
+                peripheral: peripheral
+            )
+            return
+        }
+
+        guard state.isReady, let error else { return }
+        reportError("Emotion 전송 실패: \(error.localizedDescription)")
+    }
+
+    func peripheral(
+        _ peripheral: CBPeripheral,
+        didUpdateValueFor characteristic: CBCharacteristic,
+        error: Error?
+    ) {
+        guard isCurrentTarget(peripheral),
+              characteristic === deviceMessageCharacteristic,
+              characteristic.uuid == OSOBluetoothGATT.deviceMessageCharacteristicUUID else {
+            return
+        }
+
+        if let error {
+            if case .handshaking = state {
+                handleConnectionFailure(
+                    "ESP32 응답 수신 실패: \(error.localizedDescription)",
+                    peripheral: peripheral
+                )
+            } else if state.isReady {
+                reportError("ESP32 메시지 수신 실패: \(error.localizedDescription)")
+            }
+            return
+        }
+
+        guard let value = characteristic.value else { return }
+
+        if case .handshaking = state {
+            guard value == OSOBluetoothGATT.ready else {
+                handleConnectionFailure("ESP32가 올바른 READY를 보내지 않았어요", peripheral: peripheral)
+                return
+            }
+            markReady(peripheral: peripheral)
+        } else if state.isReady {
+            lastReceivedMessage = value
+        }
+    }
+}
