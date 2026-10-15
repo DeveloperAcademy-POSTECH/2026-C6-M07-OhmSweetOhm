@@ -2,25 +2,48 @@ import SwiftUI
 
 struct OSOEmotionControlView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var deviceConnectionManager: OSODeviceConnectionManager
     @EnvironmentObject private var presentationController: OSOEmotionPresentationController
+    @StateObject private var handTrackingController = OSOHandTrackingController()
+    @StateObject private var greetingInteractionController = OSOGreetingInteractionController()
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
 
             OSOAnimatedEyesView(
-                presentationController: presentationController
+                presentationController: presentationController,
+                gazeOffset: handTrackingController.gazeOffset
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .ignoresSafeArea()
 
             VStack(spacing: 0) {
                 HStack {
-                    Text("표시 중: \(presentationController.displayedEmotion.title)")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.72))
-                        .accessibilityIdentifier("production-emotion-status")
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("표시 중: \(presentationController.displayedEmotion.title)")
+                            .accessibilityIdentifier("production-emotion-status")
+
+#if DEBUG
+                        if handTrackingController.cameraMessage == nil {
+                            Text(handTrackingController.trackingStatus)
+                                .accessibilityIdentifier("production-hand-tracking-status")
+                        }
+                        Text(greetingInteractionController.status)
+                            .accessibilityIdentifier("production-greeting-detection-status")
+                        Text(greetingInteractionController.fistStatus)
+                            .accessibilityIdentifier("production-fist-detection-status")
+#endif
+
+                        if let message = handTrackingController.cameraMessage {
+                            Text(message)
+                                .accessibilityIdentifier("production-hand-tracking-message")
+                        }
+                        OSOGreetingListeningStatus(speech: greetingInteractionController.speech)
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.72))
 
                     Spacer()
 
@@ -46,9 +69,36 @@ struct OSOEmotionControlView: View {
         .accessibilityIdentifier("production-eye-landscape-screen")
         .task {
             OSOInterfaceOrientationCoordinator.shared.enterEyeLandscape()
+            presentationController.presentEmotion(.greeting)
+        }
+        .task(id: scenePhase) {
+            let greeting = greetingInteractionController
+            if scenePhase == .active {
+                await handTrackingController.start(
+                    onHandSample: { [weak greeting] point, time in
+                        greeting?.receiveHand(point, at: time)
+                    },
+                    onFistSample: { [weak greeting] hand, time in
+                        greeting?.receiveFist(hand, at: time)
+                    },
+                    onTrackingReset: { [weak greeting] in
+                        greeting?.resetHand()
+                    }
+                )
+                guard !Task.isCancelled else { return }
+                await greeting.start(
+                    onGreeting: { presentationController.presentEmotion(.greeting) },
+                    onAngry: { presentationController.presentEmotion(.angry) }
+                )
+            } else {
+                greeting.stop()
+                handTrackingController.stop()
+            }
         }
         .onDisappear {
-            OSOInterfaceOrientationCoordinator.shared.restoreAppPortrait()
+            greetingInteractionController.stop()
+            handTrackingController.stop()
+            OSOInterfaceOrientationCoordinator.shared.enableHomeRotation()
         }
     }
 
@@ -73,6 +123,15 @@ struct OSOEmotionControlView: View {
                 }
             }
 
+            Button("중앙 맞추기", action: handTrackingController.calibrateNeutralCenter)
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .tint(.white)
+                .disabled(!handTrackingController.canCalibrate)
+                .accessibilityHint("손을 두 눈의 가운데 앞에 놓은 뒤 눌러 시선 중앙을 맞춥니다")
+                .accessibilityIdentifier("production-gaze-calibrate")
+
             Button(action: deviceConnectionManager.toggleConnection) {
                 Image(
                     systemName: deviceConnectionManager.state.isReady
@@ -92,8 +151,29 @@ struct OSOEmotionControlView: View {
     }
 
     private func close() {
-        OSOInterfaceOrientationCoordinator.shared.restoreAppPortrait()
         dismiss()
+    }
+}
+
+private struct OSOGreetingListeningStatus: View {
+    @ObservedObject var speech: OSOGreetingSpeechController
+
+    var body: some View {
+        if let message = speech.message {
+            Text(message)
+                .accessibilityIdentifier("production-greeting-message")
+        }
+#if DEBUG
+        if speech.message == nil, speech.isListening {
+            Text("인사말 듣는 중 · 손을 흔들며 ‘안녕’ 또는 ‘하이’라고 말해보세요")
+                .accessibilityIdentifier("production-greeting-listening")
+        }
+        if !speech.recognizedText.isEmpty {
+            Text("들은 말: \(speech.recognizedText)")
+                .lineLimit(1)
+                .accessibilityIdentifier("production-greeting-transcript")
+        }
+#endif
     }
 }
 
