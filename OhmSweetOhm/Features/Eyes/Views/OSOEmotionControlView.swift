@@ -34,6 +34,7 @@ struct OSOEmotionControlView: View {
                             .accessibilityIdentifier("production-greeting-detection-status")
                         Text(greetingInteractionController.fistStatus)
                             .accessibilityIdentifier("production-fist-detection-status")
+                        OSOEmotionIntelligenceStatus(intelligence: greetingInteractionController.intelligence)
 #endif
 
                         if let message = handTrackingController.cameraMessage {
@@ -88,7 +89,9 @@ struct OSOEmotionControlView: View {
                 guard !Task.isCancelled else { return }
                 await greeting.start(
                     onGreeting: { presentationController.presentEmotion(.greeting) },
-                    onAngry: { presentationController.presentEmotion(.angry) }
+                    onAngry: { presentationController.presentEmotion(.angry) },
+                    onEmotion: { presentationController.presentEmotion($0) },
+                    currentEmotion: presentationController.displayedEmotion
                 )
             } else {
                 greeting.stop()
@@ -100,6 +103,9 @@ struct OSOEmotionControlView: View {
             handTrackingController.stop()
             OSOInterfaceOrientationCoordinator.shared.enableHomeRotation()
         }
+        .onChange(of: presentationController.displayedEmotion) { _, emotion in
+            greetingInteractionController.intelligence.updateDisplayedEmotion(emotion)
+        }
     }
 
     private var controls: some View {
@@ -108,6 +114,9 @@ struct OSOEmotionControlView: View {
                 HStack(spacing: 6) {
                     ForEach(OSOEmotion.allCases, id: \.rawValue) { emotion in
                         Button(emotion.title) {
+                            greetingInteractionController.intelligence.protectImmediateEmotion(
+                                emotion, at: ProcessInfo.processInfo.systemUptime
+                            )
                             presentationController.presentEmotion(emotion)
                         }
                         .font(.caption.weight(.semibold))
@@ -155,6 +164,22 @@ struct OSOEmotionControlView: View {
     }
 }
 
+private struct OSOEmotionIntelligenceStatus: View {
+    @ObservedObject var intelligence: OSOEmotionIntelligenceController
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(intelligence.status)
+                .accessibilityIdentifier("production-ai-emotion-status")
+            if !intelligence.heardUtterance.isEmpty {
+                Text("AI 입력: \(intelligence.heardUtterance)")
+                    .lineLimit(1)
+                    .accessibilityIdentifier("production-ai-emotion-input")
+            }
+        }
+    }
+}
+
 private struct OSOGreetingListeningStatus: View {
     @ObservedObject var speech: OSOGreetingSpeechController
 
@@ -165,7 +190,7 @@ private struct OSOGreetingListeningStatus: View {
         }
 #if DEBUG
         if speech.message == nil, speech.isListening {
-            Text("인사말 듣는 중 · 손을 흔들며 ‘안녕’ 또는 ‘하이’라고 말해보세요")
+            Text("말을 듣는 중 · 손동작과 말에 맞춰 반응해요")
                 .accessibilityIdentifier("production-greeting-listening")
         }
         if !speech.recognizedText.isEmpty {

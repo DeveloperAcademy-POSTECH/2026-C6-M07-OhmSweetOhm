@@ -23,6 +23,15 @@ final class OSOGreetingSpeechController: ObservableObject {
     private var keywordCount = 0
     private var prefersOnDeviceRecognition = true
     private var onWord: (@MainActor (TimeInterval) -> Void)?
+    private var onUtterance: (@MainActor (String, Bool, UInt64) -> Void)?
+    private var onTranscriptChanged: (@MainActor () -> Void)?
+    private var utteranceTask: Task<Void, Never>?
+    private var commitUtteranceTask: Task<Void, Never>?
+    private var lastSubmittedUtterance: String?
+    private var lastSubmissionWasFinal = false
+    private var utteranceID: UInt64 = 0
+    private var utteranceBuffer = OSOSpeechUtteranceBuffer()
+    private var latestTranscript = ""
     private var interruptionObserver: NSObjectProtocol?
 
     init() {
@@ -43,7 +52,11 @@ final class OSOGreetingSpeechController: ObservableObject {
         }
     }
 
-    func start(onWord: @escaping @MainActor (TimeInterval) -> Void) async {
+    func start(
+        onWord: @escaping @MainActor (TimeInterval) -> Void,
+        onUtterance: @escaping @MainActor (String, Bool, UInt64) -> Void = { _, _, _ in },
+        onTranscriptChanged: @escaping @MainActor () -> Void = {}
+    ) async {
         stop()
         guard !Task.isCancelled else { return }
         let token = generation
@@ -66,6 +79,8 @@ final class OSOGreetingSpeechController: ObservableObject {
         retryCount = 0
         prefersOnDeviceRecognition = true
         self.onWord = onWord
+        self.onUtterance = onUtterance
+        self.onTranscriptChanged = onTranscriptChanged
         beginRecognition()
     }
 
@@ -75,6 +90,8 @@ final class OSOGreetingSpeechController: ObservableObject {
         restartTask?.cancel()
         restartTask = nil
         onWord = nil
+        onUtterance = nil
+        onTranscriptChanged = nil
         tearDownRecognition()
         if ownsAudioSession {
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
@@ -98,11 +115,18 @@ final class OSOGreetingSpeechController: ObservableObject {
             ownsAudioSession = true
             let request = SFSpeechAudioBufferRecognitionRequest()
             request.shouldReportPartialResults = true
-            request.taskHint = .confirmation
-            request.contextualStrings = ["안녕", "안녕하세요", "하이", "헬로", "hello", "hi"]
+            request.taskHint = .dictation
+            let petName = UserDefaults.standard.string(forKey: OSOAppPreferences.yampacaNameKey) ?? "양파카"
+            request.contextualStrings = [petName, "양파카", "오소", "안녕", "안녕하세요", "하이", "헬로", "hello", "hi",
+                                         "같이 놀자", "잘했어", "귀엽다", "고마워", "이리 와", "오늘은 못 놀아"]
             request.requiresOnDeviceRecognition = prefersOnDeviceRecognition && recognizer.supportsOnDeviceRecognition
             self.request = request
             keywordCount = 0
+            utteranceBuffer.reset()
+            latestTranscript = ""
+            lastSubmittedUtterance = nil
+            lastSubmissionWasFinal = false
+            utteranceID &+= 1
             let input = engine.inputNode
             let format = input.outputFormat(forBus: 0)
             guard format.sampleRate > 0, format.channelCount > 0 else {
@@ -139,6 +163,12 @@ final class OSOGreetingSpeechController: ObservableObject {
                 Task { @MainActor [weak self] in
                     guard let self, self.isActive, self.generation == token else { return }
                     if hasResult, self.recognizedText != text { self.recognizedText = text }
+                    if hasResult, !text.isEmpty, self.latestTranscript != text {
+                        self.latestTranscript = text
+                        self.lastSubmittedUtterance = nil
+                        self.onTranscriptChanged?()
+                        self.scheduleUtterance(generation: token)
+                    }
                     // A partial transcript repeats previous words. Emit only for
                     // a newly added greeting, not every recognition callback.
                     if count > self.keywordCount {
@@ -151,7 +181,10 @@ final class OSOGreetingSpeechController: ObservableObject {
                         // language assets are ready. Retry using normal Speech.
                         self.prefersOnDeviceRecognition = false
                     }
-                    if finished || failed { self.scheduleRestart(isFailure: failed) }
+                    if finished || failed {
+                        self.deliverUtterance(force: finished)
+                        self.scheduleRestart(isFailure: failed)
+                    }
                 }
             }
             // Renew bounded recognition sessions while the attached screen stays open.
@@ -159,6 +192,7 @@ final class OSOGreetingSpeechController: ObservableObject {
             restartTask = Task { [weak self] in
                 do { try await Task.sleep(for: .seconds(45)) } catch { return }
                 guard let self, self.isActive, self.generation == token else { return }
+                self.deliverUtterance()
                 self.beginRecognition()
             }
         } catch {
@@ -184,6 +218,10 @@ final class OSOGreetingSpeechController: ObservableObject {
     }
 
     private func tearDownRecognition() {
+        utteranceTask?.cancel()
+        utteranceTask = nil
+        commitUtteranceTask?.cancel()
+        commitUtteranceTask = nil
         engine.stop()
         if hasTap { engine.inputNode.removeTap(onBus: 0); hasTap = false }
         request?.endAudio()
@@ -191,6 +229,44 @@ final class OSOGreetingSpeechController: ObservableObject {
         recognitionTask?.cancel()
         recognitionTask = nil
         if isListening { isListening = false }
+    }
+
+    private func scheduleUtterance(generation token: Int) {
+        utteranceTask?.cancel()
+        commitUtteranceTask?.cancel()
+        utteranceTask = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+            guard let self, self.isActive, self.generation == token else { return }
+            if let text = self.utteranceBuffer.preview(self.latestTranscript) {
+                self.submitUtterance(text, isFinal: false)
+            }
+        }
+        // Keep the full evolving phrase available for corrections/negations.
+        // Previewing early must not commit a prefix and turn its continuation
+        // into a context-free fragment.
+        commitUtteranceTask = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(800)) } catch { return }
+            guard let self, self.isActive, self.generation == token else { return }
+            self.deliverUtterance()
+        }
+    }
+
+    private func deliverUtterance(force: Bool = false) {
+        guard let preview = utteranceBuffer.preview(latestTranscript),
+              force || OSOSpeechPhrasePolicy.canCommit(preview) else { return }
+        if let text = utteranceBuffer.take(latestTranscript) {
+            submitUtterance(text, isFinal: true)
+            lastSubmittedUtterance = nil
+            lastSubmissionWasFinal = false
+            utteranceID &+= 1
+        }
+    }
+
+    private func submitUtterance(_ text: String, isFinal: Bool) {
+        guard text != lastSubmittedUtterance || (isFinal && !lastSubmissionWasFinal) else { return }
+        lastSubmittedUtterance = text
+        lastSubmissionWasFinal = isFinal
+        onUtterance?(text, isFinal, utteranceID)
     }
 
     private static func requestPermissions() async -> Bool {
@@ -217,5 +293,7 @@ final class OSOGreetingSpeechController: ObservableObject {
     deinit {
         if let interruptionObserver { NotificationCenter.default.removeObserver(interruptionObserver) }
         restartTask?.cancel()
+        utteranceTask?.cancel()
+        commitUtteranceTask?.cancel()
     }
 }

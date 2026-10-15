@@ -6,6 +6,7 @@ nonisolated struct OSOGreetingRule {
     private struct Sample { let point: CGPoint; let time: TimeInterval }
     private var samples: [Sample] = []
     private var lastWave: TimeInterval?
+    var latestWaveTime: TimeInterval? { lastWave }
     private var lastWord: TimeInterval?
     private var lastGreeting: TimeInterval?
     static let pairingInterval: TimeInterval = 4
