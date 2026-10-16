@@ -9,6 +9,25 @@
 
 <!-- 추후 기능 추가하기!  -->
 
+## 🔐 개발용 서명 및 Bundle Identifier
+
+실제 기기에서 실행할 때는 각자 본인의 Apple 개발팀과 개인별 Bundle Identifier를 사용합니다.
+
+1. Xcode의 **Settings → Accounts**에서 본인의 Apple 계정으로 로그인합니다.
+2. 각 타깃의 **Signing & Capabilities**에서 **Automatically manage signing**을 켜고, **Team**을 본인의 개발팀으로 선택합니다.
+3. 아래 표에 따라 **Bundle Identifier**를 설정합니다. 앱과 LiveActivity 타깃 모두 설정하며, 두 타깃의 Team은 동일하게 지정합니다.
+
+| 팀원 | OhmSweetOhm | OhmSweetOhmLiveActivity |
+|------|------------|-----------------------|
+| Bino | `com.bino.ohmsweetohm` | `com.bino.ohmsweetohm.LiveActivity` |
+| Chaem | `com.cheam.ohmsweetohm` | `com.cheam.ohmsweetohm.LiveActivity` |
+| Neeko | `com.neeko.ohmsweetohm` | `com.neeko.ohmsweetohm.LiveActivity` |
+| Iri | `com.iri.ohmsweetohm` | `com.iri.ohmsweetohm.LiveActivity` |
+| Kaya | `com.kaya.ohmsweetohm` | `com.kaya.ohmsweetohm.LiveActivity` |
+| Vince | `com.vince.ohmsweetohm` | `com.vince.ohmsweetohm.LiveActivity` |
+
+개인 Team 및 Bundle Identifier 변경은 `project.pbxproj`에 반영되므로, 커밋할 때 개인 서명 설정 변경은 제외합니다. 파일 전체를 제외하지 말고, 함께 수정한 공통 프로젝트 설정은 포함합니다.
+
 ## 🔖 브랜치 전략
 ```plaintext
 타입/#이슈번호/작업내용
