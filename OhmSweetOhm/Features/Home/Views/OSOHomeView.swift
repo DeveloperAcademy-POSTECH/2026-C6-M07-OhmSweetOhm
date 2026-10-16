@@ -75,6 +75,14 @@ struct OSOHomeView: View {
         }
         .background(OSOColors.Orange.deep.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+        .onAppear {
+            guard !isEyeControlPresented else { return }
+            OSOInterfaceOrientationCoordinator.shared.enableHomeRotation()
+        }
+        .onDisappear {
+            guard !isEyeControlPresented else { return }
+            OSOInterfaceOrientationCoordinator.shared.restoreAppPortrait()
+        }
         .navigationDestination(isPresented: $isSettingsPresented) {
             OSOSettingsView()
         }

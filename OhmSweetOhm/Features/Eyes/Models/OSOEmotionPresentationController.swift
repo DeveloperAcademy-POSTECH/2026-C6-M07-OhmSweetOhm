@@ -5,6 +5,7 @@ import SwiftUI
 @MainActor
 final class OSOEmotionPresentationController: ObservableObject {
     @Published private(set) var displayedEmotion: OSOEmotion = .idle
+    @Published private(set) var soundCueID: UInt64 = 0
     @Published private(set) var transitionProgress: CGFloat = 0
     @Published private(set) var blinkProgress: CGFloat = 0
     @Published private(set) var blinkPresentationPhase: OSOBlinkPresentationPhase = .generalClosing
@@ -61,22 +62,14 @@ final class OSOEmotionPresentationController: ObservableObject {
         }
 
         invalidateCurrentSequence()
-        resetTransientState()
-
-        guard emotion != .idle else {
-            publishDisplayedEmotion(.idle)
-            transitionProgress = 0
-            beginIdleBlinkLoop()
-            return
-        }
-
-        publishDisplayedEmotion(emotion)
-        transitionProgress = 0
+        // Preserve the current expression and eyelid position until closed,
+        // including when a new request interrupts an in-flight blink.
 
         let token = generation
         let spec = OSOEyeMotionSpec.spec(for: emotion)
         presentationTask = Task { [weak self] in
             await self?.runEmotionSequence(
+                emotion: emotion,
                 spec: spec,
                 token: token
             )
@@ -84,11 +77,18 @@ final class OSOEmotionPresentationController: ObservableObject {
     }
 
     private func runEmotionSequence(
+        emotion: OSOEmotion,
         spec: OSOEyeMotionSpec,
         token: UInt64
     ) async {
         do {
-            try await performEnterTransition(spec: spec, token: token)
+            try await performEnterTransition(emotion: emotion, spec: spec, token: token)
+
+            if emotion == .idle {
+                resetTransientState()
+                beginIdleBlinkLoop(reusing: token)
+                return
+            }
 
             if spec.includesTensionJitter, !reducesMotion {
                 try await performTensionJitter(token: token)
@@ -123,28 +123,29 @@ final class OSOEmotionPresentationController: ObservableObject {
     private func performExitBlinkSwap(token: UInt64) async throws {
         try await performBlinkSwap(spec: .emotionToIdle, token: token) {
             self.publishDisplayedEmotion(.idle)
+            self.soundCueID &+= 1
             self.transitionProgress = 0
             self.tensionOffsetX = 0
         }
     }
 
     private func performEnterTransition(
+        emotion: OSOEmotion,
         spec: OSOEyeMotionSpec,
         token: UInt64
     ) async throws {
+        let blinkSwapSpec: OSOBlinkSwapMotionSpec
         switch spec.enterTransitionStyle {
         case .morph:
-            animateTransition(
-                to: 1,
-                duration: spec.enterDuration,
-                curve: spec.enterCurve
-            )
-            try await sleep(spec.enterDuration, token: token)
-
-        case let .blinkSwap(blinkSwapSpec):
-            try await performBlinkSwap(spec: blinkSwapSpec, token: token) {
-                self.transitionProgress = 1
-            }
+            blinkSwapSpec = .emotionToIdle
+        case let .blinkSwap(configuredSpec):
+            blinkSwapSpec = configuredSpec
+        }
+        try await performBlinkSwap(spec: blinkSwapSpec, token: token) {
+            self.publishDisplayedEmotion(emotion)
+            self.soundCueID &+= 1
+            self.transitionProgress = emotion == .idle ? 0 : 1
+            self.tensionOffsetX = 0
         }
     }
 
@@ -155,7 +156,7 @@ final class OSOEmotionPresentationController: ObservableObject {
     ) async throws {
         // A single shared blinkProgress keeps both eyes fully synchronized. The
         // geometry and BLE-visible emotion switch only while both eyes are closed.
-        blinkPresentationPhase = .transition
+        blinkPresentationPhase = .generalClosing
         animateBlink(to: 1, duration: spec.closeDuration, curve: .easeIn)
         try await sleep(spec.closeDuration, token: token)
         try await sleep(spec.closedHoldDuration, token: token)
@@ -164,6 +165,7 @@ final class OSOEmotionPresentationController: ObservableObject {
         blinkProgress = 1
         swapConfiguration()
 
+        blinkPresentationPhase = .generalOpening
         animateBlink(to: 0, duration: spec.openDuration, curve: .easeOut)
         try await sleep(spec.openDuration, token: token)
     }
@@ -208,20 +210,6 @@ final class OSOEmotionPresentationController: ObservableObject {
                 tensionOffsetX = offset
             }
             try await sleep(tensionSpec.stepDuration, token: token)
-        }
-    }
-
-    private func animateTransition(
-        to progress: CGFloat,
-        duration: TimeInterval,
-        curve: OSOEyeMotionCurve
-    ) {
-        if reducesMotion {
-            transitionProgress = progress
-        } else {
-            withAnimation(animation(curve, duration: duration)) {
-                transitionProgress = progress
-            }
         }
     }
 

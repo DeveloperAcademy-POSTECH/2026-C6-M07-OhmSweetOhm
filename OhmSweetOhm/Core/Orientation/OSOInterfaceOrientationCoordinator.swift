@@ -17,11 +17,25 @@ final class OSOInterfaceOrientationCoordinator {
         request(.landscapeRight)
     }
 
+    func enableHomeRotation() {
+        let preferredOrientation: UIInterfaceOrientationMask
+        switch UIDevice.current.orientation {
+        case .portrait: preferredOrientation = .portrait
+        case .landscapeLeft: preferredOrientation = .landscapeRight
+        case .landscapeRight: preferredOrientation = .landscapeLeft
+        default: preferredOrientation = .allButUpsideDown
+        }
+        request(.allButUpsideDown, preferredOrientation: preferredOrientation)
+    }
+
     func restoreAppPortrait() {
         request(.portrait)
     }
 
-    private func request(_ orientations: UIInterfaceOrientationMask) {
+    private func request(
+        _ orientations: UIInterfaceOrientationMask,
+        preferredOrientation: UIInterfaceOrientationMask? = nil
+    ) {
         supportedOrientations = orientations
 
         guard let windowScene = UIApplication.shared.connectedScenes
@@ -31,14 +45,14 @@ final class OSOInterfaceOrientationCoordinator {
             return
         }
 
+        windowScene.windows.forEach {
+            $0.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+        }
         let preferences = UIWindowScene.GeometryPreferences.iOS(
-            interfaceOrientations: orientations
+            interfaceOrientations: preferredOrientation ?? orientations
         )
         windowScene.requestGeometryUpdate(preferences) { [logger] error in
             logger.error("Interface orientation request failed: \(error.localizedDescription, privacy: .public)")
-        }
-        windowScene.windows.forEach {
-            $0.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
         }
     }
 }

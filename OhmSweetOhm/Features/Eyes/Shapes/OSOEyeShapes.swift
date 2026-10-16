@@ -326,6 +326,33 @@ enum OSOFigmaBlinkEyelidLayer: Sendable {
     case lower
 }
 
+/// Both curved edges meet exactly at progress 1, hiding all expression layers.
+struct OSOCurvedBlinkEyelidShape: Shape {
+    let layer: OSOFigmaBlinkEyelidLayer
+    var progress: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let p = min(max(progress, 0), 1)
+        let openY: CGFloat = layer == .upper ? -0.1 : 1.1
+        let edgeY = rect.minY + rect.height * (openY + (0.54 - openY) * p)
+        let controlY = rect.minY + rect.height * (openY + (0.65 - openY) * p)
+        let outsideY = layer == .upper ? rect.minY - rect.height : rect.maxY + rect.height
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: outsideY))
+        path.addLine(to: CGPoint(x: rect.minX, y: edgeY))
+        path.addQuadCurve(to: CGPoint(x: rect.maxX, y: edgeY),
+                          control: CGPoint(x: rect.midX, y: controlY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: outsideY))
+        path.closeSubpath()
+        return path
+    }
+}
+
 /// The four eyelid vectors from Figma node 2050:37309, flattened into each
 /// sclera's 578.203613 × 564 local coordinate space. The animation only changes
 /// the source node's Y translation; no opacity, rotation, or scale is introduced.
