@@ -20,7 +20,7 @@
 | 팀원 | OhmSweetOhm | OhmSweetOhmLiveActivity |
 |------|------------|-----------------------|
 | Bino | `com.bino.ohmsweetohm` | `com.bino.ohmsweetohm.LiveActivity` |
-| Chaem | `com.cheam.ohmsweetohm` | `com.cheam.ohmsweetohm.LiveActivity` |
+| Chaem | `com.chaem.ohmsweetohm` | `com.cheam.ohmsweetohm.LiveActivity` |
 | Neeko | `com.neeko.ohmsweetohm` | `com.neeko.ohmsweetohm.LiveActivity` |
 | Iri | `com.iri.ohmsweetohm` | `com.iri.ohmsweetohm.LiveActivity` |
 | Kaya | `com.kaya.ohmsweetohm` | `com.kaya.ohmsweetohm.LiveActivity` |
