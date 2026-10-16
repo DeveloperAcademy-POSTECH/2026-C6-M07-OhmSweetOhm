@@ -7,6 +7,7 @@ struct OSOEmotionControlView: View {
     @EnvironmentObject private var presentationController: OSOEmotionPresentationController
     @StateObject private var handTrackingController = OSOHandTrackingController()
     @StateObject private var greetingInteractionController = OSOGreetingInteractionController()
+    @StateObject private var emotionSoundPlayer = OSOEmotionSoundPlayer()
 
     var body: some View {
         ZStack {
@@ -95,16 +96,24 @@ struct OSOEmotionControlView: View {
                 )
             } else {
                 greeting.stop()
+                emotionSoundPlayer.stop()
                 handTrackingController.stop()
             }
         }
         .onDisappear {
             greetingInteractionController.stop()
+            emotionSoundPlayer.stop()
             handTrackingController.stop()
             OSOInterfaceOrientationCoordinator.shared.enableHomeRotation()
         }
         .onChange(of: presentationController.displayedEmotion) { _, emotion in
             greetingInteractionController.intelligence.updateDisplayedEmotion(emotion)
+        }
+        .onChange(of: presentationController.soundCueID) { _, _ in
+            guard scenePhase == .active else { return }
+            emotionSoundPlayer.play(presentationController.displayedEmotion) { vocalizing in
+                greetingInteractionController.speech.setPetVocalizing(vocalizing)
+            }
         }
     }
 

@@ -5,6 +5,7 @@ import SwiftUI
 @MainActor
 final class OSOEmotionPresentationController: ObservableObject {
     @Published private(set) var displayedEmotion: OSOEmotion = .idle
+    @Published private(set) var soundCueID: UInt64 = 0
     @Published private(set) var transitionProgress: CGFloat = 0
     @Published private(set) var blinkProgress: CGFloat = 0
     @Published private(set) var blinkPresentationPhase: OSOBlinkPresentationPhase = .generalClosing
@@ -122,6 +123,7 @@ final class OSOEmotionPresentationController: ObservableObject {
     private func performExitBlinkSwap(token: UInt64) async throws {
         try await performBlinkSwap(spec: .emotionToIdle, token: token) {
             self.publishDisplayedEmotion(.idle)
+            self.soundCueID &+= 1
             self.transitionProgress = 0
             self.tensionOffsetX = 0
         }
@@ -141,6 +143,7 @@ final class OSOEmotionPresentationController: ObservableObject {
         }
         try await performBlinkSwap(spec: blinkSwapSpec, token: token) {
             self.publishDisplayedEmotion(emotion)
+            self.soundCueID &+= 1
             self.transitionProgress = emotion == .idle ? 0 : 1
             self.tensionOffsetX = 0
         }

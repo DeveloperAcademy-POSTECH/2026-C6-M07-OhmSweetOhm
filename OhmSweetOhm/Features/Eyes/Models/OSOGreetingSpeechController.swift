@@ -18,6 +18,7 @@ final class OSOGreetingSpeechController: ObservableObject {
     private var ownsAudioSession = false
     private var isActive = false
     private var isInterrupted = false
+    private var isPetVocalizing = false
     private var generation = 0
     private var retryCount = 0
     private var keywordCount = 0
@@ -100,7 +101,7 @@ final class OSOGreetingSpeechController: ObservableObject {
     }
 
     private func beginRecognition() {
-        guard isActive, !isInterrupted else { return }
+        guard isActive, !isInterrupted, !isPetVocalizing else { return }
         generation += 1
         let token = generation
         tearDownRecognition()
@@ -214,6 +215,21 @@ final class OSOGreetingSpeechController: ObservableObject {
             do { try await Task.sleep(for: .seconds(delay)) } catch { return }
             guard let self, self.isActive, !self.isInterrupted, self.generation == token else { return }
             self.beginRecognition()
+        }
+    }
+
+    /// Discard the speaker's voice and its cumulative transcript, then start fresh.
+    func setPetVocalizing(_ vocalizing: Bool) {
+        guard isPetVocalizing != vocalizing else { return }
+        isPetVocalizing = vocalizing
+        guard isActive else { return }
+        if vocalizing {
+            generation += 1
+            restartTask?.cancel()
+            restartTask = nil
+            tearDownRecognition()
+        } else if !isInterrupted {
+            beginRecognition()
         }
     }
 
