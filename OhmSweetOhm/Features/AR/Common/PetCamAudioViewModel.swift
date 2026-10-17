@@ -6,7 +6,13 @@ import Speech
 @MainActor
 final class PetCamAudioViewModel: ObservableObject {
     @Published private(set) var isPushToTalkPressed = false
-    @Published private(set) var microphoneState: PetCamMicrophoneState = .idle
+    @Published private(set) var microphoneState: PetCamMicrophoneState = .idle {
+        didSet {
+            if microphoneState == .error, oldValue != .error {
+                OSOTestEventStore.shared.record("speech_failed", outcome: "audio_or_recognition_error")
+            }
+        }
+    }
     @Published private(set) var displayedText = ""
     @Published private(set) var isWalkRequested = false
     @Published private(set) var isYampacaCalled = false
@@ -50,7 +56,17 @@ final class PetCamAudioViewModel: ObservableObject {
     private var committedWalkKeywordCount = 0
     private var currentRecognitionWalkKeywordCount = 0
 
+    func refreshPermissions() {
+        if microphoneState == .disabled,
+           SFSpeechRecognizer.authorizationStatus() == .authorized,
+           AVAudioApplication.shared.recordPermission == .granted {
+            microphoneState = .idle
+            displayedText = ""
+        }
+    }
+
     func beginPushToTalk() {
+        refreshPermissions()
         guard microphoneState != .disabled,
               microphoneState != .analyzing else { return }
         guard !isPushToTalkPressed else { return }
@@ -94,6 +110,7 @@ final class PetCamAudioViewModel: ObservableObject {
             guard generation == recognitionGeneration,
                   wantsToListen else { return }
             guard speechAllowed && microphoneAllowed else {
+                OSOTestEventStore.shared.record("permission_denied", outcome: "audio")
                 displayedText = "설정에서 마이크와 음성 인식 권한을 허용해 주세요"
                 wantsToListen = false
                 isPushToTalkPressed = false

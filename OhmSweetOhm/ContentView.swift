@@ -8,15 +8,22 @@
 import SwiftUI
 
 struct ContentView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage(OSOAppPreferences.hasCompletedNamingKey) private var hasCompletedNaming = false
 
     var body: some View {
-        if hasCompletedNaming {
-            NavigationStack {
-                OSOHomeView()
+        Group {
+            if hasCompletedNaming {
+                NavigationStack {
+                    OSOHomeView()
+                }
+            } else {
+                OSONameOnboardingView()
             }
-        } else {
-            OSONameOnboardingView()
+        }
+        .task(id: scenePhase) {
+            if scenePhase == .active { OSOTestEventStore.shared.record("app_active") }
+            if scenePhase == .background { OSOTestEventStore.shared.record("app_background") }
         }
     }
 }

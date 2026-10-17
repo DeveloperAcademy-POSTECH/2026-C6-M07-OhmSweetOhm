@@ -2,6 +2,7 @@ import SwiftUI
 
 struct PetCamGuidebookOverlay: View {
     let onDismissTapped: () -> Void
+    var onReplay: () -> Void = {}
 
     var body: some View {
         ZStack {
@@ -37,7 +38,12 @@ struct PetCamGuidebookOverlay: View {
                             text: "훈련을 거듭할수록\n양파카가 더 잘해져요"
                         )
                     }
-                    .padding(.top, 42)
+                    .padding(.top, 26)
+
+                    Button("처음 사용 안내 다시 보기", action: onReplay)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.top, 18)
                 }
                 .padding(.top, 56)
                 .padding(.horizontal, 42)

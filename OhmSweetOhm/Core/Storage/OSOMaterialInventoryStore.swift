@@ -65,39 +65,42 @@ final class OSOMaterialInventoryStore: ObservableObject {
     @Published private(set) var totals: [OSOWalkMaterial: Int]
 
     private static let storageKey = "walk.material-inventory.v1"
+    private static let ledgerKey = "walk.material-ledger.v2"
     private let userDefaults: UserDefaults
+    private var appliedWalkIDs: [UUID] = []
+    private struct Ledger: Codable {
+        var materials: [OSOCollectedMaterial]
+        var appliedWalkIDs: [UUID]
+    }
 
     init(userDefaults: UserDefaults = .standard) {
         self.userDefaults = userDefaults
-
-        guard let data = userDefaults.data(forKey: Self.storageKey),
-              let savedMaterials = try? JSONDecoder().decode(
-                  [OSOCollectedMaterial].self,
-                  from: data
-              ) else {
-            totals = [:]
-            return
-        }
-
-        totals = Dictionary(
-            uniqueKeysWithValues: savedMaterials.map {
-                ($0.material, $0.amount)
-            }
-        )
+        let saved: [OSOCollectedMaterial]
+        if let data = userDefaults.data(forKey: Self.ledgerKey),
+           let ledger = try? JSONDecoder().decode(Ledger.self, from: data) {
+            saved = ledger.materials
+            appliedWalkIDs = ledger.appliedWalkIDs
+        } else if let data = userDefaults.data(forKey: Self.storageKey),
+                  let legacy = try? JSONDecoder().decode([OSOCollectedMaterial].self, from: data) {
+            saved = legacy
+        } else { saved = [] }
+        totals = saved.reduce(into: [:]) { $0[$1.material, default: 0] += $1.amount }
     }
 
     func amount(for material: OSOWalkMaterial) -> Int {
         totals[material, default: 0]
     }
 
-    func add(_ collectedMaterials: [OSOCollectedMaterial]) {
+    func add(_ collectedMaterials: [OSOCollectedMaterial], walkID: UUID? = nil) {
+        if let walkID, appliedWalkIDs.contains(walkID) { return }
         var updatedTotals = totals
 
         for item in collectedMaterials where item.amount > 0 {
             updatedTotals[item.material, default: 0] += item.amount
         }
 
-        guard updatedTotals != totals else { return }
+        guard updatedTotals != totals || walkID != nil else { return }
+        if let walkID { appliedWalkIDs.append(walkID) }
         totals = updatedTotals
         save(updatedTotals)
     }
@@ -111,7 +114,7 @@ final class OSOMaterialInventoryStore: ObservableObject {
                 return OSOCollectedMaterial(material: material, amount: amount)
             }
 
-        guard let data = try? JSONEncoder().encode(snapshot) else { return }
-        userDefaults.set(data, forKey: Self.storageKey)
+        guard let data = try? JSONEncoder().encode(Ledger(materials: snapshot, appliedWalkIDs: appliedWalkIDs)) else { return }
+        userDefaults.set(data, forKey: Self.ledgerKey)
     }
 }

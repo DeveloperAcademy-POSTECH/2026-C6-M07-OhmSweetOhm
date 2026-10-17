@@ -8,6 +8,7 @@ struct OSOHomeView: View {
 
     @StateObject private var viewModel = OSOHomeViewModel()
 
+    @AppStorage(OSOAppPreferences.homeGuidebookSeenKey) private var hasSeenGuidebook = false
     @State private var isGuideBookPresented = false
     @State private var isSettingsPresented = false
     @State private var homeScrollOffsetX: CGFloat = 0
@@ -65,12 +66,13 @@ struct OSOHomeView: View {
 
             if isGuideBookPresented {
                 OSOHomeGuideBookOverlay {
+                    hasSeenGuidebook = true
                     withAnimation(.easeInOut(duration: 0.2)) {
                         isGuideBookPresented = false
                     }
                 }
                 .transition(.opacity)
-                .zIndex(10)
+                .zIndex(30)
             }
         }
         .background(OSOColors.Orange.deep.ignoresSafeArea())
@@ -78,6 +80,7 @@ struct OSOHomeView: View {
         .onAppear {
             guard !isEyeControlPresented else { return }
             OSOInterfaceOrientationCoordinator.shared.enableHomeRotation()
+            if !hasSeenGuidebook { isGuideBookPresented = true }
         }
         .onDisappear {
             guard !isEyeControlPresented else { return }
@@ -105,6 +108,9 @@ struct OSOHomeView: View {
             isScrollHintVisible = false
             scrollHintIconOffset = 0
 
+        }
+        .task(id: isGuideBookPresented) {
+            guard !isGuideBookPresented else { return }
             await presentScrollHintIfNeeded()
         }
     }

@@ -5,6 +5,8 @@ struct OSOSettingsView: View {
     @AppStorage(OSOAppPreferences.yampacaNameKey) private var yampacaName = "양파카"
     @AppStorage(OSOAppPreferences.notificationsEnabledKey) private var notificationsEnabled = true
     @AppStorage(OSOAppPreferences.firstLaunchTimestampKey) private var firstLaunchTimestamp = Date().timeIntervalSince1970
+    @State private var isTestRecordsPresented = false
+    @State private var isPermissionPresented = false
     @FocusState private var isNameFieldFocused: Bool
 
     var body: some View {
@@ -33,6 +35,8 @@ struct OSOSettingsView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+        .sheet(isPresented: $isTestRecordsPresented) { OSOTestRecordsView() }
+        .sheet(isPresented: $isPermissionPresented) { OSOPermissionSettingsView() }
         .navigationBarBackButtonHidden(true)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
@@ -138,6 +142,12 @@ struct OSOSettingsView: View {
 
     private var settingsCard: some View {
         VStack(spacing: 0) {
+            Button { isTestRecordsPresented = true } label: {
+                OSOSettingsNavigationRow(title: "테스트 기록", systemImage: "square.and.arrow.up")
+            }
+            .buttonStyle(.plain)
+            Divider().padding(.leading, 24)
+
             OSOSettingsNavigationRow(
                 title: "하드웨어 연결",
                 systemImage: "antenna.radiowaves.left.and.right"
@@ -146,10 +156,12 @@ struct OSOSettingsView: View {
             Divider()
                 .padding(.leading, 24)
 
-            OSOSettingsNavigationRow(
-                title: "권한",
-                systemImage: "hand.raised"
-            )
+            Button {
+                isPermissionPresented = true
+            } label: {
+                OSOSettingsNavigationRow(title: "권한", systemImage: "hand.raised")
+            }
+            .buttonStyle(.plain)
 
             Divider()
                 .padding(.leading, 24)

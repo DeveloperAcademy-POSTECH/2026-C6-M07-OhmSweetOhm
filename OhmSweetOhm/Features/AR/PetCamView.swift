@@ -6,10 +6,13 @@ struct PetCamView: View {
     let onHomeTapped: () -> Void
     let onGalleryTapped: () -> Void
 
+    @ObservedObject private var permissions = OSOPermissionController.shared
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var audioViewModel = PetCamAudioViewModel()
     @StateObject private var defaultARViewModel = PetCamDefaultARViewModel()
     @StateObject private var walkViewModel = PetCamWalkViewModel()
+    @State private var cameraSessionID = UUID()
+    @State private var needsARRecovery = false
     @State private var sheepOffscreenDirection: CGPoint?
     @State private var sheepFaceScreenPoint: CGPoint?
     @State private var snackDragScreenPoint: CGPoint?
@@ -19,6 +22,7 @@ struct PetCamView: View {
 
     var body: some View {
         ZStack {
+            if permissions.canUseCamera {
             ARCameraView(
                 isSheepVisible: defaultARViewModel.isSheepVisible,
                 isSheepWalking: walkViewModel.isActive
@@ -60,7 +64,15 @@ struct PetCamView: View {
                 everydayHandInvitationRequestID: everydayHandInvitationRequestID,
                 handTrackingPoint: defaultARViewModel.handTrackingPoint,
                 snackDragScreenPoint: snackDragScreenPoint,
-                onSpaceReady: defaultARViewModel.arSpaceDidBecomeReady,
+                onSpaceReady: {
+                    needsARRecovery = false
+                    OSOTestEventStore.shared.record("ar_scan_completed")
+                    defaultARViewModel.arSpaceDidBecomeReady()
+                },
+                onSessionFailure: {
+                    needsARRecovery = true
+                    defaultARViewModel.resetSpaceTracking()
+                },
                 onTrainingActionTapped: handleTrainingAction,
                 onTrainingMenuDismissRequested: defaultARViewModel.dismissTrainingMenu,
                 onSheepOffscreenDirectionChanged: { direction in
@@ -95,7 +107,9 @@ struct PetCamView: View {
                 onHandTrainingApproachCompleted: defaultARViewModel.handTrainingApproachDidComplete,
                 onEverydayHandContact: handleEverydayHandContact
             )
+            .id(cameraSessionID)
             .ignoresSafeArea()
+            }
 
             Color.black.opacity(0.04)
                 .ignoresSafeArea()
@@ -144,7 +158,67 @@ struct PetCamView: View {
                 .zIndex(40)
             }
         }
+        .overlay {
+            if permissions.canUseCamera, !defaultARViewModel.isARSpaceReady {
+                PetCamSpaceScanningOverlay(onRetry: {
+                    OSOTestEventStore.shared.record("ar_scan_retry")
+                    needsARRecovery = false
+                    cameraSessionID = UUID()
+                }, onHome: onHomeTapped, needsRecovery: needsARRecovery)
+                .id(cameraSessionID)
+            }
+        }
         .background(.black)
+        .overlay {
+            if !permissions.canUseCamera {
+                VStack(spacing: 18) {
+                    Text("양파카를 만나려면 카메라가 필요해요").font(.headline)
+                    Text("설정에서 카메라 접근을 허용한 뒤 돌아와 주세요.")
+                    OSOOpenSettingsButton()
+                    Button("홈으로 돌아가기", action: onHomeTapped)
+                }
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.white)
+                .padding(24)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(.black)
+            }
+        }
+        .overlay(alignment: .top) {
+            if permissions.needsAudioSettings, permissions.canUseCamera {
+                VStack(spacing: 8) {
+                    Text("말을 걸려면 마이크와 음성 인식 권한이 필요해요").font(.caption)
+                    OSOOpenSettingsButton()
+                }
+                .padding(12)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+            }
+        }
+        .overlay {
+            if let pending = walkViewModel.pendingSession {
+                VStack(spacing: 18) {
+                    Text("지난 산책 기록이 남아 있어요").font(.headline)
+                    Text("중단 전까지의 시간과 발견한 재료를 이어갈 수 있어요.")
+                    if !pending.isFinished {
+                        Button("이어서 산책하기", action: walkViewModel.resumePendingWalk)
+                            .buttonStyle(.borderedProminent)
+                            .disabled(!permissions.canUseCamera)
+                        if !permissions.canUseCamera { OSOOpenSettingsButton() }
+                    }
+                    Button("여기까지 산책 마치기", action: walkViewModel.finishPendingWalk)
+                        .buttonStyle(.bordered)
+                }
+                .multilineTextAlignment(.center)
+                .padding(28)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(.regularMaterial)
+            }
+        }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            await permissions.requestCameraIfNeeded()
+            audioViewModel.refreshPermissions()
+        }
         .animation(.easeInOut(duration: 0.2), value: walkViewModel.isActive)
         .animation(.easeOut(duration: 0.18), value: sheepOffscreenDirection)
         .animation(
@@ -194,8 +268,12 @@ struct PetCamView: View {
         }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
+                permissions.refresh()
+                audioViewModel.refreshPermissions()
                 walkViewModel.handleAppActivation()
             } else {
+                walkViewModel.checkpoint()
+                audioViewModel.endPushToTalk()
                 audioViewModel.stopSearchingSound()
             }
         }
@@ -204,6 +282,8 @@ struct PetCamView: View {
             walkViewModel.handleAppActivation()
         }
         .onDisappear {
+            defaultARViewModel.cancelHandTraining()
+            defaultARViewModel.cancelHandCommandTraining()
             audioViewModel.stop()
             walkViewModel.stop()
         }
@@ -241,6 +321,7 @@ struct PetCamView: View {
     }
 
     private func handlePettingDetected() {
+        OSOTestEventStore.shared.record("interaction_petting")
         audioViewModel.playPettingHappinessSound()
         UINotificationFeedbackGenerator().notificationOccurred(.success)
     }

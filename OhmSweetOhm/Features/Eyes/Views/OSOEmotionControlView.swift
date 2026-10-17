@@ -43,6 +43,9 @@ struct OSOEmotionControlView: View {
                                 .accessibilityIdentifier("production-hand-tracking-message")
                         }
                         OSOGreetingListeningStatus(speech: greetingInteractionController.speech)
+                        if handTrackingController.cameraMessage != nil || greetingInteractionController.speech.message != nil {
+                            OSOOpenSettingsButton()
+                        }
                     }
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.white.opacity(0.72))

@@ -31,6 +31,7 @@ struct ARCameraView: UIViewRepresentable {
     let handTrackingPoint: CGPoint?
     let snackDragScreenPoint: CGPoint?
     let onSpaceReady: () -> Void
+    let onSessionFailure: () -> Void
     let onTrainingActionTapped: (PetCamTrainingAction) -> Void
     let onTrainingMenuDismissRequested: () -> Void
     let onSheepOffscreenDirectionChanged: (CGPoint?) -> Void
@@ -60,6 +61,8 @@ struct ARCameraView: UIViewRepresentable {
         sceneView.autoenablesDefaultLighting = true
         sceneView.backgroundColor = .black
 
+        context.coordinator.onSessionFailure = onSessionFailure
+        sceneView.session.delegate = context.coordinator
         context.coordinator.attach(to: sceneView)
         context.coordinator.update(
             isVisible: isSheepVisible,
@@ -169,6 +172,7 @@ struct ARCameraView: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ uiView: ARSCNView, coordinator: Coordinator) {
+        uiView.session.delegate = nil
         coordinator.stop()
         uiView.session.pause()
     }

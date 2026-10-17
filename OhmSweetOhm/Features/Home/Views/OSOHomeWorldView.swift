@@ -242,6 +242,7 @@ struct OSOHomeWorldView: View {
         interactionTask?.cancel()
         stopWelcomePerformance()
         playGreetingSound()
+        OSOTestEventStore.shared.record("interaction_call", outcome: "home_greeting")
         isUserInteractionInProgress = true
         lastRoamingOffset = sheepRoamingOffset
         isSheepWalking = true

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct GalleryView: View {
     @Environment(\.dismiss) private var dismiss
+    @AppStorage(OSOAppPreferences.galleryGuidebookSeenKey) private var hasSeenGuidebook = false
     @State private var isHelpPresented = false
 
     var body: some View {
@@ -21,6 +22,9 @@ struct GalleryView: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
+        .onAppear {
+            if !hasSeenGuidebook { presentHelp() }
+        }
     }
 
     private func presentHelp() {
@@ -30,6 +34,7 @@ struct GalleryView: View {
     }
 
     private func dismissHelp() {
+        hasSeenGuidebook = true
         withAnimation(.easeInOut(duration: 0.2)) {
             isHelpPresented = false
         }

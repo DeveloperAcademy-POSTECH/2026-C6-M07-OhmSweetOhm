@@ -2,6 +2,9 @@ import Foundation
 
 enum OSOAppPreferences {
     static let yampacaNameKey = "yampaca.name.v1"
+    static let homeGuidebookSeenKey = "guidebook.home-seen.v1"
+    static let galleryGuidebookSeenKey = "guidebook.gallery-seen.v1"
+    static let arGuidebookSeenKey = "guidebook.ar-seen.v1"
     static let hasCompletedNamingKey = "onboarding.naming-completed.v1"
     static let notificationsEnabledKey = "notifications.enabled.v1"
     static let firstLaunchTimestampKey = "app.first-launch-timestamp.v1"

@@ -29,6 +29,7 @@ enum PetCamWalkDebugDuration: TimeInterval, CaseIterable, Identifiable {
 final class PetCamWalkViewModel: ObservableObject {
     @Published private(set) var isActive = false
     @Published private(set) var isEndConfirmationPresented = false
+    @Published private(set) var pendingSession: OSOWalkSessionSnapshot?
     @Published private(set) var result: OSOWalkResult?
     @Published private(set) var latestDiscoveredMaterial: OSOWalkMaterial?
     @Published private(set) var discoveryEventID = 0
@@ -39,6 +40,12 @@ final class PetCamWalkViewModel: ObservableObject {
 
     private let inventoryStore: OSOMaterialInventoryStore
     private let liveActivityManager: OSOWalkLiveActivityManager
+    private let eventStore: OSOTestEventStore
+    private var recoveredFinishedDuration: TimeInterval?
+    private let sessionStore: OSOWalkSessionStore
+    private var sessionID = UUID()
+    private var nextDiscoveryIndex = 0
+    private var checkpointTask: Task<Void, Never>?
     private var startedAt: Date?
     private var discoveredMaterials: [OSOWalkMaterial] = []
     private var discoveryScheduleTask: Task<Void, Never>?
@@ -52,13 +59,22 @@ final class PetCamWalkViewModel: ObservableObject {
 
     init(
         inventoryStore: OSOMaterialInventoryStore,
-        liveActivityManager: OSOWalkLiveActivityManager = .shared
+        liveActivityManager: OSOWalkLiveActivityManager? = nil,
+        sessionStore: OSOWalkSessionStore? = nil,
+        eventStore: OSOTestEventStore? = nil
     ) {
         self.inventoryStore = inventoryStore
-        self.liveActivityManager = liveActivityManager
+        self.liveActivityManager = liveActivityManager ?? .shared
+        self.eventStore = eventStore ?? .shared
+        self.sessionStore = sessionStore ?? OSOWalkSessionStore()
+        pendingSession = self.sessionStore.load()
     }
 
     func start() {
+        guard !isActive, pendingSession == nil else { return }
+        sessionID = UUID()
+        eventStore.record("walk_started")
+        nextDiscoveryIndex = 0
         result = nil
         isEndConfirmationPresented = false
 #if DEBUG
@@ -70,7 +86,64 @@ final class PetCamWalkViewModel: ObservableObject {
         latestDiscoveredMaterial = nil
         isActive = true
         liveActivityManager.start(startedAt: startedAt)
+        checkpoint()
         scheduleMaterialDiscoveries()
+        scheduleCheckpoints()
+    }
+
+    func resumePendingWalk() {
+        guard let saved = pendingSession else { return }
+        recoveredFinishedDuration = saved.isFinished ? saved.elapsed : nil
+        sessionID = saved.id
+        discoveredMaterials = saved.materials
+        nextDiscoveryIndex = saved.nextDiscoveryIndex
+        startedAt = Date().addingTimeInterval(-saved.elapsed)
+        isActive = true
+        pendingSession = nil
+        if saved.isFinished { finish(); return }
+        eventStore.record("walk_resumed", duration: saved.elapsed)
+        liveActivityManager.start(startedAt: startedAt!)
+        liveActivityManager.replaceItemDiscoveries(with: discoveredMaterials)
+        scheduleMaterialDiscoveries()
+        scheduleCheckpoints()
+    }
+
+    func finishPendingWalk() {
+        guard let saved = pendingSession else { return }
+        recoveredFinishedDuration = saved.isFinished ? saved.elapsed : nil
+        sessionID = saved.id
+        discoveredMaterials = saved.materials
+        nextDiscoveryIndex = saved.nextDiscoveryIndex
+        startedAt = Date().addingTimeInterval(-saved.elapsed)
+        isActive = true
+        pendingSession = nil
+        finish()
+    }
+
+    func checkpoint() {
+        guard isActive else { return }
+        sessionStore.save(OSOWalkSessionSnapshot(
+            id: sessionID, elapsed: elapsed, materials: discoveredMaterials,
+            nextDiscoveryIndex: nextDiscoveryIndex
+        ))
+    }
+
+    private var elapsed: TimeInterval {
+#if DEBUG
+        if let debugDuration { return debugDuration.rawValue }
+#endif
+        return max(0, Date().timeIntervalSince(startedAt ?? Date()))
+    }
+
+    private func scheduleCheckpoints() {
+        checkpointTask?.cancel()
+        checkpointTask = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(15)) } catch { return }
+                guard let self, self.isActive else { return }
+                self.checkpoint()
+            }
+        }
     }
 
 #if DEBUG
@@ -82,6 +155,8 @@ final class PetCamWalkViewModel: ObservableObject {
         discoveredMaterials = makeDiscoveryMaterials(
             count: discoveryCount(for: duration.rawValue)
         )
+        nextDiscoveryIndex = [30.0, 300, 900].filter { duration.rawValue >= $0 }.count
+        checkpoint()
         liveActivityManager.replaceItemDiscoveries(with: discoveredMaterials)
         if let material = discoveredMaterials.last {
             publishDiscovery(material)
@@ -105,22 +180,26 @@ final class PetCamWalkViewModel: ObservableObject {
 
     func handleAppActivation() {
         guard isActive else { return }
+        advanceDiscoveries()
+        checkpoint()
         liveActivityManager.dismissItemDiscovery()
     }
 
     func finish() {
         guard isActive else { return }
 
-        let measuredDuration = Date().timeIntervalSince(startedAt ?? Date())
-#if DEBUG
-        let duration = debugDuration?.rawValue ?? measuredDuration
-#else
-        let duration = measuredDuration
-#endif
+        if recoveredFinishedDuration == nil { advanceDiscoveries() }
+        let duration = recoveredFinishedDuration ?? elapsed
         let collectedMaterials = makeCollection(
             from: discoveredMaterials
         )
-        inventoryStore.add(collectedMaterials)
+        sessionStore.save(OSOWalkSessionSnapshot(
+            id: sessionID, elapsed: duration, materials: discoveredMaterials,
+            nextDiscoveryIndex: nextDiscoveryIndex, isFinished: true
+        ))
+        inventoryStore.add(collectedMaterials, walkID: sessionID)
+        eventStore.record("walk_finished", duration: duration,
+            count: collectedMaterials.reduce(0) { $0 + $1.amount }, id: sessionID)
 
         result = OSOWalkResult(
             duration: duration,
@@ -133,6 +212,9 @@ final class PetCamWalkViewModel: ObservableObject {
         discoveryScheduleTask = nil
         discoveredMaterials = []
         latestDiscoveredMaterial = nil
+        checkpointTask?.cancel()
+        sessionStore.clear()
+        recoveredFinishedDuration = nil
         liveActivityManager.end()
     }
 
@@ -141,6 +223,9 @@ final class PetCamWalkViewModel: ObservableObject {
     }
 
     func stop() {
+        if isActive { eventStore.record("walk_interrupted", outcome: "screen_left", duration: elapsed) }
+        checkpoint()
+        checkpointTask?.cancel()
         isEndConfirmationPresented = false
         startedAt = nil
         isActive = false
@@ -180,29 +265,29 @@ final class PetCamWalkViewModel: ObservableObject {
     private func scheduleMaterialDiscoveries() {
         discoveryScheduleTask?.cancel()
         discoveryScheduleTask = Task { [weak self] in
-            do {
-                try await Task.sleep(for: .seconds(30))
-            } catch {
-                return
+            let thresholds: [TimeInterval] = [30, 300, 900]
+            while !Task.isCancelled {
+                guard let self, self.isActive, self.nextDiscoveryIndex < thresholds.count else { return }
+                let wait = max(0, thresholds[self.nextDiscoveryIndex] - self.elapsed)
+                do { try await Task.sleep(for: .seconds(wait)) } catch { return }
+                guard !Task.isCancelled, self.isActive else { return }
+                self.advanceDiscoveries()
             }
-            guard !Task.isCancelled, let self, isActive else { return }
-            ensureDiscoveryCount(1)
+        }
+    }
 
-            do {
-                try await Task.sleep(for: .seconds(270))
-            } catch {
-                return
+    private func advanceDiscoveries() {
+        let thresholds: [TimeInterval] = [30, 300, 900]
+        while nextDiscoveryIndex < thresholds.count, elapsed >= thresholds[nextDiscoveryIndex] {
+            let target: Int
+            switch nextDiscoveryIndex {
+            case 0: target = 1
+            case 1: target = Int.random(in: 1...2)
+            default: target = Int.random(in: 2...4)
             }
-            guard !Task.isCancelled, isActive else { return }
-            ensureDiscoveryCount(Int.random(in: 1...2))
-
-            do {
-                try await Task.sleep(for: .seconds(600))
-            } catch {
-                return
-            }
-            guard !Task.isCancelled, isActive else { return }
-            ensureDiscoveryCount(Int.random(in: 2...4))
+            nextDiscoveryIndex += 1
+            ensureDiscoveryCount(target)
+            checkpoint()
         }
     }
 

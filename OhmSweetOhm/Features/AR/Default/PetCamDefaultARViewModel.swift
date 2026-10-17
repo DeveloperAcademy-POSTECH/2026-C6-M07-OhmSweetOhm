@@ -37,6 +37,24 @@ final class PetCamDefaultARViewModel: ObservableObject {
     )
     @Published private(set) var hintBook: OSOHintBookKind?
 
+    private let tutorialDefaults: UserDefaults
+    private static let tutorialCompletedKey = "ar.onboarding-completed.v1"
+
+    init(userDefaults: UserDefaults = .standard) {
+        tutorialDefaults = userDefaults
+        if userDefaults.bool(forKey: Self.tutorialCompletedKey) { onboardingStep = .hidden }
+    }
+
+    func replayOnboarding() {
+        dismissGuidebook()
+        cancelHandTraining()
+        cancelHandCommandTraining()
+        onboardingStep = .microphoneExplanation
+        isSheepVisible = true
+        isSheepCloseUp = false
+        OSOTestEventStore.shared.record("ar_onboarding_replayed")
+    }
+
     private var greetingTask: Task<Void, Never>?
     private var eatingTask: Task<Void, Never>?
     private var handTrainingFinishTask: Task<Void, Never>?
@@ -49,6 +67,8 @@ final class PetCamDefaultARViewModel: ObservableObject {
     private var isHandTrainingApproaching = false
     @Published private(set) var isWaitingForCallFallRescue = false
     private var modelContext: ModelContext?
+
+    func resetSpaceTracking() { isARSpaceReady = false }
 
     func arSpaceDidBecomeReady() {
         guard !isARSpaceReady else { return }
@@ -83,6 +103,7 @@ final class PetCamDefaultARViewModel: ObservableObject {
     }
 
     func yampacaWasCalled() {
+        OSOTestEventStore.shared.record("interaction_call")
         isTrainingMenuPresented = false
         greetingTask?.cancel()
         let isOnboardingCall = onboardingStep == .microphoneCalling
@@ -135,6 +156,7 @@ final class PetCamDefaultARViewModel: ObservableObject {
             try? await Task.sleep(for: .seconds(1.5))
             guard !Task.isCancelled else { return }
             self?.isSheepEating = false
+            if self != nil { OSOTestEventStore.shared.record("interaction_feed") }
 
             if self?.onboardingStep == .snackDrag {
                 self?.onboardingStep = .snackSelection
@@ -144,6 +166,8 @@ final class PetCamDefaultARViewModel: ObservableObject {
 
     func finishSnackSelectionGuide(with snack: PetCamSnack) {
         selectedSnack = snack
+        tutorialDefaults.set(true, forKey: Self.tutorialCompletedKey)
+        OSOTestEventStore.shared.record("ar_onboarding_completed")
         onboardingStep = .hidden
     }
 
@@ -185,6 +209,7 @@ final class PetCamDefaultARViewModel: ObservableObject {
     }
 
     func startHandCommandTraining() {
+        OSOTestEventStore.shared.record("training_opened", outcome: "voice_command")
         refreshMonthlyHandTrainingCount()
         if handTrainingPhase.isActive {
             cancelHandTraining()
@@ -205,6 +230,9 @@ final class PetCamDefaultARViewModel: ObservableObject {
     func updateHandTrainingSnackDrag(at point: CGPoint) {
         guard handCommandTrainingStage == .waitingForSnack
                 || handCommandTrainingStage == .waitingForCommand else { return }
+        if handCommandTrainingStage == .waitingForSnack {
+            OSOTestEventStore.shared.record("training_started", outcome: "voice_command")
+        }
         handTrainingSnackPoint = point
         handCommandTrainingStage = .waitingForCommand
         presentHintBook(.askForPaw, duration: 4)
@@ -219,6 +247,7 @@ final class PetCamDefaultARViewModel: ObservableObject {
             guard !Task.isCancelled,
                   let self,
                   handCommandTrainingStage == .waitingForCommand else { return }
+            OSOTestEventStore.shared.record("training_interrupted", outcome: "snack_released")
             handTrainingSnackPoint = nil
             handCommandTrainingStage = .waitingForSnack
             handCommandTrainingTask = nil
@@ -260,6 +289,9 @@ final class PetCamDefaultARViewModel: ObservableObject {
     }
 
     func cancelHandCommandTraining() {
+        if handCommandTrainingStage == .waitingForCommand || handCommandTrainingStage == .pawOffered {
+            OSOTestEventStore.shared.record("training_interrupted", outcome: "voice_command")
+        }
         handCommandTrainingTask?.cancel()
         handCommandTrainingTask = nil
         handTrainingSnackPoint = nil
@@ -323,6 +355,7 @@ final class PetCamDefaultARViewModel: ObservableObject {
     }
 
     func startHandTraining() {
+        OSOTestEventStore.shared.record("training_started", outcome: "hand_tracking")
         handTrainingStartTask?.cancel()
         handTrainingFinishTask?.cancel()
         handTrainingHintTask?.cancel()
@@ -446,6 +479,9 @@ final class PetCamDefaultARViewModel: ObservableObject {
     }
 
     func cancelHandTraining() {
+        if handTrainingPhase.isActive && handTrainingPhase != .mastered {
+            OSOTestEventStore.shared.record("training_interrupted", outcome: "hand_tracking")
+        }
         handTrainingStartTask?.cancel()
         handTrainingFinishTask?.cancel()
         handTrainingHintTask?.cancel()
@@ -457,6 +493,7 @@ final class PetCamDefaultARViewModel: ObservableObject {
     }
 
     private func recordHandTrainingCompletion() {
+        OSOTestEventStore.shared.record("training_completed")
         guard let modelContext else { return }
 
         modelContext.insert(

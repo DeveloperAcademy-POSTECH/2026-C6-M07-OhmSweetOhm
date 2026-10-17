@@ -7,6 +7,7 @@ import Vision
 extension ARCameraView {
     @MainActor
     final class Coordinator: NSObject {
+        var onSessionFailure: (() -> Void)?
         weak var sceneView: ARSCNView?
         var placementTask: Task<Void, Never>?
         var roamingTask: Task<Void, Never>?
@@ -442,6 +443,7 @@ extension ARCameraView {
             moveSheep(isCloseUp: isCloseUp)
         }
         func stop() {
+            onSessionFailure = nil
             onSpaceReady = nil
             onTrainingActionTapped = nil
             onTrainingMenuDismissRequested = nil
@@ -485,6 +487,22 @@ extension ARCameraView {
             trainingBookNode?.removeFromParentNode()
             sheepContainer?.removeAllActions()
             sheepContainer?.removeFromParentNode()
+        }
+    }
+}
+
+// ARKit invokes delegates off the main thread; UI recovery is isolated here.
+extension ARCameraView.Coordinator: ARSessionDelegate {
+    nonisolated func session(_ session: ARSession, didFailWithError error: Error) {
+        Task { @MainActor [weak self] in
+            OSOTestEventStore.shared.record("ar_session_failed", outcome: "session_error")
+            self?.onSessionFailure?()
+        }
+    }
+    nonisolated func sessionInterruptionEnded(_ session: ARSession) {
+        Task { @MainActor [weak self] in
+            OSOTestEventStore.shared.record("ar_session_interrupted", outcome: "recovery_needed")
+            self?.onSessionFailure?()
         }
     }
 }

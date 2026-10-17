@@ -2,6 +2,7 @@ import SwiftUI
 import SwiftData
 
 struct PetCamDefaultARView: View {
+    @AppStorage(OSOAppPreferences.arGuidebookSeenKey) private var hasSeenGuidebook = false
     @Environment(\.modelContext) private var modelContext
     @ObservedObject var viewModel: PetCamDefaultARViewModel
     @ObservedObject var audioViewModel: PetCamAudioViewModel
@@ -47,6 +48,7 @@ struct PetCamDefaultARView: View {
         }
         .onAppear {
             viewModel.configureTrainingStorage(modelContext)
+            presentFirstGuidebookIfNeeded()
             audioViewModel.setYampacaCallTriggerEnabled(
                 viewModel.handCommandTrainingStage == .idle
             )
@@ -56,6 +58,9 @@ struct PetCamDefaultARView: View {
             audioViewModel.setHandCommandTriggerEnabled(
                 viewModel.handCommandTrainingStage == .waitingForCommand
             )
+        }
+        .onChange(of: viewModel.isARSpaceReady) { _, isReady in
+            if isReady { presentFirstGuidebookIfNeeded() }
         }
         .onDisappear {
             rescueHintTask?.cancel()
@@ -181,12 +186,6 @@ struct PetCamDefaultARView: View {
                     .zIndex(2)
             }
 
-            if !viewModel.isARSpaceReady {
-                PetCamSpaceScanningOverlay()
-                    .transition(.opacity)
-                    .zIndex(25)
-            }
-
             handCommandSnackOverlay
             handCommandFallbackButton
 
@@ -290,7 +289,14 @@ struct PetCamDefaultARView: View {
 
             if viewModel.isGuidebookPresented {
                 PetCamGuidebookOverlay(
-                    onDismissTapped: viewModel.dismissGuidebook
+                    onDismissTapped: {
+                        hasSeenGuidebook = true
+                        viewModel.dismissGuidebook()
+                    },
+                    onReplay: {
+                        hasSeenGuidebook = true
+                        viewModel.replayOnboarding()
+                    }
                 )
                 .transition(.opacity)
                 .zIndex(30)
@@ -487,6 +493,11 @@ struct PetCamDefaultARView: View {
         }
     }
 
+    private func presentFirstGuidebookIfNeeded() {
+        guard viewModel.isARSpaceReady, !hasSeenGuidebook else { return }
+        viewModel.presentGuidebook()
+    }
+
     private func beginPushToTalk() {
         viewModel.beginMicrophoneGuidePushToTalk()
         if viewModel.onboardingStep == .microphoneCalling
@@ -510,6 +521,7 @@ struct PetCamDefaultARView: View {
                 .isEmpty else { return }
 
         if viewModel.handCommandTrainingStage == .waitingForCommand {
+            OSOTestEventStore.shared.record("training_failed", outcome: "command_not_understood")
             handCommandFailureCount += 1
             viewModel.presentHintBook(
                 handCommandFailureCount == 1
@@ -522,8 +534,10 @@ struct PetCamDefaultARView: View {
 
         guard viewModel.handCommandTrainingStage == .idle else { return }
         if audioViewModel.displayedText.contains("산책") {
+            OSOTestEventStore.shared.record("voice_attempt_failed", outcome: "walk_command")
             viewModel.presentHintBook(.retryWalkVoice, duration: 4)
         } else {
+            OSOTestEventStore.shared.record("voice_attempt_failed", outcome: "name_call")
             callFailureCount += 1
             viewModel.presentHintBook(
                 callFailureCount == 1
