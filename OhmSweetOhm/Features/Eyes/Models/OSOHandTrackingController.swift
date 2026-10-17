@@ -183,6 +183,7 @@ nonisolated private final class OSOHandCapture: NSObject, AVCaptureVideoDataOutp
     private let onEvent: @Sendable (Event) -> Void
     private var target = OSOHandTrackingTarget()
     private var lastFrameTime: TimeInterval = 0
+    private var lastDetectedHandTime: TimeInterval?
     private var isActive = false
     private let handRequest: VNDetectHumanHandPoseRequest = {
         let request = VNDetectHumanHandPoseRequest()
@@ -246,6 +247,23 @@ nonisolated private final class OSOHandCapture: NSObject, AVCaptureVideoDataOutp
                 }
             }
             session.commitConfiguration()
+            // Throttling Vision alone still leaves the sensor delivering frames.
+            // Keep camera capture bounded too, using a supported frame rate.
+            do {
+                try camera.lockForConfiguration()
+                defer { camera.unlockForConfiguration() }
+                if camera.activeFormat.videoSupportedFrameRateRanges.contains(where: {
+                    $0.minFrameRate <= 30 && $0.maxFrameRate >= 30
+                }) {
+                    let duration = CMTime(value: 1, timescale: 30)
+                    camera.activeVideoMinFrameDuration = duration
+                    camera.activeVideoMaxFrameDuration = duration
+                }
+            } catch {
+                // Capture can still run with its default rate if locking fails.
+            }
+            lastFrameTime = 0
+            lastDetectedHandTime = nil
             isActive = true
             session.startRunning()
             if !session.isRunning { onEvent(.unavailable) }
@@ -328,7 +346,11 @@ nonisolated private final class OSOHandCapture: NSObject, AVCaptureVideoDataOutp
     ) {
         guard isActive else { return }
         let now = ProcessInfo.processInfo.systemUptime
-        guard now - lastFrameTime >= 1.0 / 20.0,
+        // Keep tracking responsive, then back off once the hand has been gone
+        // long enough for gaze hold/return and gesture-release handling.
+        let isTrackingHand = lastDetectedHandTime.map { now - $0 < 0.75 } ?? false
+        let interval = isTrackingHand ? 1.0 / 15.0 : 1.0 / 5.0
+        guard now - lastFrameTime >= interval - 0.001,
               let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         lastFrameTime = now
 
@@ -336,6 +358,7 @@ nonisolated private final class OSOHandCapture: NSObject, AVCaptureVideoDataOutp
         do {
             try handler.perform([handRequest])
             let hands = (handRequest.results ?? []).compactMap(Self.handCandidate)
+            if !hands.isEmpty { lastDetectedHandTime = now }
             let center = target.selectHand(from: hands, at: now)
             let selected = hands.first { $0.center == center }
             onEvent(.hand(selected))

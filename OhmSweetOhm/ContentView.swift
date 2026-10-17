@@ -8,9 +8,15 @@
 import SwiftUI
 
 struct ContentView: View {
+    @AppStorage(OSOAppPreferences.hasCompletedNamingKey) private var hasCompletedNaming = false
+
     var body: some View {
-        NavigationStack {
-            OSOHomeView()
+        if hasCompletedNaming {
+            NavigationStack {
+                OSOHomeView()
+            }
+        } else {
+            OSONameOnboardingView()
         }
     }
 }

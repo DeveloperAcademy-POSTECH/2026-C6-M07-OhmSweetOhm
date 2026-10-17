@@ -834,6 +834,29 @@ private struct OSOIrisAssemblyView: View {
 #endif
 
 private struct OSOFlattenedIrisTextureView: View {
+    // Both eyes share the same immutable texture. Rasterize its 64 blurred rays
+    // once, rather than rebuilding the layers while the gaze moves.
+    private static let cachedTexture: CGImage? = {
+        let size = OSOFinalIrisTextureGeometry.sourceSize
+        let renderer = ImageRenderer(content: OSOIrisRayCanvas()
+            .frame(width: size.width, height: size.height))
+        renderer.scale = 2
+        renderer.isOpaque = false
+        return renderer.cgImage
+    }()
+
+    var body: some View {
+        if let texture = Self.cachedTexture {
+            Image(decorative: texture, scale: 2)
+                .resizable()
+                .interpolation(.high)
+        } else {
+            OSOIrisRayCanvas()
+        }
+    }
+}
+
+private struct OSOIrisRayCanvas: View {
     private static let rayBlurRadius = OSOFigmaLayerBlur.radius(figmaRadius: 3.186851)
     private let rayColor = Color(red: 1, green: 204 / 255, blue: 135 / 255)
 
