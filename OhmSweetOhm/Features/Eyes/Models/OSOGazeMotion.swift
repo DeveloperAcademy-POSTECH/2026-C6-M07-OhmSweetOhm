@@ -1,17 +1,24 @@
 import Foundation
 import CoreGraphics
 
-/// A continuous gaze motor; camera samples update its target, not the rendered eyes.
+/// Camera samples select a target; display frames move the eyes independently.
 nonisolated struct OSOGazeMotion {
     enum Phase { case searching, acquiring, pursuing, fixating, holding, returning }
 
     private(set) var offset: CGSize = .zero
     private(set) var phase: Phase = .searching
     private var target: CGSize = .zero
+    private var previousSample: CGSize?
+    private var targetSpeed: Double = 0
+    private var isPursuing = false
     private var lastSeen: TimeInterval?
     private var lastFrame: TimeInterval?
     private var nextDartTime: TimeInterval = 0
     private var transition: Transition?
+
+    private let startPursuitDistance: CGFloat = 8
+    private let stopPursuitDistance: CGFloat = 3
+    private let lostTargetHold: TimeInterval = 0.9
 
     private struct Transition {
         let origin: CGSize
@@ -21,27 +28,34 @@ nonisolated struct OSOGazeMotion {
     }
 
     mutating func receive(_ sample: CGSize, at time: TimeInterval) {
-        let isNewTarget = lastSeen == nil || time - (lastSeen ?? time) >= 0.6
+        let isNewTarget = lastSeen == nil || phase == .returning
+            || time - (lastSeen ?? time) >= lostTargetHold
         let sampleInterval = min(max(time - (lastSeen ?? time), 0.001), 0.2)
         lastSeen = time
         if isNewTarget {
+            previousSample = sample
+            targetSpeed = 0
             target = sample
+            isPursuing = false
             beginTransition(to: sample, at: time, duration: 0.10, phase: .acquiring)
             nextDartTime = time + 0.25
             return
         }
 
-        // Filter measurements in time, so inference frame-rate changes do not
-        // alter the character's responsiveness.
-        let alpha = 1 - exp(-sampleInterval / 0.045)
-        target = interpolate(target, sample, alpha)
-        if phase == .acquiring { return }
-        let error = distance(offset, target)
-        if error > 75, time >= nextDartTime {
+        if let previousSample {
+            let speed = Double(distance(previousSample, sample)) / sampleInterval
+            targetSpeed += (speed - targetSpeed) * (1 - exp(-sampleInterval / 0.10))
+        }
+        previousSample = sample
+
+        // Stronger smoothing for a resting hand, less lag for deliberate motion.
+        let responsiveness = min(targetSpeed / 700, 1)
+        let measurementTime = 0.085 - 0.060 * responsiveness
+        target = interpolate(target, sample, 1 - exp(-sampleInterval / measurementTime))
+        guard phase != .acquiring else { return }
+        if distance(offset, target) > 75, time >= nextDartTime {
             beginTransition(to: target, at: time, duration: 0.085, phase: .acquiring)
             nextDartTime = time + 0.25
-        } else if error > 5 {
-            phase = .pursuing
         }
     }
 
@@ -51,21 +65,25 @@ nonisolated struct OSOGazeMotion {
         guard let lastSeen else { return offset }
         let missingDuration = time - lastSeen
 
-        if missingDuration >= 0.6, phase != .returning, phase != .searching {
-            beginTransition(to: .zero, at: time, duration: 0.4, phase: .returning)
+        if missingDuration >= lostTargetHold, phase != .returning, phase != .searching {
+            isPursuing = false
+            beginTransition(to: .zero, at: time, duration: 0.55, phase: .returning)
         }
         if let transition {
             let progress = min(max((time - transition.start) / transition.duration, 0), 1)
-            // Accelerate and decelerate without a spring or overshoot.
             let eased = progress * progress * (3 - 2 * progress)
             offset = interpolate(transition.origin, transition.destination, eased)
             if progress >= 1 {
+                offset = transition.destination
                 self.transition = nil
                 if phase == .returning {
                     self.lastSeen = nil
+                    previousSample = nil
+                    targetSpeed = 0
                     phase = .searching
                 } else {
-                    phase = distance(offset, target) <= 5 ? .fixating : .pursuing
+                    isPursuing = distance(offset, target) > startPursuitDistance
+                    phase = isPursuing ? .pursuing : .fixating
                 }
             }
             return offset
@@ -75,14 +93,22 @@ nonisolated struct OSOGazeMotion {
             phase = .holding
             return offset
         }
-        if distance(offset, target) <= 5 {
-            // Hold the rendered position. Slow real motion still accumulates
-            // against this fixed position until it exceeds the dead zone.
-            phase = .fixating
-        } else {
-            phase = .pursuing
-            offset = interpolate(offset, target, 1 - exp(-dt / 0.055))
+        let error = distance(offset, target)
+        // Different start/stop thresholds avoid repeated restarts near a boundary.
+        if isPursuing {
+            if error <= stopPursuitDistance { isPursuing = false }
+        } else if error > startPursuitDistance {
+            isPursuing = true
         }
+        guard isPursuing else {
+            phase = .fixating
+            return offset
+        }
+
+        phase = .pursuing
+        let responsiveness = min(targetSpeed / 700, 1)
+        let pursuitTime = 0.10 - 0.065 * responsiveness
+        offset = interpolate(offset, target, 1 - exp(-dt / pursuitTime))
         return offset
     }
 

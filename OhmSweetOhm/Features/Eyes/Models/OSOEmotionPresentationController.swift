@@ -25,6 +25,9 @@ final class OSOEmotionPresentationController: ObservableObject {
     private var generation: UInt64 = 0
     private var isActive = false
     private var reducesMotion = false
+    private var gazePhase: OSOGazeMotion.Phase = .searching
+    private var idleBlinkScheduler = OSOIdleBlinkScheduler()
+    private var isIdleBlinking = false
 
     init(
         onEmotionRequested: @escaping @MainActor (OSOEmotion) -> Void = { _ in }
@@ -55,12 +58,25 @@ final class OSOEmotionPresentationController: ObservableObject {
         self.reducesMotion = reducesMotion
     }
 
+    func updateGazePhase(_ phase: OSOGazeMotion.Phase) {
+        gazePhase = phase
+        guard isIdleBlinking else { return }
+        idleBlinkScheduler.observe(
+            phase,
+            at: ProcessInfo.processInfo.systemUptime,
+            blinkAfterSettling: Double.random(in: 0 ... 1) < 0.35,
+            settlingDelay: Double.random(in: 0.18 ... 0.35)
+        )
+    }
+
     func stop() {
         isActive = false
         invalidateCurrentSequence()
         resetTransientState()
         publishDisplayedEmotion(.idle)
         transitionProgress = 0
+        idleBlinkScheduler = OSOIdleBlinkScheduler()
+        gazePhase = .searching
     }
 
     func presentEmotion(_ emotion: OSOEmotion) {
@@ -283,21 +299,30 @@ final class OSOEmotionPresentationController: ObservableObject {
         blinkPresentationPhase = .generalOpening
         animateBlink(to: 0, duration: spec.openDuration, curve: .easeOut)
         try await sleep(spec.openDuration, token: token)
+        recordCompletedBlink()
     }
 
     private func beginIdleBlinkLoop(reusing token: UInt64? = nil) {
         guard isActive, displayedEmotion == .idle else { return }
         let activeToken = token ?? generation
 
+        isIdleBlinking = true
+        idleBlinkScheduler.scheduleIfNeeded(
+            at: ProcessInfo.processInfo.systemUptime,
+            interval: Double.random(in: blinkSpec.idleInterval)
+        )
         presentationTask = Task { [weak self] in
             guard let self else { return }
             do {
                 while self.isCurrent(activeToken), self.displayedEmotion == .idle {
-                    try await self.sleep(
-                        Double.random(in: self.blinkSpec.idleInterval),
-                        token: activeToken
-                    )
-                    try await self.performBlink(token: activeToken)
+                    if self.idleBlinkScheduler.shouldBlink(
+                        at: ProcessInfo.processInfo.systemUptime, phase: self.gazePhase
+                    ) {
+                        try await self.performBlink(token: activeToken)
+                    } else {
+                        // Scheduling uses wall time even with Reduce Motion enabled.
+                        try await Task.sleep(for: .milliseconds(50))
+                    }
                 }
             } catch {
                 // A new emotion or an explicit stop cancels the Idle loop.
@@ -309,13 +334,21 @@ final class OSOEmotionPresentationController: ObservableObject {
         try ensureCurrent(token)
 
         blinkPresentationPhase = .generalClosing
-        animateBlink(to: 1, duration: blinkSpec.closeDuration, curve: .linear)
+        animateBlink(to: 1, duration: blinkSpec.closeDuration, curve: .easeIn)
         try await sleep(blinkSpec.closeDuration, token: token)
         try await sleep(blinkSpec.closedHoldDuration, token: token)
 
         blinkPresentationPhase = .generalOpening
-        animateBlink(to: 0, duration: blinkSpec.openDuration, curve: .linear)
+        animateBlink(to: 0, duration: blinkSpec.openDuration, curve: .easeOut)
         try await sleep(blinkSpec.openDuration, token: token)
+        recordCompletedBlink()
+    }
+
+    private func recordCompletedBlink() {
+        idleBlinkScheduler.didBlink(
+            at: ProcessInfo.processInfo.systemUptime,
+            nextInterval: Double.random(in: blinkSpec.idleInterval)
+        )
     }
 
     private func performOptionalBlink(token: UInt64) async throws {
@@ -469,6 +502,7 @@ final class OSOEmotionPresentationController: ObservableObject {
     }
 
     private func invalidateCurrentSequence() {
+        isIdleBlinking = false
         generation &+= 1
         presentationTask?.cancel()
         presentationTask = nil

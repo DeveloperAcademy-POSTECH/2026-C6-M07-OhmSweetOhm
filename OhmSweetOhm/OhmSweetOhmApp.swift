@@ -6,7 +6,6 @@
 //
 
 import SwiftUI
-import SwiftData
 
 @main
 struct OhmSweetOhmApp: App {
@@ -15,8 +14,6 @@ struct OhmSweetOhmApp: App {
     @StateObject private var emotionPresentationController: OSOEmotionPresentationController
 
     init() {
-        OSOAppPreferences.prepareDefaults()
-
         let deviceConnectionManager = OSODeviceConnectionManager()
         _deviceConnectionManager = StateObject(wrappedValue: deviceConnectionManager)
         _emotionPresentationController = StateObject(
@@ -35,6 +32,5 @@ struct OhmSweetOhmApp: App {
                 .environmentObject(deviceConnectionManager)
                 .environmentObject(emotionPresentationController)
         }
-        .modelContainer(for: OSOTrainingRecord.self)
     }
 }

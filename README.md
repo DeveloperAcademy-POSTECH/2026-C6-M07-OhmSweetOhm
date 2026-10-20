@@ -7,7 +7,34 @@
 
 ## :pushpin: Features
 
-<!-- 추후 기능 추가하기!  -->
+현재 앱은 ESP32 연결과 부착 모드 전용입니다.
+
+- 세로 화면에서 ESP32를 연결하거나 연결 상태를 확인합니다.
+- 휴대폰을 가로로 돌리면 눈 화면이 바로 나타나고, 세로로 돌리면 연결 화면으로 돌아옵니다.
+- 부착 모드에서는 손을 따라 시선을 움직이고, 손동작·음성에 따라 감정과 울음소리로 반응합니다.
+- ESP32가 연결되어 있으면 표시 중인 감정을 전송합니다. 눈 화면은 연결 전에도 확인할 수 있습니다.
+- 홈, AR, 산책, 훈련, 갤러리, 이름 온보딩, 산책 Live Activity는 제거했습니다.
+
+실기기에서는 세로 방향 잠금을 해제한 뒤 양쪽 가로 방향 전환을 확인해 주세요.
+
+## 🔐 개발용 서명 및 Bundle Identifier
+
+실제 기기에서 실행할 때는 각자 본인의 Apple 개발팀과 개인별 Bundle Identifier를 사용합니다.
+
+1. Xcode의 **Settings → Accounts**에서 본인의 Apple 계정으로 로그인합니다.
+2. 각 타깃의 **Signing & Capabilities**에서 **Automatically manage signing**을 켜고, **Team**을 본인의 개발팀으로 선택합니다.
+3. 아래 표에 따라 **Bundle Identifier**를 설정합니다. 현재 사용하는 OhmSweetOhm 앱 타깃에 설정합니다.
+
+| 팀원 | OhmSweetOhm |
+|------|------------|
+| Bino | `com.bino.ohmsweetohm` |
+| Chaem | `com.cheam.ohmsweetohm` |
+| Neeko | `com.neeko.ohmsweetohm` |
+| Iri | `com.iri.ohmsweetohm` |
+| Kaya | `com.kaya.ohmsweetohm` |
+| Vince | `com.vince.ohmsweetohm` |
+
+개인 Team 및 Bundle Identifier 변경은 `project.pbxproj`에 반영되므로, 커밋할 때 개인 서명 설정 변경은 제외합니다. 파일 전체를 제외하지 말고, 함께 수정한 공통 프로젝트 설정은 포함합니다.
 
 ## 🔖 브랜치 전략
 ```plaintext
