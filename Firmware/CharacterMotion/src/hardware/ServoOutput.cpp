@@ -1,4 +1,5 @@
 #include "hardware/ServoOutput.h"
+#include "config/AppConfig.h"
 
 uint8_t ServoOutput::nextChannel = 0;
 
@@ -26,6 +27,7 @@ int ServoOutput::attach(uint8_t pin, int minimumUs, int maximumUs) {
 
     ledcAttachPin(pin, assignedChannel);
     channel = assignedChannel;
+    attachedPin = pin;
     minPulseUs = minimumUs;
     maxPulseUs = maximumUs;
     isAttached = true;
@@ -44,7 +46,17 @@ void ServoOutput::write(int angle) {
         return;
     }
 
-    const int safeAngle = constrain(angle, 0, 180);
+    const bool isArmJoint = attachedPin == AppConfig::LEFT_ARM_PIN ||
+        attachedPin == AppConfig::RIGHT_ARM_PIN;
+    const int minimumAngle = isArmJoint
+        ? AppConfig::ARM_SERVO_MIN_ANGLE
+        : 0;
+    const int maximumAngle = isArmJoint
+        ? AppConfig::ARM_SERVO_MAX_ANGLE
+        : AppConfig::SERVO_MAX_ANGLE;
+    const int safeAngle = constrain(
+        angle, minimumAngle, maximumAngle
+    );
     const uint32_t pulseUs = minPulseUs +
         (static_cast<uint32_t>(maxPulseUs - minPulseUs) * safeAngle + 90) / 180;
     const uint32_t duty =
