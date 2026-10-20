@@ -125,9 +125,9 @@ struct OSOBlinkMotionSpec: Sendable {
 
     static let standard = OSOBlinkMotionSpec(
         idleInterval: 2 ... 4,
-        closeDuration: 0.126,
-        closedHoldDuration: 0,
-        openDuration: 0.275,
+        closeDuration: 0.10,
+        closedHoldDuration: 0.015,
+        openDuration: 0.20,
         emotionBlinkInterval: 0.45 ... 0.85
     )
 }

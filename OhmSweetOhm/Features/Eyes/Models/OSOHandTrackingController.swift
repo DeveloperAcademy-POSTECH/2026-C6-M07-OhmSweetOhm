@@ -2,10 +2,12 @@ import AVFoundation
 import Combine
 import SwiftUI
 import Vision
+import UIKit
 
 @MainActor
 final class OSOHandTrackingController: ObservableObject {
     @Published private(set) var gazeOffset: CGSize = .zero
+    @Published private(set) var gazePhase: OSOGazeMotion.Phase = .searching
     @Published private(set) var cameraMessage: String?
     @Published private(set) var trackingStatus = "손 찾는 중"
 
@@ -16,7 +18,7 @@ final class OSOHandTrackingController: ObservableObject {
     private var motion = OSOGazeMotion()
     private var latestHandCenter: CGPoint?
     private var neutralCenter = CGPoint(x: 0.5, y: 0.5)
-    private var renderTask: Task<Void, Never>?
+    private var displayLink: CADisplayLink?
     private var onHandSample: (@MainActor (CGPoint?, TimeInterval) -> Void)?
     private var onFistSample: (@MainActor (OSOHandTrackingTarget.Candidate?, TimeInterval) -> Void)?
     private var onTrackingReset: (@MainActor () -> Void)?
@@ -99,6 +101,7 @@ final class OSOHandTrackingController: ObservableObject {
                     self.latestHandCenter = nil
                     self.canCalibrate = false
                     self.motion.reset()
+                    self.gazePhase = .searching
                     self.gazeOffset = .zero
                 case .unavailable:
                     self.onTrackingReset?()
@@ -108,6 +111,7 @@ final class OSOHandTrackingController: ObservableObject {
                     self.latestHandCenter = nil
                     self.canCalibrate = false
                     self.motion.reset()
+                    self.gazePhase = .searching
                     self.gazeOffset = .zero
                 }
             }
@@ -115,38 +119,33 @@ final class OSOHandTrackingController: ObservableObject {
         self.capture = capture
         capture.start()
 
-        // Render independently from the ~15 Hz Vision measurements. Restarting
-        // SwiftUI animations per camera result produces uneven pursuit timing.
-        renderTask = Task { [weak self] in
-            while !Task.isCancelled {
-                do {
-                    try await Task.sleep(for: .seconds(1.0 / 60.0))
-                } catch {
-                    return
-                }
-                guard let self, self.generation == token else { return }
-                let now = ProcessInfo.processInfo.systemUptime
-                let offset = self.motion.advance(to: now)
-                if self.gazeOffset != offset {
-                    // Gaze is driven frame-by-frame; keep ongoing eyelid
-                    // animations enabled when updating the pupil position.
-                    let transaction = Transaction(animation: nil)
-                    withTransaction(transaction) { self.gazeOffset = offset }
-                }
-                let canCalibrate = self.lastHandTime.map { now - $0 < 0.25 } ?? false
-                if self.canCalibrate != canCalibrate { self.canCalibrate = canCalibrate }
-                let status: String
-                switch self.motion.phase {
-                case .acquiring: status = "손 발견 · 시선 맞추는 중"
-                case .pursuing: status = "손을 따라보는 중"
-                case .fixating: status = "손을 바라보는 중"
-                case .holding: status = "마지막 손 위치를 바라보는 중"
-                case .returning: status = "중앙으로 돌아오는 중"
-                case .searching: status = "손 찾는 중"
-                }
-                if self.trackingStatus != status { self.trackingStatus = status }
-            }
+        // The weak target avoids a display-link/controller retention cycle.
+        let target = OSOGazeDisplayLinkTarget(controller: self)
+        let link = CADisplayLink(target: target, selector: #selector(OSOGazeDisplayLinkTarget.tick(_:)))
+        link.add(to: .main, forMode: .common)
+        displayLink = link
+    }
+
+    fileprivate func renderGaze() {
+        let now = ProcessInfo.processInfo.systemUptime
+        let offset = motion.advance(to: now)
+        if gazeOffset != offset {
+            let transaction = Transaction(animation: nil)
+            withTransaction(transaction) { gazeOffset = offset }
         }
+        if gazePhase != motion.phase { gazePhase = motion.phase }
+        let canCalibrate = lastHandTime.map { now - $0 < 0.25 } ?? false
+        if self.canCalibrate != canCalibrate { self.canCalibrate = canCalibrate }
+        let status: String
+        switch motion.phase {
+        case .acquiring: status = "손 발견 · 시선 맞추는 중"
+        case .pursuing: status = "손을 따라보는 중"
+        case .fixating: status = "손을 바라보는 중"
+        case .holding: status = "마지막 손 위치를 바라보는 중"
+        case .returning: status = "중앙으로 돌아오는 중"
+        case .searching: status = "손 찾는 중"
+        }
+        if trackingStatus != status { trackingStatus = status }
     }
 
     func stop() {
@@ -154,15 +153,33 @@ final class OSOHandTrackingController: ObservableObject {
         onFistSample = nil
         onTrackingReset = nil
         generation += 1
-        renderTask?.cancel()
-        renderTask = nil
+        displayLink?.invalidate()
+        displayLink = nil
         capture?.stop()
         capture = nil
         lastHandTime = nil
         latestHandCenter = nil
         canCalibrate = false
         motion.reset()
+        gazePhase = .searching
         gazeOffset = .zero
+    }
+}
+
+@MainActor
+private final class OSOGazeDisplayLinkTarget: NSObject {
+    private weak var controller: OSOHandTrackingController?
+
+    init(controller: OSOHandTrackingController) {
+        self.controller = controller
+    }
+
+    @objc func tick(_ link: CADisplayLink) {
+        guard let controller else {
+            link.invalidate()
+            return
+        }
+        controller.renderGaze()
     }
 }
 

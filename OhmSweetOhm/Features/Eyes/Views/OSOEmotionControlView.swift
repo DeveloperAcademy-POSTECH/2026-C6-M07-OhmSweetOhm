@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct OSOEmotionControlView: View {
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var deviceConnectionManager: OSODeviceConnectionManager
     @EnvironmentObject private var presentationController: OSOEmotionPresentationController
@@ -51,17 +50,6 @@ struct OSOEmotionControlView: View {
                     .foregroundStyle(.white.opacity(0.72))
 
                     Spacer()
-
-                    Button(action: close) {
-                        Image(systemName: "xmark")
-                            .font(.headline)
-                            .foregroundStyle(.white)
-                            .frame(width: 38, height: 38)
-                            .background(.black.opacity(0.62), in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("AI Pet 눈 닫기")
-                    .accessibilityIdentifier("production-eye-close")
                 }
 
                 Spacer(minLength: 0)
@@ -73,7 +61,7 @@ struct OSOEmotionControlView: View {
         .persistentSystemOverlays(.hidden)
         .accessibilityIdentifier("production-eye-landscape-screen")
         .task {
-            OSOInterfaceOrientationCoordinator.shared.enterEyeLandscape()
+            UIApplication.shared.isIdleTimerDisabled = true
             presentationController.presentEmotion(.greeting)
         }
         .task(id: scenePhase) {
@@ -107,7 +95,10 @@ struct OSOEmotionControlView: View {
             greetingInteractionController.stop()
             emotionSoundPlayer.stop()
             handTrackingController.stop()
-            OSOInterfaceOrientationCoordinator.shared.enableHomeRotation()
+            UIApplication.shared.isIdleTimerDisabled = false
+        }
+        .onChange(of: handTrackingController.gazePhase) { _, phase in
+            presentationController.updateGazePhase(phase)
         }
         .onChange(of: presentationController.displayedEmotion) { _, emotion in
             greetingInteractionController.intelligence.updateDisplayedEmotion(emotion)
@@ -169,10 +160,6 @@ struct OSOEmotionControlView: View {
         }
         .padding(8)
         .background(.black.opacity(0.62), in: Capsule())
-    }
-
-    private func close() {
-        dismiss()
     }
 }
 

@@ -31,7 +31,6 @@ final class OSOGreetingInteractionController: ObservableObject {
                 let now = ProcessInfo.processInfo.systemUptime
                 if self.rule.receiveGreetingWord(at: wordTime, observedAt: now) {
                     self.intelligence.protectImmediateEmotion(.greeting, at: now)
-                    OSOTestEventStore.shared.record("interaction_call", outcome: "eyes_greeting")
                     self.onGreeting?()
                 }
                 self.updateStatus(at: now)
@@ -51,7 +50,6 @@ final class OSOGreetingInteractionController: ObservableObject {
         let previousWave = rule.latestWaveTime
         if rule.receiveHand(point, at: time) {
             intelligence.protectImmediateEmotion(.greeting, at: time)
-            OSOTestEventStore.shared.record("interaction_call", outcome: "eyes_greeting")
             onGreeting?()
         } else if let wave = rule.latestWaveTime, wave != previousWave {
             intelligence.receiveGesture("hand waved left and right", at: time)

@@ -1,29 +1,25 @@
-//
-//  ContentView.swift
-//  OhmSweetOhm
-//
-//  Created by Bino Kim on 9/25/26.
-//
-
 import SwiftUI
 
 struct ContentView: View {
-    @Environment(\.scenePhase) private var scenePhase
-    @AppStorage(OSOAppPreferences.hasCompletedNamingKey) private var hasCompletedNaming = false
+    @EnvironmentObject private var deviceConnectionManager: OSODeviceConnectionManager
+    @EnvironmentObject private var presentationController: OSOEmotionPresentationController
 
     var body: some View {
-        Group {
-            if hasCompletedNaming {
-                NavigationStack {
-                    OSOHomeView()
-                }
+        GeometryReader { geometry in
+            if geometry.size.width > geometry.size.height {
+                OSOEmotionControlView()
             } else {
-                OSONameOnboardingView()
+                OSOConnectionView(manager: deviceConnectionManager)
             }
         }
-        .task(id: scenePhase) {
-            if scenePhase == .active { OSOTestEventStore.shared.record("app_active") }
-            if scenePhase == .background { OSOTestEventStore.shared.record("app_background") }
+        .ignoresSafeArea()
+        .task {
+            OSOInterfaceOrientationCoordinator.shared.enableRotation()
+        }
+        .onChange(of: deviceConnectionManager.state.isReady) { _, isReady in
+            if isReady {
+                deviceConnectionManager.sendEmotion(presentationController.displayedEmotion)
+            }
         }
     }
 }
@@ -31,4 +27,5 @@ struct ContentView: View {
 #Preview {
     ContentView()
         .environmentObject(OSODeviceConnectionManager())
+        .environmentObject(OSOEmotionPresentationController())
 }

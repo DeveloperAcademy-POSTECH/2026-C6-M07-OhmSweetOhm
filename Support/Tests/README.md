@@ -16,7 +16,7 @@ swiftc -target arm64-apple-macos26.0 \
 
 These checks use a scripted model to verify orchestration and also print the local model's availability. They cover short conversation memory, phrase completion, preview reuse, stale-result rejection, cancellation, and fallback. They do not validate model interpretation quality or camera/microphone accuracy.
 
-On an Apple Intelligence-enabled iPhone, open **AI Pet 눈**, allow camera/microphone/speech access, and check the debug status. Try praise (happy), a question (questioned), canceled play (disappointed), a greeting with a wave (greeting), an abrupt large open-hand movement (surprised), and a fast fist swing (angry). Neutral input should leave the eyes idle after the current reaction finishes. Repeat with Apple Intelligence disabled to check the existing wave-plus-greeting and fist rules. Confirm closing the eyes screen stops listening and prevents pending AI results from changing the expression.
+On an Apple Intelligence-enabled iPhone, rotate the phone to landscape to open the eyes, allow camera/microphone/speech access, and check the debug status. Try praise (happy), a question (questioned), canceled play (disappointed), a greeting with a wave (greeting), an abrupt large open-hand movement (surprised), and a fast fist swing (angry). Neutral input should leave the eyes idle after the current reaction finishes. Repeat with Apple Intelligence disabled to check the existing wave-plus-greeting and fist rules. Confirm rotating back to portrait stops listening and prevents pending AI results from changing the expression.
 
 ## Real local-model examples
 
@@ -35,48 +35,57 @@ at most three earlier confirmed turns within 30 seconds are sent with each input
 Partials are previewed after 250 ms of stability; ambiguous reactions wait for a
 final result or an 800 ms pause with a complete phrase. Explicit short greetings,
 thanks, and affection may react early. These are transcription stability windows,
-not guarantees of total response latency. Closing the screen clears memory.
+not guarantees of total response latency. Rotating back to portrait clears memory.
 
-## User-test readiness checks
+## Attached-mode integration checks
+
+Build the app target without signing:
 
 ```sh
-swiftc -D DEBUG -parse-as-library \
-  OhmSweetOhm/Core/Storage/OSOMaterialInventoryStore.swift \
-  OhmSweetOhm/Core/Storage/OSOWalkSessionStore.swift \
-  OhmSweetOhm/Core/Storage/OSOTestEventStore.swift \
-  OhmSweetOhm/Features/AR/Walk/PetCamWalkViewModel.swift \
-  Support/Tests/UserTestReadinessChecks.swift -o /tmp/oso-readiness-checks
-/tmp/oso-readiness-checks
+xcodebuild -project OhmSweetOhm.xcodeproj -scheme OhmSweetOhm \
+  -configuration Debug -destination 'generic/platform=iOS' \
+  CODE_SIGNING_ALLOWED=NO build
 ```
 
-Uses an isolated defaults suite and a Live Activity stand-in, with the production
-walk view model and storage. Checks active-walk restoration, resumed discovery
-thresholds, material migration, crash recovery during reward delivery, event
-persistence, completion deduplication, and CSV quoting.
+On an iPhone with portrait orientation lock off:
 
-On device, verify these before distributing the test build:
+- Launch in portrait: only the ESP32 connection screen should appear.
+- Connect to an ESP32 and rotate to either landscape direction: eyes appear
+  without opening a menu, and the connection remains active.
+- Launch while already in landscape: the eyes appear directly.
+- Turn back to portrait: camera, speech, audio and eye animation stop;
+  the connection screen returns without disconnecting Bluetooth.
+- Reenter landscape and background/foreground the app: hand tracking and
+  speech resume. Deny permissions, open Settings, grant access and return
+  to verify permission recovery.
+- Change emotion and reconnect the ESP32: the current expression is sent
+  after the device becomes ready.
 
-- Deny camera/microphone/speech permissions, open Settings from the app, grant
-  access and return. Camera and speech controls must recover without reinstalling.
-- Start a walk, collect material, lock the screen or terminate the app, then reopen
-  AR. Resume or finish the pending walk; materials must be delivered once.
-  Recovered time stops at the last checkpoint (background entry or at most 15
-  seconds earlier while foregrounded); time spent with the app terminated is
-  excluded. Leaving AR preserves the unfinished walk.
-- Scan a difficult floor for 20 seconds, retry and return home. After a session
-  failure/interruption, use the same recovery actions to place the pet again.
-- Finish the AR introduction through snack selection, leave AR and reenter: the
-  introduction stays hidden. The AR help book can explicitly replay it.
-- Settings > 테스트 기록 > 기록 CSV 내보내기 saves a CSV through the file exporter.
-  Logs contain a local installation ID, version/build, UTC timestamp, local day,
-  event time zone, event/outcome, optional duration and count. They contain no
-  pet names, transcripts, recordings, camera frames or location coordinates.
-  No logs are automatically uploaded.
+Bluetooth hardware, camera tracking and microphone recognition require a real
+phone and ESP32; compilation and scripted-model checks do not verify them.
 
-Events: `app_active`/`app_background`, `interaction_call`/`interaction_petting`/
-`interaction_feed`, `walk_started`/`walk_resumed`/`walk_interrupted`/`walk_finished`,
-`training_opened`/`training_started`/`training_failed`/`training_interrupted`/
-`training_completed`, `voice_attempt_failed`, `speech_failed`,
-`permission_denied`, `ar_scan_failed`/`ar_scan_retry`/`ar_scan_completed`,
-`ar_session_failed`/`ar_session_interrupted`, and AR onboarding completion/replay.
-Training opening is separate from a voice-training attempt (first snack drag).
+## Gaze and blink coordination checks
+
+```sh
+swiftc \
+  OhmSweetOhm/Features/Eyes/Models/OSOGazeMotion.swift \
+  OhmSweetOhm/Features/Eyes/Models/OSOIdleBlinkScheduler.swift \
+  Support/Tests/EyeMotionChecks.swift -o /tmp/oso-eye-motion-checks
+/tmp/oso-eye-motion-checks
+```
+
+Uses deterministic camera samples and blink decisions, without camera access or
+wall-clock sleeps. Checks jitter suppression, slow/fast pursuit without overshoot,
+brief detection loss, reacquisition during return, 30/120 Hz rendering, blink
+cooldown, optional blinking after fixation, and bounded deferral during movement.
+
+On device, hold a hand still, move it slowly then quickly, briefly hide it, and
+bring it back while the eyes return to center. Check both landscape directions.
+Ordinary blinks close in 100 ms and reopen in 200 ms, with a 15 ms closed hold.
+Idle intervals remain randomized at 2–4 seconds. A large gaze acquisition can
+occasionally prompt a blink after settling; this shares the ordinary blink
+scheduler and never interrupts an emotion transition. Check the same flows with
+Reduce Motion enabled and after backgrounding/reopening the eyes screen.
+
+These scripted checks validate timing rules; perceived naturalness and camera
+noise still need review on the phone used inside the pet.
