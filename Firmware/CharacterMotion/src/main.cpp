@@ -1,8 +1,10 @@
 #include <Arduino.h>
 
 #include "CharacterController.h"
+#include "OSOBLEController.h"
 #include "arm/ArmController.h"
 #include "config/AppConfig.h"
+#include "core/Emotion.h"
 #include "ear/EarController.h"
 #include "hardware/ServoOutput.h"
 
@@ -13,6 +15,7 @@ ServoOutput leftShoulder;
 ServoOutput leftArm;
 ServoOutput rightShoulder;
 ServoOutput rightArm;
+OSOBLEController bleController;
 
 void setup() {
     Serial.begin(115200);
@@ -30,9 +33,23 @@ void setup() {
 
     ears.begin();
     arms.begin(leftShoulder, leftArm, rightShoulder, rightArm);
+
+    if (!bleController.begin()) {
+        Serial.println("BLE initialization failed");
+    }
 }
 
 void loop() {
+    uint8_t rawEmotion = 0;
+    if (
+        bleController.pollEmotion(rawEmotion) &&
+        isValidEmotion(rawEmotion)
+    ) {
+        character.play(
+            static_cast<Emotion>(rawEmotion)
+        );
+    }
+
     character.update(millis());
     delay(1);
 }
