@@ -18,7 +18,7 @@ struct OhmSweetOhmApp: App {
         _deviceConnectionManager = StateObject(wrappedValue: deviceConnectionManager)
         _emotionPresentationController = StateObject(
             wrappedValue: OSOEmotionPresentationController(
-                onDisplayedEmotionChanged: { [weak deviceConnectionManager] emotion in
+                onEmotionRequested: { [weak deviceConnectionManager] emotion in
                     guard deviceConnectionManager?.state.isReady == true else { return }
                     deviceConnectionManager?.sendEmotion(emotion)
                 }
