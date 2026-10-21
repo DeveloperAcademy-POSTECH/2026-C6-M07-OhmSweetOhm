@@ -17,6 +17,7 @@ private:
     static uint8_t nextChannel;
 
     uint8_t channel = 0;
+    uint8_t attachedPin = 0;
     uint16_t frequencyHz = 50;
     int minPulseUs = 500;
     int maxPulseUs = 2400;

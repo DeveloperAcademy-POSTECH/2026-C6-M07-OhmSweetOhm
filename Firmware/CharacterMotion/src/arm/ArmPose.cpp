@@ -3,18 +3,18 @@
 namespace ArmPoses {
 
 const ArmPose Neutral {
-    0, 0,
-    0, 0
+    0, 20,
+    0, 20
 };
 
 const ArmPose Raised {
-    160, 0,
-    160, 0
+    155, 20,
+    155, 20
 };
 
 const ArmPose HalfRaised {
-    130, 0,
-    130, 0
+    130, 20,
+    130, 20
 };
 
 const ArmPose Opened {
@@ -23,8 +23,8 @@ const ArmPose Opened {
 };
 
 const ArmPose Drooped {
-    10, 0,
-    10, 0
+    10, 20,
+    10, 20
 };
 
 const ArmPose Tucked {
@@ -33,13 +33,13 @@ const ArmPose Tucked {
 };
 
 const ArmPose LeftRaised {
-    150, 0,
-    0, 0
+    150, 20,
+    0, 20
 };
 
 const ArmPose RightRaised {
-    0, 0,
-    150, 0
+    0, 20,
+    150, 20
 };
 
 }

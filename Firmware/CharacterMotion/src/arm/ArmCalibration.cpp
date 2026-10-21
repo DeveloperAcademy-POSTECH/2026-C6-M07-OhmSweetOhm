@@ -21,31 +21,31 @@ uint8_t clampServoAngle(
 }  // namespace
 
 const ArmJointCalibration LEFT_SHOULDER = {
-    AppConfig::ARM_SERVO_MAX_ANGLE,     // 앱 0도 -> 서보 180도
+    AppConfig::SERVO_MAX_ANGLE,         // 앱 0도 -> 서보 180도
     AppConfig::ARM_SERVO_CENTER_ANGLE,  // 앱 90도 -> 서보 90도
-    AppConfig::ARM_SERVO_MIN_ANGLE,     // 앱 180도 -> 서보 0도
+    0,                                  // 앱 180도 -> 서보 0도
     true    // 사용자가 0~180도 안전 범위를 확인함
 };
 
 const ArmJointCalibration LEFT_ARM = {
-    AppConfig::ARM_SERVO_MAX_ANGLE,     // 앱 0도: 팔 아래, 서보 180도
+    AppConfig::SERVO_MAX_ANGLE,         // 앱 0도: 팔 아래, 제한 전 서보 180도
     AppConfig::ARM_SERVO_CENTER_ANGLE,  // 앱 90도: 팔 바깥, 서보 90도
-    AppConfig::ARM_SERVO_MIN_ANGLE,     // 앱 180도: 팔 위, 서보 0도
+    AppConfig::ARM_SERVO_MIN_ANGLE,     // 앱 180도: 팔 위, 서보 20도
     true                                // 어깨 90도에서 옆으로 움직이는 방향 확인됨
 };
 
 const ArmJointCalibration RIGHT_SHOULDER = {
-    AppConfig::ARM_SERVO_MIN_ANGLE,     // 거울 배치: 앱 0도 -> 서보 0도
+    0,                                  // 거울 배치: 앱 0도 -> 서보 0도
     AppConfig::ARM_SERVO_CENTER_ANGLE,  // 앱 90도 -> 서보 90도
-    AppConfig::ARM_SERVO_MAX_ANGLE,     // 앱 180도 -> 서보 180도
-    true  // 사용자 확인: 왼팔과 같은 0~180도 범위
+    AppConfig::SERVO_MAX_ANGLE,         // 앱 180도 -> 서보 180도
+    true  // 어깨 서보 0~180도 범위
 };
 
 const ArmJointCalibration RIGHT_ARM = {
     AppConfig::ARM_SERVO_MIN_ANGLE,
     AppConfig::ARM_SERVO_CENTER_ANGLE,
-    AppConfig::ARM_SERVO_MAX_ANGLE,
-    true  // 사용자 확인: 왼팔과 같은 0~180도 범위
+    AppConfig::SERVO_MAX_ANGLE,
+    true  // 거울 매핑 후 팔 관절 서보 20~155도로 제한
 };
 
 const ArmJointCalibration& getCalibration(
@@ -89,10 +89,18 @@ uint8_t toServoAngle(
     uint8_t appDegrees,
     ArmJoint joint
 ) {
-    return toServoAngle(
+    const uint8_t servoAngle = toServoAngle(
         appDegrees,
         getCalibration(joint)
     );
+    if (joint == ArmJoint::LeftArm || joint == ArmJoint::RightArm) {
+        return constrain(
+            servoAngle,
+            AppConfig::ARM_SERVO_MIN_ANGLE,
+            AppConfig::ARM_SERVO_MAX_ANGLE
+        );
+    }
+    return servoAngle;
 }
 
 bool isConfirmed(
