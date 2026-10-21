@@ -180,7 +180,7 @@ struct EmotionIntelligenceChecks {
 
         let actual = OSOEmotionIntelligenceController()
         actual.start { _ in }
-        print("Local model availability: \(actual.status)")
+        print("Gemini configuration: \(actual.status)")
         actual.stop()
         print("PASS: early preview/context preservation, partial-revision cancellation, utterance deduplication, decision expiry, immediate-response priority, serial/latest-only inference, stop cancellation, timeout, unavailable model, and error fallback")
     }
