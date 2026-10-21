@@ -13,12 +13,12 @@ constexpr size_t arraySize(const T (&)[N]) {
 // 왼팔을 든 채 팔 관절을 움직여 흔드는 자세
 const ArmPose leftWaveIn = {
     150, 35,
-    0, 20
+    0, 0
 };
 
 // 양팔을 몸쪽으로 당긴 채 떨리는 중간 자세
 const ArmPose angryTremble = {
-    40, 25,
+    40, 20,
     40, 20
 };
 
@@ -51,7 +51,7 @@ const ArmKeyFrame surprisedFrames[] = {
 
 // 왼팔만 살짝 들고 궁금한 자세로 유지한다.
 const ArmKeyFrame questionedFrames[] = {
-    {{125, 25, 0, 20}, timing::questioned[0].moveMs, timing::questioned[0].holdMs, MotionEasing::EaseInOut},
+    {{125, 0, 0, 0}, timing::questioned[0].moveMs, timing::questioned[0].holdMs, MotionEasing::EaseInOut},
     {ArmPoses::Neutral, timing::questioned[1].moveMs, timing::questioned[1].holdMs, MotionEasing::EaseInOut},
 };
 
