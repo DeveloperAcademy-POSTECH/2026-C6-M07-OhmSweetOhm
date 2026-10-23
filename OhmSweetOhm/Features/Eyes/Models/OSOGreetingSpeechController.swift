@@ -8,6 +8,8 @@ final class OSOGreetingSpeechController: ObservableObject {
     @Published private(set) var message: String?
     @Published private(set) var isListening = false
     @Published private(set) var recognizedText = ""
+    @Published private(set) var isUserSpeaking = false
+    private var voiceActivity = OSOVoiceActivityDetector()
     private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "ko-KR"))
     private let engine = AVAudioEngine()
     private var request: SFSpeechAudioBufferRecognitionRequest?
@@ -26,6 +28,7 @@ final class OSOGreetingSpeechController: ObservableObject {
     private var onWord: (@MainActor (TimeInterval) -> Void)?
     private var onUtterance: (@MainActor (String, Bool, UInt64) -> Void)?
     private var onTranscriptChanged: (@MainActor () -> Void)?
+    private var onVoiceActivity: (@MainActor (Bool) -> Void)?
     private var utteranceTask: Task<Void, Never>?
     private var commitUtteranceTask: Task<Void, Never>?
     private var lastSubmittedUtterance: String?
@@ -56,7 +59,8 @@ final class OSOGreetingSpeechController: ObservableObject {
     func start(
         onWord: @escaping @MainActor (TimeInterval) -> Void,
         onUtterance: @escaping @MainActor (String, Bool, UInt64) -> Void = { _, _, _ in },
-        onTranscriptChanged: @escaping @MainActor () -> Void = {}
+        onTranscriptChanged: @escaping @MainActor () -> Void = {},
+        onVoiceActivity: @escaping @MainActor (Bool) -> Void = { _ in }
     ) async {
         stop()
         guard !Task.isCancelled else { return }
@@ -82,6 +86,7 @@ final class OSOGreetingSpeechController: ObservableObject {
         self.onWord = onWord
         self.onUtterance = onUtterance
         self.onTranscriptChanged = onTranscriptChanged
+        self.onVoiceActivity = onVoiceActivity
         beginRecognition()
     }
 
@@ -90,6 +95,8 @@ final class OSOGreetingSpeechController: ObservableObject {
         generation += 1
         restartTask?.cancel()
         restartTask = nil
+        updateVoiceActivity(false)
+        onVoiceActivity = nil
         onWord = nil
         onUtterance = nil
         onTranscriptChanged = nil
@@ -118,7 +125,7 @@ final class OSOGreetingSpeechController: ObservableObject {
             request.shouldReportPartialResults = true
             request.taskHint = .dictation
             let petName = UserDefaults.standard.string(forKey: OSOAppPreferences.yampacaNameKey) ?? "양파카"
-            request.contextualStrings = [petName, "양파카", "오소", "안녕", "안녕하세요", "하이", "헬로", "hello", "hi",
+            request.contextualStrings = [petName, "양파카", "오소", "궁디팡팡", "궁디 팡팡", "안녕", "안녕하세요", "하이", "헬로", "hello", "hi",
                                          "같이 놀자", "잘했어", "귀엽다", "고마워", "이리 와", "오늘은 못 놀아"]
             request.requiresOnDeviceRecognition = prefersOnDeviceRecognition && recognizer.supportsOnDeviceRecognition
             self.request = request
@@ -134,8 +141,25 @@ final class OSOGreetingSpeechController: ObservableObject {
                 scheduleRestart(isFailure: true)
                 return
             }
-            input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+            input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
                 request.append(buffer)
+                // Consume samples on the audio callback; only numbers cross to
+                // the main actor. Never retain the engine's reusable buffer.
+                guard let channels = buffer.floatChannelData, buffer.frameLength > 0 else { return }
+                var energy: Double = 0
+                let samples = channels[0]
+                for frame in 0 ..< Int(buffer.frameLength) {
+                    let sample = Double(samples[frame * buffer.stride])
+                    energy += sample * sample
+                }
+                let level = 10 * log10(max(energy / Double(buffer.frameLength), 1e-12))
+                let observedAt = ProcessInfo.processInfo.systemUptime
+                Task { @MainActor [weak self] in
+                    guard let self, self.isActive, self.generation == token, !self.isPetVocalizing else { return }
+                    if let speaking = self.voiceActivity.receive(decibels: level, at: observedAt) {
+                        self.updateVoiceActivity(speaking)
+                    }
+                }
             }
             hasTap = true
             engine.prepare()
@@ -234,6 +258,8 @@ final class OSOGreetingSpeechController: ObservableObject {
     }
 
     private func tearDownRecognition() {
+        voiceActivity = OSOVoiceActivityDetector()
+        updateVoiceActivity(false)
         utteranceTask?.cancel()
         utteranceTask = nil
         commitUtteranceTask?.cancel()
@@ -245,6 +271,12 @@ final class OSOGreetingSpeechController: ObservableObject {
         recognitionTask?.cancel()
         recognitionTask = nil
         if isListening { isListening = false }
+    }
+
+    private func updateVoiceActivity(_ speaking: Bool) {
+        guard isUserSpeaking != speaking else { return }
+        isUserSpeaking = speaking
+        onVoiceActivity?(speaking)
     }
 
     private func scheduleUtterance(generation token: Int) {

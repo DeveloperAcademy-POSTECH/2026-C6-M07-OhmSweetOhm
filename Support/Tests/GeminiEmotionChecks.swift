@@ -22,23 +22,57 @@ private final class GeminiStub: URLProtocol, @unchecked Sendable {
 @main
 struct GeminiEmotionChecks {
     @MainActor static func main() async throws {
+        // Partial URLSession timestamps must identify the observed stage, not
+        // misreport missing/reused connection measurements as zero latency.
+        let base = Date(timeIntervalSince1970: 100)
+        let absent = OSOGeminiNetworkSpan(start: nil, end: nil)
+        func span(_ start: Double?, _ end: Double?) -> OSOGeminiNetworkSpan {
+            .init(start: start.map { base.addingTimeInterval($0) }, end: end.map { base.addingTimeInterval($0) })
+        }
+        func transaction(dns: OSOGeminiNetworkSpan? = nil,
+                         connection: OSOGeminiNetworkSpan? = nil,
+                         tls: OSOGeminiNetworkSpan? = nil,
+                         upload: OSOGeminiNetworkSpan? = nil,
+                         firstByte: OSOGeminiNetworkSpan? = nil,
+                         download: OSOGeminiNetworkSpan? = nil,
+                         reused: Bool = false) -> OSOGeminiNetworkTransaction {
+            .init(dns: dns ?? absent, connection: connection ?? absent, tls: tls ?? absent,
+                  upload: upload ?? absent, firstByte: firstByte ?? absent, download: download ?? absent,
+                  stoppedAt: base.addingTimeInterval(3), protocolName: "h2", reused: reused,
+                  cellular: false, proxy: false, http: nil, fetchType: "네트워크")
+        }
+        assert(absent.description(at: base) == "미측정")
+        assert(span(1, nil).description(at: base.addingTimeInterval(3)).contains("≥2.00s"))
+        assert(transaction(dns: span(0, nil)).lastObservedStage.contains("DNS 완료 전"))
+        assert(transaction(connection: span(0, nil), tls: span(0.1, nil)).lastObservedStage.contains("TLS 완료 전"))
+        assert(transaction(connection: span(0, nil)).lastObservedStage.contains("연결 완료 전"))
+        assert(transaction(upload: span(0.1, nil)).lastObservedStage.contains("업로드 완료 전"))
+        let waiting = transaction(upload: span(0.1, 0.2), firstByte: span(0.2, nil), reused: true)
+        assert(waiting.lastObservedStage.contains("전송 완료 후 첫 응답"))
+        assert(waiting.lines.joined().contains("재사용") && waiting.lines.joined().contains("DNS 미측정"))
+        assert(transaction(download: span(0.2, nil)).lastObservedStage.contains("본문 수신 완료 전"))
+        assert(transaction(download: span(0.2, 0.5)).lastObservedStage == "응답 수신 완료")
+        assert(transaction().lastObservedStage.contains("확정 불가"))
+        assert(OSOGeminiNetworkMetrics(transactions: [], redirectCount: 0).lines.first!.contains("계측 없음"))
+
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [GeminiStub.self]
         let session = URLSession(configuration: config)
         defer { session.invalidateAndCancel() }
         let credentials = OSOGeminiEmotionReasoner.Configuration(apiKey: "test-key")
         let reasoner = OSOGeminiEmotionReasoner(configuration: credentials, session: session, minimumInterval: 0)
-        for (name, expected) in [
-            ("idle", OSOEmotion.idle), ("greeting", .greeting), ("happy", .happy),
-            ("surprised", .surprised), ("questioned", .questioned),
-            ("disappointed", .disappointed), ("angry", .angry)
-        ] {
+        var diagnosticEvents: [OSOGeminiEmotionReasoner.DiagnosticEvent] = []
+        reasoner.onDiagnosticEvent = { diagnosticEvents.append($0) }
+        assert(reasoner.diagnosticModel == "gemini-3.5-flash-lite")
+        for (name, expected) in OSOEmotion.allCases.map({ ($0.modelName, $0) }) {
             GeminiStub.handler = { request in
                 assert(request.url?.host == "generativelanguage.googleapis.com")
                 assert(request.url?.path == "/v1beta/models/gemini-3.5-flash-lite:generateContent")
                 assert(request.url?.query == nil)
                 assert(request.value(forHTTPHeaderField: "x-goog-api-key") == "test-key")
                 assert(request.httpMethod == "POST")
+                assert(request.timeoutInterval == 8)
+                assert(request.cachePolicy == .reloadIgnoringLocalCacheData)
                 let body: Data
                 if let data = request.httpBody { body = data }
                 else {
@@ -54,9 +88,15 @@ struct GeminiEmotionChecks {
                     }
                     body = data
                 }
+                assert(body.count < 4000, "Emotion requests should not regain the duplicated multi-page instructions")
                 let json = try JSONSerialization.jsonObject(with: body) as! [String: Any]
                 let generation = json["generationConfig"] as! [String: Any]
                 assert(generation["responseMimeType"] as? String == "application/json")
+                assert(generation["maxOutputTokens"] as? Int == 128)
+                assert((generation["thinkingConfig"] as? [String: String])?["thinkingLevel"] == "MINIMAL")
+                let schema = generation["responseJsonSchema"] as! [String: Any]
+                let properties = schema["properties"] as! [String: [String: Any]]
+                assert(Set(properties["emotion"]!["enum"] as! [String]) == Set(OSOEmotion.allCases.map(\.modelName)))
                 let contents = json["contents"] as! [[String: Any]]
                 let parts = contents[0]["parts"] as! [[String: String]]
                 assert(parts[0]["text"] == "{\"utterance\":\"안녕\"}")
@@ -65,6 +105,9 @@ struct GeminiEmotionChecks {
             let result = try await reasoner.infer("{\"utterance\":\"안녕\"}")
             assert(result == expected)
         }
+
+        assert(diagnosticEvents.filter { if case .sending(let bytes) = $0 { return bytes > 0 }; return false }.count == 12)
+        assert(diagnosticEvents.filter { if case .response(let http, let bytes) = $0 { return http == 200 && bytes > 0 }; return false }.count == 12)
 
         // Reject malformed, blocked, incomplete and out-of-schema answers.
         for data in [
@@ -86,6 +129,7 @@ struct GeminiEmotionChecks {
         GeminiStub.handler = { _ in throw URLError(.notConnectedToInternet) }
         do { _ = try await reasoner.infer("test"); fatalError("Network failure accepted") }
         catch let error as URLError { assert(error.code == .notConnectedToInternet) }
+        assert(diagnosticEvents.contains { if case .networkError(-1009) = $0 { return true }; return false })
 
         GeminiStub.handler = { _ in (429, Data()) }
         do { _ = try await reasoner.infer("test"); fatalError("Quota failure accepted") }
@@ -94,11 +138,21 @@ struct GeminiEmotionChecks {
         do { _ = try await reasoner.infer("test"); fatalError("Cooldown ignored") }
         catch OSOGeminiEmotionReasoner.Failure.quota {}
         assert(GeminiStub.calls == before)
+        assert(diagnosticEvents.contains { if case .response(429, _) = $0 { return true }; return false })
+        assert(diagnosticEvents.contains { if case .quotaCooldown(let remaining) = $0 { return remaining > 59 }; return false })
         let missing = OSOGeminiEmotionReasoner(configuration: .init(apiKey: "  "), session: session)
         do { _ = try await missing.infer("test"); fatalError("Missing key accepted") }
         catch OSOGeminiEmotionReasoner.Failure.missingKey {}
         assert(GeminiStub.calls == before)
-        print("PASS: all seven emotions, REST input/authentication, invalid/blocked/truncated responses, HTTP/network failures, quota cooldown, and missing-key fallback (no live API calls)")
+        GeminiStub.handler = { _ in (200, try response(emotion: "happy")) }
+        let throttled = OSOGeminiEmotionReasoner(configuration: credentials, session: session, minimumInterval: 0.15)
+        var throttleEvents: [OSOGeminiEmotionReasoner.DiagnosticEvent] = []
+        throttled.onDiagnosticEvent = { throttleEvents.append($0) }
+        _ = try await throttled.infer("first")
+        _ = try await throttled.infer("second")
+        assert(throttleEvents.contains { if case .throttle(let delay) = $0 { return delay > 0 }; return false })
+        assert(throttleEvents.filter { if case .sending = $0 { return true }; return false }.count == 2)
+        print("PASS: transport diagnostics (partial DNS/connect/TLS/upload/first-byte/body timings, reused/missing metrics, HTTP, bytes, throttle, offline code, quota cooldown), all twelve expressions, REST input/authentication, invalid/blocked/truncated responses, HTTP/network failures, quota cooldown, and missing-key fallback (no live API calls)")
     }
 
     private static func response(emotion: String, finish: String = "STOP") throws -> Data {
