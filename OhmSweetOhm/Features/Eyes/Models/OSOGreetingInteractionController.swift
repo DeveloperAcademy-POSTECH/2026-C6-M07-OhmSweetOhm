@@ -12,23 +12,27 @@ final class OSOGreetingInteractionController: ObservableObject {
     private var fistRule = OSOFistGestureRule()
     private var onGreeting: (@MainActor () -> Void)?
     private var onAngry: (@MainActor () -> Void)?
+    private var motionProtectedUntil: TimeInterval = 0
     private var previousHand: (point: CGPoint, time: TimeInterval)?
 
     func start(
         onGreeting: @escaping @MainActor () -> Void,
         onAngry: @escaping @MainActor () -> Void = {},
         onEmotion: @escaping @MainActor (OSOEmotion) -> Void = { _ in },
+        onAcknowledgement: @escaping @MainActor (OSOEmotion) -> Void = { _ in },
+        onVoiceActivity: @escaping @MainActor (Bool) -> Void = { _ in },
         currentEmotion: OSOEmotion = .idle
     ) async {
         stop()
         guard !Task.isCancelled else { return }
         self.onGreeting = onGreeting
         self.onAngry = onAngry
-        intelligence.start(onEmotion: onEmotion, currentEmotion: currentEmotion)
+        intelligence.start(onEmotion: onEmotion, currentEmotion: currentEmotion, onAcknowledgement: onAcknowledgement)
         await speech.start(
             onWord: { [weak self] wordTime in
                 guard let self else { return }
                 let now = ProcessInfo.processInfo.systemUptime
+                guard now >= self.motionProtectedUntil else { return }
                 if self.rule.receiveGreetingWord(at: wordTime, observedAt: now) {
                     self.intelligence.protectImmediateEmotion(.greeting, at: now)
                     self.onGreeting?()
@@ -41,12 +45,13 @@ final class OSOGreetingInteractionController: ObservableObject {
             },
             onTranscriptChanged: { [weak self] in
                 self?.intelligence.invalidateSpeech()
-            }
+            },
+            onVoiceActivity: onVoiceActivity
         )
     }
 
     func receiveHand(_ point: CGPoint?, at time: TimeInterval) {
-        guard onGreeting != nil else { return }
+        guard onGreeting != nil, time >= motionProtectedUntil else { return }
         let previousWave = rule.latestWaveTime
         if rule.receiveHand(point, at: time) {
             intelligence.protectImmediateEmotion(.greeting, at: time)
@@ -58,7 +63,7 @@ final class OSOGreetingInteractionController: ObservableObject {
     }
 
     func receiveFist(_ hand: OSOHandTrackingTarget.Candidate?, at time: TimeInterval) {
-        guard onAngry != nil else { return }
+        guard onAngry != nil, time >= motionProtectedUntil else { return }
         intelligence.observeHand(hand.map { $0.isFist ? "closed fist held" : "open or relaxed hand visible" }
                                  ?? "no hand visible", at: time)
         if fistRule.receive(hand, at: time) {
@@ -81,6 +86,14 @@ final class OSOGreetingInteractionController: ObservableObject {
         previousHand = hand.map { ($0.center, time) }
     }
 
+    /// Camera motion during a phone shake must not become a wave/fist reaction.
+    func receiveDeviceShake(at time: TimeInterval) {
+        motionProtectedUntil = time + OSOShakeDetector.reactionProtection
+        rule.reset()
+        resetHand()
+        intelligence.protectImmediateEmotion(.dizzy, at: time, duration: OSOShakeDetector.reactionProtection)
+    }
+
     func resetHand() {
         rule.resetHand()
         fistRule.resetHand()
@@ -100,6 +113,7 @@ final class OSOGreetingInteractionController: ObservableObject {
         intelligence.stop()
         rule.reset()
         fistRule.reset()
+        motionProtectedUntil = 0
         onGreeting = nil
         onAngry = nil
         previousHand = nil

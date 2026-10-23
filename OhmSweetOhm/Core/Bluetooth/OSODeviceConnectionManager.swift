@@ -197,8 +197,13 @@ final class OSODeviceConnectionManager: NSObject, ObservableObject {
         }
 
         writeErrorMessage = nil
+        guard let payload = OSOBinaryProtocolV1.encodeSetEmotion(emotion) else {
+            // Eye-only expressions must never send unknown v1 emotion bytes.
+            lastRequestedEmotion = emotion
+            return true
+        }
         targetPeripheral.writeValue(
-            OSOBinaryProtocolV1.encodeSetEmotion(emotion),
+            payload,
             for: commandCharacteristic,
             type: .withResponse
         )

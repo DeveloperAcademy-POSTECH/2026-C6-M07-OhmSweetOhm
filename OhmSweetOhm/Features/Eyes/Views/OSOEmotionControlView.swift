@@ -2,10 +2,13 @@ import SwiftUI
 
 struct OSOEmotionControlView: View {
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @EnvironmentObject private var deviceConnectionManager: OSODeviceConnectionManager
     @EnvironmentObject private var presentationController: OSOEmotionPresentationController
+    @State private var showsAIDiagnostics = false
     @StateObject private var handTrackingController = OSOHandTrackingController()
     @StateObject private var greetingInteractionController = OSOGreetingInteractionController()
+    @StateObject private var deviceMotionController = OSODeviceMotionController()
     @StateObject private var emotionSoundPlayer = OSOEmotionSoundPlayer()
 
     var body: some View {
@@ -34,6 +37,8 @@ struct OSOEmotionControlView: View {
                             .accessibilityIdentifier("production-greeting-detection-status")
                         Text(greetingInteractionController.fistStatus)
                             .accessibilityIdentifier("production-fist-detection-status")
+                        Text(deviceMotionController.status)
+                            .accessibilityIdentifier("production-motion-status")
                         OSOEmotionIntelligenceStatus(intelligence: greetingInteractionController.intelligence)
 #endif
 
@@ -58,6 +63,9 @@ struct OSOEmotionControlView: View {
             }
             .safeAreaPadding(12)
         }
+        .sheet(isPresented: $showsAIDiagnostics) {
+            OSOEmotionDiagnosticsView(intelligence: greetingInteractionController.intelligence)
+        }
         .persistentSystemOverlays(.hidden)
         .accessibilityIdentifier("production-eye-landscape-screen")
         .task {
@@ -67,6 +75,7 @@ struct OSOEmotionControlView: View {
         .task(id: scenePhase) {
             let greeting = greetingInteractionController
             if scenePhase == .active {
+                presentationController.start(reducesMotion: reducesMotion)
                 await handTrackingController.start(
                     onHandSample: { [weak greeting] point, time in
                         greeting?.receiveHand(point, at: time)
@@ -80,18 +89,28 @@ struct OSOEmotionControlView: View {
                 )
                 guard !Task.isCancelled else { return }
                 await greeting.start(
-                    onGreeting: { presentationController.presentEmotion(.greeting) },
-                    onAngry: { presentationController.presentEmotion(.angry) },
+                    onGreeting: { presentationController.presentImmediateEmotion(.greeting) },
+                    onAngry: { presentationController.presentImmediateEmotion(.angry) },
                     onEmotion: { presentationController.presentEmotion($0) },
+                    onAcknowledgement: { presentationController.acknowledgeEmotion($0) },
+                    onVoiceActivity: { presentationController.setSpeechActive($0) },
                     currentEmotion: presentationController.displayedEmotion
                 )
+                guard !Task.isCancelled, scenePhase == .active else { return }
+                deviceMotionController.start { time in
+                    greeting.receiveDeviceShake(at: time)
+                    presentationController.presentImmediateEmotion(.dizzy)
+                }
             } else {
+                deviceMotionController.stop()
                 greeting.stop()
                 emotionSoundPlayer.stop()
                 handTrackingController.stop()
+                presentationController.stop()
             }
         }
         .onDisappear {
+            deviceMotionController.stop()
             greetingInteractionController.stop()
             emotionSoundPlayer.stop()
             handTrackingController.stop()
@@ -102,6 +121,10 @@ struct OSOEmotionControlView: View {
         }
         .onChange(of: presentationController.displayedEmotion) { _, emotion in
             greetingInteractionController.intelligence.updateDisplayedEmotion(emotion)
+        }
+        .background {
+            OSOConversationAttentionBridge(intelligence: greetingInteractionController.intelligence,
+                                           presentation: presentationController)
         }
         .onChange(of: presentationController.soundCueID) { _, _ in
             guard scenePhase == .active else { return }
@@ -115,12 +138,12 @@ struct OSOEmotionControlView: View {
         HStack(spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    ForEach(OSOEmotion.allCases, id: \.rawValue) { emotion in
+                    ForEach(OSOEmotion.displayOrder, id: \.rawValue) { emotion in
                         Button(emotion.title) {
                             greetingInteractionController.intelligence.protectImmediateEmotion(
                                 emotion, at: ProcessInfo.processInfo.systemUptime
                             )
-                            presentationController.presentEmotion(emotion)
+                            presentationController.presentImmediateEmotion(emotion)
                         }
                         .font(.caption.weight(.semibold))
                         .buttonStyle(.borderedProminent)
@@ -134,6 +157,13 @@ struct OSOEmotionControlView: View {
                     }
                 }
             }
+
+            Button("AI 진단") { showsAIDiagnostics = true }
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .tint(.white)
+                .accessibilityIdentifier("production-ai-diagnostics")
 
             Button("중앙 맞추기", action: handTrackingController.calibrateNeutralCenter)
                 .font(.caption.weight(.semibold))
@@ -211,6 +241,109 @@ private extension OSOEmotion {
         case .questioned: "Questioned"
         case .disappointed: "Disappointed"
         case .angry: "Angry"
+        case .expectation: "Expectation"
+        case .dizzy: "Dizzy"
+        case .closedDownFast: "Closed Down Fast"
+        case .closedDownSlow: "Closed Down Slow"
+        case .closedUp: "Closed Up"
         }
+    }
+}
+
+/// Observe the nested model directly; its published changes are not forwarded by
+/// OSOGreetingInteractionController's ObservableObject publisher.
+private struct OSOConversationAttentionBridge: View {
+    @ObservedObject var intelligence: OSOEmotionIntelligenceController
+    let presentation: OSOEmotionPresentationController
+
+    var body: some View {
+        Color.clear
+            .onChange(of: intelligence.isAwaitingReaction, initial: true) { _, awaiting in
+                presentation.setAwaitingReaction(awaiting)
+            }
+    }
+}
+
+
+private struct OSOEmotionDiagnosticsView: View {
+    @ObservedObject var intelligence: OSOEmotionIntelligenceController
+    @Environment(\.dismiss) private var dismiss
+    @State private var copied = false
+
+    var body: some View {
+        NavigationStack {
+            TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text("모델: \(intelligence.diagnosticModel)")
+                            .font(.subheadline.monospaced())
+                        Text(intelligence.status)
+                            .font(.headline)
+                            .accessibilityIdentifier("ai-diagnostics-current-status")
+                        Text(intelligence.diagnosticBudget)
+                        Text("DNS·연결·TLS·첫 응답 계측은 요청 종료 직후 추가됩니다. 연결 재사용 등으로 미측정일 수 있고, 연결 시간에는 TLS가 포함될 수 있습니다. 첫 응답 대기는 서버 처리와 네트워크 왕복을 포함합니다.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        if intelligence.diagnosticTraces.isEmpty {
+                            Text("눈 화면에서 말을 걸면 요청 기록이 표시됩니다.")
+                                .foregroundStyle(.secondary)
+                        }
+                        ForEach(intelligence.diagnosticTraces) { trace in
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    Text("#\(trace.id) · \(trace.input)")
+                                        .font(.headline)
+                                    Spacer()
+                                    Text(trace.date, style: .time)
+                                        .font(.caption)
+                                }
+                                Text(trace.outcome ?? trace.phase.rawValue)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(trace.finishedAt == nil ? .orange : .primary)
+                                Text(trace.summary(at: ProcessInfo.processInfo.systemUptime))
+                                    .font(.caption.monospaced())
+                                if let detail = trace.terminalTransportDescription {
+                                    Text(detail)
+                                        .font(.caption.monospaced())
+                                }
+                                ForEach(Array(trace.networkDetails.enumerated()), id: \.offset) { _, detail in
+                                    Text(detail)
+                                        .font(.caption.monospaced())
+                                        .foregroundStyle(.secondary)
+                                }
+                                ForEach(Array(trace.events.enumerated()), id: \.offset) { _, event in
+                                    Text(event)
+                                        .font(.caption.monospaced())
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding()
+                            .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
+                        }
+                        Text("최근 12건을 앱 메모리에만 보관합니다. 기록에는 API 키·음성 인식 원문·응답 본문이 포함되지 않습니다.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding()
+                    .textSelection(.enabled)
+                }
+            }
+            .navigationTitle("AI 응답 진단")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(copied ? "복사됨" : "진단 복사") {
+                        UIPasteboard.general.string = intelligence.diagnosticReport
+                        copied = true
+                    }
+                    .accessibilityIdentifier("ai-diagnostics-copy")
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("닫기") { dismiss() }
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
     }
 }

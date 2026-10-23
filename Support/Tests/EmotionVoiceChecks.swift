@@ -1,0 +1,55 @@
+import AVFoundation
+import Foundation
+
+@main
+struct EmotionVoiceChecks {
+    static func main() throws {
+        let root = URL(fileURLWithPath: CommandLine.arguments.dropFirst().first ?? FileManager.default.currentDirectoryPath)
+        let directory = root.appendingPathComponent("OhmSweetOhm/Resources/Audio")
+        var resources = Set<String>()
+        var signatures = Set<Data>()
+        for emotion in OSOEmotion.allCases {
+            for variant in 0 ..< OSOEmotionVoiceCue.variantCount {
+                guard let cue = OSOEmotionVoiceCue(emotion, variant: variant) else {
+                    precondition(emotion == .idle, "Every non-neutral expression needs a vocal cue")
+                    continue
+                }
+                precondition(resources.insert(cue.resource).inserted, "Emotions/takes need distinct resources")
+                precondition(cue.volume > 0 && cue.volume <= 0.75)
+                let url = directory.appendingPathComponent(cue.resource + ".wav")
+                let data = try Data(contentsOf: url)
+                precondition(signatures.insert(data).inserted, "Each take must contain different audio")
+                let file = try AVAudioFile(forReading: url)
+                let format = file.processingFormat
+                precondition(format.channelCount == 1 && format.sampleRate == 44100)
+                let duration = Double(file.length) / format.sampleRate
+                precondition(duration >= 0.2 && duration <= 0.72, "Soft reactions must stay short")
+                let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(file.length))!
+                try file.read(into: buffer)
+                let samples = buffer.floatChannelData![0]
+                let count = Int(buffer.frameLength)
+                var peak: Float = 0
+                var energy = 0.0
+                var mean = 0.0
+                var maxStep: Float = 0
+                for i in 0 ..< count {
+                    let x = samples[i]
+                    precondition(x.isFinite)
+                    peak = max(peak, abs(x))
+                    energy += Double(x * x)
+                    mean += Double(x)
+                    if i > 0 { maxStep = max(maxStep, abs(x - samples[i - 1])) }
+                }
+                let rms = sqrt(energy / Double(count))
+                precondition(peak <= 0.30 && peak > 0.08, "Soft peaks, without shouting or silent assets")
+                precondition(rms > 0.05 && rms <= 0.095, "Quiet conversational level")
+                precondition(abs(mean / Double(count)) < 0.001, "No DC offset")
+                precondition(abs(samples[0]) < 0.0001 && abs(samples[count - 1]) < 0.0001, "Click-free edges")
+                precondition(maxStep < 0.05, "No sharp discontinuities or harsh attacks")
+                print("\(cue.resource): \(String(format: "%.2f", duration))s, peak \(String(format: "%.2f", peak)), RMS \(String(format: "%.3f", rms))")
+            }
+        }
+        precondition(resources.count == 22)
+        print("PASS: 11 emotional voices × 2 distinct takes; neutral silence, valid PCM, duration, headroom, level, DC, edge fades and continuity")
+    }
+}

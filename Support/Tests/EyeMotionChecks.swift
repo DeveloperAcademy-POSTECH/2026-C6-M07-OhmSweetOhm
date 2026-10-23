@@ -97,7 +97,8 @@ struct EyeMotionChecks {
         scheduler.observe(.acquiring, at: 3.6, blinkAfterSettling: true, settlingDelay: 0.2)
         scheduler.observe(.fixating, at: 3.8, blinkAfterSettling: true, settlingDelay: 0.2)
         require(!scheduler.shouldBlink(at: 4.1, phase: .fixating), "Settling must respect the blink refractory period")
-        require(scheduler.shouldBlink(at: 5.01, phase: .fixating), "A selected settled gaze may blink before the idle deadline")
+        require(!scheduler.shouldBlink(at: 5.49, phase: .fixating), "Gaze settling must share the two-second cooldown")
+        require(scheduler.shouldBlink(at: 5.51, phase: .fixating), "A selected settled gaze may blink before the idle deadline")
 
         scheduler.didBlink(at: 6, nextInterval: 4)
         scheduler.observe(.acquiring, at: 8, blinkAfterSettling: false, settlingDelay: 0.2)

@@ -26,7 +26,7 @@ nonisolated struct OSOEmotionConversation {
 
     mutating func noteReaction(_ emotion: OSOEmotion, for id: UInt64) {
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
-        entries[index].turn.petReaction = String(describing: emotion)
+        entries[index].turn.petReaction = emotion.modelName
     }
 
     func previousTurns(excluding id: UInt64?, at time: TimeInterval) -> [Turn] {
@@ -37,6 +37,14 @@ nonisolated struct OSOEmotionConversation {
 }
 
 nonisolated enum OSOSpeechPhrasePolicy {
+    /// Explicit character interaction: available even without Gemini/network.
+    static func immediateEmotion(_ text: String) -> OSOEmotion? {
+        let compact = text.precomposedStringWithCanonicalMapping.filter {
+            !$0.isWhitespace && !$0.isPunctuation
+        }
+        return compact.contains("궁디팡팡") ? .happy : nil
+    }
+
     static func canCommit(_ text: String) -> Bool {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
         guard !text.isEmpty else { return false }

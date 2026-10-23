@@ -6,6 +6,28 @@ enum OSOEyeMotionCurve: Sendable {
     case easeIn
     case easeOut
     case easeInOut
+
+    nonisolated func progress(at time: Double) -> CGFloat {
+        let x = min(max(time, 0), 1)
+        if x == 0 || x == 1 { return CGFloat(x) }
+        let controls: (Double, Double, Double, Double)
+        switch self {
+        case .linear: return CGFloat(x)
+        case .easeIn: controls = (0.42, 0, 1, 1)
+        case .easeOut: controls = (0, 0, 0.58, 1)
+        case .easeInOut: controls = (0.42, 0, 0.58, 1)
+        }
+        func cubic(_ t: Double, _ a: Double, _ b: Double) -> Double {
+            3 * (1 - t) * (1 - t) * t * a + 3 * (1 - t) * t * t * b + t * t * t
+        }
+        var low = 0.0
+        var high = 1.0
+        for _ in 0 ..< 20 {
+            let mid = (low + high) / 2
+            if cubic(mid, controls.0, controls.2) < x { low = mid } else { high = mid }
+        }
+        return CGFloat(cubic((low + high) / 2, controls.1, controls.3))
+    }
 }
 
 enum OSOBlinkPresentationPhase: Sendable {
@@ -15,7 +37,7 @@ enum OSOBlinkPresentationPhase: Sendable {
 }
 
 enum OSOEmotionEnterTransitionStyle: Sendable {
-    case morph
+    case closeEyes
     case blinkSwap(OSOBlinkSwapMotionSpec)
 }
 
@@ -29,24 +51,24 @@ struct OSOBlinkSwapMotionSpec: Sendable {
     }
 
     static let positiveReaction = OSOBlinkSwapMotionSpec(
-        closeDuration: 0.16,
-        closedHoldDuration: 0.06,
-        openDuration: 0.20
+        closeDuration: 0.12,
+        closedHoldDuration: 0.075,
+        openDuration: 0.22
     )
 
     static let emotionToIdle = OSOBlinkSwapMotionSpec(
-        closeDuration: 0.16,
-        closedHoldDuration: 0.06,
-        openDuration: 0.20
+        closeDuration: 0.12,
+        closedHoldDuration: 0.075,
+        openDuration: 0.26
     )
 
-    // Explicit Idle has a 200ms firmware timeline, so use a compact blink-swap
-    // that still changes the eye configuration only while both eyes are closed.
-    static let explicitIdle = OSOBlinkSwapMotionSpec(
-        closeDuration: 0.075,
-        closedHoldDuration: 0.025,
-        openDuration: 0.10
-    )
+    static let surprised = OSOBlinkSwapMotionSpec(closeDuration: 0.07, closedHoldDuration: 0.075, openDuration: 0.12)
+    static let questioned = OSOBlinkSwapMotionSpec(closeDuration: 0.10, closedHoldDuration: 0.075, openDuration: 0.24)
+    static let disappointed = OSOBlinkSwapMotionSpec(closeDuration: 0.17, closedHoldDuration: 0.12, openDuration: 0.38)
+    static let angry = OSOBlinkSwapMotionSpec(closeDuration: 0.10, closedHoldDuration: 0.10, openDuration: 0.19)
+    static let dizzy = OSOBlinkSwapMotionSpec(closeDuration: 0.12, closedHoldDuration: 0.12, openDuration: 0.28)
+    static let explicitIdle = OSOBlinkSwapMotionSpec(closeDuration: 0.10, closedHoldDuration: 0.075, openDuration: 0.20)
+
 }
 
 struct OSOEyeMotionSpec: Sendable {
@@ -67,9 +89,9 @@ struct OSOEyeMotionSpec: Sendable {
         switch emotion {
         case .idle:
             OSOEyeMotionSpec(
-                enterTransitionStyle: .morph,
-                enterDuration: 0,
-                totalDuration: 0.20,
+                enterTransitionStyle: .blinkSwap(.explicitIdle),
+                enterDuration: OSOBlinkSwapMotionSpec.explicitIdle.totalDuration,
+                totalDuration: OSOBlinkSwapMotionSpec.explicitIdle.totalDuration,
                 fullyPresentedDuration: 0,
                 emotionBlinkCount: 0 ... 0,
                 emotionBlinkInterval: nil,
@@ -77,13 +99,13 @@ struct OSOEyeMotionSpec: Sendable {
                 enterCurve: .easeInOut,
                 includesTensionJitter: false
             )
-        case .greeting, .happy:
+        case .greeting, .happy, .expectation:
             OSOEyeMotionSpec(
                 enterTransitionStyle: .blinkSwap(.positiveReaction),
                 enterDuration: OSOBlinkSwapMotionSpec.positiveReaction.totalDuration,
                 totalDuration: 2.50,
                 fullyPresentedDuration: 0.35,
-                emotionBlinkCount: 2 ... 3,
+                emotionBlinkCount: 0 ... 0,
                 emotionBlinkInterval: nil,
                 finalHoldDuration: 0.40,
                 enterCurve: .easeInOut,
@@ -91,11 +113,11 @@ struct OSOEyeMotionSpec: Sendable {
             )
         case .surprised:
             OSOEyeMotionSpec(
-                enterTransitionStyle: .morph,
-                enterDuration: 0.40,
+                enterTransitionStyle: .blinkSwap(.surprised),
+                enterDuration: OSOBlinkSwapMotionSpec.surprised.totalDuration,
                 totalDuration: 2.30,
                 fullyPresentedDuration: 0.85,
-                emotionBlinkCount: 1 ... 3,
+                emotionBlinkCount: 0 ... 0,
                 emotionBlinkInterval: nil,
                 finalHoldDuration: 0.40,
                 enterCurve: .easeInOut,
@@ -103,23 +125,23 @@ struct OSOEyeMotionSpec: Sendable {
             )
         case .questioned:
             OSOEyeMotionSpec(
-                enterTransitionStyle: .morph,
-                enterDuration: 0.50,
-                totalDuration: 2.50,
-                fullyPresentedDuration: 0.35,
-                emotionBlinkCount: 2 ... 3,
-                emotionBlinkInterval: nil,
-                finalHoldDuration: 0.40,
+                enterTransitionStyle: .blinkSwap(.questioned),
+                enterDuration: OSOBlinkSwapMotionSpec.questioned.totalDuration,
+                totalDuration: OSOBlinkSwapMotionSpec.questioned.totalDuration + OSOBlinkMotionSpec.standard.totalDuration + 0.22 + 4 + OSOBlinkSwapMotionSpec.emotionToIdle.totalDuration,
+                fullyPresentedDuration: 0,
+                emotionBlinkCount: 2 ... 2,
+                emotionBlinkInterval: 0.22 ... 0.22,
+                finalHoldDuration: 4,
                 enterCurve: .easeInOut,
                 includesTensionJitter: false
             )
         case .disappointed:
             OSOEyeMotionSpec(
-                enterTransitionStyle: .morph,
-                enterDuration: 0.70,
+                enterTransitionStyle: .blinkSwap(.disappointed),
+                enterDuration: OSOBlinkSwapMotionSpec.disappointed.totalDuration,
                 totalDuration: 3.80,
                 fullyPresentedDuration: 0.35,
-                emotionBlinkCount: 1 ... 3,
+                emotionBlinkCount: 0 ... 0,
                 emotionBlinkInterval: nil,
                 finalHoldDuration: 0.45,
                 enterCurve: .easeInOut,
@@ -127,17 +149,32 @@ struct OSOEyeMotionSpec: Sendable {
             )
         case .angry:
             OSOEyeMotionSpec(
-                enterTransitionStyle: .morph,
-                enterDuration: 0.65,
+                enterTransitionStyle: .blinkSwap(.angry),
+                enterDuration: OSOBlinkSwapMotionSpec.angry.totalDuration,
                 totalDuration: 3.00,
                 fullyPresentedDuration: 0.35,
-                emotionBlinkCount: 2 ... 2,
-                // Keep Angry visible between two blinks while preserving its
-                // final hold and the complete deadline-bound exit transition.
-                emotionBlinkInterval: 0.28 ... 0.38,
+                emotionBlinkCount: 0 ... 0,
+                emotionBlinkInterval: nil,
                 finalHoldDuration: 0.40,
                 enterCurve: .easeInOut,
                 includesTensionJitter: true
+            )
+        case .dizzy:
+            OSOEyeMotionSpec(
+                enterTransitionStyle: .blinkSwap(.dizzy), enterDuration: OSOBlinkSwapMotionSpec.dizzy.totalDuration, totalDuration: 3.80,
+                fullyPresentedDuration: 2.4, emotionBlinkCount: 0 ... 0,
+                emotionBlinkInterval: nil, finalHoldDuration: 0.4,
+                enterCurve: .easeInOut, includesTensionJitter: false
+            )
+        case .closedDownFast, .closedDownSlow, .closedUp:
+            OSOEyeMotionSpec(
+                enterTransitionStyle: .closeEyes,
+                enterDuration: emotion == .closedDownSlow ? 0.85 : (emotion == .closedUp ? 0.22 : 0.12),
+                totalDuration: emotion == .closedDownSlow ? 3.8 : 2.5,
+                fullyPresentedDuration: 0, emotionBlinkCount: 0 ... 0,
+                emotionBlinkInterval: nil, finalHoldDuration: 0.4,
+                enterCurve: emotion == .closedDownSlow ? .easeInOut : .easeOut,
+                includesTensionJitter: false
             )
         }
     }
@@ -150,11 +187,13 @@ struct OSOBlinkMotionSpec: Sendable {
     let openDuration: TimeInterval
     let emotionBlinkInterval: ClosedRange<TimeInterval>
 
+    var totalDuration: TimeInterval { closeDuration + closedHoldDuration + openDuration }
+
     static let standard = OSOBlinkMotionSpec(
-        idleInterval: 2 ... 4,
-        closeDuration: 0.10,
-        closedHoldDuration: 0.015,
-        openDuration: 0.20,
+        idleInterval: 3 ... 5,
+        closeDuration: 0.12,
+        closedHoldDuration: 0.075,
+        openDuration: 0.22,
         emotionBlinkInterval: 0.45 ... 0.85
     )
 }
