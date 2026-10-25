@@ -3,7 +3,7 @@
 
 namespace {
 
-namespace timing = CharacterMotionTiming;
+namespace timing = CharacterMotionTiming::Arm;
 
 template <typename T, size_t N>
 constexpr size_t arraySize(const T (&)[N]) {
@@ -63,17 +63,25 @@ const ArmKeyFrame disappointedFrames[] = {
 
 // 양팔을 몸쪽으로 당긴 뒤 작고 빠르게 떤다.
 const ArmKeyFrame angryFrames[] = {
-    {ArmPoses::Tucked, timing::armAngry[0].moveMs, timing::armAngry[0].holdMs, MotionEasing::EaseInOut},
-    {angryTremble, timing::armAngry[1].moveMs, timing::armAngry[1].holdMs, MotionEasing::Linear},
-    {ArmPoses::Tucked, timing::armAngry[2].moveMs, timing::armAngry[2].holdMs, MotionEasing::Linear},
-    {angryTremble, timing::armAngry[3].moveMs, timing::armAngry[3].holdMs, MotionEasing::Linear},
-    {ArmPoses::Tucked, timing::armAngry[4].moveMs, timing::armAngry[4].holdMs, MotionEasing::Linear},
-    {angryTremble, timing::armAngry[5].moveMs, timing::armAngry[5].holdMs, MotionEasing::Linear},
-    {ArmPoses::Tucked, timing::armAngry[6].moveMs, timing::armAngry[6].holdMs, MotionEasing::Linear},
-    {angryTremble, timing::armAngry[7].moveMs, timing::armAngry[7].holdMs, MotionEasing::Linear},
-    {ArmPoses::Tucked, timing::armAngry[8].moveMs, timing::armAngry[8].holdMs, MotionEasing::Linear},
-    {ArmPoses::Neutral, timing::armAngry[9].moveMs, timing::armAngry[9].holdMs, MotionEasing::EaseInOut},
+    {ArmPoses::Tucked, timing::angry[0].moveMs, timing::angry[0].holdMs, MotionEasing::EaseInOut},
+    {angryTremble, timing::angry[1].moveMs, timing::angry[1].holdMs, MotionEasing::Linear},
+    {ArmPoses::Tucked, timing::angry[2].moveMs, timing::angry[2].holdMs, MotionEasing::Linear},
+    {angryTremble, timing::angry[3].moveMs, timing::angry[3].holdMs, MotionEasing::Linear},
+    {ArmPoses::Tucked, timing::angry[4].moveMs, timing::angry[4].holdMs, MotionEasing::Linear},
+    {angryTremble, timing::angry[5].moveMs, timing::angry[5].holdMs, MotionEasing::Linear},
+    {ArmPoses::Tucked, timing::angry[6].moveMs, timing::angry[6].holdMs, MotionEasing::Linear},
+    {angryTremble, timing::angry[7].moveMs, timing::angry[7].holdMs, MotionEasing::Linear},
+    {ArmPoses::Tucked, timing::angry[8].moveMs, timing::angry[8].holdMs, MotionEasing::Linear},
+    {ArmPoses::Neutral, timing::angry[9].moveMs, timing::angry[9].holdMs, MotionEasing::EaseInOut},
 };
+
+static_assert(arraySize(idleFrames) == arraySize(timing::idle), "Arm idle frame count mismatch");
+static_assert(arraySize(greetingFrames) == arraySize(timing::greeting), "Arm greeting frame count mismatch");
+static_assert(arraySize(happyFrames) == arraySize(timing::happy), "Arm happy frame count mismatch");
+static_assert(arraySize(surprisedFrames) == arraySize(timing::surprised), "Arm surprised frame count mismatch");
+static_assert(arraySize(questionedFrames) == arraySize(timing::questioned), "Arm questioned frame count mismatch");
+static_assert(arraySize(disappointedFrames) == arraySize(timing::disappointed), "Arm disappointed frame count mismatch");
+static_assert(arraySize(angryFrames) == arraySize(timing::angry), "Arm angry frame count mismatch");
 
 const ArmMotion idleMotion {idleFrames, arraySize(idleFrames)};
 const ArmMotion greetingMotion {greetingFrames, arraySize(greetingFrames)};

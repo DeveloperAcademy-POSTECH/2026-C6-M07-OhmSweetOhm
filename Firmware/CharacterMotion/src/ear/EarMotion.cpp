@@ -10,7 +10,7 @@ constexpr size_t arraySize(
     return N;
 }
 
-namespace timing = CharacterMotionTiming;
+namespace timing = CharacterMotionTiming::Ear;
 
 constexpr EarKeyFrame idleFrames[] = {
     {{EarPose::Neutral, EarPose::Neutral}, timing::idle[0].moveMs, timing::idle[0].holdMs, EarEasing::EaseInOut},
@@ -47,13 +47,21 @@ constexpr EarKeyFrame disappointedFrames[] = {
 };
 
 constexpr EarKeyFrame angryFrames[] = {
-    {{EarPose::Backward, EarPose::Backward}, timing::earAngry[0].moveMs, timing::earAngry[0].holdMs, EarEasing::EaseInOut},
-    {{EarPose::Drooped, EarPose::Drooped}, timing::earAngry[1].moveMs, timing::earAngry[1].holdMs, EarEasing::Linear},
-    {{EarPose::Backward, EarPose::Backward}, timing::earAngry[2].moveMs, timing::earAngry[2].holdMs, EarEasing::Linear},
-    {{EarPose::Drooped, EarPose::Drooped}, timing::earAngry[3].moveMs, timing::earAngry[3].holdMs, EarEasing::Linear},
-    {{EarPose::Backward, EarPose::Backward}, timing::earAngry[4].moveMs, timing::earAngry[4].holdMs, EarEasing::Linear},
-    {{EarPose::Neutral, EarPose::Neutral}, timing::earAngry[5].moveMs, timing::earAngry[5].holdMs, EarEasing::EaseInOut},
+    {{EarPose::Backward, EarPose::Backward}, timing::angry[0].moveMs, timing::angry[0].holdMs, EarEasing::EaseInOut},
+    {{EarPose::Drooped, EarPose::Drooped}, timing::angry[1].moveMs, timing::angry[1].holdMs, EarEasing::Linear},
+    {{EarPose::Backward, EarPose::Backward}, timing::angry[2].moveMs, timing::angry[2].holdMs, EarEasing::Linear},
+    {{EarPose::Drooped, EarPose::Drooped}, timing::angry[3].moveMs, timing::angry[3].holdMs, EarEasing::Linear},
+    {{EarPose::Backward, EarPose::Backward}, timing::angry[4].moveMs, timing::angry[4].holdMs, EarEasing::Linear},
+    {{EarPose::Neutral, EarPose::Neutral}, timing::angry[5].moveMs, timing::angry[5].holdMs, EarEasing::EaseInOut},
 };
+
+static_assert(arraySize(idleFrames) == arraySize(timing::idle), "Ear idle frame count mismatch");
+static_assert(arraySize(greetingFrames) == arraySize(timing::greeting), "Ear greeting frame count mismatch");
+static_assert(arraySize(happyFrames) == arraySize(timing::happy), "Ear happy frame count mismatch");
+static_assert(arraySize(surprisedFrames) == arraySize(timing::surprised), "Ear surprised frame count mismatch");
+static_assert(arraySize(questionedFrames) == arraySize(timing::questioned), "Ear questioned frame count mismatch");
+static_assert(arraySize(disappointedFrames) == arraySize(timing::disappointed), "Ear disappointed frame count mismatch");
+static_assert(arraySize(angryFrames) == arraySize(timing::angry), "Ear angry frame count mismatch");
 
 constexpr EarMotion idleMotion{idleFrames, arraySize(idleFrames)};
 
