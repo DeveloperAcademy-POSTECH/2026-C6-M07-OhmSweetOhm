@@ -117,6 +117,53 @@ struct EmotionIntelligenceChecks {
         assert(confirmedReasoner.requests.isEmpty)
         confirmed.stop()
 
+        // Acoustic onset cancels the previous answer before a new transcript exists.
+        let interruptedReasoner = ScriptedReasoner()
+        var interruptedOutputs: [OSOEmotion] = []
+        let interrupted = OSOEmotionIntelligenceController(infer: interruptedReasoner.infer, unavailableReason: { nil })
+        interrupted.start { interruptedOutputs.append($0) }
+        interrupted.receiveSpeech("지난 말", at: uptime, utteranceID: 1)
+        try await settle()
+        interrupted.receiveVoiceActivity(true, utteranceID: 2)
+        assert(interrupted.conversationState == .listening)
+        interrupted.receiveGesture("hand wave before transcription", at: uptime)
+        interruptedReasoner.reply(.happy)
+        try await settle()
+        assert(interruptedOutputs.isEmpty, "Speech onset alone must reject the previous answer")
+        assert(interruptedReasoner.requests.isEmpty, "A hand event must not submit old speech during acoustic listening")
+        interrupted.receiveVoiceActivity(false, utteranceID: 2)
+        assert(interrupted.conversationState == .receiving)
+        interrupted.receiveSpeech("오늘 좋았는데", at: uptime, isFinal: false, utteranceID: 2)
+        try await settle()
+        assert(interruptedReasoner.requests.isEmpty)
+        interrupted.receiveSpeech("오늘 좋았는데 사실은 힘들었어", at: uptime, utteranceID: 2)
+        try await settle()
+        interruptedReasoner.reply(.disappointed)
+        try await settle()
+        assert(interruptedOutputs == [.disappointed])
+        interrupted.updateDisplayedEmotion(.disappointed)
+        assert(interrupted.interactionEvents.contains { $0.contains("실제 표정 표시") })
+        assert(!interrupted.diagnosticReport.contains("사실은 힘들었어"))
+        interrupted.stop()
+
+        // New speech also cancels an answer held by the expression rate limit.
+        var deferredOutputs: [OSOEmotion] = []
+        var deferredCalls = 0
+        let deferred = OSOEmotionIntelligenceController(infer: { _ in
+            deferredCalls += 1
+            return deferredCalls == 1 ? .happy : .disappointed
+        }, unavailableReason: { nil })
+        deferred.start { deferredOutputs.append($0) }
+        deferred.receiveSpeech("첫 문장", at: uptime, utteranceID: 1)
+        try await settle()
+        deferred.receiveSpeech("둘째 문장", at: uptime, utteranceID: 2)
+        try await settle()
+        assert(deferred.diagnosticTraces.first?.phase == .expression)
+        deferred.receiveVoiceActivity(true, utteranceID: 3)
+        try await Task.sleep(for: .milliseconds(1050))
+        assert(deferredOutputs == [.happy], "A deferred emotion must not interrupt the next utterance")
+        deferred.stop()
+
         var productionGate = OSOEmotionDecisionGate()
         let productionTicket = productionGate.begin(at: 0)!
         assert(productionTicket.deadline == 8)
