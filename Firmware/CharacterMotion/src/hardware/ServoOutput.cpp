@@ -1,5 +1,6 @@
 #include "hardware/ServoOutput.h"
 #include "config/AppConfig.h"
+#include <esp_arduino_version.h>
 
 uint8_t ServoOutput::nextChannel = 0;
 
@@ -20,12 +21,18 @@ int ServoOutput::attach(uint8_t pin, int minimumUs, int maximumUs) {
     }
 
     const uint8_t assignedChannel = nextChannel;
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+    if (!ledcAttachChannel(pin, frequencyHz, RESOLUTION_BITS, assignedChannel)) {
+#else
     if (ledcSetup(assignedChannel, frequencyHz, RESOLUTION_BITS) == 0) {
+#endif
         Serial.printf("Servo GPIO%u: LEDC setup failed\n", pin);
         return -1;
     }
 
+#if ESP_ARDUINO_VERSION_MAJOR < 3
     ledcAttachPin(pin, assignedChannel);
+#endif
     channel = assignedChannel;
     attachedPin = pin;
     minPulseUs = minimumUs;
@@ -63,5 +70,9 @@ void ServoOutput::write(int angle) {
         (static_cast<uint64_t>(pulseUs) * frequencyHz *
             (1UL << RESOLUTION_BITS) + 500000) / 1000000;
 
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+    ledcWriteChannel(channel, duty);
+#else
     ledcWrite(channel, duty);
+#endif
 }

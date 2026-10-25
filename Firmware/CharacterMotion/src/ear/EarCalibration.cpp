@@ -5,13 +5,15 @@ namespace EarCalibration {
 const ServoCalibration LEFT = {
     170,  // Drooped
     120,  // Neutral
-    90   // Perked
+    90,   // Perked
+    false // Reserved
 };
 
 const ServoCalibration RIGHT = {
     10,  // Drooped
     60,  // Neutral
-    90    // Perked
+    90,   // Perked
+    false // Reserved
 };
 
 uint8_t toServoAngle(

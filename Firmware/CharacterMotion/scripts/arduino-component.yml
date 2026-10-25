@@ -1,0 +1,4 @@
+# CharacterMotion uses Arduino core and BLE only. The upstream manifest also
+# pulls in unrelated libraries (Matter, speech recognition, Zigbee, etc.).
+dependencies:
+  idf: ">=6.1,<6.2"
