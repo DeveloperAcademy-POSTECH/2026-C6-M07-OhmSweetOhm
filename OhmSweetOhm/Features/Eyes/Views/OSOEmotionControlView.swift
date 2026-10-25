@@ -288,6 +288,13 @@ private struct OSOEmotionDiagnosticsView: View {
                             Text("눈 화면에서 말을 걸면 요청 기록이 표시됩니다.")
                                 .foregroundStyle(.secondary)
                         }
+                        if !intelligence.interactionEvents.isEmpty {
+                            DisclosureGroup("듣기 → 실제 표정 타임라인") {
+                                Text(intelligence.interactionEvents.joined(separator: "\n"))
+                                    .font(.caption.monospaced())
+                                    .textSelection(.enabled)
+                            }
+                        }
                         ForEach(intelligence.diagnosticTraces) { trace in
                             VStack(alignment: .leading, spacing: 8) {
                                 HStack {

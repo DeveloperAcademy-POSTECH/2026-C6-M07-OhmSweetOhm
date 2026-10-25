@@ -21,6 +21,7 @@ final class OSOEmotionPresentationController: ObservableObject {
     @Published private(set) var isAcknowledging = false
     @Published private(set) var gazeLockWeight: CGFloat = 0
 
+    private var pendingExpression: OSOEmotion?
     private var speechIsActive = false
     private var awaitingReaction = false
     private var attentionReleaseTask: Task<Void, Never>?
@@ -85,9 +86,41 @@ final class OSOEmotionPresentationController: ObservableObject {
         if active {
             // A blink already closing must finish, rather than become a tiny
             // aborted blink followed by another source's full blink.
-            if !socialCueIsRunning { cancelSocialCue() }
+            if !socialCueIsRunning || isAcknowledging { cancelSocialCue() }
+            interruptPendingExpression()
         } else if isActive {
-            requestSocialBlink(depth: 1, delay: 0.12)
+            requestSocialBlink(depth: 0.24, delay: 0.12)
+        }
+    }
+
+    /// Cancel only the unpublished decision; retain the currently visible pose.
+    private func interruptPendingExpression() {
+        guard pendingExpression != nil,
+              ProcessInfo.processInfo.systemUptime >= attentionProtectedUntil else { return }
+        pendingExpression = nil
+        invalidateCurrentSequence()
+        blinkPresentationPhase = .generalOpening
+        animateBlink(to: 0, duration: reducesMotion ? 0 : 0.2, curve: .easeOut)
+        if displayedEmotion == .idle {
+            beginIdleBlinkLoop()
+        } else {
+            // The replaced sequence owned the old expression's neutral return.
+            // Restore that return without replaying its entry, sound or command.
+            let token = generation
+            let emotion = displayedEmotion
+            presentationTask = Task { [weak self] in
+                guard let self else { return }
+                do {
+                    try await self.sleep(3.2, token: token)
+                    let start = self.clock.now
+                    try await self.performExitTransition(
+                        emotion: emotion, startedAt: start,
+                        deadline: start.advanced(by: .seconds(OSOBlinkSwapMotionSpec.emotionToIdle.totalDuration)),
+                        token: token)
+                    self.resetTransientState()
+                    self.beginIdleBlinkLoop(reusing: token)
+                } catch { }
+            }
         }
     }
 
@@ -130,6 +163,7 @@ final class OSOEmotionPresentationController: ObservableObject {
     func acknowledgeEmotion(_ emotion: OSOEmotion) {
         guard emotion == displayedEmotion, emotion != .idle, emotion != .questioned,
               emotion != .dizzy, !emotion.isClosedExpression else { return }
+        guard !speechIsActive else { return }
         requestSocialBlink(depth: emotion == .happy || emotion == .greeting ? 0.30 : 0.24)
     }
 
@@ -197,6 +231,7 @@ final class OSOEmotionPresentationController: ObservableObject {
 
     func stop() {
         isActive = false
+        pendingExpression = nil
         attentionReleaseTask?.cancel()
         cancelSocialCue()
         immediateAttentionTask?.cancel()
@@ -227,6 +262,7 @@ final class OSOEmotionPresentationController: ObservableObject {
         sourcePose = currentPose
         transitionProgress = 0
         cancelSocialCue(preservingBlink: true)
+        pendingExpression = emotion
         let startedAt = clock.now
         handleEmotionEvent(emotion, source: .explicitRequest)
         // Preserve the current expression and eyelid position until closed,
@@ -381,6 +417,7 @@ final class OSOEmotionPresentationController: ObservableObject {
 
     /// Expression geometry changes in one frame, exclusively behind closed lids.
     private func publishClosedPose(_ emotion: OSOEmotion) {
+        pendingExpression = nil
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
         withTransaction(transaction) {

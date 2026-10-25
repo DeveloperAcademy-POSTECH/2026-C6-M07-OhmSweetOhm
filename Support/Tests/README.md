@@ -632,3 +632,101 @@ validate request size, generation settings, the twelve-choice schema, decoding
 and failure handling. On-device diagnostics should now label normal speech
 requests “발화 확정”; a continued first-byte timeout is evidence of remaining
 remote latency, not evidence this call-coalescing change sped up the server.
+
+
+### Immediate listening and interruption (2026-10-24)
+
+Acoustic voice activity now invalidates older inference, held results and deferred
+emotions before the next transcript arrives. The existing utterance IDs and
+revision gate continue to protect transcription corrections. Hand interpretation
+cannot submit an old transcript while acoustic speech is active. Listening,
+receipt and reaction waiting are separate conversation states, not emotion codes.
+
+The existing attention overlay starts with voice activity. Speech end schedules
+a small silent receipt blink; resuming speech cancels queued receipt cues and
+small acknowledgements. An expression that has entered its blink but has not yet
+published its new pose is canceled, retaining the visible emotion. Existing
+immediate gesture protection remains in force. A retained non-neutral expression
+still returns to neutral instead of remaining stuck after cancellation. Eye cues
+do not invoke the vocalization guard or stop recognition.
+
+AI diagnostics now include a bounded 48-event in-memory interaction timeline:
+voice onset/end, final transcript, request acceptance/start, current API result
+and the view observing the published expression pose. Request numbers connect
+this timeline to transport-stage details. Timestamps use system uptime seconds;
+pose observation is not a measurement of physical display refresh or animation
+completion. No transcript or credentials are added to the report. The existing
+800-ms commit boundary, 250-ms preview, API model and local phrase scope remain
+unchanged. No live API probe was used for this change.
+
+The intelligence and conversational-eye checks above cover speech-onset rejection
+before transcription, correction without partial API calls, deferred reaction
+cancellation, delayed receipt cancellation, unpublished expression cancellation,
+visible-pose preservation and silent acknowledgement. On the intended iPhone,
+check “오늘 좋았는데… 사실은 힘들었어”, resume speech during API waiting and
+receipt blinks, and repeat the same emotion. Confirm recognition text continues
+updating during silent eye cues. Physical latency and recognition continuity
+still require that device check; these scripted tests cannot measure them.
+
+## Forceful fist reaction sensitivity
+
+Angry's local camera rule now requires a closed fist moving at least 24% of the
+image at 1.6 normalized units/second, or a thrust with palm-scale area growth of
+at least 2.6x and relative linear growth of 3/second. Both must occur within
+80–240 ms with an intermediate frame confirming motion. Thrusts also need a
+minimum palm scale and absolute growth, rejecting distant landmark noise.
+Ordinary approach, slow movement, one-frame jumps, and gestures interrupted by
+tracking loss/open hands do not qualify. The three-second cooldown is unchanged.
+Camera measurements approximate a forceful gesture; they cannot confirm contact.
+
+```sh
+swiftc -module-cache-path /tmp/oso-swift-module-cache -target arm64-apple-macos26.0 \
+  OhmSweetOhm/Features/Eyes/Models/OSOHandTrackingTarget.swift \
+  OhmSweetOhm/Features/Eyes/Models/OSOFistGestureRule.swift \
+  Support/Tests/FistGestureChecks.swift -o /tmp/oso-fist-checks
+/tmp/oso-fist-checks
+```
+
+Checks replay 10/15/30 Hz movement, approach, forceful swings/thrusts, single-frame
+jumps, distant scale noise, tracking loss, open hands, invalid/stale samples and
+cooldown/reset behavior. On iPhone, compare bringing a hand near the camera and
+holding it there with a short, forceful fist swing/thrust. Verify in both landscape
+orientations and different lighting. Physical sensitivity still needs device review.
+
+## Matching hand and speech emotions (production interaction policy)
+
+This policy supersedes the earlier standalone fist and speech reactions in the
+production eyes screen. `OSOGreetingInteractionController` now routes both speech
+results and recognized gestures through `OSOEmotionAgreementRule`. Only equal,
+non-idle results can request an expression or an acknowledgement. Inputs may
+arrive in either order, must be within four seconds of each other, and are
+consumed once. The speech timestamp is its recognition time, not the delayed API
+response time. New speech/transcript changes discard old speech results; tracking
+and session resets clear both sides. Device shake, manual controls and automatic
+neutral returns keep their existing behavior.
+
+Hand classifiers currently output greeting (wave), angry (forceful fist gesture)
+and surprised (abrupt open-hand movement). Other speech emotions, including the
+local Happy keyword, cannot change the expression without a matching hand
+classification; no Happy hand gesture has been invented. The old greeting-word
+shortcut is disabled in the production coordinator: greeting speech now uses the
+same speech classification path. Speech failure/offline status cannot be replaced
+by a hand-only reaction.
+
+Production initializes the intelligence controller with `usesHandContext: false`:
+hand observations cannot start speech inference or bias its prompt. The default
+combined-context mode remains available for existing isolated intelligence checks
+and interpretation examples, but is not used by the eyes screen. The previous
+immediate speech paths still classify locally; their callbacks pass through the
+production agreement gate before display.
+
+Compile `EmotionAgreementChecks.swift` with the sources from the intelligence
+command above plus `OSOEmotionAgreementRule.swift`, replacing
+`EmotionIntelligenceChecks.swift`. Checks cover both orders, conflicts, expiry,
+single consumption, transcript invalidation, resets, no hand-only requests and
+speech prompts without hand context. On iPhone, compare a forceful fist alone,
+angry speech alone, a fist plus affectionate speech, and a fist plus speech that
+independently classifies as angry. Only the last combination should show Angry.
+Repeat with a wave/greeting and abrupt hand movement/startling speech. Wait over
+four seconds between inputs to confirm stale pairs do not react. No live Gemini
+requests were made by the scripted checks.

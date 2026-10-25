@@ -95,6 +95,23 @@ struct ConversationEyeChecks {
         assert(eyes.displayedEmotion == .idle && eyes.attentionWeight == 0 && eyes.socialBlinkProgress == 0)
         assert(eyes.soundCueID == stoppedCue, "Canceled transitions must not publish later")
 
+        // Speech resumes during the delayed receipt cue: no stale acknowledgement.
+        eyes.start()
+        eyes.setSpeechActive(true)
+        eyes.setSpeechActive(false)
+        eyes.setSpeechActive(true)
+        try await Task.sleep(for: .milliseconds(180))
+        assert(eyes.socialBlinkProgress == 0 && eyes.attentionWeight == 1)
+        eyes.setSpeechActive(false)
+        eyes.presentEmotion(.happy)
+        try await Task.sleep(for: .milliseconds(30))
+        let beforeInterrupt = eyes.soundCueID
+        eyes.setSpeechActive(true)
+        try await Task.sleep(for: .milliseconds(350))
+        assert(eyes.displayedEmotion == .idle && eyes.soundCueID == beforeInterrupt,
+               "An unpublished expression must be canceled by speech without resetting the visible pose")
+        eyes.stop()
+
         // In the quiet slot after the entry blink, a small repeat cue
         // must move the eyes without another sound/command.
         eyes.start()
@@ -106,6 +123,15 @@ struct ConversationEyeChecks {
         try await Task.sleep(for: .milliseconds(30))
         assert(eyes.socialBlinkProgress > 0, "A repeated emotion must produce an actual small eye cue")
         assert(commands.count == commandCount && eyes.soundCueID == cue)
+        eyes.setSpeechActive(true)
+        assert(eyes.socialBlinkProgress == 0, "New speech must stop a small acknowledgement")
+        eyes.setSpeechActive(false)
+        eyes.presentEmotion(.surprised)
+        try await Task.sleep(for: .milliseconds(20))
+        eyes.setSpeechActive(true)
+        try await Task.sleep(for: .milliseconds(350))
+        assert(eyes.displayedEmotion == .happy && eyes.soundCueID == cue,
+               "Canceling the next expression must preserve the already visible emotion")
         eyes.stop()
         try await Task.sleep(for: .milliseconds(350))
         assert(eyes.socialBlinkProgress == 0 && eyes.displayedEmotion == .idle)
