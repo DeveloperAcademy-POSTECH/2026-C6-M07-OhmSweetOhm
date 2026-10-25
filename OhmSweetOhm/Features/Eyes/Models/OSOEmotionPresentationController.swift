@@ -47,6 +47,25 @@ final class OSOEmotionPresentationController: ObservableObject {
     private var gazePhase: OSOGazeMotion.Phase = .searching
     private var idleBlinkScheduler = OSOIdleBlinkScheduler()
     private var isIdleBlinking = false
+    private var restingEmotion: OSOEmotion = .idle
+    private var careProtectedUntil: TimeInterval = 0
+
+    func presentCareEmotion(_ emotion: OSOEmotion) {
+        // A newer direct care action may replace the previous one.
+        careProtectedUntil = 0
+        presentImmediateEmotion(emotion)
+        careProtectedUntil = ProcessInfo.processInfo.systemUptime + OSOEyeMotionSpec.spec(for: emotion).totalDuration
+    }
+
+    /// Care state changes the baseline without interrupting an in-flight reaction.
+    func setRestingEmotion(_ emotion: OSOEmotion) {
+        guard restingEmotion != emotion else { return }
+        let old = restingEmotion
+        restingEmotion = emotion
+        if isActive, isIdleBlinking, !isTransitioning, displayedEmotion == old {
+            presentEmotion(.idle)
+        }
+    }
 
     init(
         onEmotionRequested: @escaping @MainActor (OSOEmotion) -> Void = { _ in }
@@ -70,7 +89,8 @@ final class OSOEmotionPresentationController: ObservableObject {
         self.reducesMotion = reducesMotion
         guard !isActive else { return }
         isActive = true
-        beginIdleBlinkLoop()
+        if displayedEmotion == restingEmotion { beginIdleBlinkLoop() }
+        else { presentEmotion(.idle) }
     }
 
     func setReducesMotion(_ reducesMotion: Bool) {
@@ -116,6 +136,7 @@ final class OSOEmotionPresentationController: ObservableObject {
     }
 
     func presentImmediateEmotion(_ emotion: OSOEmotion) {
+        guard ProcessInfo.processInfo.systemUptime >= careProtectedUntil else { return }
         attentionProtectedUntil = ProcessInfo.processInfo.systemUptime + 2
         immediateAttentionTask?.cancel()
         withAnimation(.easeOut(duration: reducesMotion ? 0 : 0.12)) { attentionWeight = 0 }
@@ -196,6 +217,7 @@ final class OSOEmotionPresentationController: ObservableObject {
     }
 
     func stop() {
+        careProtectedUntil = 0
         isActive = false
         attentionReleaseTask?.cancel()
         cancelSocialCue()
@@ -218,6 +240,7 @@ final class OSOEmotionPresentationController: ObservableObject {
     }
 
     func presentEmotion(_ emotion: OSOEmotion) {
+        guard ProcessInfo.processInfo.systemUptime >= careProtectedUntil else { return }
         if !isActive {
             isActive = true
         }
@@ -369,8 +392,9 @@ final class OSOEmotionPresentationController: ObservableObject {
         isTransitioning = true
         cancelSocialCue(preservingBlink: true)
         blinkProgress = 1
-        publishClosedPose(.idle)
-        soundCueID &+= 1
+        publishClosedPose(restingEmotion)
+        if restingEmotion == .idle { soundCueID &+= 1 }
+        else { onEmotionRequested(restingEmotion) }
         blinkPresentationPhase = .generalOpening
         animateBlink(to: 0, duration: remainingDuration(until: deadline, maximum: 0.42), curve: .easeOut)
         try await sleep(until: deadline, token: token)
@@ -424,8 +448,9 @@ final class OSOEmotionPresentationController: ObservableObject {
 
         try ensureCurrent(token)
         blinkProgress = 1
-        publishClosedPose(.idle)
-        soundCueID &+= 1
+        publishClosedPose(restingEmotion)
+        if restingEmotion == .idle { soundCueID &+= 1 }
+        else { onEmotionRequested(restingEmotion) }
         logTimeline(
             event: "idle_configuration_published",
             emotion: .idle,
@@ -506,7 +531,7 @@ final class OSOEmotionPresentationController: ObservableObject {
     }
 
     private func beginIdleBlinkLoop(reusing token: UInt64? = nil) {
-        guard isActive, displayedEmotion == .idle else { return }
+        guard isActive, displayedEmotion == restingEmotion else { return }
         let activeToken = token ?? generation
 
         isIdleBlinking = true
@@ -517,7 +542,7 @@ final class OSOEmotionPresentationController: ObservableObject {
         presentationTask = Task { [weak self] in
             guard let self else { return }
             do {
-                while self.isCurrent(activeToken), self.displayedEmotion == .idle {
+                while self.isCurrent(activeToken), self.displayedEmotion == self.restingEmotion {
                     if self.idleBlinkScheduler.shouldBlink(
                         at: ProcessInfo.processInfo.systemUptime, phase: self.gazePhase
                     ), !self.socialCueIsRunning {

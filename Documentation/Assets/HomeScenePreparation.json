@@ -1,0 +1,69 @@
+{
+  "provided_file": "/Users/bino/Downloads/Meshy_AI_이거_뒷면이랑_바_1025110115_generate.usdz",
+  "source_copy": "Documentation/Assets/home-source.usdz",
+  "runtime_asset": "OhmSweetOhm/Resources/home.usdz",
+  "geometry_preparation": "Support/Assets/prepare_home_asset.py",
+  "geometry_metadata": "Documentation/Assets/home-preparation.json",
+  "background": {
+    "mode": "built-in image_gen edit",
+    "source": "OhmSweetOhm/Assets.xcassets/FarmLandscape.imageset/farm-landscape-no-fences.png",
+    "saved_path": "OhmSweetOhm/Assets.xcassets/FarmLandscape.imageset/farm-landscape-no-house.png",
+    "prompt": "Use case: precise-object-edit. Remove ONLY the small cream house with green roof on the left, its doorway and doorstep. Fill that house footprint with seamless matching green rolling hill and grassy farm ground. Keep nearby bushes, trees, rock and grass tufts, the orange sky and cloud contours, every other element, colors, lighting, portrait aspect and full composition unchanged. No buildings, no door, no fence, no added props, no animals, no text. This is a clean empty background plate for placing a separate real 3D house at that exact location."
+  },
+  "animation": {
+    "duration_seconds": 20,
+    "door_open_radians": 1.7,
+    "phases": {
+      "approach": [
+        0,
+        3
+      ],
+      "opening_to_enter": [
+        3,
+        4
+      ],
+      "entering": [
+        4,
+        7
+      ],
+      "closing_inside": [
+        7,
+        8
+      ],
+      "resting": [
+        8,
+        12
+      ],
+      "opening_to_exit": [
+        12,
+        13
+      ],
+      "exiting": [
+        13,
+        16
+      ],
+      "closing_outside": [
+        16,
+        17
+      ],
+      "returning": [
+        17,
+        20
+      ]
+    },
+    "trigger": "tap the home, or 72 seconds of active farm activity",
+    "pauses_when_inactive": true,
+    "same_depth_buffer_for_house_and_alpaca": true,
+    "no_crop_or_inventory_mutation": true,
+    "outside_wait_distance_house_units": 1.15,
+    "inside_wait_distance_house_units": -0.9
+  },
+  "additional_paid_generation": false,
+  "house_scale_multiplier": 0.9,
+  "roof_color": "terracotta",
+  "carrot_thought_asset": {
+    "source_commit": "2e1696c",
+    "path": "OhmSweetOhm/Assets.xcassets/SnackCarrot.imageset/snack-carrot.png",
+    "display": "Walking only; projected above actual model head; hidden while watering, stretching, chewing, or inside the doorway."
+  }
+}

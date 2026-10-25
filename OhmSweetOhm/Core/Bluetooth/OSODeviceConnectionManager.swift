@@ -55,6 +55,9 @@ final class OSODeviceConnectionManager: NSObject, ObservableObject {
     @Published private(set) var lastReceivedMessage: Data?
     @Published private(set) var writeErrorMessage: String?
 
+    let carrotEvents = PassthroughSubject<OSOCarrotSignal, Never>()
+    private var snackEventGate = OSOSnackEventGate()
+
     private var centralManager: CBCentralManager?
     private var targetPeripheral: CBPeripheral?
     private var commandCharacteristic: CBCharacteristic?
@@ -436,6 +439,7 @@ final class OSODeviceConnectionManager: NSObject, ObservableObject {
     }
 
     private func resetCharacteristics() {
+        snackEventGate.reset()
         commandCharacteristic = nil
         deviceMessageCharacteristic = nil
         pingWriteGeneration = nil
@@ -847,6 +851,9 @@ extension OSODeviceConnectionManager: CBPeripheralDelegate {
             markReady(peripheral: peripheral)
         } else if state.isReady {
             lastReceivedMessage = value
+            if let signal = snackEventGate.accept(value, at: ProcessInfo.processInfo.systemUptime) {
+                carrotEvents.send(signal)
+            }
         }
     }
 }

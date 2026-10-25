@@ -1,0 +1,53 @@
+{
+  "source_filename": "home-source.usdz",
+  "source_sha256": "61a9a15875514783825fb7015f3bbc1aa3c030ef38bcdd50e2a4376fcbb1c86b",
+  "source_triangles": 345564,
+  "runtime_triangles": {
+    "Walls": 5073,
+    "Roof": 47911,
+    "Door": 1132,
+    "Knob": 440,
+    "Plank0": 260,
+    "Grain0_0": 48,
+    "Grain0_1": 48,
+    "Grain0_2": 48,
+    "Plank1": 192,
+    "Grain1_0": 48,
+    "Grain1_1": 48,
+    "Grain1_2": 48,
+    "Plank2": 180,
+    "Grain2_0": 48,
+    "Grain2_1": 48,
+    "Grain2_2": 48,
+    "Plank3": 180,
+    "Grain3_0": 48,
+    "Grain3_1": 48,
+    "Grain3_2": 48,
+    "Plank4": 192,
+    "Grain4_0": 48,
+    "Grain4_1": 48,
+    "Grain4_2": 48,
+    "Plank5": 260,
+    "Grain5_0": 48,
+    "Grain5_1": 48,
+    "Grain5_2": 48,
+    "Brace-0.72": 188,
+    "Brace-0.32": 188,
+    "DiagonalBrace": 188
+  },
+  "door_hinge": [
+    -0.355,
+    -0.89,
+    0.78
+  ],
+  "door_opening": {
+    "half_width": 0.36,
+    "spring_height": -0.31,
+    "front_z": 0.78
+  },
+  "door_repair": "solid beveled arch, exact boolean aperture, six timber planks with grain and Z braces",
+  "roof_repair": "faces split along underside planes before full terracotta material assignment",
+  "materials": "warm cream walls, terracotta roof, timber door, brass knob",
+  "tool": "Blender + USD, deterministic geometry preparation",
+  "paid_generation": false
+}

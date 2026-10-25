@@ -5,6 +5,7 @@ struct OSOEmotionControlView: View {
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @EnvironmentObject private var deviceConnectionManager: OSODeviceConnectionManager
     @EnvironmentObject private var presentationController: OSOEmotionPresentationController
+    @EnvironmentObject private var interactionService: OSOInteractionService
     @State private var showsAIDiagnostics = false
     @StateObject private var handTrackingController = OSOHandTrackingController()
     @StateObject private var greetingInteractionController = OSOGreetingInteractionController()
@@ -93,7 +94,10 @@ struct OSOEmotionControlView: View {
                     onAngry: { presentationController.presentImmediateEmotion(.angry) },
                     onEmotion: { presentationController.presentEmotion($0) },
                     onAcknowledgement: { presentationController.acknowledgeEmotion($0) },
-                    onVoiceActivity: { presentationController.setSpeechActive($0) },
+                    onVoiceActivity: {
+                        presentationController.setSpeechActive($0)
+                        interactionService.setSpeechActive($0)
+                    },
                     currentEmotion: presentationController.displayedEmotion
                 )
                 guard !Task.isCancelled, scenePhase == .active else { return }
@@ -102,6 +106,7 @@ struct OSOEmotionControlView: View {
                     presentationController.presentImmediateEmotion(.dizzy)
                 }
             } else {
+                interactionService.stop()
                 deviceMotionController.stop()
                 greeting.stop()
                 emotionSoundPlayer.stop()
@@ -110,6 +115,7 @@ struct OSOEmotionControlView: View {
             }
         }
         .onDisappear {
+            interactionService.stop()
             deviceMotionController.stop()
             greetingInteractionController.stop()
             emotionSoundPlayer.stop()

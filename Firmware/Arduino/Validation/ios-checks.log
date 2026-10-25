@@ -1,0 +1,4 @@
+PASS: NFC packet validation, per-connection deduplication, attached/active/READY gate, carrot reaction without nutrition changes
+PASS: care lifecycle, time boundaries, carry-over, idempotency, persistence failure, overlapping input, SwiftData round trip
+PASS: initial care baseline, immediate reaction, deferred hunger update, baseline restoration
+PASS: all open expressions swap only under closed lids, differentiated timing, and one inherited blink for an interrupted decision
