@@ -1,4 +1,4 @@
-#include "OSOBinaryProtocolV1.h"
+#include "ble/OSOBinaryProtocolV1.h"
 
 namespace OSOBinaryProtocolV1 {
 

@@ -1,4 +1,4 @@
-#include "OSOBLEController.h"
+#include "ble/OSOBLEController.h"
 
 #if ESP_ARDUINO_VERSION_MAJOR < 4
 
@@ -10,8 +10,8 @@
 #include <cstring>
 #include <string>
 
-#include "OSOBinaryProtocolV1.h"
-#include "OSOBluetoothGATT.h"
+#include "ble/OSOBinaryProtocolV1.h"
+#include "ble/OSOBluetoothGATT.h"
 
 class OSOBLECommandCallbacks : public BLECharacteristicCallbacks {
 public:

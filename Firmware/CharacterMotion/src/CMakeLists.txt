@@ -2,9 +2,9 @@ idf_component_register(
     SRCS
         "main.cpp"
         "CharacterController.cpp"
-        "OSOBLEController.cpp"
-        "OSOBLEControllerV4.cpp"
-        "OSOBinaryProtocolV1.cpp"
+        "ble/OSOBLEController.cpp"
+        "ble/OSOBLEControllerV4.cpp"
+        "ble/OSOBinaryProtocolV1.cpp"
         "arm/ArmCalibration.cpp"
         "arm/ArmController.cpp"
         "arm/ArmMotion.cpp"

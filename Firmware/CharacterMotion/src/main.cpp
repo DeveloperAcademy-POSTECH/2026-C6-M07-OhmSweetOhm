@@ -1,7 +1,7 @@
 #include <Arduino.h>
 
 #include "CharacterController.h"
-#include "OSOBLEController.h"
+#include "ble/OSOBLEController.h"
 #include "arm/ArmController.h"
 #include "config/AppConfig.h"
 #include "core/Emotion.h"

@@ -1,12 +1,12 @@
-#include "OSOBLEController.h"
+#include "ble/OSOBLEController.h"
 
 #if ESP_ARDUINO_VERSION_MAJOR >= 4
 
 #include <BLE.h>
 #include <cstring>
 
-#include "OSOBinaryProtocolV1.h"
-#include "OSOBluetoothGATT.h"
+#include "ble/OSOBinaryProtocolV1.h"
+#include "ble/OSOBluetoothGATT.h"
 
 bool OSOBLEController::begin() {
     if (emotionQueue != nullptr) {
