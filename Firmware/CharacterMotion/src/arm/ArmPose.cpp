@@ -23,8 +23,8 @@ const ArmPose Opened {
 };
 
 const ArmPose Drooped {
-    10, 0,
-    10, 0
+    0, 10,
+    0, 10
 };
 
 const ArmPose Tucked {

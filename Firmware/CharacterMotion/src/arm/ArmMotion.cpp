@@ -57,19 +57,22 @@ const ArmKeyFrame questionedFrames[] = {
 
 // 양팔을 들었다가 천천히 처뜨린다.
 const ArmKeyFrame disappointedFrames[] = {
-    {ArmPoses::HalfRaised, timing::disappointed[0].moveMs, timing::disappointed[0].holdMs, MotionEasing::EaseInOut},
-    {ArmPoses::Drooped, timing::disappointed[1].moveMs, timing::disappointed[1].holdMs, MotionEasing::EaseInOut},
-    {ArmPoses::Neutral, timing::disappointed[2].moveMs, timing::disappointed[2].holdMs, MotionEasing::EaseInOut},
+    {ArmPoses::Drooped, timing::disappointed[0].moveMs, timing::disappointed[0].holdMs, MotionEasing::EaseInOut},
+    {ArmPoses::Neutral, timing::disappointed[1].moveMs, timing::disappointed[1].holdMs, MotionEasing::EaseInOut},
 };
 
 // 양팔을 몸쪽으로 당긴 뒤 작고 빠르게 떤다.
 const ArmKeyFrame angryFrames[] = {
-    {ArmPoses::Tucked, timing::angry[0].moveMs, timing::angry[0].holdMs, MotionEasing::EaseInOut},
-    {angryTremble, timing::angry[1].moveMs, timing::angry[1].holdMs, MotionEasing::Linear},
-    {ArmPoses::Tucked, timing::angry[2].moveMs, timing::angry[2].holdMs, MotionEasing::Linear},
-    {angryTremble, timing::angry[3].moveMs, timing::angry[3].holdMs, MotionEasing::Linear},
-    {ArmPoses::Tucked, timing::angry[4].moveMs, timing::angry[4].holdMs, MotionEasing::Linear},
-    {ArmPoses::Neutral, timing::angry[5].moveMs, timing::angry[5].holdMs, MotionEasing::EaseInOut},
+    {ArmPoses::Tucked, timing::armAngry[0].moveMs, timing::armAngry[0].holdMs, MotionEasing::EaseInOut},
+    {angryTremble, timing::armAngry[1].moveMs, timing::armAngry[1].holdMs, MotionEasing::Linear},
+    {ArmPoses::Tucked, timing::armAngry[2].moveMs, timing::armAngry[2].holdMs, MotionEasing::Linear},
+    {angryTremble, timing::armAngry[3].moveMs, timing::armAngry[3].holdMs, MotionEasing::Linear},
+    {ArmPoses::Tucked, timing::armAngry[4].moveMs, timing::armAngry[4].holdMs, MotionEasing::Linear},
+    {angryTremble, timing::armAngry[5].moveMs, timing::armAngry[5].holdMs, MotionEasing::Linear},
+    {ArmPoses::Tucked, timing::armAngry[6].moveMs, timing::armAngry[6].holdMs, MotionEasing::Linear},
+    {angryTremble, timing::armAngry[7].moveMs, timing::armAngry[7].holdMs, MotionEasing::Linear},
+    {ArmPoses::Tucked, timing::armAngry[8].moveMs, timing::armAngry[8].holdMs, MotionEasing::Linear},
+    {ArmPoses::Neutral, timing::armAngry[9].moveMs, timing::armAngry[9].holdMs, MotionEasing::EaseInOut},
 };
 
 const ArmMotion idleMotion {idleFrames, arraySize(idleFrames)};

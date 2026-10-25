@@ -19,11 +19,13 @@ constexpr Beat happy[] = {
 };
 constexpr Beat surprised[] = {{250, 1000}, {400, 0}};
 constexpr Beat questioned[] = {{350, 1000}, {400, 0}};
-constexpr Beat disappointed[] = {
-    {300, 250}, {1400, 700}, {500, 0}
+constexpr Beat disappointed[] = {{1800, 1000}, {500, 0}};
+constexpr Beat earAngry[] = {
+    {300, 100}, {60, 0}, {60, 0}, {60, 0}, {60, 440}, {400, 0}
 };
-constexpr Beat angry[] = {
-    {150, 100}, {60, 0}, {60, 0}, {60, 0}, {60, 200}, {400, 0}
+constexpr Beat armAngry[] = {
+    {300, 100}, {60, 0}, {60, 0}, {60, 0}, {60, 0},
+    {60, 0}, {60, 0}, {60, 0}, {60, 200}, {400, 0}
 };
 
 }  // namespace CharacterMotionTiming

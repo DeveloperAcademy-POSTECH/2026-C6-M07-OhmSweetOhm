@@ -42,18 +42,17 @@ constexpr EarKeyFrame questionedFrames[] = {
 };
 
 constexpr EarKeyFrame disappointedFrames[] = {
-    {{EarPose::Perked, EarPose::Perked}, timing::disappointed[0].moveMs, timing::disappointed[0].holdMs, EarEasing::EaseInOut},
-    {{EarPose::Drooped, EarPose::Drooped}, timing::disappointed[1].moveMs, timing::disappointed[1].holdMs, EarEasing::EaseInOut},
-    {{EarPose::Neutral, EarPose::Neutral}, timing::disappointed[2].moveMs, timing::disappointed[2].holdMs, EarEasing::EaseInOut},
+    {{EarPose::Drooped, EarPose::Drooped}, timing::disappointed[0].moveMs, timing::disappointed[0].holdMs, EarEasing::EaseInOut},
+    {{EarPose::Neutral, EarPose::Neutral}, timing::disappointed[1].moveMs, timing::disappointed[1].holdMs, EarEasing::EaseInOut},
 };
 
 constexpr EarKeyFrame angryFrames[] = {
-    {{EarPose::Backward, EarPose::Backward}, timing::angry[0].moveMs, timing::angry[0].holdMs, EarEasing::EaseInOut},
-    {{EarPose::Drooped, EarPose::Drooped}, timing::angry[1].moveMs, timing::angry[1].holdMs, EarEasing::Linear},
-    {{EarPose::Backward, EarPose::Backward}, timing::angry[2].moveMs, timing::angry[2].holdMs, EarEasing::Linear},
-    {{EarPose::Drooped, EarPose::Drooped}, timing::angry[3].moveMs, timing::angry[3].holdMs, EarEasing::Linear},
-    {{EarPose::Backward, EarPose::Backward}, timing::angry[4].moveMs, timing::angry[4].holdMs, EarEasing::Linear},
-    {{EarPose::Neutral, EarPose::Neutral}, timing::angry[5].moveMs, timing::angry[5].holdMs, EarEasing::EaseInOut},
+    {{EarPose::Backward, EarPose::Backward}, timing::earAngry[0].moveMs, timing::earAngry[0].holdMs, EarEasing::EaseInOut},
+    {{EarPose::Drooped, EarPose::Drooped}, timing::earAngry[1].moveMs, timing::earAngry[1].holdMs, EarEasing::Linear},
+    {{EarPose::Backward, EarPose::Backward}, timing::earAngry[2].moveMs, timing::earAngry[2].holdMs, EarEasing::Linear},
+    {{EarPose::Drooped, EarPose::Drooped}, timing::earAngry[3].moveMs, timing::earAngry[3].holdMs, EarEasing::Linear},
+    {{EarPose::Backward, EarPose::Backward}, timing::earAngry[4].moveMs, timing::earAngry[4].holdMs, EarEasing::Linear},
+    {{EarPose::Neutral, EarPose::Neutral}, timing::earAngry[5].moveMs, timing::earAngry[5].holdMs, EarEasing::EaseInOut},
 };
 
 constexpr EarMotion idleMotion{idleFrames, arraySize(idleFrames)};
