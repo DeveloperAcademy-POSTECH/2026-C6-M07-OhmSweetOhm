@@ -1,6 +1,6 @@
 idf_component_register(
     SRCS
-        "src/SystemTime.cpp"
+        "src/core/SystemTime.cpp"
         "src/CharacterController.cpp"
         "src/core/MotionEasing.cpp"
 
