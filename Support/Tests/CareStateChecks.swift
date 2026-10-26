@@ -333,6 +333,7 @@ struct CareStateChecks {
         precondition(reloaded.state.processedEventIDs.contains(event.id))
 
         // NFC uses the previous wire format, and reacts only in an active attached session.
+        precondition(OSOSnackPacket.decode(Data("01:H:00000001".utf8)) == .carrot(sequence: 1))
         precondition(OSOSnackPacket.decode(Data("01:C:00000001".utf8)) == .carrot(sequence: 1))
         precondition(OSOSnackPacket.decode(Data("01:C:ffffffff".utf8)) == .carrot(sequence: UInt32.max))
         precondition(OSOSnackPacket.decode(Data("CARROT".utf8)) == .carrot(sequence: nil))
@@ -340,7 +341,7 @@ struct CareStateChecks {
             precondition(OSOSnackPacket.decode(Data(malformed.utf8)) == nil)
         }
         var snackGate = OSOSnackEventGate()
-        let packet = Data("01:C:00000001".utf8)
+        let packet = Data("01:H:00000001".utf8)
         let signal = snackGate.accept(packet, at: 10)!
         precondition(snackGate.accept(packet, at: 11) == nil)
         precondition(snackGate.accept(Data("CARROT".utf8), at: 12) != nil)

@@ -8,7 +8,7 @@ nonisolated enum OSOSnackPacket: Equatable {
         if data == Data("CARROT".utf8) { return .carrot(sequence: nil) }
         guard data.count == 13, let text = String(data: data, encoding: .utf8) else { return nil }
         let fields = text.split(separator: ":", omittingEmptySubsequences: false)
-        guard fields.count == 3, fields[0] == "01", fields[1] == "C",
+        guard fields.count == 3, fields[0] == "01", (fields[1] == "H" || fields[1] == "C"),
               fields[2].count == 8,
               fields[2].allSatisfy({ $0.isASCII && $0.isHexDigit }),
               let sequence = UInt32(fields[2], radix: 16) else { return nil }

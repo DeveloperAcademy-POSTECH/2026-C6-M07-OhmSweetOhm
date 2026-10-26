@@ -25,6 +25,7 @@ xcrun swiftc "${compiler_flags[@]}" \
 
 eye_sources=(
     OhmSweetOhm/Core/Domain/OSOEmotion.swift
+    OhmSweetOhm/Features/Eyes/Models/OSOEmotionVoiceCue.swift
     OhmSweetOhm/Features/Eyes/Models/OSOEyeConfiguration.swift
     OhmSweetOhm/Features/Eyes/Models/OSOEyePose.swift
     OhmSweetOhm/Features/Eyes/Models/OSOEyeMotionSpec.swift

@@ -7,7 +7,12 @@ nonisolated struct OSOEmotionVoiceCue {
     let resource: String
     let volume: Float
 
-    init?(_ emotion: OSOEmotion, variant: Int) {
+    init?(_ emotion: OSOEmotion, variant: Int, eating: Bool = false) {
+        if eating && emotion == .happy {
+            resource = "YampacaSnackEating"
+            volume = 0.62
+            return
+        }
         // Returning to neutral is silent, rather than another searching cry.
         guard emotion != .idle else { return nil }
         let take = abs(variant % Self.variantCount) + 1

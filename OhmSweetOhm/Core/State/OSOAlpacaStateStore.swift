@@ -6,6 +6,7 @@ final class OSOAlpacaStateStore: ObservableObject {
     @Published private(set) var state = OSOAlpacaState()
     @Published var errorMessage: String?
     @Published private(set) var careReactionID: UInt64 = 0
+    private(set) var careReactionIsHardware = false
     private var repository: (any OSOCarePersisting)?
 
     init(repository: (any OSOCarePersisting)? = nil) {
@@ -32,7 +33,12 @@ final class OSOAlpacaStateStore: ObservableObject {
             try repository.save(candidate)
             state = candidate
             switch command {
-            case .feedHayRequested, .carrotProvided: careReactionID &+= 1
+            case .feedHayRequested:
+                careReactionIsHardware = false
+                careReactionID &+= 1
+            case .carrotProvided:
+                careReactionIsHardware = true
+                careReactionID &+= 1
             default: break
             }
             return true

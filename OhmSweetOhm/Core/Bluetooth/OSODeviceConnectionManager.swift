@@ -55,6 +55,44 @@ final class OSODeviceConnectionManager: NSObject, ObservableObject {
     @Published private(set) var lastReceivedMessage: Data?
     @Published private(set) var writeErrorMessage: String?
 
+    struct DiscoveredDevice: Identifiable {
+        let id: UUID
+        let name: String
+        let rssi: Int
+    }
+    @Published private(set) var discoveredDevices: [DiscoveredDevice] = []
+    private var discoveredPeripherals: [UUID: CBPeripheral] = [:]
+
+    var canSearchDevices: Bool {
+        switch state {
+        case .idle, .failed: true
+        default: false
+        }
+    }
+
+    func selectDevice(_ identifier: UUID) {
+        guard targetPeripheral == nil, centralManager?.state == .poweredOn,
+              let peripheral = discoveredPeripherals[identifier] else { return }
+        switch state {
+        case .idle, .failed, .scanning: break
+        default: return
+        }
+        selectedPeripheralIdentifier = identifier
+        selectedPeripheralName = discoveredDevices.first { $0.id == identifier }?.name
+        shouldReconnectAutomatically = true
+        directReconnectAttempts = 0
+        hasTriedReconnectScan = false
+        writeErrorMessage = nil
+        connect(to: peripheral, isReconnect: false)
+    }
+
+    func stopDeviceSearch() {
+        switch state {
+        case .scanning, .waitingForBluetooth: disconnect()
+        default: break
+        }
+    }
+
     let carrotEvents = PassthroughSubject<OSOCarrotSignal, Never>()
     private var snackEventGate = OSOSnackEventGate()
 
@@ -123,8 +161,10 @@ final class OSODeviceConnectionManager: NSObject, ObservableObject {
     }
 
     func connect() {
-        guard !isDisconnecting else { return }
+        guard canSearchDevices else { return }
 
+        discoveredDevices = []
+        discoveredPeripherals = [:]
         cancelTasks()
         centralManager?.stopScan()
         advanceConnectionGeneration()
@@ -217,14 +257,9 @@ final class OSODeviceConnectionManager: NSObject, ObservableObject {
     private func startConnectionIfPossible(using central: CBCentralManager) {
         switch central.state {
         case .poweredOn:
-            if let selectedPeripheralIdentifier,
-               let peripheral = central.retrievePeripherals(
-                   withIdentifiers: [selectedPeripheralIdentifier]
-               ).first {
-                connect(to: peripheral, isReconnect: false)
-            } else {
-                startScanning(isReconnect: false)
-            }
+            // A manual search never reconnects a remembered device without selection.
+            guard targetPeripheral == nil else { return }
+            startScanning(isReconnect: isReconnectScan)
         case .unknown, .resetting:
             state = .waitingForBluetooth
         case .poweredOff:
@@ -276,8 +311,13 @@ final class OSODeviceConnectionManager: NSObject, ObservableObject {
             self.centralManager?.stopScan()
             self.isReconnectScan = false
             self.shouldReconnectAutomatically = false
-            self.reportError("ESP32를 찾지 못했어요")
-            self.state = .failed(message: "ESP32를 찾지 못했어요")
+            if !isReconnect && !self.discoveredDevices.isEmpty {
+                self.state = .idle
+            } else {
+                let message = isReconnect ? "선택한 ESP32를 다시 찾지 못했어요" : "주변 ESP32를 찾지 못했어요. 전원을 확인하고 다시 검색해 주세요."
+                self.reportError(message)
+                self.state = .failed(message: message)
+            }
         }
     }
 
@@ -537,7 +577,8 @@ final class OSODeviceConnectionManager: NSObject, ObservableObject {
     }
 
     private func displayName(for peripheral: CBPeripheral) -> String {
-        peripheral.name ?? selectedPeripheralName ?? "ESP32"
+        discoveredDevices.first { $0.id == peripheral.identifier }?.name
+            ?? peripheral.name ?? (peripheral.identifier == selectedPeripheralIdentifier ? selectedPeripheralName : nil) ?? "ESP32"
     }
 
     private var currentDeviceName: String {
@@ -571,8 +612,23 @@ extension OSODeviceConnectionManager: CBCentralManagerDelegate {
             return
         }
 
-        let wasReconnectScan = isReconnectScan
-        connect(to: peripheral, isReconnect: wasReconnectScan)
+        if isReconnectScan {
+            // Never fall back to a different nearby device after losing the selected one.
+            guard peripheral.identifier == selectedPeripheralIdentifier else { return }
+            connect(to: peripheral, isReconnect: true)
+        } else {
+            discoveredPeripherals[peripheral.identifier] = peripheral
+            let name = (advertisementData[CBAdvertisementDataLocalNameKey] as? String)
+                ?? peripheral.name ?? "ESP32"
+            let device = DiscoveredDevice(id: peripheral.identifier, name: name, rssi: RSSI.intValue)
+            discoveredDevices.removeAll { $0.id == device.id }
+            discoveredDevices.append(device)
+            discoveredDevices.sort {
+                let a = $0.rssi == 127 ? Int.min : $0.rssi
+                let b = $1.rssi == 127 ? Int.min : $1.rssi
+                return a == b ? $0.id.uuidString < $1.id.uuidString : a > b
+            }
+        }
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {

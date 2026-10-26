@@ -10,6 +10,8 @@ private enum OSOEmotionEventSource {
 @MainActor
 final class OSOEmotionPresentationController: ObservableObject {
     @Published private(set) var displayedEmotion: OSOEmotion = .idle
+    @Published private(set) var usesEatingSound = false
+    private var suppressesHardwareOutput = false
     @Published private(set) var soundCueID: UInt64 = 0
     @Published private(set) var transitionProgress: CGFloat = 0
     @Published private(set) var blinkProgress: CGFloat = 0
@@ -50,10 +52,10 @@ final class OSOEmotionPresentationController: ObservableObject {
     private var restingEmotion: OSOEmotion = .idle
     private var careProtectedUntil: TimeInterval = 0
 
-    func presentCareEmotion(_ emotion: OSOEmotion) {
+    func presentCareEmotion(_ emotion: OSOEmotion, fromHardware: Bool = false) {
         // A newer direct care action may replace the previous one.
         careProtectedUntil = 0
-        presentImmediateEmotion(emotion)
+        presentImmediateEmotion(emotion, fromHardware: fromHardware)
         careProtectedUntil = ProcessInfo.processInfo.systemUptime + OSOEyeMotionSpec.spec(for: emotion).totalDuration
     }
 
@@ -135,12 +137,12 @@ final class OSOEmotionPresentationController: ObservableObject {
         }
     }
 
-    func presentImmediateEmotion(_ emotion: OSOEmotion) {
+    func presentImmediateEmotion(_ emotion: OSOEmotion, fromHardware: Bool = false) {
         guard ProcessInfo.processInfo.systemUptime >= careProtectedUntil else { return }
         attentionProtectedUntil = ProcessInfo.processInfo.systemUptime + 2
         immediateAttentionTask?.cancel()
         withAnimation(.easeOut(duration: reducesMotion ? 0 : 0.12)) { attentionWeight = 0 }
-        presentEmotion(emotion)
+        presentEmotion(emotion, fromHardware: fromHardware)
         immediateAttentionTask = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(2)) } catch { return }
             guard let self, self.isActive else { return }
@@ -239,12 +241,14 @@ final class OSOEmotionPresentationController: ObservableObject {
         gazePhase = .searching
     }
 
-    func presentEmotion(_ emotion: OSOEmotion) {
+    func presentEmotion(_ emotion: OSOEmotion, fromHardware: Bool = false) {
         guard ProcessInfo.processInfo.systemUptime >= careProtectedUntil else { return }
         if !isActive {
             isActive = true
         }
 
+        suppressesHardwareOutput = fromHardware
+        usesEatingSound = fromHardware && emotion == .happy
         let currentPose = sampledPose()
         invalidateCurrentSequence()
         sourcePose = currentPose
@@ -392,9 +396,10 @@ final class OSOEmotionPresentationController: ObservableObject {
         isTransitioning = true
         cancelSocialCue(preservingBlink: true)
         blinkProgress = 1
+        usesEatingSound = false
         publishClosedPose(restingEmotion)
         if restingEmotion == .idle { soundCueID &+= 1 }
-        else { onEmotionRequested(restingEmotion) }
+        else if !suppressesHardwareOutput { onEmotionRequested(restingEmotion) }
         blinkPresentationPhase = .generalOpening
         animateBlink(to: 0, duration: remainingDuration(until: deadline, maximum: 0.42), curve: .easeOut)
         try await sleep(until: deadline, token: token)
@@ -448,9 +453,10 @@ final class OSOEmotionPresentationController: ObservableObject {
 
         try ensureCurrent(token)
         blinkProgress = 1
+        usesEatingSound = false
         publishClosedPose(restingEmotion)
         if restingEmotion == .idle { soundCueID &+= 1 }
-        else { onEmotionRequested(restingEmotion) }
+        else if !suppressesHardwareOutput { onEmotionRequested(restingEmotion) }
         logTimeline(
             event: "idle_configuration_published",
             emotion: .idle,
@@ -766,7 +772,7 @@ final class OSOEmotionPresentationController: ObservableObject {
     ) {
         switch source {
         case .explicitRequest:
-            onEmotionRequested(emotion)
+            if !suppressesHardwareOutput { onEmotionRequested(emotion) }
         case .automaticCompletion:
             break
         }

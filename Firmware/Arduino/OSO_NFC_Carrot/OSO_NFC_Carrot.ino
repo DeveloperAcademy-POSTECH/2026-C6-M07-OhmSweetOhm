@@ -39,9 +39,15 @@ void readNFC(void*) {
 }
 
 // MERGE POINT: replace the log with existing character.play(static_cast<Emotion>(emotion)).
-// Firmware emotion values remain 0..6. Happy (2) is sent by the iPhone after a carrot.
+// Firmware emotion values remain 0..6. NFC starts Happy (2) locally; no iPhone echo is needed.
 void onEmotion(uint8_t emotion) {
-    Serial.printf("SET_EMOTION: %u%s\n", emotion, emotion == 2 ? " HAPPY (ears/arms hook)" : "");
+    Serial.printf("SET_EMOTION: %u%s\n", emotion, emotion == 2 ? " HAPPY (ears/arms/neck hook)" : "");
+}
+
+void onNFCHappy(uint8_t emotion, void*) {
+    // MERGE POINT: start existing happy ears/arms/neck motion here.
+    // Connect the neck to its existing safe motion driver; no new servo angles are assumed.
+    onEmotion(emotion);
 }
 
 void setup() {
@@ -76,10 +82,10 @@ void loop() {
             for (uint8_t i = 0; i < sample.length && i < sizeof(sample.uid); ++i) { Serial.printf(" %02X", sample.uid[i]); }
             Serial.println();
         }
-        carrot.reportUID(sample.length > 0 ? sample.uid : nullptr, sample.length, sample.at, sendToPhone, nullptr);
+        carrot.reportUID(sample.length > 0 ? sample.uid : nullptr, sample.length, sample.at, sendToPhone, nullptr, onNFCHappy);
     }
     if (Serial.available() && Serial.read() == 'c') {
-        if (!carrot.sendTestCarrot(sendToPhone, nullptr)) { Serial.println("No READY subscriber; test was not queued."); }
+        if (!carrot.sendTestCarrot(sendToPhone, nullptr, onNFCHappy)) { Serial.println("No READY subscriber; test was not queued."); }
     }
     // MERGE POINT: existing character.update(millis()) belongs here.
     delay(1);

@@ -42,7 +42,7 @@ struct ContentView: View {
         }
         .onChange(of: careStore.state.hunger.state) { _, _ in updateRestingEmotion() }
         .onChange(of: careStore.careReactionID) { _, _ in
-            presentationController.presentCareEmotion(.happy)
+            presentationController.presentCareEmotion(.happy, fromHardware: careStore.careReactionIsHardware)
         }
         .onChange(of: careStore.state) { _, state in
             Task { await notifications.synchronize(state: state) }

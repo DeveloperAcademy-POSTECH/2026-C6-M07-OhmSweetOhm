@@ -16,10 +16,10 @@ final class OSOEmotionSoundPlayer: ObservableObject {
         engine.connect(player, to: engine.mainMixerNode, format: nil)
     }
 
-    func play(_ emotion: OSOEmotion, onActivityChanged: @escaping @MainActor (Bool) -> Void) {
+    func play(_ emotion: OSOEmotion, eating: Bool = false, onActivityChanged: @escaping @MainActor (Bool) -> Void) {
         stop()
         let take = nextTake[emotion, default: 0]
-        guard let cue = OSOEmotionVoiceCue(emotion, variant: take) else { return }
+        guard let cue = OSOEmotionVoiceCue(emotion, variant: take, eating: eating) else { return }
         do {
             guard let url = Bundle.main.url(forResource: cue.resource, withExtension: "wav") else {
                 throw CocoaError(.fileNoSuchFile)

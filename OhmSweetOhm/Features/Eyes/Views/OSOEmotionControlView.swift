@@ -7,6 +7,7 @@ struct OSOEmotionControlView: View {
     @EnvironmentObject private var presentationController: OSOEmotionPresentationController
     @EnvironmentObject private var interactionService: OSOInteractionService
     @State private var showsAIDiagnostics = false
+    @State private var showsDevicePicker = false
     @StateObject private var handTrackingController = OSOHandTrackingController()
     @StateObject private var greetingInteractionController = OSOGreetingInteractionController()
     @StateObject private var deviceMotionController = OSODeviceMotionController()
@@ -66,6 +67,16 @@ struct OSOEmotionControlView: View {
         }
         .sheet(isPresented: $showsAIDiagnostics) {
             OSOEmotionDiagnosticsView(intelligence: greetingInteractionController.intelligence)
+        }
+        .sheet(isPresented: $showsDevicePicker) {
+            NavigationStack {
+                OSOConnectionView(manager: deviceConnectionManager)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("완료") { showsDevicePicker = false }
+                        }
+                    }
+            }
         }
         .persistentSystemOverlays(.hidden)
         .accessibilityIdentifier("production-eye-landscape-screen")
@@ -134,7 +145,7 @@ struct OSOEmotionControlView: View {
         }
         .onChange(of: presentationController.soundCueID) { _, _ in
             guard scenePhase == .active else { return }
-            emotionSoundPlayer.play(presentationController.displayedEmotion) { vocalizing in
+            emotionSoundPlayer.play(presentationController.displayedEmotion, eating: presentationController.usesEatingSound) { vocalizing in
                 greetingInteractionController.speech.setPetVocalizing(vocalizing)
             }
         }
@@ -180,7 +191,7 @@ struct OSOEmotionControlView: View {
                 .accessibilityHint("손을 두 눈의 가운데 앞에 놓은 뒤 눌러 시선 중앙을 맞춥니다")
                 .accessibilityIdentifier("production-gaze-calibrate")
 
-            Button(action: deviceConnectionManager.toggleConnection) {
+            Button { showsDevicePicker = true } label: {
                 Image(
                     systemName: deviceConnectionManager.state.isReady
                         ? "antenna.radiowaves.left.and.right.circle.fill"
@@ -191,7 +202,7 @@ struct OSOEmotionControlView: View {
             .buttonBorderShape(.circle)
             .controlSize(.small)
             .tint(.white)
-            .accessibilityLabel(deviceConnectionManager.state.buttonTitle)
+            .accessibilityLabel("ESP32 기기 선택 및 연결 관리")
             .accessibilityIdentifier("production-ble-connection")
         }
         .padding(8)

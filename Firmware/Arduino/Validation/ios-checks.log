@@ -1,4 +1,43 @@
+PASS: two-button debug farm cycle, exact seed/harvest quantities, transactional failure
+PASS: aisle-only lane crossings, continuous corners, full farm cycle, meals and house approach
+PASS: 6-hour growth, 1-hour drying, six-bale capacity, partial storage, exact 2-hour expiry, disposal, relaunch and legacy decode
 PASS: NFC packet validation, per-connection deduplication, attached/active/READY gate, carrot reaction without nutrition changes
 PASS: care lifecycle, time boundaries, carry-over, idempotency, persistence failure, overlapping input, SwiftData round trip
+[EyeTimeline] event=emotion_requested emotion=0 source=explicitRequest uptime=307045.94847508334
+[EyeTimeline] event=exit_transition_started emotion=0 source=explicitRequest uptime=307045.94871770835
+[EyeTimeline] event=idle_configuration_published emotion=0 source=explicitRequest uptime=307046.1268845417
+[EyeTimeline] event=exit_opening_completed emotion=0 source=explicitRequest uptime=307046.34020750003
+[EyeTimeline] event=emotion_requested emotion=3 source=explicitRequest uptime=307046.7642000417
+[EyeTimeline] event=exit_transition_started emotion=3 source=automaticCompletion uptime=307048.726841
+[EyeTimeline] event=idle_configuration_published emotion=0 source=automaticCompletion uptime=307048.8092125417
+[EyeTimeline] event=exit_opening_completed emotion=0 source=automaticCompletion uptime=307049.0727920417
+[EyeTimeline] event=emotion_requested emotion=0 source=explicitRequest uptime=307050.0974724167
+[EyeTimeline] event=exit_transition_started emotion=0 source=explicitRequest uptime=307050.09756975004
+[EyeTimeline] event=idle_configuration_published emotion=0 source=explicitRequest uptime=307050.27761912503
+[EyeTimeline] event=exit_opening_completed emotion=0 source=explicitRequest uptime=307050.4813407917
+[EyeTimeline] event=emotion_requested emotion=2 source=explicitRequest uptime=307050.90075954166
+[EyeTimeline] event=exit_transition_started emotion=2 source=automaticCompletion uptime=307052.99119325
+[EyeTimeline] event=idle_configuration_published emotion=0 source=automaticCompletion uptime=307053.145797875
+[EyeTimeline] event=exit_opening_completed emotion=0 source=automaticCompletion uptime=307053.4115551667
+[EyeTimeline] event=emotion_requested emotion=0 source=explicitRequest uptime=307054.41574208334
+[EyeTimeline] event=exit_transition_started emotion=0 source=explicitRequest uptime=307054.415764375
+[EyeTimeline] event=idle_configuration_published emotion=0 source=explicitRequest uptime=307054.5958062917
+[EyeTimeline] event=exit_opening_completed emotion=0 source=explicitRequest uptime=307054.7948453333
+[EyeTimeline] event=emotion_requested emotion=2 source=explicitRequest uptime=307055.22474520834
+[EyeTimeline] event=exit_transition_started emotion=2 source=automaticCompletion uptime=307057.3069582083
+[EyeTimeline] event=idle_configuration_published emotion=0 source=automaticCompletion uptime=307057.4691522917
+[EyeTimeline] event=exit_opening_completed emotion=0 source=automaticCompletion uptime=307057.7396926667
+[EyeTimeline] event=emotion_requested emotion=2 source=explicitRequest uptime=307058.7922954584
+PASS: ESP32-origin happy and baseline never echo; original eating audio selected
 PASS: initial care baseline, immediate reaction, deferred hunger update, baseline restoration
+[EyeTimeline] event=emotion_requested emotion=1 source=explicitRequest uptime=307060.7898264584
+[EyeTimeline] event=emotion_requested emotion=2 source=explicitRequest uptime=307061.30381895835
+[EyeTimeline] event=emotion_requested emotion=7 source=explicitRequest uptime=307061.8132272917
+[EyeTimeline] event=emotion_requested emotion=3 source=explicitRequest uptime=307062.33624204167
+[EyeTimeline] event=emotion_requested emotion=4 source=explicitRequest uptime=307062.6961420833
+[EyeTimeline] event=emotion_requested emotion=5 source=explicitRequest uptime=307063.21937920834
+[EyeTimeline] event=emotion_requested emotion=6 source=explicitRequest uptime=307063.997652875
+[EyeTimeline] event=emotion_requested emotion=8 source=explicitRequest uptime=307064.49883729167
+[EyeTimeline] event=emotion_requested emotion=5 source=explicitRequest uptime=307065.11738925
+[EyeTimeline] event=emotion_requested emotion=6 source=explicitRequest uptime=307065.182507625
 PASS: all open expressions swap only under closed lids, differentiated timing, and one inherited blink for an interrupted decision

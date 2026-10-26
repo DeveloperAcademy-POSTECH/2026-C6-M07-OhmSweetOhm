@@ -42,15 +42,20 @@ OSOCarrotReporter carrotReporter;
 bool sendCarrotToPhone(const uint8_t* packet, size_t length, void*) {
     return bleController.notifyDeviceMessage(packet, length);
 }
+void onNFCHappy(uint8_t emotion, void*) {
+    character.play(static_cast<Emotion>(emotion)); // ESP32에서 즉시 Happy = 2 시작
+    // 기존 목 드라이버의 안전한 행복 모션도 여기에서 호출합니다.
+    // 현재 CharacterMotion에는 목 드라이버가 없어 실제 하드웨어 코드에 연결해야 합니다.
+}
 ```
 
 **기존 loop/리더 이벤트 처리 부분**에서 호출합니다. NFC 태그를 찾지 못한 판독도 전달합니다:
 
 ```cpp
 // 리더가 UID를 읽었을 때:
-carrotReporter.reportUID(uid, uidLength, millis(), sendCarrotToPhone, nullptr);
+carrotReporter.reportUID(uid, uidLength, millis(), sendCarrotToPhone, nullptr, onNFCHappy);
 // 리더 판독 결과가 미검출일 때:
-carrotReporter.reportUID(nullptr, 0, millis(), sendCarrotToPhone, nullptr);
+carrotReporter.reportUID(nullptr, 0, millis(), sendCarrotToPhone, nullptr, onNFCHappy);
 ```
 
 둘 중 판독 결과에 맞는 한 줄을 호출합니다. 한 번 읽은 UID를 계속 재사용하지 않습니다.
@@ -63,7 +68,8 @@ Reader가 별도 태스크라면 예제의 `NFCSample` + FreeRTOS queue처럼 lo
 
 ### 3. 기존 모션 코드 유지
 
-현재 CharacterMotion 코드의 아래 흐름으로 iPhone의 Happy 명령이 이어집니다:
+NFC 행복은 위의 `onNFCHappy`에서 바로 시작합니다. 아이폰 응답을 기다리지 않습니다.
+아래 흐름은 일반 앱 감정 명령용으로 유지합니다:
 
 ```cpp
 uint8_t rawEmotion = 0;
@@ -81,6 +87,7 @@ character.update(millis());
 - 기존 `setup()`의 서보 초기화를 예제 setup에 합칩니다.
 - 예제 `onEmotion(uint8_t emotion)`에서 로그 다음에
   `character.play(static_cast<Emotion>(emotion));`를 연결합니다.
+- `onNFCHappy`가 로컬 `onEmotion(2)`를 먼저 호출한 뒤 행복 Notify를 보냅니다. 목 드라이버도 이 지점에 연결합니다.
 - 예제 `loop()`의 `MERGE POINT`에 `character.update(millis());`를 연결합니다.
 - 기존 드라이버가 PN532를 이미 읽고 있으면 예제의 추가 `readNFC` 태스크를 만들지 않고
   기존 판독 결과를 Reporter에 넣습니다. 같은 Wire/PN532를 두 태스크가 동시에 읽으면 안 됩니다.
@@ -96,3 +103,5 @@ character.update(millis());
 | OSO_NFC_Carrot.ino | PN532 I²C, 리더 태스크/큐, 통합 예제와 서보 연결 위치 |
 
 iPhone은 NFC를 직접 스캔하지 않습니다. 따라서 iOS CoreNFC 권한/스캔 UI 추가는 필요하지 않습니다.
+
+NFC 행복 패킷은 `01:H:번호`입니다. 아이폰은 행복한 눈과 기존 먹는 소리를 재생하며 이 반응과 기본 표정 복귀를 ESP32에 재전송하지 않습니다.
