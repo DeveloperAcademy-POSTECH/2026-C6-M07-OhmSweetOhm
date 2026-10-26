@@ -48,6 +48,9 @@ struct EmotionVoiceChecks {
                     if i > 0 { maxStep = max(maxStep, abs(x - samples[i - 1])) }
                 }
                 let rms = sqrt(energy / Double(count))
+                let playbackGain = OSOEmotionVoiceCue.playbackGain(peak: peak)
+                precondition(peak * playbackGain <= 0.90001, "Boosted playback must retain peak headroom")
+                precondition(rms * Double(playbackGain) >= 0.12, "Landscape voices must be audible at the new default level")
                 precondition(peak <= 0.30 && peak > 0.08, "Soft peaks, without shouting or silent assets")
                 precondition(rms > 0.05 && rms <= 0.095, "Quiet conversational level")
                 precondition(abs(mean / Double(count)) < 0.001, "No DC offset")

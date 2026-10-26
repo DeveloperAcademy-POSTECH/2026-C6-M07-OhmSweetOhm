@@ -120,3 +120,15 @@ also checks inclusion of the assets and audio player compilation. These checks
 cannot establish acting quality or similarity. Audition on an iPhone speaker,
 check every expression and rapid interruption, repeat Happy via “궁디팡팡”, shake
 for Dizzy, and confirm the speaker never triggers speech reactions itself.
+
+
+## Farm action audio
+
+The detached farm reuses `YampacaSnackEating.wav` (restored unchanged from
+`2e1696c`), `YampacaPettingHappy.wav`, and the existing sleepy
+`YampacaVoice_closed-down-slow_1.wav`. The attached eye voice player is unchanged.
+`python3 Support/Audio/generate_neck_creak.py` recreates the sole new effect,
+`YampacaNeckCreak.wav`: a gentle 3.6-second two-stroke creak aligned with neck
+extension and return. It uses deterministic synthesis, soft edges, and a peak
+below 0.3, with no external sound samples. Action changes, inactivity and audio
+interruptions stop the farm player; repeated view frames do not restart it.

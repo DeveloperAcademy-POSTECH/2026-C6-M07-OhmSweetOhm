@@ -1,0 +1,52 @@
+{
+  "source": "/Users/bino/Downloads/Meshy_AI_orange_watering_can_1025143240_image-to-3d-texture.usdz",
+  "asset": "OhmSweetOhm/Resources/WateringCan.usdz",
+  "sha256": "b708730aba19be228e157d0c538c5eda1192ab60255d3d002714580f308a69de",
+  "source_bounds_min": [
+    -0.951727,
+    -0.580405,
+    -0.410718
+  ],
+  "source_bounds_max": [
+    0.951063,
+    0.582228,
+    0.409598
+  ],
+  "handle": [
+    0.74,
+    0.02,
+    0
+  ],
+  "spout": [
+    -0.92,
+    0.5,
+    0
+  ],
+  "scale_per_unit_alpaca_height": 0.27,
+  "attachment": "animated arm_R joint chain, offset [0, .27, 0], in alpacaPlacement space",
+  "paid_generation": false,
+  "pour_orientation": "rotate source left-facing spout +1.0rad about Y, then +0.68rad about X to pour forward onto plot",
+  "arm_pose": "arm_R +0.95rad about local X with gentle 0.10rad sway",
+  "water": "ten 3D drops emitted at the transformed spout; ballistic fall to alpaca ground plane",
+  "lid": {
+    "type": "runtime RealityKit geometry, child of imported can",
+    "center": [
+      0.22,
+      0.365,
+      0
+    ],
+    "ellipsoid_radii": [
+      0.28,
+      0.045,
+      0.27
+    ],
+    "knob_center": [
+      0.22,
+      0.438,
+      0
+    ],
+    "knob_radius": 0.045,
+    "color": "orange, matching can",
+    "source_usdz_unchanged": true
+  }
+}

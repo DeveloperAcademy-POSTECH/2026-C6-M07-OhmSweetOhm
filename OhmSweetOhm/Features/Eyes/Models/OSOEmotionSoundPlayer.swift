@@ -117,7 +117,13 @@ final class OSOEmotionSoundPlayer: ObservableObject {
             if let channels = buffer.floatChannelData {
                 let count = Int(buffer.frameLength)
                 let fade = min(count / 2, Int(file.processingFormat.sampleRate * 0.025))
+                var peak: Float = 0
                 for channel in 0..<Int(buffer.format.channelCount) {
+                    for frame in 0..<count { peak = max(peak, abs(channels[channel][frame])) }
+                }
+                let playbackGain = OSOEmotionVoiceCue.playbackGain(peak: peak)
+                for channel in 0..<Int(buffer.format.channelCount) {
+                    for frame in 0..<count { channels[channel][frame] *= playbackGain }
                     for frame in 0..<fade {
                         let gain = Float(frame) / Float(max(1, fade))
                         channels[channel][frame] *= gain
