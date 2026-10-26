@@ -12,9 +12,15 @@ struct OhmSweetOhmApp: App {
     @UIApplicationDelegateAdaptor(OSOAppDelegate.self) private var appDelegate
     @StateObject private var deviceConnectionManager: OSODeviceConnectionManager
     @StateObject private var emotionPresentationController: OSOEmotionPresentationController
+    @StateObject private var alpacaStateStore: OSOAlpacaStateStore
+    @StateObject private var interactionService: OSOInteractionService
+    @StateObject private var careNotifications = OSOCareNotificationService()
 
     init() {
         let deviceConnectionManager = OSODeviceConnectionManager()
+        let store = OSOCarePreview.makeStore() ?? OSOAlpacaStateStore()
+        _alpacaStateStore = StateObject(wrappedValue: store)
+        _interactionService = StateObject(wrappedValue: OSOInteractionService(store: store))
         _deviceConnectionManager = StateObject(wrappedValue: deviceConnectionManager)
         _emotionPresentationController = StateObject(
             wrappedValue: OSOEmotionPresentationController(
@@ -31,6 +37,9 @@ struct OhmSweetOhmApp: App {
             ContentView()
                 .environmentObject(deviceConnectionManager)
                 .environmentObject(emotionPresentationController)
+                .environmentObject(alpacaStateStore)
+                .environmentObject(interactionService)
+                .environmentObject(careNotifications)
         }
     }
 }

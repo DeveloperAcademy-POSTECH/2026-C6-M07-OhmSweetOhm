@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 struct OSOEmotionControlView: View {
@@ -5,7 +6,14 @@ struct OSOEmotionControlView: View {
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @EnvironmentObject private var deviceConnectionManager: OSODeviceConnectionManager
     @EnvironmentObject private var presentationController: OSOEmotionPresentationController
+    @EnvironmentObject private var interactionService: OSOInteractionService
     @State private var showsAIDiagnostics = false
+    @State private var showsDevicePicker = false
+#if DEBUG
+    @State private var lastCarrotAt: Date?
+    @State private var carrotReadCount = 0
+    @State private var showsCarrotNotice = false
+#endif
     @StateObject private var handTrackingController = OSOHandTrackingController()
     @StateObject private var greetingInteractionController = OSOGreetingInteractionController()
     @StateObject private var deviceMotionController = OSODeviceMotionController()
@@ -29,6 +37,14 @@ struct OSOEmotionControlView: View {
                             .accessibilityIdentifier("production-emotion-status")
 
 #if DEBUG
+                        if let lastCarrotAt {
+                            Text("🥕 당근 NFC 수신 \(carrotReadCount)회 · \(lastCarrotAt.formatted(.dateTime.hour().minute().second()))")
+                                .foregroundStyle(.green)
+                                .accessibilityIdentifier("debug-nfc-carrot-status")
+                        } else {
+                            Text("NFC 당근 수신 대기")
+                                .accessibilityIdentifier("debug-nfc-carrot-status")
+                        }
                         if handTrackingController.cameraMessage == nil {
                             Text(handTrackingController.trackingStatus)
                                 .accessibilityIdentifier("production-hand-tracking-status")
@@ -63,14 +79,59 @@ struct OSOEmotionControlView: View {
             }
             .safeAreaPadding(12)
         }
+#if DEBUG
+        .overlay(alignment: .topTrailing) {
+            if showsCarrotNotice {
+                Label("당근 NFC를 읽었어요 · \(carrotReadCount)회", systemImage: "checkmark.circle.fill")
+                    .font(.callout.bold())
+                    .foregroundStyle(.white)
+                    .padding(12)
+                    .background(.green.opacity(0.9), in: Capsule())
+                    .padding(12)
+                    .allowsHitTesting(false)
+                    .accessibilityIdentifier("debug-nfc-carrot-notice")
+            }
+        }
+        .onReceive(deviceConnectionManager.carrotEvents) { _ in
+            guard scenePhase == .active, deviceConnectionManager.state.isReady else { return }
+            carrotReadCount += 1
+            lastCarrotAt = .now
+            showsCarrotNotice = true
+        }
+        .task(id: lastCarrotAt) {
+            guard lastCarrotAt != nil else { return }
+            do { try await Task.sleep(for: .seconds(4)) } catch { return }
+            showsCarrotNotice = false
+        }
+#endif
         .sheet(isPresented: $showsAIDiagnostics) {
             OSOEmotionDiagnosticsView(intelligence: greetingInteractionController.intelligence)
+        }
+        .sheet(isPresented: $showsDevicePicker) {
+            NavigationStack {
+                OSOConnectionView(manager: deviceConnectionManager)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("완료") { showsDevicePicker = false }
+                        }
+                    }
+            }
         }
         .persistentSystemOverlays(.hidden)
         .accessibilityIdentifier("production-eye-landscape-screen")
         .task {
             UIApplication.shared.isIdleTimerDisabled = true
+            prepareLandscapeAudio()
             presentationController.presentEmotion(.greeting)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { _ in
+            guard scenePhase == .active else { return }
+            do { try OSOLandscapeAudioSession.protectSpeakerOutput() }
+            catch {
+#if DEBUG
+                print("스피커 출력 경로 복구 실패: \(error)")
+#endif
+            }
         }
         .task(id: scenePhase) {
             let greeting = greetingInteractionController
@@ -93,7 +154,10 @@ struct OSOEmotionControlView: View {
                     onAngry: { presentationController.presentImmediateEmotion(.angry) },
                     onEmotion: { presentationController.presentEmotion($0) },
                     onAcknowledgement: { presentationController.acknowledgeEmotion($0) },
-                    onVoiceActivity: { presentationController.setSpeechActive($0) },
+                    onVoiceActivity: {
+                        presentationController.setSpeechActive($0)
+                        interactionService.setSpeechActive($0)
+                    },
                     currentEmotion: presentationController.displayedEmotion
                 )
                 guard !Task.isCancelled, scenePhase == .active else { return }
@@ -102,6 +166,7 @@ struct OSOEmotionControlView: View {
                     presentationController.presentImmediateEmotion(.dizzy)
                 }
             } else {
+                interactionService.stop()
                 deviceMotionController.stop()
                 greeting.stop()
                 emotionSoundPlayer.stop()
@@ -110,6 +175,7 @@ struct OSOEmotionControlView: View {
             }
         }
         .onDisappear {
+            interactionService.stop()
             deviceMotionController.stop()
             greetingInteractionController.stop()
             emotionSoundPlayer.stop()
@@ -128,9 +194,18 @@ struct OSOEmotionControlView: View {
         }
         .onChange(of: presentationController.soundCueID) { _, _ in
             guard scenePhase == .active else { return }
-            emotionSoundPlayer.play(presentationController.displayedEmotion) { vocalizing in
+            emotionSoundPlayer.play(presentationController.displayedEmotion, eating: presentationController.usesEatingSound) { vocalizing in
                 greetingInteractionController.speech.setPetVocalizing(vocalizing)
             }
+        }
+    }
+
+    private func prepareLandscapeAudio() {
+        do { try OSOLandscapeAudioSession.prepare() }
+        catch {
+#if DEBUG
+            print("가로 모드 오디오 준비 실패: \(error)")
+#endif
         }
     }
 
@@ -174,7 +249,7 @@ struct OSOEmotionControlView: View {
                 .accessibilityHint("손을 두 눈의 가운데 앞에 놓은 뒤 눌러 시선 중앙을 맞춥니다")
                 .accessibilityIdentifier("production-gaze-calibrate")
 
-            Button(action: deviceConnectionManager.toggleConnection) {
+            Button { showsDevicePicker = true } label: {
                 Image(
                     systemName: deviceConnectionManager.state.isReady
                         ? "antenna.radiowaves.left.and.right.circle.fill"
@@ -185,7 +260,7 @@ struct OSOEmotionControlView: View {
             .buttonBorderShape(.circle)
             .controlSize(.small)
             .tint(.white)
-            .accessibilityLabel(deviceConnectionManager.state.buttonTitle)
+            .accessibilityLabel("ESP32 기기 선택 및 연결 관리")
             .accessibilityIdentifier("production-ble-connection")
         }
         .padding(8)
