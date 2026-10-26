@@ -83,9 +83,8 @@ struct OSOEyeMotionSpec: Sendable {
     let includesTensionJitter: Bool
 
     static func spec(for emotion: OSOEmotion) -> OSOEyeMotionSpec {
-        // Temporary eye-only UX timings. These intentionally run longer than
-        // the current ear/arm firmware keyframe timelines and should be
-        // revisited when the shared character timeline is tuned again.
+        // Total durations include entry. Firmware starts at the closed-pose
+        // publication, with its remaining timeline matched to the eye sequence.
         switch emotion {
         case .idle:
             OSOEyeMotionSpec(
@@ -181,6 +180,7 @@ struct OSOEyeMotionSpec: Sendable {
 }
 
 struct OSOBlinkMotionSpec: Sendable {
+    enum Activity { case relaxed, attentive, sleepy }
     let idleInterval: ClosedRange<TimeInterval>
     let closeDuration: TimeInterval
     let closedHoldDuration: TimeInterval
@@ -188,6 +188,16 @@ struct OSOBlinkMotionSpec: Sendable {
     let emotionBlinkInterval: ClosedRange<TimeInterval>
 
     var totalDuration: TimeInterval { closeDuration + closedHoldDuration + openDuration }
+
+    func adjusted(for activity: Activity) -> Self {
+        let intervalScale: Double = activity == .attentive ? 1.25 : (activity == .sleepy ? 1.5 : 1)
+        let motionScale: Double = activity == .sleepy ? 1.6 : 1
+        return Self(idleInterval: (idleInterval.lowerBound * intervalScale) ... (idleInterval.upperBound * intervalScale),
+                    closeDuration: closeDuration * motionScale,
+                    closedHoldDuration: closedHoldDuration,
+                    openDuration: openDuration * motionScale,
+                    emotionBlinkInterval: emotionBlinkInterval)
+    }
 
     static let standard = OSOBlinkMotionSpec(
         idleInterval: 3 ... 5,

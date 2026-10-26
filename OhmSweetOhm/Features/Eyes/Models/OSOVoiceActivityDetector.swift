@@ -6,6 +6,8 @@ nonisolated struct OSOVoiceActivityDetector {
     private(set) var isSpeaking = false
     private var noiseFloor: Double = -60
     private var candidateSince: TimeInterval?
+    var detectedSpeechStart: TimeInterval? { isSpeaking ? candidateSince : nil }
+    var detectedSpeechEnd: TimeInterval? { lastVoiceAt }
     private var lastVoiceAt: TimeInterval?
     private var lastSampleAt: TimeInterval?
 

@@ -84,6 +84,8 @@ void EarController::play(
     unsigned long startedAt
 ) {
     currentEmotion = emotion;
+    idleMoving = false;
+    idleReturning = false;
     currentMotion = &getEarMotion(emotion);
 
     currentFrameIndex = 0;
@@ -108,6 +110,8 @@ void EarController::play(
 }
 
 void EarController::stop() {
+    idleMoving = false;
+    idleReturning = false;
     playing = false;
     holding = false;
 
@@ -287,6 +291,19 @@ void EarController::updateMotion(
 void EarController::updateIdle(
     unsigned long now
 ) {
+    if (idleMoving) {
+        const unsigned long elapsed = now - idleStartedAt;
+        const float progress = applyEasing(static_cast<float>(elapsed) / 650.0f, EarEasing::EaseInOut);
+        writeServoAngles(
+            static_cast<uint8_t>(frameStartLeft + (static_cast<int>(idleTargetLeft) - frameStartLeft) * progress + 0.5f),
+            static_cast<uint8_t>(frameStartRight + (static_cast<int>(idleTargetRight) - frameStartRight) * progress + 0.5f));
+        if (elapsed >= 650) {
+            idleMoving = false;
+            nextIdleMoveAt = now + (idleReturning ? randomIdleInterval() : 700);
+            idleReturning = !idleReturning;
+        }
+        return;
+    }
     // millis() 오버플로까지 고려한 시간 비교
     if (
         static_cast<long>(
@@ -296,23 +313,15 @@ void EarController::updateIdle(
         return;
     }
 
-    int8_t leftPosition =
-        static_cast<int8_t>(
-            random(-15, 16)
-        );
-
-    int8_t rightPosition =
-        static_cast<int8_t>(
-            random(-15, 16)
-        );
-
-    writeLogicalPositions(
-        leftPosition,
-        rightPosition
-    );
-
-    nextIdleMoveAt =
-        now + randomIdleInterval();
+    // A small gesture, a pause, then a smooth return; never jump to an angle.
+    const int8_t leftPosition = idleReturning ? 0 : static_cast<int8_t>(random(-9, 10));
+    const int8_t rightPosition = idleReturning ? 0 : static_cast<int8_t>(random(-9, 10));
+    idleTargetLeft = EarCalibration::toServoAngle(leftPosition, EarCalibration::LEFT);
+    idleTargetRight = EarCalibration::toServoAngle(rightPosition, EarCalibration::RIGHT);
+    frameStartLeft = leftAngle;
+    frameStartRight = rightAngle;
+    idleStartedAt = now;
+    idleMoving = true;
 }
 
 void EarController::writeServoAngles(

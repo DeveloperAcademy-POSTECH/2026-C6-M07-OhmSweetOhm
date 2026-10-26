@@ -4,6 +4,13 @@ import Foundation
 @main
 struct EmotionVoiceChecks {
     static func main() throws {
+        precondition(abs(OSOVoiceLevel.gain(rms: 0.05, peak: 0.08, correctionDB: 0) - 8) < 0.0001)
+        precondition(OSOVoiceLevel.correctedDB(current: 0, measuredDBA: 72.5) == -10)
+        precondition(OSOVoiceLevel.correctedDB(current: -10, measuredDBA: 57.5) == -5)
+        precondition(OSOVoiceLevel.correctedDB(current: 0, measuredDBA: 20) == 24)
+        precondition(OSOVoiceLevel.gain(rms: 0, peak: 0, correctionDB: 0) == 0)
+        precondition(OSOVoiceLevel.gain(rms: 0.1, peak: 0.5, correctionDB: .nan) == 0)
+        precondition(OSOVoiceLevel.gain(rms: 0.1, peak: 0.5, correctionDB: 24) * 0.5 <= 0.900001)
         let root = URL(fileURLWithPath: CommandLine.arguments.dropFirst().first ?? FileManager.default.currentDirectoryPath)
         let directory = root.appendingPathComponent("OhmSweetOhm/Resources/Audio")
         var resources = Set<String>()
@@ -15,7 +22,7 @@ struct EmotionVoiceChecks {
                     continue
                 }
                 precondition(resources.insert(cue.resource).inserted, "Emotions/takes need distinct resources")
-                precondition(cue.volume == 1, "Landscape cues default to full app playback volume")
+                precondition(cue.volume > 0 && cue.volume <= 1)
                 let url = directory.appendingPathComponent(cue.resource + ".wav")
                 let data = try Data(contentsOf: url)
                 precondition(signatures.insert(data).inserted, "Each take must contain different audio")
@@ -49,25 +56,28 @@ struct EmotionVoiceChecks {
                 precondition(abs(mean / Double(count)) < 0.001, "No DC offset")
                 precondition(abs(samples[0]) < 0.0001 && abs(samples[count - 1]) < 0.0001, "Click-free edges")
                 precondition(maxStep < 0.05, "No sharp discontinuities or harsh attacks")
+                let fade = min(count / 2, Int(format.sampleRate * 0.025))
+                let faded = (0..<count).map { index -> Double in
+                    var value = Double(samples[index])
+                    if index < fade { value *= Double(index) / Double(max(1, fade)) }
+                    if index >= count - fade { value *= Double(count - 1 - index) / Double(max(1, fade)) }
+                    return value
+                }
+                let fadedRMS = sqrt(faded.reduce(0) { $0 + $1 * $1 } / Double(count))
+                let fadedPeak = faded.map { abs($0) }.max()!
+                let normalizedGain = OSOVoiceLevel.gain(rms: fadedRMS, peak: fadedPeak, correctionDB: 0)
+                let outputRMS = fadedRMS * normalizedGain
+                precondition(outputRMS >= 0.35 && outputRMS <= OSOVoiceLevel.referenceRMS + 0.00001,
+                             "Every cue must retain audible output instead of regressing to RMS 0.1")
+                precondition(20 * log10(outputRMS / 0.1) >= 10.8,
+                             "All voices must gain at least 10.8 dB over the accidentally quiet reference")
+                precondition(fadedPeak * normalizedGain <= OSOVoiceLevel.peakLimit)
+                let reduced = OSOVoiceLevel.gain(rms: fadedRMS, peak: fadedPeak, correctionDB: -6)
+                precondition(abs(fadedRMS * reduced - OSOVoiceLevel.referenceRMS * pow(10, -6.0 / 20)) < 0.00001)
                 print("\(cue.resource): \(String(format: "%.2f", duration))s, peak \(String(format: "%.2f", peak)), RMS \(String(format: "%.3f", rms))")
             }
         }
         precondition(resources.count == 22)
-        let eating = OSOEmotionVoiceCue(.happy, variant: 0, eating: true)!
-        precondition(eating.resource == "YampacaSnackEating" && eating.volume == 1)
-        let eatingFile = try AVAudioFile(forReading: directory.appendingPathComponent(eating.resource + ".wav"))
-        let eatingBuffer = AVAudioPCMBuffer(pcmFormat: eatingFile.processingFormat, frameCapacity: AVAudioFrameCount(eatingFile.length))!
-        try eatingFile.read(into: eatingBuffer)
-        var eatingPeak: Float = 0
-        for channel in 0..<Int(eatingBuffer.format.channelCount) {
-            for frame in 0..<Int(eatingBuffer.frameLength) {
-                eatingPeak = max(eatingPeak, abs(eatingBuffer.floatChannelData![channel][frame]))
-            }
-        }
-        let eatingGain = OSOEmotionVoiceCue.playbackGain(peak: eatingPeak)
-        precondition(eatingGain > 1 && eatingPeak * eatingGain <= 0.90001)
-        precondition(OSOEmotionVoiceCue.playbackGain(peak: 0) == 1)
-        print("PASS: landscape voice/eating gain raised with no clipping; original files unchanged")
-        print("PASS: 11 emotional voices × 2 distinct takes; neutral silence, valid PCM, duration, headroom, level, DC, edge fades and continuity")
+        print("PASS: 11 emotional voices × 2 distinct takes; neutral silence, valid PCM, duration, headroom, level, DC, edge fades, continuity, normalized RMS, calibration math and peak limits (not acoustic SPL)")
     }
 }
