@@ -5,11 +5,16 @@ import Foundation
 @MainActor
 final class OSOGreetingInteractionController: ObservableObject {
     let speech = OSOGreetingSpeechController()
-    let intelligence = OSOEmotionIntelligenceController()
-    @Published private(set) var status = "손 흔들기 + 인사말 대기"
+    let intelligence = OSOEmotionIntelligenceController(usesHandContext: false)
+    @Published private(set) var status = "손동작 + 같은 감정의 발화 대기"
     @Published private(set) var fistStatus = "주먹 휘두르기 대기"
     private var rule = OSOGreetingRule()
     private var fistRule = OSOFistGestureRule()
+    private var agreement = OSOEmotionAgreementRule()
+    private var speechTime: TimeInterval?
+    private var speechAcknowledgement = false
+    private var onMatchedEmotion: (@MainActor (OSOEmotion) -> Void)?
+    private var onMatchedAcknowledgement: (@MainActor (OSOEmotion) -> Void)?
     private var onGreeting: (@MainActor () -> Void)?
     private var onAngry: (@MainActor () -> Void)?
     private var motionProtectedUntil: TimeInterval = 0
@@ -27,39 +32,46 @@ final class OSOGreetingInteractionController: ObservableObject {
         guard !Task.isCancelled else { return }
         self.onGreeting = onGreeting
         self.onAngry = onAngry
-        intelligence.start(onEmotion: onEmotion, currentEmotion: currentEmotion, onAcknowledgement: onAcknowledgement)
+        onMatchedEmotion = onEmotion
+        onMatchedAcknowledgement = onAcknowledgement
+        intelligence.start(onEmotion: { [weak self] emotion in
+            self?.receiveSpeechEmotion(emotion)
+        }, currentEmotion: currentEmotion, onAcknowledgement: { [weak self] emotion in
+            self?.receiveSpeechEmotion(emotion, acknowledgement: true)
+        })
         await speech.start(
-            onWord: { [weak self] wordTime in
+            onWord: { _ in },
+            onUtterance: { [weak self] text, isFinal, id in
                 guard let self else { return }
                 let now = ProcessInfo.processInfo.systemUptime
-                guard now >= self.motionProtectedUntil else { return }
-                if self.rule.receiveGreetingWord(at: wordTime, observedAt: now) {
-                    self.intelligence.protectImmediateEmotion(.greeting, at: now)
-                    self.onGreeting?()
-                }
-                self.updateStatus(at: now)
-            },
-            onUtterance: { [weak self] text, isFinal, id in
-                self?.intelligence.receiveSpeech(text, at: ProcessInfo.processInfo.systemUptime,
-                                                 isFinal: isFinal, utteranceID: id)
+                self.speechTime = now
+                self.intelligence.receiveSpeech(text, at: now,
+                                                isFinal: isFinal, utteranceID: id)
             },
             onTranscriptChanged: { [weak self] in
+                self?.agreement.invalidateSpeech()
+                self?.speechTime = nil
                 self?.intelligence.invalidateSpeech()
             },
-            onVoiceActivity: onVoiceActivity
+            onVoiceActivity: { [weak self] active in
+                guard let self else { return }
+                if active {
+                    self.agreement.invalidateSpeech()
+                    self.speechTime = nil
+                }
+                self.intelligence.receiveVoiceActivity(active, utteranceID: self.speech.utteranceID)
+                onVoiceActivity(active)
+            }
         )
     }
 
     func receiveHand(_ point: CGPoint?, at time: TimeInterval) {
         guard onGreeting != nil, time >= motionProtectedUntil else { return }
         let previousWave = rule.latestWaveTime
-        if rule.receiveHand(point, at: time) {
-            intelligence.protectImmediateEmotion(.greeting, at: time)
-            onGreeting?()
-        } else if let wave = rule.latestWaveTime, wave != previousWave {
-            intelligence.receiveGesture("hand waved left and right", at: time)
+        _ = rule.receiveHand(point, at: time)
+        if let wave = rule.latestWaveTime, wave != previousWave {
+            receiveGestureEmotion(.greeting, at: time)
         }
-        updateStatus(at: time)
     }
 
     func receiveFist(_ hand: OSOHandTrackingTarget.Candidate?, at time: TimeInterval) {
@@ -68,10 +80,8 @@ final class OSOGreetingInteractionController: ObservableObject {
                                  ?? "no hand visible", at: time)
         if fistRule.receive(hand, at: time) {
             rule.resetHand()
-            fistStatus = "주먹 휘두르기 감지 · Angry 실행"
-            intelligence.receiveGesture("confirmed fast fist swing toward camera", at: time, interpret: false)
-            intelligence.protectImmediateEmotion(.angry, at: time)
-            onAngry?()
+            fistStatus = "강한 주먹 동작 감지 · angry 발화 일치 대기"
+            receiveGestureEmotion(.angry, at: time)
         } else {
             let status = hand?.isFist == true ? "주먹 감지 · 움직임 확인 중" : "주먹 휘두르기 대기"
             if fistStatus != status { fistStatus = status }
@@ -79,11 +89,45 @@ final class OSOGreetingInteractionController: ObservableObject {
                 let dt = time - previousHand.time
                 let distance = hypot(hand.center.x - previousHand.point.x, hand.center.y - previousHand.point.y)
                 if dt > 0, dt < 0.25, distance > 0.12, distance / dt > 0.9 {
-                    intelligence.receiveGesture("abrupt large movement of a non-fist hand", at: time)
+                    receiveGestureEmotion(.surprised, at: time)
                 }
             }
         }
         previousHand = hand.map { ($0.center, time) }
+    }
+
+    private func receiveGestureEmotion(_ emotion: OSOEmotion, at time: TimeInterval) {
+        if let matched = agreement.receiveGesture(emotion, at: time) {
+            applyMatchedEmotion(matched, at: time, acknowledgement: speechAcknowledgement)
+        } else {
+            status = "손동작: \(emotion.modelName) · 같은 감정의 발화 대기"
+        }
+    }
+
+    private func receiveSpeechEmotion(_ emotion: OSOEmotion, acknowledgement: Bool = false) {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now >= motionProtectedUntil, let speechTime else { return }
+        speechAcknowledgement = acknowledgement
+        if let matched = agreement.receiveSpeech(emotion, spokenAt: speechTime) {
+            applyMatchedEmotion(matched, at: now, acknowledgement: acknowledgement)
+        } else {
+            status = "발화: \(emotion.modelName) · 같은 감정의 손동작 대기"
+        }
+    }
+
+    private func applyMatchedEmotion(_ emotion: OSOEmotion, at time: TimeInterval, acknowledgement: Bool = false) {
+        speechAcknowledgement = false
+        intelligence.protectImmediateEmotion(emotion, at: time)
+        status = "손동작 + 발화 일치 · \(emotion.modelName)"
+        if acknowledgement {
+            onMatchedAcknowledgement?(emotion)
+        } else if emotion == .greeting {
+            onGreeting?()
+        } else if emotion == .angry {
+            onAngry?()
+        } else {
+            onMatchedEmotion?(emotion)
+        }
     }
 
     /// Camera motion during a phone shake must not become a wave/fist reaction.
@@ -97,15 +141,13 @@ final class OSOGreetingInteractionController: ObservableObject {
     func resetHand() {
         rule.resetHand()
         fistRule.resetHand()
+        agreement.reset()
+        speechTime = nil
+        speechAcknowledgement = false
         intelligence.resetHand()
         previousHand = nil
         fistStatus = "주먹 휘두르기 대기"
-        updateStatus(at: ProcessInfo.processInfo.systemUptime)
-    }
-
-    private func updateStatus(at time: TimeInterval) {
-        let status = rule.status(at: time)
-        if self.status != status { self.status = status }
+        status = "손동작 + 같은 감정의 발화 대기"
     }
 
     func stop() {
@@ -113,11 +155,16 @@ final class OSOGreetingInteractionController: ObservableObject {
         intelligence.stop()
         rule.reset()
         fistRule.reset()
+        agreement.reset()
+        speechTime = nil
+        speechAcknowledgement = false
+        onMatchedEmotion = nil
+        onMatchedAcknowledgement = nil
         motionProtectedUntil = 0
         onGreeting = nil
         onAngry = nil
         previousHand = nil
-        status = "손 흔들기 + 인사말 대기"
+        status = "손동작 + 같은 감정의 발화 대기"
         fistStatus = "주먹 휘두르기 대기"
     }
 }

@@ -33,7 +33,7 @@ final class OSOGreetingSpeechController: ObservableObject {
     private var commitUtteranceTask: Task<Void, Never>?
     private var lastSubmittedUtterance: String?
     private var lastSubmissionWasFinal = false
-    private var utteranceID: UInt64 = 0
+    private(set) var utteranceID: UInt64 = 0
     private var utteranceBuffer = OSOSpeechUtteranceBuffer()
     private var latestTranscript = ""
     private var interruptionObserver: NSObjectProtocol?
