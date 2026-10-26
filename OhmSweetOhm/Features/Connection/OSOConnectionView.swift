@@ -27,17 +27,23 @@ struct OSOConnectionView: View {
                 if let message = manager.writeErrorMessage {
                     Text(message).font(.callout).foregroundStyle(.red)
                 }
+                if manager.state.isReady && manager.isLegacyNFCConnection {
+                    Label("구형 NFC 전용 연결", systemImage: "info.circle")
+                        .foregroundStyle(.orange)
+                    Text("당근 신호를 받아 눈 표정과 먹는 소리로 반응합니다. 귀·팔·목 동작을 함께 사용하려면 ESP32에 통합 펌웨어를 적용해 주세요.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
             }
 
             Section {
                 if isSearching {
                     HStack {
                         ProgressView()
-                        Text("주변 ESP32를 찾고 있어요")
+                        Text("주변 BLE 기기를 찾고 있어요")
                     }
                 }
                 if manager.discoveredDevices.isEmpty {
-                    Text("ESP32의 전원을 켜고 가까이에서 검색해 주세요.")
+                    Text("기기의 전원을 켜고 BLE 광고가 켜져 있는지 확인해 주세요.")
                         .foregroundStyle(.secondary)
                 }
                 ForEach(manager.discoveredDevices) { device in
@@ -64,9 +70,9 @@ struct OSOConnectionView: View {
                     .accessibilityIdentifier("esp32-device-\(device.id.uuidString)")
                 }
             } header: {
-                Text("연결할 기기 선택")
+                Text("주변 BLE 기기 · \(manager.discoveredDevices.count)개")
             } footer: {
-                Text("양파카 연결을 지원하는 기기만 표시됩니다. 이름이 같으면 기기 식별자를 확인해 선택해 주세요. 다른 기기로 바꾸려면 현재 연결을 해제한 뒤 다시 검색해 주세요.")
+                Text("발견되는 BLE 기기를 모두 표시합니다. 사용할 ESP32를 선택해 주세요. 양파카 통신 규격 지원 여부는 연결 후 확인합니다. 이름이 같거나 없으면 기기 식별자로 구분할 수 있어요.")
             }
         }
         .navigationTitle("ESP32 연결")

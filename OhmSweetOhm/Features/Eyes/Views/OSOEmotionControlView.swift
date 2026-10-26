@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 struct OSOEmotionControlView: View {
@@ -8,6 +9,11 @@ struct OSOEmotionControlView: View {
     @EnvironmentObject private var interactionService: OSOInteractionService
     @State private var showsAIDiagnostics = false
     @State private var showsDevicePicker = false
+#if DEBUG
+    @State private var lastCarrotAt: Date?
+    @State private var carrotReadCount = 0
+    @State private var showsCarrotNotice = false
+#endif
     @StateObject private var handTrackingController = OSOHandTrackingController()
     @StateObject private var greetingInteractionController = OSOGreetingInteractionController()
     @StateObject private var deviceMotionController = OSODeviceMotionController()
@@ -31,6 +37,14 @@ struct OSOEmotionControlView: View {
                             .accessibilityIdentifier("production-emotion-status")
 
 #if DEBUG
+                        if let lastCarrotAt {
+                            Text("🥕 당근 NFC 수신 \(carrotReadCount)회 · \(lastCarrotAt.formatted(.dateTime.hour().minute().second()))")
+                                .foregroundStyle(.green)
+                                .accessibilityIdentifier("debug-nfc-carrot-status")
+                        } else {
+                            Text("NFC 당근 수신 대기")
+                                .accessibilityIdentifier("debug-nfc-carrot-status")
+                        }
                         if handTrackingController.cameraMessage == nil {
                             Text(handTrackingController.trackingStatus)
                                 .accessibilityIdentifier("production-hand-tracking-status")
@@ -65,6 +79,31 @@ struct OSOEmotionControlView: View {
             }
             .safeAreaPadding(12)
         }
+#if DEBUG
+        .overlay(alignment: .topTrailing) {
+            if showsCarrotNotice {
+                Label("당근 NFC를 읽었어요 · \(carrotReadCount)회", systemImage: "checkmark.circle.fill")
+                    .font(.callout.bold())
+                    .foregroundStyle(.white)
+                    .padding(12)
+                    .background(.green.opacity(0.9), in: Capsule())
+                    .padding(12)
+                    .allowsHitTesting(false)
+                    .accessibilityIdentifier("debug-nfc-carrot-notice")
+            }
+        }
+        .onReceive(deviceConnectionManager.carrotEvents) { _ in
+            guard scenePhase == .active, deviceConnectionManager.state.isReady else { return }
+            carrotReadCount += 1
+            lastCarrotAt = .now
+            showsCarrotNotice = true
+        }
+        .task(id: lastCarrotAt) {
+            guard lastCarrotAt != nil else { return }
+            do { try await Task.sleep(for: .seconds(4)) } catch { return }
+            showsCarrotNotice = false
+        }
+#endif
         .sheet(isPresented: $showsAIDiagnostics) {
             OSOEmotionDiagnosticsView(intelligence: greetingInteractionController.intelligence)
         }
@@ -82,7 +121,17 @@ struct OSOEmotionControlView: View {
         .accessibilityIdentifier("production-eye-landscape-screen")
         .task {
             UIApplication.shared.isIdleTimerDisabled = true
+            prepareLandscapeAudio()
             presentationController.presentEmotion(.greeting)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { _ in
+            guard scenePhase == .active else { return }
+            do { try OSOLandscapeAudioSession.protectSpeakerOutput() }
+            catch {
+#if DEBUG
+                print("스피커 출력 경로 복구 실패: \(error)")
+#endif
+            }
         }
         .task(id: scenePhase) {
             let greeting = greetingInteractionController
@@ -148,6 +197,15 @@ struct OSOEmotionControlView: View {
             emotionSoundPlayer.play(presentationController.displayedEmotion, eating: presentationController.usesEatingSound) { vocalizing in
                 greetingInteractionController.speech.setPetVocalizing(vocalizing)
             }
+        }
+    }
+
+    private func prepareLandscapeAudio() {
+        do { try OSOLandscapeAudioSession.prepare() }
+        catch {
+#if DEBUG
+            print("가로 모드 오디오 준비 실패: \(error)")
+#endif
         }
     }
 

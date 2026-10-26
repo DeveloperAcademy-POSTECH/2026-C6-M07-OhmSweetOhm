@@ -117,9 +117,7 @@ final class OSOGreetingSpeechController: ObservableObject {
             return
         }
         do {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker, .mixWithOthers])
-            try session.setActive(true)
+            try OSOLandscapeAudioSession.prepare()
             ownsAudioSession = true
             let request = SFSpeechAudioBufferRecognitionRequest()
             request.shouldReportPartialResults = true

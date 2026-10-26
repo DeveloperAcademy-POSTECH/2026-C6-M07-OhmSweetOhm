@@ -7,20 +7,23 @@ nonisolated struct OSOEmotionVoiceCue {
     let resource: String
     let volume: Float
 
+    /// Lift the intentionally quiet source recordings, retaining 10% peak headroom.
+    static func playbackGain(peak: Float) -> Float {
+        guard peak.isFinite, peak > 0 else { return 1 }
+        return min(2.5, 0.9 / peak)
+    }
+
     init?(_ emotion: OSOEmotion, variant: Int, eating: Bool = false) {
         if eating && emotion == .happy {
             resource = "YampacaSnackEating"
-            volume = 0.62
+            volume = 1
             return
         }
         // Returning to neutral is silent, rather than another searching cry.
         guard emotion != .idle else { return nil }
         let take = abs(variant % Self.variantCount) + 1
         resource = "YampacaVoice_\(emotion.modelName)_\(take)"
-        switch emotion {
-        case .angry, .surprised: volume = 0.56
-        case .disappointed, .closedDownFast, .closedDownSlow, .closedUp: volume = 0.48
-        default: volume = 0.62
-        }
+        // Source performances retain their own dynamics; don't attenuate them again.
+        volume = 1
     }
 }

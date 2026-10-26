@@ -38,3 +38,8 @@ for test_name in CareExpressionChecks EyeTransitionChecks; do
         "Support/Tests/$test_name.swift" -o "$care_test_dir/$test_name"
     "$care_test_dir/$test_name"
 done
+
+xcrun swiftc "${compiler_flags[@]}" \
+    OhmSweetOhm/Core/Bluetooth/OSOBluetoothGATT.swift \
+    Support/Tests/BluetoothServiceChecks.swift -o "$care_test_dir/bluetooth"
+"$care_test_dir/bluetooth"

@@ -41,9 +41,11 @@ Each expression has two deterministic takes with small pitch/duration difference
 They alternate on successful playback, avoiding identical consecutive sounds.
 PCM assets are 44.1 kHz, mono, signed 16-bit. RMS targets are 0.09 for positive
 expressions and 0.075 for other expressions; peaks are capped at 0.29 before app
-volume. Playback gains are 0.62 normally, 0.56 for surprise/pouting and 0.48 for
-soft/sleepy poses. This substantially lowers the earlier study's RMS target of
-0.16 and peak limit of 0.68. No runtime synthesis, API or download is needed.
+volume. Landscape playback now uses full player/mixer volume (1.0) and lifts
+the quiet source PCM by up to 2.5×, limited so the peak stays at or below 0.90.
+This replaces the previous 0.48–0.62 playback attenuation. Original recordings,
+relative performance dynamics, and edge fades are preserved. The NFC eating
+recording uses the same gain/headroom rule. No API or download is needed.
 
 The presentation controller's existing sound event fires when the new pose is
 published behind closed lids. Neutral is silent. Speech recognition remains
