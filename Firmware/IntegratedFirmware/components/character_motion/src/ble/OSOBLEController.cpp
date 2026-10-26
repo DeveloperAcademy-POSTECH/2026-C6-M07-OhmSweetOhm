@@ -1,7 +1,5 @@
 #include "ble/OSOBLEController.h"
 
-#if ESP_ARDUINO_VERSION_MAJOR < 4
-
 #include <BLE2902.h>
 #include <BLEDevice.h>
 #include <BLEServer.h>
@@ -194,5 +192,3 @@ void OSOBLEController::sendReadyIfSubscribed() {
     deviceMessageCharacteristic->notify();
     Serial.println("BLE: READY notified");
 }
-
-#endif
