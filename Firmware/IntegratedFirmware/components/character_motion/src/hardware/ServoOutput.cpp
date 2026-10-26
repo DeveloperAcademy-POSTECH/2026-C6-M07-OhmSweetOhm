@@ -136,12 +136,12 @@ void ServoOutput::write(int angle) {
         (static_cast<uint64_t>(pulseUs) * frequencyHz *
             (1UL << RESOLUTION_BITS) + 500000) / 1000000;
 
-    const esp_err_t result = ledc_set_duty_and_update(
-        SPEED_MODE,
-        static_cast<ledc_channel_t>(channel),
-        duty,
-        0
-    );
+    const ledc_channel_t ledcChannel = static_cast<ledc_channel_t>(channel);
+    // 키프레임에서 duty를 직접 갱신하므로 Fade 서비스 없이 출력합니다.
+    esp_err_t result = ledc_set_duty(SPEED_MODE, ledcChannel, duty);
+    if (result == ESP_OK) {
+        result = ledc_update_duty(SPEED_MODE, ledcChannel);
+    }
     if (result != ESP_OK) {
         ESP_LOGE(
             TAG,
