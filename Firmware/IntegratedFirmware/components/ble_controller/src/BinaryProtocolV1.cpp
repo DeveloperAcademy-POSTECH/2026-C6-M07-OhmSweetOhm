@@ -1,6 +1,6 @@
-#include "ble/OSOBinaryProtocolV1.h"
+#include "ble/BinaryProtocolV1.h"
 
-namespace OSOBinaryProtocolV1 {
+namespace BinaryProtocolV1 {
 
 bool decodeSetEmotion(
     const uint8_t* data,
@@ -24,4 +24,4 @@ bool decodeSetEmotion(
     return true;
 }
 
-}  // namespace OSOBinaryProtocolV1
+}  // namespace BinaryProtocolV1

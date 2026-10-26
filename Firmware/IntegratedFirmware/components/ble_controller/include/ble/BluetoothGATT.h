@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace OSOBluetoothGATT {
+namespace BluetoothGATT {
 
 constexpr char deviceName[] = "OhmSweetOhm-BLE-TEST";
 
@@ -14,10 +14,10 @@ constexpr char commandCharacteristicUUID[] =
 constexpr char deviceMessageCharacteristicUUID[] =
     "25573411-81E9-42DF-B49E-8BBE2759C73F";
 
-constexpr uint8_t ping[] = {0x50, 0x49, 0x4E, 0x47};
+constexpr uint8_t ping[] = {0x50, 0x49, 0x4e, 0x47};
 constexpr size_t pingSize = sizeof(ping);
 
 constexpr uint8_t ready[] = {0x52, 0x45, 0x41, 0x44, 0x59};
 constexpr size_t readySize = sizeof(ready);
 
-}  // namespace OSOBluetoothGATT
+}  // namespace BluetoothGATT

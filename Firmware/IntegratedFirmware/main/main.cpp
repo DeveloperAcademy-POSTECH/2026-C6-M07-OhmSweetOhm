@@ -1,10 +1,13 @@
 #include "CharacterController.h"
 #include "arm/ArmController.h"
+#include "ble/BLEController.h"
 #include "config/AppConfig.h"
+#include "core/Emotion.h"
 #include "core/SystemTime.h"
 #include "ear/EarController.h"
 #include "hardware/ServoOutput.h"
 
+#include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -12,9 +15,12 @@ using SystemTime::millis;
 
 namespace {
 
+constexpr char TAG[] = "IntegratedFirmware";
+
 EarController ears;
 ArmController arms;
 CharacterController character(ears, arms);
+BLEController bleController;
 
 ServoOutput leftShoulder;
 ServoOutput leftArm;
@@ -38,7 +44,19 @@ extern "C" void app_main() {
     ears.begin();
     arms.begin(leftShoulder, leftArm, rightShoulder, rightArm);
 
+    if (!bleController.begin()) {
+        ESP_LOGE(TAG, "BLE initialization failed");
+    }
+
     while (true) {
+        uint8_t rawEmotion = 0;
+        if (
+            bleController.pollEmotion(rawEmotion) &&
+            isValidEmotion(rawEmotion)
+        ) {
+            character.play(static_cast<Emotion>(rawEmotion));
+        }
+
         character.update(millis());
 
         // CONFIG_FREERTOS_HZ=100에서 한 tick은 10ms입니다.

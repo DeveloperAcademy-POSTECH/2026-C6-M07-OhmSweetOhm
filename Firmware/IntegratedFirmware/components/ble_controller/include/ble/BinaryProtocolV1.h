@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace OSOBinaryProtocolV1 {
+namespace BinaryProtocolV1 {
 
 constexpr uint8_t version = 0x01;
 constexpr uint8_t setEmotionMessageType = 0x01;
@@ -17,4 +17,4 @@ bool decodeSetEmotion(
     uint8_t& emotion
 );
 
-}  // namespace OSOBinaryProtocolV1
+}  // namespace BinaryProtocolV1
