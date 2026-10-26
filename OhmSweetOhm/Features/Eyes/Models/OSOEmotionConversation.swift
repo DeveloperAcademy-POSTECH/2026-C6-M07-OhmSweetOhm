@@ -8,6 +8,8 @@ nonisolated struct OSOListeningSpeechFlow {
     private var firstSeen: [TimeInterval] = []
     private var anchor: String?
     private var signaledTransitions = Set<String>()
+    private var meaningBoundary = 0
+    private(set) var invalidatesPresentedReaction = false
 
     mutating func observe(_ value: String, id: UInt64, at time: TimeInterval) -> Bool {
         let value = String(value.trimmingCharacters(in: .whitespacesAndNewlines).suffix(800))
@@ -17,10 +19,14 @@ nonisolated struct OSOListeningSpeechFlow {
             firstSeen = []
             anchor = nil
             signaledTransitions = []
+            meaningBoundary = 0
         }
+        invalidatesPresentedReaction = false
         guard value != text else { return false }
         let common = zip(text, value).prefix { $0 == $1 }.count
         let rewroteAnchor = anchor.map { !value.hasPrefix($0) } ?? false
+        // Recompute positions when recognition moves or removes a boundary.
+        meaningBoundary = 0
         firstSeen = Array(firstSeen.prefix(common)) + Array(repeating: time, count: value.count - common)
         text = value
         // These markers suspend a pending interpretation; they never assign mood.
@@ -30,12 +36,29 @@ nonisolated struct OSOListeningSpeechFlow {
             var search = value.startIndex..<value.endIndex
             while let range = value.range(of: marker, range: search) {
                 let key = "\(value.distance(from: value.startIndex, to: range.lowerBound)):\(marker)"
-                if signaledTransitions.insert(key).inserted { transition = true }
+                meaningBoundary = max(meaningBoundary, value.distance(from: value.startIndex, to: range.upperBound))
+                if signaledTransitions.insert(key).inserted {
+                    transition = true
+                    if ["아니", "그게 아니라", "사실은", "정정", "잘못 말"].contains(marker) {
+                        invalidatesPresentedReaction = true
+                    }
+                }
                 search = range.upperBound..<value.endIndex
             }
         }
         if rewroteAnchor || transition { anchor = nil }
+        invalidatesPresentedReaction = invalidatesPresentedReaction || rewroteAnchor
         return rewroteAnchor || transition
+    }
+
+    func containsCurrentMeaning(_ candidate: String) -> Bool {
+        candidate.count > meaningBoundary
+    }
+
+    func latestSegment(in candidate: String, after previous: String?) -> String {
+        let submitted = previous.flatMap { candidate.hasPrefix($0) ? $0.count : nil } ?? 0
+        let offset = min(candidate.count, max(meaningBoundary, submitted))
+        return String(candidate.dropFirst(offset)).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     func stableCandidate(at time: TimeInterval) -> String? {
@@ -50,13 +73,14 @@ nonisolated struct OSOListeningSpeechFlow {
         }
         // Consider complete words with predicate/boundary cues, including clauses
         // which can carry meaning while a longer sentence continues.
-        let expression = #"\S+(?:어|아|워|뻐|퍼|나|레|해|돼|요|다|고|서|데|지|네|야|죠|까|니|지만|거든)[.!?,…]*(?=\s|$)|[^.!?]+[.!?]"#
+        let expression = #"\S+(?:어|아|워|뻐|퍼|나|레|해|돼|요|다|고|서|데|지|네|야|죠|까|니|지만|거든)[.!?。！？,，…]*(?=\s|$)|[^.!?]+[.!?]"#
         guard let regex = try? NSRegularExpression(pattern: expression),
               !stable.isEmpty else { return nil }
         for match in regex.matches(in: stable, range: NSRange(stable.startIndex..., in: stable)).reversed() {
             guard let range = Range(match.range, in: stable) else { continue }
             let candidate = String(stable[..<range.upperBound]).trimmingCharacters(in: .whitespacesAndNewlines)
-            if candidate.count >= 2, OSOSpeechPhrasePolicy.canInterpretDuringSpeech(candidate) { return candidate }
+            if candidate.count >= 2, containsCurrentMeaning(candidate),
+               OSOSpeechPhrasePolicy.canInterpretDuringSpeech(candidate) { return candidate }
         }
         return nil
     }
@@ -146,6 +170,13 @@ nonisolated struct OSOEmotionConversation {
 }
 
 nonisolated enum OSOSpeechPhrasePolicy {
+    static func isWinkRequest(_ text: String) -> Bool {
+        let compact = text.precomposedStringWithCanonicalMapping.filter {
+            !$0.isWhitespace && !$0.isPunctuation
+        }
+        return ["윙크", "윙크해", "윙크해줘", "윙크해줘요", "윙크해주세요", "윙크해봐"].contains(compact)
+    }
+
     /// Explicit character interaction: available even without Gemini/network.
     static func immediateEmotion(_ text: String) -> OSOEmotion? {
         let compact = text.precomposedStringWithCanonicalMapping.filter {
@@ -158,7 +189,7 @@ nonisolated enum OSOSpeechPhrasePolicy {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
         guard !text.isEmpty else { return false }
         let lastWord = text.split(whereSeparator: \.isWhitespace).last.map(String.init) ?? text
-        let fragments = ["그런데", "하지만", "그래서", "아니", "정말", "같이", "나는", "너는", "너", "안", "못", "그리고", "근데", "그러다가"]
+        let fragments = ["그런데", "하지만", "그래서", "아니", "정말", "같이", "나는", "너는", "너", "안", "못", "그리고", "근데", "그러다가", "지금은", "이제는"]
         let connectors = ["는데", "지만", "다고", "라고", "하려고", "하려면", "한다면", "했고", "하고", "해서"]
         return !fragments.contains(lastWord) && !connectors.contains { text.hasSuffix($0) }
     }

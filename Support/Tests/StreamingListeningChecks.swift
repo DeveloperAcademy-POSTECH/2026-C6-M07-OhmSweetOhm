@@ -27,14 +27,18 @@ import Foundation
         checkRelevance()
         try await checkCompatibleResponseDuringQueue()
         try await checkImmediateFeelings()
+        try await checkNaturalFeelingVariants()
+        try await checkFeelingDuringGreeting()
+        try await checkContinuousEmotionHandoff()
         try await checkLatestOnlyQueue()
+        try await checkCurrentClauseSurvivesSlowQueue()
         try await checkShortEmotionalChange()
         try await checkContinuousSpeech()
         try await checkNewMeaningSupersedesOld()
         try await checkFinalConfirmsMemory()
         try await checkGroundingAndExpiry()
         try await checkDirectInteractionDeferral()
-        print("PASS: stable prefixes during continuous speech, normal extensions/resumption preserve empathy, meaning revisions cancel, grounded partial empathy, late/unfinished/unfounded responses drop, direct interactions still wait")
+        print("PASS: stable prefixes during continuous speech, normal extensions/resumption preserve empathy, meaning revisions cancel, grounded partial empathy, superseded/expired/unfinished/unfounded responses drop; current slower results remain eligible, direct interactions still wait")
     }
 
     static func checkStableMeaning() {
@@ -118,9 +122,13 @@ import Foundation
         assert(OSOImmediateFeelingRule.emotion(in: "나 지금 너무 화나") == .angry)
         assert(OSOImmediateFeelingRule.emotion(in: "내일 기대돼") == nil,
                "Longer/contextual phrases remain model decisions")
-        for text in ["행복하지 않아", "안 행복해", "행복해?", "친구가 행복해", "행복해라고 했어", "행복해 보이지만 사실은 아니야"] {
+        for text in ["행복하지 않아", "안 행복해", "행복해?", "친구가 행복해", "행복해라고 했어", "행복해 보이지만 사실은 아니야",
+                     "친구가 너무 창피했어", "친구가 지금은 괜찮아졌어", "너무 창피했어?",
+                     "너무 창피하지 않았어", "지금은 괜찮아지지 않았어", "친구가 '괜찮아졌어'라고 했어"] {
             assert(OSOImmediateFeelingRule.emotion(in: text) == nil)
         }
+        assert(OSOImmediateFeelingRule.feeling(in: "오늘 발표하다가 말을 까먹었어 너무 창피했어")?.evidence == "너무 창피했어")
+        assert(OSOImmediateFeelingRule.emotion(in: "근데 친구들이 잘했다고 해줘서 지금은 괜찮아졌어") == .happy)
         let model = StreamingReasoner()
         let eyes = OSOEmotionPresentationController()
         var reactions = 0
@@ -144,6 +152,120 @@ import Foundation
         brain.stop(); eyes.stop()
     }
 
+    @MainActor static func checkNaturalFeelingVariants() async throws {
+        for text in ["너무 창피했어요?", "너무 창피하지 않았어요", "친구가, 너무 창피했어요",
+                     "친구는요 너무 창피했어요", "지금은 좀 괜찮아지지 않았어요",
+                     "친구가 ‘지금은 좀 괜찮아졌어요’라고 했어요"] {
+            assert(OSOImmediateFeelingRule.feeling(in: text) == nil, "Do not relax subject/negation/quotation checks: \(text)")
+        }
+        let variants: [(String, OSOEmotion)] = [
+            ("오늘 발표하다가 말을 까먹었어, 너무 창피했어", .disappointed),
+            ("오늘 발표하다가 말을 까먹었어요，너무 창피했어요", .disappointed),
+            ("너무 창피했어요", .disappointed),
+            ("근데 친구들이 잘했다고 해줘서 지금은 좀 괜찮아졌어", .happy),
+            ("지금은 좀 괜찮아졌어요", .happy)
+        ]
+        for (text, expected) in variants {
+            let eyes = OSOEmotionPresentationController()
+            let brain = OSOEmotionIntelligenceController(unavailableReason: { nil }, usesHandContext: false,
+                inferListening: { _ in throw URLError(.notConnectedToInternet) })
+            eyes.start(reducesMotion: true)
+            eyes.setSpeechActive(true)
+            brain.start(onEmotion: { _ in fatalError() }, onListeningReaction: { eyes.presentListeningReaction($0) })
+            _ = brain.observeListeningTranscript(text, utteranceID: 1, at: now)
+            try await settle(250)
+            assert(eyes.listeningEmotion == expected && eyes.listeningReactionWeight == 1,
+                   "Natural transcription variants must react locally even with failed network inference: \(text)")
+            brain.stop(); eyes.stop()
+        }
+    }
+
+    @MainActor static func checkFeelingDuringGreeting() async throws {
+        let model = StreamingReasoner()
+        let eyes = OSOEmotionPresentationController()
+        let brain = OSOEmotionIntelligenceController(unavailableReason: { nil }, usesHandContext: false,
+            inferListening: model.infer)
+        eyes.start(reducesMotion: true)
+        eyes.presentEmotion(.greeting)
+        try await settle(220)
+        assert(eyes.displayedEmotion == .greeting)
+        eyes.setSpeechActive(true)
+        brain.start(onEmotion: { _ in fatalError() }, onListeningReaction: { eyes.presentListeningReaction($0) })
+        let text = "오늘 발표하다가 말을 까먹었어, 너무 창피했어요"
+        eyes.observeListeningTranscript(text, isFinal: false)
+        _ = brain.observeListeningTranscript(text, utteranceID: 1, at: now)
+        try await settle(250)
+        assert(eyes.listeningReactionWeight == 0 && eyes.listeningReactionStatus.contains("표시 대기"))
+        try await settle(2700)
+        assert(eyes.listeningEmotion == .disappointed && eyes.listeningReactionWeight == 1,
+               "The first local feeling must appear after greeting without a second transcript or API response")
+        brain.stop(); eyes.stop()
+        while !model.requests.isEmpty { model.reply(evidence: "너무 창피했어요") }
+        try await settle()
+    }
+
+    @MainActor static func checkContinuousEmotionHandoff() async throws {
+        let model = StreamingReasoner()
+        let eyes = OSOEmotionPresentationController()
+        var reactions: [OSOListeningDecision] = []
+        // Use production call spacing and keep acoustic speech active throughout.
+        let brain = OSOEmotionIntelligenceController(unavailableReason: { nil }, usesHandContext: false,
+            inferListening: model.infer)
+        eyes.start(reducesMotion: true)
+        eyes.setSpeechActive(true)
+        brain.start(onEmotion: { _ in fatalError("Stories must not interrupt speech with a vocal cue") },
+            onListeningReaction: { reactions.append($0); eyes.presentListeningReaction($0) })
+        brain.receiveVoiceActivity(true, utteranceID: 1)
+        let event = "오늘 발표하다가 말을 까먹었어"
+        _ = brain.observeListeningTranscript(event, utteranceID: 1, at: now)
+        try await settle(220)
+        assert(model.requests.count == 1)
+        let embarrassed = event + " 너무 창피했어"
+        _ = brain.observeListeningTranscript(embarrassed, utteranceID: 1, at: now)
+        try await settle(220)
+        assert(reactions.map(\.storyEmotion) == [.disappointed])
+        assert(reactions[0].evidence == "너무 창피했어" && reactions[0].timing?.requestID == 0)
+        try await settle(1300)
+        assert(eyes.listeningReactionWeight == 1, "Empathy must survive the old 1.2-second cue timeout during continued speech")
+
+        func observe(_ text: String) {
+            if brain.observeListeningTranscript(text, utteranceID: 1, at: now) {
+                eyes.invalidateListeningTranscript()
+            }
+        }
+        observe(embarrassed + " 근데")
+        assert(eyes.listeningEmotion == .disappointed && eyes.listeningReactionWeight == 1,
+               "A contrast marker cancels obsolete inference, not already visible empathy")
+        model.reply(evidence: "말을 까먹었어")
+        try await settle(220)
+        assert(model.requests.isEmpty, "A transition must not re-submit the old stable prefix")
+        let setup = embarrassed + " 근데 친구들이 잘했다고 해줘서"
+        observe(setup)
+        try await settle(220)
+        assert(model.requests.isEmpty, "Wait for a new feeling rather than replaying the old clause")
+        observe(setup + " 지금은")
+        try await settle(220)
+        assert(model.requests.isEmpty && eyes.listeningReactionWeight == 1)
+        let relieved = setup + " 지금은 괜찮아졌어"
+        observe(relieved)
+        try await settle(220)
+        assert(model.requests.count == 1 && reactions.map(\.storyEmotion) == [.disappointed, .happy])
+        assert(eyes.listeningEmotion == .happy && eyes.listeningReactionWeight == 1)
+        let input = try JSONSerialization.jsonObject(with: Data(model.requests[0].0.utf8)) as! [String: Any]
+        assert(input["utterance"] as? String == relieved)
+        assert(input["latestSegment"] as? String == "괜찮아졌어",
+               "AI should focus on the new feeling while retaining the complete story as context")
+        model.reply(intent: .celebrate, evidence: "괜찮아졌어", petEmotion: "happy")
+        try await settle()
+        assert(reactions.count == 2, "AI confirmation must not replay either local expression")
+        assert(eyes.soundCueID == 0 && eyes.speechIsActive)
+        observe(setup + " 지금은 괜찮아진 게 아니야")
+        assert(eyes.listeningReactionWeight == 0, "An actual correction must remove unsupported empathy")
+        brain.stop(); eyes.stop()
+        while !model.requests.isEmpty { model.reply(evidence: "말을 까먹었어") }
+        try await settle()
+    }
+
     @MainActor static func checkLatestOnlyQueue() async throws {
         let model = StreamingReasoner()
         var reactions: [OSOListeningIntent] = []
@@ -162,14 +284,37 @@ import Foundation
         }
         model.reply(evidence: "속상했어")
         try await settle()
-        assert(reactions.isEmpty && model.canceledResponses == 0,
-               "A normal extension must not cancel the running request or display its obsolete result")
+        assert(reactions == [.celebrate] && model.canceledResponses == 0,
+               "The local new feeling may appear; the obsolete AI result must not add a reaction or cancel normal inference")
         assert(model.requests.count == 1)
         let input = try JSONSerialization.jsonObject(with: Data(model.requests[0].0.utf8)) as! [String: Any]
         assert((input["latestSegment"] as? String)?.hasSuffix("정말 행복했어") == true)
         model.reply(intent: .celebrate, evidence: "정말 행복했어")
         try await settle()
         assert(reactions == [.celebrate] && model.requests.isEmpty)
+        brain.stop()
+    }
+
+    @MainActor static func checkCurrentClauseSurvivesSlowQueue() async throws {
+        let model = StreamingReasoner()
+        var intents: [OSOListeningIntent] = []
+        let brain = OSOEmotionIntelligenceController(unavailableReason: { nil }, usesHandContext: false,
+            minimumListeningInterval: 0, inferListening: model.infer)
+        brain.start(onEmotion: { _ in fatalError() }, onListeningReaction: { intents.append($0.intent) })
+        let first = "오늘 발표가 너무 창피했어"
+        _ = brain.observeListeningTranscript(first, utteranceID: 1, at: now)
+        try await settle(220)
+        let latest = first + " 친구들이 잘했다고 해줘서 마음이 놓였어"
+        _ = brain.observeListeningTranscript(latest, utteranceID: 1, at: now)
+        try await settle(3200)
+        assert(model.requests.count == 1 && intents.isEmpty)
+        model.reply(evidence: "너무 창피했어")
+        try await settle()
+        assert(model.requests.count == 1 && intents.isEmpty,
+               "A still-current new clause must reach inference even after waiting more than three seconds")
+        model.reply(intent: .celebrate, evidence: "마음이 놓였어", petEmotion: "happy")
+        try await settle()
+        assert(intents == [.celebrate])
         brain.stop()
     }
 
@@ -250,21 +395,24 @@ import Foundation
     }
 
     @MainActor static func checkGroundingAndExpiry() async throws {
-        for scenario in ["unfinished", "ungrounded", "late"] {
+        for scenario in ["unfinished", "ungrounded", "slowCurrent", "expired"] {
             let model = StreamingReasoner()
             var reactions = 0
-            let brain = OSOEmotionIntelligenceController(unavailableReason: { nil }, usesHandContext: false,
+            let brain = OSOEmotionIntelligenceController(unavailableReason: { nil },
+                decisionLifetime: scenario == "expired" ? 0.3 : OSOEmotionTiming.decisionLifetime, usesHandContext: false,
                 minimumListeningInterval: 0, inferListening: model.infer)
             brain.start(onEmotion: { _ in fatalError() }, onListeningReaction: { _ in reactions += 1 })
             brain.receiveVoiceActivity(true, utteranceID: 1)
-            brain.receiveSpeech("오늘 너무 창피했어", at: now, utteranceID: 1)
+            brain.receiveSpeech("발표 중 말을 잊었어", at: now, utteranceID: 1)
             try await settle()
             assert(model.requests.count == 1)
-            if scenario == "late" { try await settle(3100) }
+            if scenario == "slowCurrent" { try await settle(3100) }
+            if scenario == "expired" { try await settle(350) }
             model.reply(meaning: scenario == "unfinished" ? .unfinished : .clear,
-                        evidence: scenario == "ungrounded" ? "존재하지 않는 사건" : "너무 창피했어")
+                        evidence: scenario == "ungrounded" ? "존재하지 않는 사건" : "말을 잊었어")
             try await settle()
-            assert(reactions == 0, "Confidence alone must not authorize \(scenario) feedback")
+            assert(reactions == (scenario == "slowCurrent" ? 1 : 0),
+                   "Only a grounded, still-current result inside its request deadline may appear: \(scenario)")
             brain.stop()
         }
 
@@ -276,6 +424,14 @@ import Foundation
         stale.validUntil = now - 0.01
         eyes.presentListeningReaction(stale)
         assert(eyes.listeningReactionWeight == 0, "The view must also reject stale deferred cues")
+        var current = expired
+        current.validUntil = now + 2
+        eyes.presentListeningReaction(current)
+        var oldNeutral = OSOListeningDecision(scope: .story, intent: .listen, intensity: 0,
+            confidence: 0.99, petEmotion: "idle", summary: "")
+        oldNeutral.validUntil = now - 0.01
+        eyes.presentListeningReaction(oldNeutral)
+        assert(eyes.listeningReactionWeight > 0, "An expired neutral reply must not erase a newer expression")
         eyes.stop()
     }
 
@@ -294,8 +450,8 @@ import Foundation
         try await settle(650)
         model.reply(evidence: "너무 창피했어")
         try await settle()
-        assert(intents.isEmpty && model.requests.count == 1,
-               "A newly established clause replaces an earlier snapshot even without an explicit correction marker")
+        assert(intents == [.celebrate] && model.requests.count == 1,
+               "Local relief replaces the earlier snapshot even without an explicit correction marker; old AI empathy must not replay")
         model.reply(intent: .celebrate, evidence: "괜찮아졌어")
         try await settle()
         assert(intents == [.celebrate])

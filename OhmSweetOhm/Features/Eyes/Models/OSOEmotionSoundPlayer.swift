@@ -13,7 +13,7 @@ final class OSOEmotionSoundPlayer: ObservableObject {
         let route: String
         let verified: Bool
     }
-    private let calibrationKey = "yampaca.audio.50cm.calibration.v2"
+    private let calibrationKey = "yampaca.audio.50cm.calibration.v3"
     private var calibrations: [String: Calibration] = [:]
     private var lastPreview: (resource: String, correction: Double, volume: Float, route: String, completed: Bool)?
     @Published private(set) var levelStatus = "50cm · 60~65dBA 목표 · 실측 보정 전"
@@ -97,15 +97,7 @@ final class OSOEmotionSoundPlayer: ObservableObject {
         lastPreview = nil
         let now = ProcessInfo.processInfo.systemUptime
         do {
-            let session = AVAudioSession.sharedInstance()
-            if session.category != .playAndRecord || !session.categoryOptions.contains(.defaultToSpeaker) {
-                try session.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker, .mixWithOthers])
-            }
-            try session.setActive(true)
-            // Only repair an unintended receiver route; preserve selected external outputs.
-            if session.currentRoute.outputs.contains(where: { $0.portType == .builtInReceiver }) {
-                try session.overrideOutputAudioPort(.speaker)
-            }
+            try OSOLandscapeAudioSession.prepare()
             guard let url = Bundle.main.url(forResource: cue.resource, withExtension: "wav") else {
                 throw CocoaError(.fileNoSuchFile)
             }
@@ -117,13 +109,7 @@ final class OSOEmotionSoundPlayer: ObservableObject {
             if let channels = buffer.floatChannelData {
                 let count = Int(buffer.frameLength)
                 let fade = min(count / 2, Int(file.processingFormat.sampleRate * 0.025))
-                var peak: Float = 0
                 for channel in 0..<Int(buffer.format.channelCount) {
-                    for frame in 0..<count { peak = max(peak, abs(channels[channel][frame])) }
-                }
-                let playbackGain = OSOEmotionVoiceCue.playbackGain(peak: peak)
-                for channel in 0..<Int(buffer.format.channelCount) {
-                    for frame in 0..<count { channels[channel][frame] *= playbackGain }
                     for frame in 0..<fade {
                         let gain = Float(frame) / Float(max(1, fade))
                         channels[channel][frame] *= gain
@@ -141,11 +127,14 @@ final class OSOEmotionSoundPlayer: ObservableObject {
                 }
                 let rms = sqrt(energy / Double(max(1, count * Int(buffer.format.channelCount))))
                 let adjustment = correction(for: cue.resource)
+                // Normalize once after fades, with the shared calibrated peak limit.
                 let gain = OSOVoiceLevel.gain(rms: rms, peak: peak, correctionDB: adjustment)
-                let requested = rms > 0 ? OSOVoiceLevel.referenceRMS / rms * pow(10, adjustment / 20) : 0
+                let requested = OSOVoiceLevel.requestedGain(rms: rms, correctionDB: adjustment)
+                let previousGain = OSOVoiceLevel.gain(rms: rms, peak: peak, correctionDB: adjustment, boostDB: 0)
+                let appliedBoostDB = gain > 0 && previousGain > 0 ? 20 * log10(gain / previousGain) : 0
                 levelStatus = gain + 0.0001 < requested
-                    ? "피크 제한 적용 · 목표 음압 도달 여부를 실측으로 확인하세요."
-                    : "기본 음량 정규화 적용 · 실제 dBA는 외부 측정이 필요해요."
+                    ? String(format: "+20dB 요청 · 실제 증가 %+.1fdB · 피크 한계로 제한됨", appliedBoostDB)
+                    : "+20dB 증폭 적용 · 실제 dBA는 외부 측정이 필요해요."
                 for channel in 0..<Int(buffer.format.channelCount) {
                     for frame in 0..<count { channels[channel][frame] *= Float(gain) }
                 }

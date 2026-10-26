@@ -31,9 +31,11 @@ import Foundation
         checkStoryMemory()
         checkMildRendering()
         checkFullStoryExpressions()
+        checkExpressionHandoffRendering()
         try await checkLatestStoryOnly()
         checkRapidEmotionChanges()
         try await checkSilentPresentation()
+        try await checkPendingPresentation()
         print("PASS: flow-based local nods, bounded corrected story memory, incomplete/uncertain deferral, latest-only AI reactions, independent hand policy, silent mild expressions, and listening interruption")
     }
 
@@ -120,6 +122,21 @@ import Foundation
         eyes.stop()
     }
 
+    static func checkExpressionHandoffRendering() {
+        let neutral = OSOEyePose(emotion: .idle)
+        let worried = OSOEyePose(emotion: .disappointed)
+        let happy = OSOEyePose(emotion: .happy)
+        let start = neutral.renderConfiguration(listeningWeight: 1, listeningEmotion: .happy,
+            listeningSourcePose: worried, listeningTransitionProgress: 0)
+        let middle = neutral.renderConfiguration(listeningWeight: 1, listeningEmotion: .happy,
+            listeningSourcePose: worried, listeningTransitionProgress: 0.5)
+        let end = neutral.renderConfiguration(listeningWeight: 1, listeningEmotion: .happy,
+            listeningSourcePose: worried, listeningTransitionProgress: 1)
+        assert(start == worried.renderConfiguration() && end == happy.renderConfiguration())
+        assert(middle == worried.interpolated(to: happy, progress: 0.5).renderConfiguration())
+        assert(middle != neutral.renderConfiguration(), "A changed feeling morphs directly instead of passing through neutral")
+    }
+
     static func checkMildRendering() {
         let pose = OSOEyePose(emotion: .idle)
         let neutral = pose.renderConfiguration(attention: 1)
@@ -147,12 +164,12 @@ import Foundation
         brain.receiveSpeech("오늘 발표했는데…", at: now, utteranceID: 1)
         try await settle()
         assert(reasoner.requests.isEmpty)
-        brain.receiveSpeech("너무 창피했어", at: now, utteranceID: 2)
+        brain.receiveSpeech("발표 중 말을 잊었어", at: now, utteranceID: 2)
         try await settle()
         assert(reasoner.requests.count == 1)
         brain.receiveVoiceActivity(true, utteranceID: 3)
         brain.invalidateSpeech()
-        brain.receiveSpeech("근데 친구들이 잘했다고 해줘서 괜찮아졌어", at: now, utteranceID: 3)
+        brain.receiveSpeech("근데 친구들이 칭찬해줘서 마음이 놓였어", at: now, utteranceID: 3)
         brain.receiveVoiceActivity(false, utteranceID: 3)
         reasoner.reply(decision(.concern, summary: "창피한 상태"))
         try await settle()
@@ -213,6 +230,43 @@ import Foundation
         let deadline = ProcessInfo.processInfo.systemUptime + 0.8
         while eyes.listeningNodOffset == 0 && ProcessInfo.processInfo.systemUptime < deadline {
             try await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    @MainActor static func checkPendingPresentation() async throws {
+        for scenario in ["release", "latest", "correction", "question", "expired", "stop", "neutral"] {
+            let eyes = OSOEmotionPresentationController()
+            eyes.start(reducesMotion: true)
+            eyes.presentEmotion(.greeting)
+            try await Task.sleep(for: .milliseconds(220))
+            eyes.setSpeechActive(true)
+            var worried = OSOListeningDecision(scope: .story, intent: .concern, intensity: 0.6,
+                confidence: 0.95, petEmotion: "disappointed", summary: "", evidence: "너무 창피했어")
+            worried.validUntil = ProcessInfo.processInfo.systemUptime + (scenario == "expired" ? 0.1 : 4)
+            eyes.presentListeningReaction(worried)
+            assert(eyes.listeningReactionStatus.contains("표시 대기"))
+            switch scenario {
+            case "latest":
+                eyes.observeListeningTranscript("너무 창피했어 근데", isFinal: false)
+                assert(eyes.listeningReactionStatus.contains("대기 반응 취소"))
+                var happy = OSOListeningDecision(scope: .story, intent: .celebrate, intensity: 0.6,
+                    confidence: 0.95, petEmotion: "happy", summary: "", evidence: "괜찮아졌어")
+                happy.validUntil = ProcessInfo.processInfo.systemUptime + 4
+                eyes.presentListeningReaction(happy)
+            case "correction": eyes.invalidateListeningTranscript()
+            case "question": eyes.observeListeningTranscript("너무 창피했어?", isFinal: false)
+            case "stop": eyes.stop()
+            case "neutral": eyes.presentListeningReaction(decision(.listen))
+            default: break
+            }
+            try await Task.sleep(for: .milliseconds(2800))
+            if scenario == "release" || scenario == "latest" {
+                assert(eyes.listeningReactionWeight == 1)
+                assert(eyes.listeningEmotion == (scenario == "latest" ? .happy : .disappointed))
+            } else {
+                assert(eyes.listeningReactionWeight == 0, "Canceled or expired pending reactions must never replay: \(scenario)")
+            }
+            eyes.stop()
         }
     }
 

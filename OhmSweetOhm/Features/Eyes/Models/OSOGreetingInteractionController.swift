@@ -13,6 +13,8 @@ final class OSOGreetingInteractionController: ObservableObject {
     private var onSpeechAcknowledgement: (@MainActor (OSOEmotion) -> Void)?
     private var onGreeting: (@MainActor () -> Void)?
     private var onAngry: (@MainActor () -> Void)?
+    private var onWink: (@MainActor () -> Void)?
+    private var lastWinkSpeechID: UInt64?
     private var motionProtectedUntil: TimeInterval = 0
 
     init(intelligence: OSOEmotionIntelligenceController? = nil) {
@@ -26,6 +28,7 @@ final class OSOGreetingInteractionController: ObservableObject {
     func start(
         onGreeting: @escaping @MainActor () -> Void,
         onAngry: @escaping @MainActor () -> Void = {},
+        onWink: @escaping @MainActor () -> Void = {},
         onEmotion: @escaping @MainActor (OSOEmotion) -> Void = { _ in },
         onAcknowledgement: @escaping @MainActor (OSOEmotion) -> Void = { _ in },
         onVoiceActivity: @escaping @MainActor (Bool) -> Void = { _ in },
@@ -38,6 +41,7 @@ final class OSOGreetingInteractionController: ObservableObject {
         guard !Task.isCancelled else { return }
         self.onGreeting = onGreeting
         self.onAngry = onAngry
+        self.onWink = onWink
         onSpeechEmotion = onEmotion
         onSpeechAcknowledgement = onAcknowledgement
         intelligence.start(onEmotion: { [weak self] emotion in
@@ -55,11 +59,24 @@ final class OSOGreetingInteractionController: ObservableObject {
                 guard let self else { return }
                 let now = ProcessInfo.processInfo.systemUptime
                 onListeningTranscript(text, isFinal)
+                if OSOSpeechPhrasePolicy.isWinkRequest(text) {
+                    guard self.lastWinkSpeechID != id, now >= self.motionProtectedUntil else { return }
+                    self.lastWinkSpeechID = id
+                    self.intelligence.invalidateSpeech(reason: "윙크 요청 · 이전 판단 취소")
+                    self.status = "발화 반응 · 윙크"
+                    self.onWink?()
+                    return
+                }
                 self.intelligence.receiveSpeech(text, at: now,
                                                 isFinal: isFinal, utteranceID: id)
             },
             onTranscriptChanged: { [weak self] text, id in
                 guard let self else { return }
+                // Pending eye feedback must see revisions before the debounced
+                // utterance callback, so an obsolete queued reaction cannot leak.
+                onListeningTranscript(text, false)
+                // This local command does not need a semantic model request.
+                guard !OSOSpeechPhrasePolicy.isWinkRequest(text) else { return }
                 if self.intelligence.observeListeningTranscript(text, utteranceID: id,
                                                                 at: ProcessInfo.processInfo.systemUptime) {
                     onListeningInvalidated()
@@ -126,6 +143,8 @@ final class OSOGreetingInteractionController: ObservableObject {
         motionProtectedUntil = 0
         onGreeting = nil
         onAngry = nil
+        onWink = nil
+        lastWinkSpeechID = nil
         status = "발화 반응 대기"
         fistStatus = "주먹 휘두르기 대기"
     }

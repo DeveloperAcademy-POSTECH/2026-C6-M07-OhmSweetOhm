@@ -13,17 +13,25 @@ struct YangpacaEyesView: View, Animatable {
     var gazeLockWeight: CGFloat = 0
     var listeningIntent: OSOListeningIntent? = nil
     var listeningEmotion: OSOEmotion? = nil
+    var listeningSourcePose: OSOEyePose? = nil
+    var listeningTransitionProgress: CGFloat = 1
     var listeningWeight: CGFloat = 0
+    var winkProgress: CGFloat = 0
 
-    var animatableData: AnimatablePair<AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<CGFloat, CGFloat>>, CGFloat> {
-        get { AnimatablePair(AnimatablePair(AnimatablePair(transitionProgress, attentionWeight),
-                             AnimatablePair(acknowledgementProgress, gazeLockWeight)), listeningWeight) }
+    typealias EyeAnimation = AnimatablePair<AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<CGFloat, CGFloat>>, CGFloat>
+    var animatableData: AnimatablePair<EyeAnimation, AnimatablePair<CGFloat, CGFloat>> {
+        get { AnimatablePair(EyeAnimation(AnimatablePair(AnimatablePair(transitionProgress, attentionWeight),
+                             AnimatablePair(acknowledgementProgress, gazeLockWeight)), listeningWeight),
+                             AnimatablePair(listeningTransitionProgress, winkProgress)) }
         set {
-            transitionProgress = newValue.first.first.first
-            attentionWeight = newValue.first.first.second
-            acknowledgementProgress = newValue.first.second.first
-            gazeLockWeight = newValue.first.second.second
-            listeningWeight = newValue.second
+            let data = newValue.first
+            transitionProgress = data.first.first.first
+            attentionWeight = data.first.first.second
+            acknowledgementProgress = data.first.second.first
+            gazeLockWeight = data.first.second.second
+            listeningWeight = data.second
+            listeningTransitionProgress = newValue.second.first
+            winkProgress = newValue.second.second
         }
     }
     var transitionProgress: CGFloat = 1
@@ -48,7 +56,8 @@ struct YangpacaEyesView: View, Animatable {
             )
             let configuration = pose.renderConfiguration(attention: attentionWeight, acknowledgement: acknowledgementProgress,
                                                          listeningIntent: listeningIntent, listeningWeight: listeningWeight,
-                                                         listeningEmotion: listeningEmotion)
+                                                         listeningEmotion: listeningEmotion, listeningSourcePose: listeningSourcePose,
+                                                         listeningTransitionProgress: listeningTransitionProgress)
             let gazeAttention = max(attentionWeight, gazeLockWeight)
             let attendedGaze = CGSize(width: gazeOffset.width * (1 - gazeAttention),
                                       height: gazeOffset.height * (1 - gazeAttention))
@@ -61,7 +70,7 @@ struct YangpacaEyesView: View, Animatable {
                     OSOFinalEyesStage(
                         configuration: configuration,
                         transitionProgress: progress,
-                        blinkProgresses: [effectiveBlink, effectiveBlink],
+                        blinkProgresses: [max(effectiveBlink, winkProgress), effectiveBlink],
                         blinkPresentationPhase: blinkPresentationPhase,
                         gazeOffset: attendedGaze,
                         renderScale: stageScale
@@ -81,7 +90,7 @@ struct YangpacaEyesView: View, Animatable {
                     .scaleEffect(stageScale)
                     .opacity(pose.closed)
 
-                OSOStageBlinkCoverView(progress: effectiveBlink, phase: blinkPresentationPhase)
+                OSOStageBlinkCoverView(progress: effectiveBlink, phase: blinkPresentationPhase, winkProgress: winkProgress)
                     .frame(width: Layout.finalStageSize.width, height: Layout.finalStageSize.height)
                     .scaleEffect(stageScale)
 
@@ -116,7 +125,10 @@ struct OSOAnimatedEyesView: View {
             gazeLockWeight: presentationController.gazeLockWeight,
             listeningIntent: presentationController.listeningIntent,
             listeningEmotion: presentationController.listeningEmotion,
+            listeningSourcePose: presentationController.listeningSourcePose,
+            listeningTransitionProgress: presentationController.listeningTransitionProgress,
             listeningWeight: presentationController.listeningReactionWeight,
+            winkProgress: presentationController.winkProgress,
             transitionProgress: presentationController.transitionProgress,
             blinkProgress: max(presentationController.blinkProgress, presentationController.socialBlinkProgress),
             blinkPresentationPhase: presentationController.blinkPresentationPhase,
@@ -986,13 +998,14 @@ private struct OSOEyeApertureMask: View {
 private struct OSOStageBlinkCoverView: View {
     let progress: CGFloat
     let phase: OSOBlinkPresentationPhase
+    var winkProgress: CGFloat = 0
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             ForEach(OSOFinalEyesStage.Layout.placements.indices, id: \.self) { index in
                 let placement = OSOFinalEyesStage.Layout.placements[index]
                 let size = OSOFinalEyesStage.Layout.finalScleraSize
-                OSOBlinkOverlay(eye: placement.eye, progress: progress, phase: phase)
+                OSOBlinkOverlay(eye: placement.eye, progress: index == 0 ? max(progress, winkProgress) : progress, phase: phase)
                     .frame(width: size.width, height: size.height)
                     // A rectangular cover also hides the aperture's antialiased
                     // outer edge. Re-masking to the sclera exposed a white rim.

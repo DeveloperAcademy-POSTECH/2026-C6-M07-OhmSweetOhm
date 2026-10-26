@@ -52,11 +52,17 @@ nonisolated enum OSOVoiceLevel {
     // Restore audible headroom; the per-buffer peak ceiling remains authoritative.
     static let referenceRMS = 0.4
     static let peakLimit = 0.9
+    static let outputBoostDB = 20.0
 
-    static func gain(rms: Double, peak: Double, correctionDB: Double) -> Double {
-        guard rms.isFinite, peak.isFinite, correctionDB.isFinite, rms > 0, peak > 0 else { return 0 }
+    static func requestedGain(rms: Double, correctionDB: Double, boostDB: Double = outputBoostDB) -> Double {
+        guard rms.isFinite, correctionDB.isFinite, boostDB.isFinite, rms > 0 else { return 0 }
         let correction = min(max(correctionDB, -24), 24)
-        return min(referenceRMS / rms * pow(10, correction / 20), peakLimit / peak)
+        return referenceRMS / rms * pow(10, (correction + boostDB) / 20)
+    }
+
+    static func gain(rms: Double, peak: Double, correctionDB: Double, boostDB: Double = outputBoostDB) -> Double {
+        guard peak.isFinite, peak > 0 else { return 0 }
+        return min(requestedGain(rms: rms, correctionDB: correctionDB, boostDB: boostDB), peakLimit / peak)
     }
 
     static func correctedDB(current: Double, measuredDBA: Double) -> Double {

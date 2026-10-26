@@ -16,10 +16,10 @@ import CoreGraphics
         self.onTranscriptChanged = onTranscriptChanged
         self.onVoiceActivity = onVoiceActivity
     }
-    func utter(_ text: String, id: UInt64) {
+    func utter(_ text: String, id: UInt64, isFinal: Bool = true) {
         utteranceID = id
         onTranscriptChanged?(text, id)
-        onUtterance?(text, true, id)
+        onUtterance?(text, isFinal, id)
     }
     func stop() { onUtterance = nil; onTranscriptChanged = nil; onVoiceActivity = nil }
 }
@@ -84,6 +84,31 @@ import CoreGraphics
         try await Task.sleep(for: .milliseconds(80))
         assert(expressions.last == .surprised)
         interaction.stop()
-        print("PASS: production coordinator routes speech-only emotions/greetings, ignores open-hand gestures, permits forceful fist-only Angry, and preserves speech across camera resets")
+
+        // Wink is a silent local gesture, deduplicated across partial/final speech.
+        assert(OSOSpeechPhrasePolicy.isWinkRequest("윙크!"))
+        assert(OSOSpeechPhrasePolicy.isWinkRequest("윙크 해 줘"))
+        assert(!OSOSpeechPhrasePolicy.isWinkRequest("윙크하지 마"))
+        assert(!OSOSpeechPhrasePolicy.isWinkRequest("친구가 윙크했어"))
+        let eyes = OSOEmotionPresentationController()
+        eyes.start()
+        eyes.setSpeechActive(true)
+        var winks = 0
+        let beforeWink = prompts
+        await interaction.start(onGreeting: {}, onWink: { winks += 1; eyes.presentWink() })
+        interaction.speech.utter("윙크", id: 10, isFinal: false)
+        interaction.speech.utter("윙크", id: 10)
+        try await Task.sleep(for: .milliseconds(60))
+        assert(winks == 1 && prompts == beforeWink && eyes.winkProgress == 1)
+        assert(eyes.soundCueID == 0 && eyes.speechIsActive)
+        try await Task.sleep(for: .milliseconds(400))
+        assert(eyes.winkProgress == 0)
+        interaction.speech.utter("윙크 해 줘", id: 11)
+        try await Task.sleep(for: .milliseconds(60))
+        assert(winks == 2 && eyes.winkProgress == 1)
+        interaction.stop(); eyes.stop()
+        try await Task.sleep(for: .milliseconds(450))
+        assert(eyes.winkProgress == 0 && prompts == beforeWink)
+        print("PASS: speech-only routing, local silent wink with partial/final deduplication and lifecycle cancellation, fist protection, and camera resets")
     }
 }

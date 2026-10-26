@@ -28,9 +28,12 @@ nonisolated struct OSOEyePose: Equatable {
     /// One rendering contract for all iris-attached highlights and eyelids.
     func renderConfiguration(attention: CGFloat = 0, acknowledgement: CGFloat = 0,
                              listeningIntent: OSOListeningIntent? = nil, listeningWeight: CGFloat = 0,
-                             listeningEmotion: OSOEmotion? = nil) -> OSOEyeConfiguration {
+                             listeningEmotion: OSOEmotion? = nil, listeningSourcePose: OSOEyePose? = nil,
+                             listeningTransitionProgress: CGFloat = 1) -> OSOEyeConfiguration {
         if let listeningEmotion {
-            return interpolated(to: OSOEyePose(emotion: listeningEmotion),
+            let target = OSOEyePose(emotion: listeningEmotion)
+            let listeningPose = listeningSourcePose?.interpolated(to: target, progress: listeningTransitionProgress) ?? target
+            return interpolated(to: listeningPose,
                                 progress: min(max(listeningWeight, 0), 1))
                 .renderConfiguration(attention: attention, acknowledgement: acknowledgement)
         }

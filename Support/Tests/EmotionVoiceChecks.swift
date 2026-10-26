@@ -4,13 +4,17 @@ import Foundation
 @main
 struct EmotionVoiceChecks {
     static func main() throws {
-        precondition(abs(OSOVoiceLevel.gain(rms: 0.05, peak: 0.08, correctionDB: 0) - 8) < 0.0001)
+        precondition(abs(OSOVoiceLevel.gain(rms: 0.05, peak: 0.08, correctionDB: 0, boostDB: 0) - 8) < 0.0001)
         precondition(OSOVoiceLevel.correctedDB(current: 0, measuredDBA: 72.5) == -10)
         precondition(OSOVoiceLevel.correctedDB(current: -10, measuredDBA: 57.5) == -5)
         precondition(OSOVoiceLevel.correctedDB(current: 0, measuredDBA: 20) == 24)
         precondition(OSOVoiceLevel.gain(rms: 0, peak: 0, correctionDB: 0) == 0)
         precondition(OSOVoiceLevel.gain(rms: 0.1, peak: 0.5, correctionDB: .nan) == 0)
         precondition(OSOVoiceLevel.gain(rms: 0.1, peak: 0.5, correctionDB: 24) * 0.5 <= 0.900001)
+        // Low-level signals with enough headroom receive exactly +20 dB.
+        let quietGain = OSOVoiceLevel.gain(rms: 0.05, peak: 0.08, correctionDB: -24, boostDB: 0)
+        let boostedQuietGain = OSOVoiceLevel.gain(rms: 0.05, peak: 0.08, correctionDB: -24)
+        precondition(abs(20 * log10(boostedQuietGain / quietGain) - 20) < 0.000001)
         let root = URL(fileURLWithPath: CommandLine.arguments.dropFirst().first ?? FileManager.default.currentDirectoryPath)
         let directory = root.appendingPathComponent("OhmSweetOhm/Resources/Audio")
         var resources = Set<String>()
@@ -48,9 +52,6 @@ struct EmotionVoiceChecks {
                     if i > 0 { maxStep = max(maxStep, abs(x - samples[i - 1])) }
                 }
                 let rms = sqrt(energy / Double(count))
-                let playbackGain = OSOEmotionVoiceCue.playbackGain(peak: peak)
-                precondition(peak * playbackGain <= 0.90001, "Boosted playback must retain peak headroom")
-                precondition(rms * Double(playbackGain) >= 0.12, "Landscape voices must be audible at the new default level")
                 precondition(peak <= 0.30 && peak > 0.08, "Soft peaks, without shouting or silent assets")
                 precondition(rms > 0.05 && rms <= 0.095, "Quiet conversational level")
                 precondition(abs(mean / Double(count)) < 0.001, "No DC offset")
@@ -65,15 +66,22 @@ struct EmotionVoiceChecks {
                 }
                 let fadedRMS = sqrt(faded.reduce(0) { $0 + $1 * $1 } / Double(count))
                 let fadedPeak = faded.map { abs($0) }.max()!
-                let normalizedGain = OSOVoiceLevel.gain(rms: fadedRMS, peak: fadedPeak, correctionDB: 0)
+                let normalizedGain = OSOVoiceLevel.gain(rms: fadedRMS, peak: fadedPeak, correctionDB: 0, boostDB: 0)
                 let outputRMS = fadedRMS * normalizedGain
                 precondition(outputRMS >= 0.35 && outputRMS <= OSOVoiceLevel.referenceRMS + 0.00001,
                              "Every cue must retain audible output instead of regressing to RMS 0.1")
                 precondition(20 * log10(outputRMS / 0.1) >= 10.8,
                              "All voices must gain at least 10.8 dB over the accidentally quiet reference")
                 precondition(fadedPeak * normalizedGain <= OSOVoiceLevel.peakLimit)
-                let reduced = OSOVoiceLevel.gain(rms: fadedRMS, peak: fadedPeak, correctionDB: -6)
+                let reduced = OSOVoiceLevel.gain(rms: fadedRMS, peak: fadedPeak, correctionDB: -6, boostDB: 0)
                 precondition(abs(fadedRMS * reduced - OSOVoiceLevel.referenceRMS * pow(10, -6.0 / 20)) < 0.00001)
+                let boostedGain = OSOVoiceLevel.gain(rms: fadedRMS, peak: fadedPeak, correctionDB: 0)
+                let requestedGain = OSOVoiceLevel.requestedGain(rms: fadedRMS, correctionDB: 0)
+                precondition(abs(requestedGain / (OSOVoiceLevel.referenceRMS / fadedRMS) - 10) < 0.000001)
+                precondition(boostedGain >= normalizedGain)
+                precondition(abs(fadedPeak * boostedGain - OSOVoiceLevel.peakLimit) < 0.000001)
+                let actualBoostDB = 20 * log10(boostedGain / normalizedGain)
+                print("boost request +20 dB; actual \(String(format: "%.2f", actualBoostDB)) dB (peak limited)")
                 print("\(cue.resource): \(String(format: "%.2f", duration))s, peak \(String(format: "%.2f", peak)), RMS \(String(format: "%.3f", rms))")
             }
         }

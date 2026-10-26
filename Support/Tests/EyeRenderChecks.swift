@@ -23,11 +23,26 @@ struct EyeRenderChecks {
             assert(abs(delta - expectedMovement) < 2,
                    "Heart highlights must move with the iris rather than remain on the canvas")
         }
-        print("PASS: production raster has no full-blink rim, and both heart highlights track iris gaze")
+        let open = render(.idle)
+        let wink = render(.idle, wink: 1)
+        var light = [Double](repeating: 0, count: 4)
+        for y in 0 ..< open.pixelsHigh {
+            for x in 0 ..< open.pixelsWide {
+                let eye = x < open.pixelsWide / 2 ? 0 : 1
+                for (index, image) in [open, wink].enumerated() {
+                    let color = image.colorAt(x: x, y: y)!.usingColorSpace(.deviceRGB)!
+                    light[index * 2 + eye] += color.redComponent + color.greenComponent + color.blueComponent
+                }
+            }
+        }
+        assert(light[2] < light[0] * 0.3, "A wink must visibly close the first eye")
+        assert(abs(light[3] - light[1]) < 1, "A wink must leave the other eye open")
+        print("PASS: no full-blink rim, iris-attached highlights, and wink closes exactly one rendered eye")
     }
 
-    @MainActor static func render(_ emotion: OSOEmotion, blink: CGFloat = 0, gaze: CGSize = .zero) -> NSBitmapImageRep {
-        let content = YangpacaEyesView(emotion: emotion, blinkProgress: blink, gazeOffset: gaze)
+    @MainActor static func render(_ emotion: OSOEmotion, blink: CGFloat = 0, gaze: CGSize = .zero,
+                                  wink: CGFloat = 0) -> NSBitmapImageRep {
+        let content = YangpacaEyesView(emotion: emotion, winkProgress: wink, blinkProgress: blink, gazeOffset: gaze)
             .frame(width: 874, height: 402).background(.black)
         let renderer = ImageRenderer(content: content)
         renderer.scale = 1

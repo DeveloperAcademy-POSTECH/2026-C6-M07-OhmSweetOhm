@@ -43,15 +43,20 @@ signed 16-bit, with RMS 0.09 for positive and 0.075 for other expressions and
 source peaks below 0.29. At playback, 25-ms edge fades are applied, then all
 22 takes are normalized to the same digital RMS target of 0.4 (about -8 dBFS), subject to the peak ceiling.
 A single linear gain is limited so the entire buffer stays below peak 0.9;
-there is no hard clipping, soft saturation or former 5× boost. Per-emotion and
+there is no hard clipping or soft saturation. Per-emotion and
 repeat-volume attenuation is superseded by this common reference level.
 Normalization changes amplitude, not pitch, duration or acting.
 
-The prior 0.1 RMS runtime reference was an unintended 8.6–12.4 dB reduction
-relative to the earlier 5× playback. The current assets produce RMS 0.352–0.400
-with the revised target, a 10.9–12.0 dB increase over that quiet reference.
-This is a digital signal comparison, not a physical dBA measurement. Old calibration
-profiles use a different reference and are ignored (storage version 2).
+The output now requests an additional +20 dB (10× amplitude) after the 0.4
+RMS reference and calibration correction. The same linear peak ceiling still
+limits the applied gain: current assets already approach that ceiling, so this
+is **not** a claim of 20 dB more digital output or acoustic SPL. Playback status
+reports the actual digital increase relative to the previous, unboosted gain at
+the same calibration correction. Tests measure this for every take. Reaching a
+further 20 dB acoustically requires checking device volume/output and measuring
+on the device; changing only this gain cannot achieve it without clipping.
+Calibration storage is version 3 so old measurements cannot silently cancel
+the new boost or be presented as verified under the changed reference.
 The settings view shows the actual route, system volume, post-gain RMS and peak.
 Playback repairs an unexpected built-in receiver route to the loudspeaker while
 preserving selected external routes, and explicitly sets player/mixer volume to 1.

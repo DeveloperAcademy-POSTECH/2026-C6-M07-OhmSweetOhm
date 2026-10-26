@@ -885,6 +885,57 @@ receipt blinks, and repeat the same emotion. Confirm recognition text continues
 updating during silent eye cues. Physical latency and recognition continuity
 still require that device check; these scripted tests cannot measure them.
 
+## Continuous story emotion handoff (2026-10-26)
+
+The production listening path can react to a completed clause while transcription
+continues. Short explicit feeling clauses at the end of a longer story now share
+the local fast path, including `너무 창피했어` and `지금은 괜찮아졌어` after
+`친구들이 잘했다고 해줘서`. Questions, quoted speech, negated feelings and
+standalone third-person feelings remain outside that narrow rule. Gemini still
+receives the complete candidate for context and checks the reaction; a matching
+confirmation does not replay the local expression.
+
+Comma boundaries (including full-width commas without a following space), polite
+`요` endings and `좀` are supported, so `너무 창피했어요` and `지금은 좀
+괜찮아졌어요` do not need the network for their first reaction. A comma following
+a subject alone does not split away that subject; `친구가, 행복해요` stays outside
+the fast path. Polite topic particles such as `친구는요` are not predicate boundaries.
+
+When the entry greeting or another direct expression occupies the eyes, the latest
+eligible listening reaction waits until the eyes are available. Local decisions
+have the same eight-second bounded eligibility window as inference. Raw transcript
+updates cancel a queued reaction on corrections, missing evidence, questions,
+quotations or a contradictory continuation; neutral decisions, a new direct action
+and stop also cancel it. Only the latest queued feeling can appear, without requiring
+another transcript or an AI confirmation. `checkNaturalFeelingVariants`,
+`checkFeelingDuringGreeting` and `checkPendingPresentation` exercise these paths
+with offline inference and the actual presentation controller.
+
+Continuation markers such as `근데` and `지금은` invalidate obsolete inference but
+preserve already displayed empathy. A new candidate must extend beyond the newest
+marker, so an old stable prefix cannot be submitted again while the continuation
+is incomplete. `latestSegment` focuses on the words after that boundary while
+`utterance` retains the full story. Explicit corrections and recognition rewrites
+still invalidate unsupported visible reactions.
+
+A visible listening expression stays through ongoing speech or pending inference,
+bounded by eight seconds from its presentation. Clear neutral decisions and speech
+ending allow it to fade; a different emotion replaces it without a neutral gap,
+using a 200-ms pose morph (immediate with Reduce Motion). Story responses are no
+longer discarded solely for taking three seconds: they must still satisfy the
+request deadline, current revision, verbatim evidence and latest-story relevance.
+The latest clause waiting behind another inference uses that same bounded window,
+so three seconds of queueing cannot silently prevent its submission.
+
+`StreamingListeningChecks` replays the presentation story with continuous voice
+activity and production 0.6-second request spacing: concern appears locally,
+survives the following setup, and changes to relief before either AI confirmation.
+It checks no duplicate old-clause request, no vocal cue, current results after
+3.1 seconds, expired-result rejection and correction cancellation.
+`StoryListeningChecks` checks the direct concern-to-happy pose interpolation.
+These are offline checks; microphone transcription quality, physical animation
+and live Gemini timing still need iPhone verification. No live API probe is used.
+
 ## Forceful fist reaction sensitivity
 
 Angry's local camera rule now requires a closed fist moving at least 24% of the

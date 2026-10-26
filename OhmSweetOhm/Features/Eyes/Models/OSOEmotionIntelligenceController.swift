@@ -302,14 +302,20 @@ final class OSOEmotionIntelligenceController: ObservableObject {
         guard usesListeningReactions, onEmotion != nil else { return false }
         let changedMeaning = listeningFlow.observe(text, id: utteranceID, at: time)
         if changedMeaning {
-            invalidateSpeech(reason: "판단 근거 수정 / 이야기 전환 · 이전 반응 취소")
+            invalidateSpeech(reason: listeningFlow.invalidatesPresentedReaction
+                ? "판단 근거 수정 · 이전 판단/표시 취소"
+                : "이야기 전환 · 이전 추론 취소 / 표시 반응 유지")
             storyConversation.invalidateSummary()
-            lastStorySubmission = nil
+            // Retain the submitted prefix across a continuation, both to avoid
+            // sending it again and to identify only the newly added clause.
+            if listeningFlow.invalidatesPresentedReaction { lastStorySubmission = nil }
         }
         let final = recentSpeech.map { $0.id == utteranceID && $0.text == text && $0.isFinal } ?? false
         recentSpeech = Speech(text: String(text.suffix(800)), time: time, id: utteranceID, isFinal: final)
         heardUtterance = String(text.suffix(800))
-        return changedMeaning
+        // A continuation cancels obsolete inference, not the visible empathy.
+        // Corrections/recognition rewrites still remove an unsupported expression.
+        return changedMeaning && listeningFlow.invalidatesPresentedReaction
     }
 
     private func receiveStorySpeech(_ text: String, at time: TimeInterval, isFinal: Bool, id: UInt64) {
@@ -358,25 +364,31 @@ final class OSOEmotionIntelligenceController: ObservableObject {
     }
 
     private func submitStoryCandidate(at time: TimeInterval) {
-        guard let latest = recentSpeech, time - latest.time <= 3,
+        // A current clause waiting behind another request uses the same bounded
+        // window as inference; queueing must not silently erase it after 3s.
+        guard let latest = recentSpeech, time - latest.time <= gate.lifetime,
               immediateSpeechID != latest.id else { return }
         let text: String
         if latest.isFinal {
-            guard OSOSpeechPhrasePolicy.canCommit(latest.text) else { return }
+            guard OSOSpeechPhrasePolicy.canCommit(latest.text),
+                  listeningFlow.containsCurrentMeaning(latest.text) else { return }
             text = latest.text
         } else {
             guard let candidate = listeningFlow.stableCandidate(at: time) else { return }
             text = candidate
         }
         if immediateFeeling?.id != latest.id || immediateFeeling?.text != text,
-           let emotion = OSOImmediateFeelingRule.emotion(in: text) {
+           let feeling = OSOImmediateFeelingRule.feeling(in: text) {
+            let emotion = feeling.emotion
             immediateFeeling = (latest.id, text, emotion)
             let intent: OSOListeningIntent = emotion == .happy || emotion == .expectation
                 ? .celebrate : emotion == .surprised ? .surprise : .concern
             var decision = OSOListeningDecision(scope: .story, intent: intent, intensity: 1,
                 confidence: 0.95, petEmotion: emotion.modelName, summary: "",
-                evidence: text)
-            decision.validUntil = time + 2
+                evidence: feeling.evidence)
+            // A short direct animation (e.g. the entry greeting) may temporarily
+            // occupy the eyes. Keep this grounded reaction eligible for handoff.
+            decision.validUntil = time + OSOEmotionTiming.decisionLifetime
             decision.timing = OSOListeningFeedbackTiming(requestID: 0, recognizedAt: latest.time,
                 startedAt: time, receivedAt: time)
             onListeningReaction?(decision)
@@ -403,12 +415,8 @@ final class OSOEmotionIntelligenceController: ObservableObject {
         }
         // Keep the complete recognized prefix for grounding/corrections, but
         // identify newly added words separately from earlier emotional events.
-        let latestSegment: String
-        if let last = lastStorySubmission, last.id == latest.id, text.hasPrefix(last.text) {
-            latestSegment = String(text.dropFirst(last.text.count)).trimmingCharacters(in: .whitespacesAndNewlines)
-        } else {
-            latestSegment = text
-        }
+        let previous = lastStorySubmission.flatMap { $0.id == latest.id ? $0.text : nil }
+        let latestSegment = listeningFlow.latestSegment(in: text, after: previous)
         listeningFlow.anchorSubmitted(text)
         lastStorySubmission = (latest.id, text, time)
         submit(at: time, source: latest.isFinal ? "발화 확정" : "안정된 의미 구간",
@@ -861,8 +869,7 @@ final class OSOEmotionIntelligenceController: ObservableObject {
             // clear meaning, verbatim grounded evidence, and a recent opportunity.
             let evidence = decision.evidence.trimmingCharacters(in: .whitespacesAndNewlines)
             let grounded = !evidence.isEmpty && request.speechText?.contains(evidence) == true
-            guard time - request.createdAt <= 3, decision.meaning == .clear,
-                  grounded else {
+            guard decision.meaning == .clear, grounded else {
                 finishTrace(request, "무언 반응 보류 · 의미 / 근거 / 반응 시점 불충분")
                 return
             }
@@ -887,7 +894,10 @@ final class OSOEmotionIntelligenceController: ObservableObject {
             status = "일상 표정 · \(decision.storyEmotion?.modelName ?? "idle") · 확신 \(Int(decision.confidence * 100))%"
             finishTrace(request, "무언 경청 판단: \(decision.intent.rawValue)")
             var currentDecision = decision
-            currentDecision.validUntil = request.createdAt + 3
+            // The revision gate and relevance checks above decide whether a
+            // slower result still describes the current story. Keep its original
+            // bounded request deadline instead of silently dropping it at 3s.
+            currentDecision.validUntil = request.ticket.deadline
             if let immediateFeeling, immediateFeeling.id == request.speechID,
                immediateFeeling.text == request.speechText,
                immediateFeeling.emotion == decision.storyEmotion {

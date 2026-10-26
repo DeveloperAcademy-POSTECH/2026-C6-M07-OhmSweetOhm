@@ -10,6 +10,12 @@ struct OSOEmotionControlView: View {
     @State private var showsAIDiagnostics = false
     @State private var showsTranscript = false
     @State private var showsSoundSettings = false
+    @State private var showsDevicePicker = false
+#if DEBUG
+    @State private var lastCarrotAt: Date?
+    @State private var carrotReadCount = 0
+    @State private var showsCarrotNotice = false
+#endif
     @StateObject private var handTrackingController = OSOHandTrackingController()
     @StateObject private var greetingInteractionController = OSOGreetingInteractionController()
     @StateObject private var deviceMotionController = OSODeviceMotionController()
@@ -130,7 +136,12 @@ struct OSOEmotionControlView: View {
         .accessibilityIdentifier("production-eye-landscape-screen")
         .task {
             UIApplication.shared.isIdleTimerDisabled = true
-            prepareLandscapeAudio()
+            do { try OSOLandscapeAudioSession.prepare() }
+            catch {
+#if DEBUG
+                print("가로 화면 오디오 세션 준비 실패: \(error)")
+#endif
+            }
             presentationController.presentEmotion(.greeting)
         }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { _ in
@@ -158,6 +169,7 @@ struct OSOEmotionControlView: View {
                 await greeting.start(
                     onGreeting: { presentationController.presentImmediateEmotion(.greeting) },
                     onAngry: { presentationController.presentImmediateEmotion(.angry) },
+                    onWink: { presentationController.presentWink() },
                     onEmotion: { presentationController.presentEmotion($0) },
                     onAcknowledgement: { presentationController.acknowledgeEmotion($0) },
                     onVoiceActivity: { presentationController.setSpeechActive($0) },

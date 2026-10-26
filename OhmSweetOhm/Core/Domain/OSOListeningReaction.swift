@@ -89,25 +89,48 @@ nonisolated struct OSOListeningDecision: Codable, Sendable {
     }
 }
 
-/// A deliberately narrow fast path for explicit first-person feeling phrases.
-/// Full stories, questions, quotations and negations remain model decisions.
+/// A narrow fast path for the latest explicit feeling clause. Earlier events
+/// remain context for the model; they must not hide a short, current feeling.
 nonisolated enum OSOImmediateFeelingRule {
+    struct Feeling {
+        let emotion: OSOEmotion
+        let evidence: String
+    }
+
     static func emotion(in text: String) -> OSOEmotion? {
-        guard text.count <= 64, !text.contains(where: { "?？\"'“”‘’".contains($0) }) else { return nil }
-        let compact = text.filter { !$0.isWhitespace && !".!。！…".contains($0) }
-        let pattern = #"^(?:나|나는|난|지금|오늘|진짜|정말|너무|아주|조금)*(행복해|행복했어|기뻐|기뻤어|화나|화났어|속상해|속상했어|서운해|걱정돼|놀랐어|궁금해|기대돼|설레)$"#
+        feeling(in: text)?.emotion
+    }
+
+    static func feeling(in text: String) -> Feeling? {
+        guard text.count <= 800, !text.contains(where: { "?？\"'“”‘’".contains($0) }) else { return nil }
+        // Split only after a completed predicate or an explicit received-help
+        // clause, not arbitrary words: "친구가 행복해" must never become "행복해".
+        let boundaries = #"(?:\S+(?:어|아|워|뻐|퍼|해|돼|다|네|야|죠|거든)(?:요)?|\S*해줘서)(?:[.!。！…,，]+|(?=\s|$))|[.!。！…]+"#
+        guard let boundary = try? NSRegularExpression(pattern: boundaries) else { return nil }
+        var start = text.startIndex
+        for match in boundary.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+            guard let range = Range(match.range, in: text),
+                  !text[range.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+            start = range.upperBound
+        }
+        let clause = String(text[start...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard clause.count <= 64 else { return nil }
+        let compact = clause.filter { !$0.isWhitespace && !".!。！…,，".contains($0) }
+        let pattern = #"^(?:나|나는|난|지금은|지금|이제는|이제|오늘|진짜|정말|너무|아주|조금|좀)*(행복해|행복했어|기뻐|기뻤어|화나|화났어|속상해|속상했어|서운해|걱정돼|놀랐어|궁금해|기대돼|설레|창피해|창피했어|괜찮아졌어)(?:요)?$"#
         guard let expression = try? NSRegularExpression(pattern: pattern),
               let match = expression.firstMatch(in: compact, range: NSRange(compact.startIndex..., in: compact)),
               let range = Range(match.range(at: 1), in: compact) else { return nil }
+        let emotion: OSOEmotion
         switch String(compact[range]) {
-        case "행복해", "행복했어", "기뻐", "기뻤어": return .happy
-        case "화나", "화났어": return .angry
-        case "속상해", "속상했어", "서운해", "걱정돼": return .disappointed
-        case "놀랐어": return .surprised
-        case "궁금해": return .questioned
-        case "기대돼", "설레": return .expectation
+        case "행복해", "행복했어", "기뻐", "기뻤어", "괜찮아졌어": emotion = .happy
+        case "화나", "화났어": emotion = .angry
+        case "속상해", "속상했어", "서운해", "걱정돼", "창피해", "창피했어": emotion = .disappointed
+        case "놀랐어": emotion = .surprised
+        case "궁금해": emotion = .questioned
+        case "기대돼", "설레": emotion = .expectation
         default: return nil
         }
+        return Feeling(emotion: emotion, evidence: clause)
     }
 }
 
