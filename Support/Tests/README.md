@@ -1,10 +1,222 @@
 # Emotion interpretation checks
 
+## Everyday story listening
+
+The production coordinator requests structured decisions at stable meaning points
+during speech and at completed phrases: `scope` (story/petInteraction/uncertain), `intent`
+(listen/celebrate/concern/surprise/defer), `intensity`, `confidence`, `petEmotion`,
+`meaning` (clear/unfinished/uncertain), a verbatim `evidence` quote (at most 120
+characters), and a bounded factual session summary. It uses the existing Gemini configuration,
+serial worker, 0.6-second listening throttle (1.5 seconds for legacy emotion requests), eight-second deadline and cancellation gate;
+it does not issue a second empathy request alongside emotion inference. Output
+is bounded to 256 tokens; `summary` is constrained to an empty string so each
+expression does not wait for a generated recap. Finalized recent turns retain context. The legacy emotion-only interface remains covered for
+isolated existing checks. No live Gemini request was made for this implementation.
+
+Speech drives expressions independently of camera gestures. Finalized direct
+speech can select a full emotion; everyday stories use the existing full happy/angry/surprised/questioned/disappointed/expectation
+eye configurations, silently during speech.
+Wave and abrupt open-hand movement do not select expressions. A confirmed forceful
+fist swing/thrust is the sole hand-only exception and immediately requests Angry.
+Hand tracking still supplies gaze positions. Camera resets do not revoke speech
+interpretation. New voice activity and
+ordinary added words preserve a compatible weak expression and in-flight story
+judgment. Rewriting the anchored prefix, explicit correction/contrast markers,
+a new stable clause/situation, deadline expiry, explicit reactions and session
+changes invalidate outdated judgments. Tail revisions outside the anchor do not.
+Incomplete meaning, ungrounded evidence and low-confidence decisions retain neutral
+listening; a narrow local rule recognizes only whole explicit feeling phrases such as
+“정말 행복해” and “나 지금 너무 화나”. Questions, negations, quotations and
+third-person phrases do not match. It never classifies a full story by keywords.
+After 250 ms of stable text, the existing full eye pose can appear before the
+network reply. AI still verifies context; matching confirmation does not replay
+the local cue, while a different valid decision can replace it. Explicit corrections
+revoke the provisional reaction. Timings label this path “로컬”.
+
+The input also includes `latestSegment`, the newly added words since the previous
+judgment in the same utterance. Full `utterance` remains available for grounding,
+negation and references. The prompt prioritizes the newest meaningful clause and
+explicit positive feelings (joy, enjoyment, relief and anticipation), rather than
+replaying an earlier negative event. Short predicate-complete phrases such as
+“기뻐”, “너무 좋았어”, and “정말 행복했어” are eligible for AI interpretation;
+local extraction does not assign their emotional meaning.
+
+A changed story emotion can replace a prior reaction immediately, including
+angry → disappointed when both use the concern intent. The three-second interval
+applies only to repeated identical emotions. `petEmotion` selects the visible story
+emotion; `intent` remains internal interpretation metadata. Anger at mistreatment
+is empathetic indignation about the event, not anger at the user. Earlier idle-only
+story decisions retain intent-based fallbacks for compatibility.
+AI diagnostics show presentation/deferral status; the transcript sheet shows the
+latest segment separately from the recognized source. The transcript and diagnostics
+also show request IDs and local durations from the recognized text snapshot to
+inference start, response receipt and expression animation start. These are not
+microphone-to-photon measurements and include network/throttle time in inference.
+Timing metadata is excluded from model JSON. These are in-memory views.
+
+The local meaning tracker timestamps an unchanged character prefix (120-ms initial
+stability setting), excludes unfinished words and extracts candidate clause endings.
+A 50-ms loop checks for new candidates, not for periodic expressions. It does not
+wait for the entire transcript to stop changing. Predicate endings are opportunity
+cues only; the model must separately judge semantic completeness and quote relevant
+recognized words. An unchanged prefix can still be incorrectly recognized.
+
+One in-flight inference finishes without cancellation from ordinary added words.
+Only the latest stable clause waits behind it; intermediate queued clauses are
+replaced. A grounded same-utterance response can be displayed while a compatible
+newer candidate waits. Prefix rewrites, a different utterance, corrections, quoted
+changes, negation and recognized conflicting feeling cues veto an older result.
+The veto never assigns a new emotion; the model interprets the latest candidate.
+Explicit corrections still cancel obsolete work immediately. This conservative
+text heuristic is not a complete detector of implicit semantic reversals. The minimum listening interval is 0.6 seconds.
+A story result older than three seconds is not expressed, even if it returns
+inside the eight-second transport/decision budget.
+The local presentation deadline also applies after waiting for a nod/blink.
+
+Local nods use stable transcript boundaries and brief speech pauses. Elapsed
+speaking time alone no longer triggers a nod. Opportunities expire within 0.8 seconds;
+there is no repeating idle/waiting nod timer. Successful nods are at least three
+seconds apart and move the entire eye stage down six points and back over 440 ms.
+A current grounded expression publishes immediately without an artificial 650-ms
+wait behind a nod/blink. The already-running blink or nod finishes independently;
+no closing eyelid is abruptly reset. Animation-start telemetry does not establish
+the moment photons visibly show the new eyes behind an existing blink.
+
+
+Listening begins with the existing 160-ms attention transition and persists
+through short pauses (1.6-second release) and pending inference. Story expressions leave `displayedEmotion`/sound events/physical commands
+unchanged. Story expression weight reaches 1 so the rendered eyes match the existing emotion
+poses (including hearts and angry lids). They hold for 1.2 seconds during speech; during a pause they hold for 1–1.6 seconds. They return to listening.
+Ordinary speech resumption preserves the response; a meaning correction cancels it. Reduce Motion disables positional nods and autonomous
+gaze while retaining static attention and expression changes.
+
+Story memory stays in RAM for the current screen session: up to eight finalized
+turns (800 characters each), a summary of at most 480 characters and a ten-minute
+inactivity limit. Same-turn revisions replace the old turn; explicit corrections
+clear the older summary before inference. Only a current, sufficiently confident
+AI answer grounded in a finalized phrase can update it. Provisional interpretations
+do not replace the session summary until the exact phrase is finalized. A matching
+final confirmation commits the cached recap without a duplicate model call. The latest text and corrections take precedence in the
+prompt. Stop/portrait/session restart clears it. The summary is AI-generated;
+these bounds and tests do not establish its factual or emotional accuracy.
+
+Run all offline listening and existing interaction regressions:
+
+```sh
+python3 Support/Tests/run_listening_checks.py
+```
+
+The runner includes the domain/scheduler sources needed by the standalone
+Swift commands below. `StreamingListeningChecks` covers continuous transcript
+extensions without silence, prefix stability, evidence/meaning checks, in-speech
+weak expressions, compatible resumption, correction, direct-interaction deferral
+and stale-response/deferred-cue rejection. `StoryListeningChecks` covers opportunities/cooldowns,
+partial and uncertain deferral, corrected memory beyond 30 seconds, stale-result
+rejection, silent rendering, interruption and separation from direct interactions.
+`GeminiEmotionChecks` uses URLProtocol stubs for both schemas and rejects invalid
+intents, out-of-range confidence, overlong summaries and emotion-only story output.
+Mocks test routing and lifecycle, not live interpretation quality.
+
+Design references: [Bavelas et al., listener responses and gaze](https://onlinelibrary.wiley.com/doi/abs/10.1111/j.1460-2466.2002.tb02562.x),
+[socio-cultural perception of robot backchannels](https://www.frontiersin.org/journals/robotics-and-ai/articles/10.3389/frobt.2023.988042/full),
+and [different robot listening behaviors](https://link.springer.com/article/10.1007/s12369-023-01008-x).
+The implementation uses transcript/pause proxies; it does not measure speaker gaze
+windows or prosody. Timing, expression strength and the 0.7 confidence threshold
+are initial product tuning values, not validated universal research thresholds.
+
+Device comparison checklist — not yet verified on iPhone:
+
+- [ ] Tell a 15–30-second story; check sustained attention and sparse, well-timed nods.
+- [ ] Pause after "오늘 발표했는데…"; there should be no premature emotional expression.
+- [ ] Continue with "중간에 말을 까먹었어", "너무 창피했어", then "친구들이 잘했다고 해줘서 괜찮아졌어".
+- [ ] Correct yourself mid-story; old concern/celebration must not appear afterward.
+- [ ] Continue the same story during empathy/inference; the compatible weak response should survive. Then negate or correct its basis; it should disappear.
+- [ ] Speak continuously without an 800-ms pause; a stable meaningful prefix should still be eligible for weak empathy.
+- [ ] Delay an AI result beyond three seconds; no outdated expression should appear.
+- [ ] Disable networking: local attention/nods should continue with no invented empathy.
+- [ ] Confirm story eye cues produce no voice/motor events, and direct hand/speech interactions still work.
+- [ ] Compare before/after listening impression, willingness to continue and reaction burden; record participant feedback rather than treating timing values as validated.
+
+## Living interactions
+
+Idle eyes now make a small glance after 4–8 seconds of quiet, with a short hold
+and a smooth return. A stationary hand may prompt a brief glance after 9–14
+seconds. Fresh hand motion wins over that glance. Listening, pending decisions,
+semantic reactions and Reduce Motion suppress autonomous gaze. The display loop
+also runs when camera permission is denied, without enabling hand tracking.
+
+After 45 seconds without engagement, ordinary blinks use slower close/open
+motion and longer intervals. Listening uses longer ordinary-blink intervals and
+flow-based silent nods (see Everyday story listening above). Pending speech decisions retain attention until
+completion/cancellation; a silent waiting cue does not pause speech recognition.
+These intervals are product tuning values, not measured biological constants.
+
+Vocalizations are suppressed during detected user speech, for 1.5 seconds after
+any successful vocalization, and for eight seconds after the same emotion.
+Repeats within 25 seconds use 72% of the normal gain. Successful playback still
+alternates the existing two recordings. Visual reactions continue when a sound
+is suppressed. The existing playback/tail recognition guard remains half duplex.
+
+The physical emotion command now fires when the closed-eye pose is committed,
+rather than when the decision is requested. A canceled unpublished decision
+therefore cannot start a motor reaction. Six v1 firmware emotion timelines match
+the remaining eye duration, including a final 455-ms neutral return. Actual BLE
+arrival, display refresh and servo travel are not measured synchronization.
+Ear idle gestures now interpolate instead of jumping, then return to neutral.
+Arms make small 3–7-degree shoulder changes along the existing Neutral/Drooped
+path, retaining calibration and automatic-motion gates. New emotion commands
+interrupt idle movement from its current pose. Firmware must be rebuilt and
+flashed to observe the motor changes; no device was flashed by these checks.
+
+Compile the conversational-eye command below with
+`OSOEmotionVoiceCue.swift` added and `LivingInteractionChecks.swift` replacing
+`ConversationEyeChecks.swift`. Run from the repository root. This checks idle
+gaze, input priority, vocal cooldown/intensity, all six eye/firmware timing pairs,
+blink profiles, waiting cues and cancellation before physical command dispatch.
+
+Host-only motor checks (no Arduino installation or hardware required):
+
+```sh
+clang++ -std=c++17 -ISupport/Tests/Firmware -IFirmware/CharacterMotion/include \
+  Support/Tests/Firmware/LivingMotionChecks.cpp \
+  Firmware/CharacterMotion/src/CharacterController.cpp \
+  Firmware/CharacterMotion/src/ear/EarController.cpp \
+  Firmware/CharacterMotion/src/ear/EarCalibration.cpp \
+  Firmware/CharacterMotion/src/ear/EarPose.cpp \
+  Firmware/CharacterMotion/src/ear/EarMotion.cpp \
+  Firmware/CharacterMotion/src/arm/ArmController.cpp \
+  Firmware/CharacterMotion/src/arm/ArmCalibration.cpp \
+  Firmware/CharacterMotion/src/arm/ArmPose.cpp \
+  Firmware/CharacterMotion/src/arm/ArmMotion.cpp \
+  Firmware/CharacterMotion/src/core/MotionEasing.cpp \
+  -o /tmp/oso-living-firmware-checks
+/tmp/oso-living-firmware-checks
+```
+
+This compiles the production motion controllers with a minimal host Arduino
+surface and captures servo angle commands instead of outputting PWM. It verifies
+smooth bounded idle changes, neutral returns, emotion interruption and completion.
+It does not validate the ESP32 toolchain, PWM, physical clearance or motor noise.
+
+Device comparison checklist — still requires an iPhone and the updated ESP32:
+
+- [ ] Leave the pet alone for 60 seconds; compare quiet pauses and sleepy blinks.
+- [ ] Hold a hand still for 20 seconds, then move/hide/reintroduce it in both landscape orientations.
+- [ ] Speak for 15 seconds and resume during an AI wait; confirm silent cues and uninterrupted transcript updates.
+- [ ] Repeat an emotion rapidly, after eight seconds, and after 25 seconds; compare silence, softer repeat and normal gain.
+- [ ] Compare eye, vocal, ear and arm onset/return for the six supported emotions.
+- [ ] Interrupt an idle gesture and an emotion with a new emotion; check smooth takeover and motor clearance.
+- [ ] Deny camera permission, enable Reduce Motion, rotate to portrait and background/foreground the app.
+- [ ] Compare the previous/current versions for perceived liveliness, responsiveness, repetition and distraction.
+
+## Existing emotion checks
+
 Run from the repository root on an Apple Silicon Mac with macOS 26 or later and Xcode. Scripted checks need neither a key nor network access:
 
 ```sh
 swiftc -module-cache-path /tmp/oso-swift-module-cache -target arm64-apple-macos26.0 \
   OhmSweetOhm/Core/Domain/OSOEmotion.swift \
+  OhmSweetOhm/Core/Domain/OSOListeningReaction.swift \
   OhmSweetOhm/Features/Eyes/Models/OSOEmotionDecisionGate.swift \
   OhmSweetOhm/Features/Eyes/Models/OSOEmotionConversation.swift \
   OhmSweetOhm/Features/Eyes/Models/OSOGeminiEmotionReasoner.swift \
@@ -56,6 +268,7 @@ must be checked on the intended device/project.
 ```sh
 swiftc -module-cache-path /tmp/oso-swift-module-cache -target arm64-apple-macos26.0 \
   OhmSweetOhm/Core/Domain/OSOEmotion.swift \
+  OhmSweetOhm/Core/Domain/OSOListeningReaction.swift \
   OhmSweetOhm/Features/Eyes/Models/OSOGeminiEmotionReasoner.swift \
   Support/Tests/GeminiEmotionChecks.swift -o /tmp/oso-gemini-checks
 /tmp/oso-gemini-checks
@@ -118,6 +331,7 @@ phone and ESP32; compilation and scripted-model checks do not verify them.
 swiftc \
   OhmSweetOhm/Features/Eyes/Models/OSOGazeMotion.swift \
   OhmSweetOhm/Features/Eyes/Models/OSOIdleBlinkScheduler.swift \
+  OhmSweetOhm/Features/Eyes/Models/OSOListeningCueScheduler.swift \
   Support/Tests/EyeMotionChecks.swift -o /tmp/oso-eye-motion-checks
 /tmp/oso-eye-motion-checks
 ```
@@ -173,11 +387,13 @@ decision window, emotion codes and firmware commands are unchanged.
 ```sh
 swiftc -module-cache-path /tmp/oso-swift-module-cache -target arm64-apple-macos26.0 \
   OhmSweetOhm/Core/Domain/OSOEmotion.swift \
+  OhmSweetOhm/Core/Domain/OSOListeningReaction.swift \
   OhmSweetOhm/Features/Eyes/Models/OSOEyeConfiguration.swift \
   OhmSweetOhm/Features/Eyes/Models/OSOEyePose.swift \
   OhmSweetOhm/Features/Eyes/Models/OSOEyeMotionSpec.swift \
   OhmSweetOhm/Features/Eyes/Models/OSOGazeMotion.swift \
   OhmSweetOhm/Features/Eyes/Models/OSOIdleBlinkScheduler.swift \
+  OhmSweetOhm/Features/Eyes/Models/OSOListeningCueScheduler.swift \
   OhmSweetOhm/Features/Eyes/Models/OSOEmotionPresentationController.swift \
   OhmSweetOhm/Features/Eyes/Models/OSOVoiceActivityDetector.swift \
   Support/Tests/ConversationEyeChecks.swift -o /tmp/oso-conversation-eye-checks
@@ -384,6 +600,7 @@ or sent to Gemini. Firmware v1 remains unchanged; Dizzy is displayed in the app.
 ```sh
 swiftc -module-cache-path /tmp/oso-swift-module-cache -target arm64-apple-macos26.0 \
   OhmSweetOhm/Core/Domain/OSOEmotion.swift \
+  OhmSweetOhm/Core/Domain/OSOListeningReaction.swift \
   OhmSweetOhm/Features/Eyes/Models/OSOEmotionDecisionGate.swift \
   OhmSweetOhm/Features/Eyes/Models/OSOShakeDetector.swift \
   Support/Tests/ShakeMotionChecks.swift -o /tmp/oso-shake-checks
@@ -693,40 +910,34 @@ cooldown/reset behavior. On iPhone, compare bringing a hand near the camera and
 holding it there with a short, forceful fist swing/thrust. Verify in both landscape
 orientations and different lighting. Physical sensitivity still needs device review.
 
-## Matching hand and speech emotions (production interaction policy)
+## Speech-led expressions and fist-only Angry (production policy)
 
-This policy supersedes the earlier standalone fist and speech reactions in the
-production eyes screen. `OSOGreetingInteractionController` now routes both speech
-results and recognized gestures through `OSOEmotionAgreementRule`. Only equal,
-non-idle results can request an expression or an acknowledgement. Inputs may
-arrive in either order, must be within four seconds of each other, and are
-consumed once. The speech timestamp is its recognition time, not the delayed API
-response time. New speech/transcript changes discard old speech results; tracking
-and session resets clear both sides. Device shake, manual controls and automatic
-neutral returns keep their existing behavior.
+`OSOGreetingInteractionController` routes speech judgments directly to expression
+or acknowledgement callbacks, without requiring a matching gesture. Greeting,
+Happy and other direct speech reactions therefore work with no visible hand.
+The local Happy keyword also reaches presentation on speech alone. Speech
+classification remains independent of hands (`usesHandContext: false`).
 
-Hand classifiers currently output greeting (wave), angry (forceful fist gesture)
-and surprised (abrupt open-hand movement). Other speech emotions, including the
-local Happy keyword, cannot change the expression without a matching hand
-classification; no Happy hand gesture has been invented. The old greeting-word
-shortcut is disabled in the production coordinator: greeting speech now uses the
-same speech classification path. Speech failure/offline status cannot be replaced
-by a hand-only reaction.
+Open-hand motion and waves cannot trigger Greeting or Surprised. The production
+coordinator no longer runs those gesture classifiers or uses the former
+`OSOEmotionAgreementRule`. That rule remains only for isolated legacy checks.
+Hand tracking for gaze is unchanged. A confirmed forceful fist swing/thrust can
+trigger Angry without speech; ordinary approach, holding a fist and landmark noise
+still fail the existing detector. Its three-second cooldown remains, with two
+seconds of immediate-reaction protection. A fist reaction cancels older inference
+so a late speech result cannot replace it. Device shake, manual expressions and
+neutral returns retain their existing behavior.
 
-Production initializes the intelligence controller with `usesHandContext: false`:
-hand observations cannot start speech inference or bias its prompt. The default
-combined-context mode remains available for existing isolated intelligence checks
-and interpretation examples, but is not used by the eyes screen. The previous
-immediate speech paths still classify locally; their callbacks pass through the
-production agreement gate before display.
+`InteractionRoutingChecks` compiles the actual production coordinator with a
+host-only speech adapter and scripted intelligence. It verifies speech-only Happy
+and Greeting, no expressions/inference from open-hand motion, standalone fist
+Angry, immediate-reaction protection, and speech surviving camera reset.
+`FistGestureChecks` separately covers force thresholds, noise and cooldowns.
+Both run with the offline listening test runner above. No microphone, camera,
+Bluetooth or live Gemini calls are used by these tests.
 
-Compile `EmotionAgreementChecks.swift` with the sources from the intelligence
-command above plus `OSOEmotionAgreementRule.swift`, replacing
-`EmotionIntelligenceChecks.swift`. Checks cover both orders, conflicts, expiry,
-single consumption, transcript invalidation, resets, no hand-only requests and
-speech prompts without hand context. On iPhone, compare a forceful fist alone,
-angry speech alone, a fist plus affectionate speech, and a fist plus speech that
-independently classifies as angry. Only the last combination should show Angry.
-Repeat with a wave/greeting and abrupt hand movement/startling speech. Wait over
-four seconds between inputs to confirm stale pairs do not react. No live Gemini
-requests were made by the scripted checks.
+On iPhone, verify no expression change from a wave or a fast open-hand movement;
+confirm the eyes can still track the hand. Say a greeting/praise without showing a
+hand and check the resulting expression. Try a forceful fist with no speech, a
+stationary fist, and a gentle approach. Resume speech after the short Angry
+protection, and rotate/background/reopen to check lifecycle recovery.

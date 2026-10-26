@@ -15,6 +15,23 @@ nonisolated struct OSOGazeMotion {
     private var lastFrame: TimeInterval?
     private var nextDartTime: TimeInterval = 0
     private var transition: Transition?
+    private var spontaneous: Spontaneous?
+    private var nextSpontaneousAt: TimeInterval?
+    private let idleInterval: ClosedRange<TimeInterval>
+    private let fixationInterval: ClosedRange<TimeInterval>
+
+    init(idleInterval: ClosedRange<TimeInterval> = 4 ... 8,
+         fixationInterval: ClosedRange<TimeInterval> = 9 ... 14) {
+        self.idleInterval = idleInterval
+        self.fixationInterval = fixationInterval
+    }
+
+    private struct Spontaneous {
+        let origin: CGSize
+        let destination: CGSize
+        let start: TimeInterval
+        let hold: TimeInterval
+    }
 
     private let startPursuitDistance: CGFloat = 8
     private let stopPursuitDistance: CGFloat = 3
@@ -33,6 +50,8 @@ nonisolated struct OSOGazeMotion {
         let sampleInterval = min(max(time - (lastSeen ?? time), 0.001), 0.2)
         lastSeen = time
         if isNewTarget {
+            spontaneous = nil
+            nextSpontaneousAt = nil
             previousSample = sample
             targetSpeed = 0
             target = sample
@@ -52,6 +71,15 @@ nonisolated struct OSOGazeMotion {
         let responsiveness = min(targetSpeed / 700, 1)
         let measurementTime = 0.085 - 0.060 * responsiveness
         target = interpolate(target, sample, 1 - exp(-sampleInterval / measurementTime))
+        // A fresh movement wins immediately over a brief habituation glance.
+        if spontaneous != nil {
+            if targetSpeed > 40 || distance(sample, target) > 12 {
+                spontaneous = nil
+                nextSpontaneousAt = nil
+                beginTransition(to: target, at: time, duration: 0.10, phase: .acquiring)
+            }
+            return
+        }
         guard phase != .acquiring else { return }
         if distance(offset, target) > 75, time >= nextDartTime {
             beginTransition(to: target, at: time, duration: 0.085, phase: .acquiring)
@@ -59,14 +87,27 @@ nonisolated struct OSOGazeMotion {
         }
     }
 
-    mutating func advance(to time: TimeInterval) -> CGSize {
+    mutating func advance(to time: TimeInterval, allowsAutonomousMotion: Bool = true) -> CGSize {
         let dt = min(max(time - (lastFrame ?? time), 0), 0.05)
         lastFrame = time
-        guard let lastSeen else { return offset }
+        if !allowsAutonomousMotion {
+            spontaneous = nil
+            nextSpontaneousAt = nil
+        }
+        guard let lastSeen else {
+            if allowsAutonomousMotion {
+                advanceSpontaneous(at: time, anchor: .zero, interval: idleInterval)
+            } else {
+                offset = interpolate(offset, .zero, 1 - exp(-dt / 0.12))
+            }
+            return offset
+        }
         let missingDuration = time - lastSeen
 
         if missingDuration >= lostTargetHold, phase != .returning, phase != .searching {
             isPursuing = false
+            spontaneous = nil
+            nextSpontaneousAt = nil
             beginTransition(to: .zero, at: time, duration: 0.55, phase: .returning)
         }
         if let transition {
@@ -90,7 +131,13 @@ nonisolated struct OSOGazeMotion {
         }
 
         if missingDuration > 0.18 {
+            spontaneous = nil
+            nextSpontaneousAt = nil
             phase = .holding
+            return offset
+        }
+        if spontaneous != nil, allowsAutonomousMotion {
+            advanceSpontaneous(at: time, anchor: target, interval: fixationInterval)
             return offset
         }
         let error = distance(offset, target)
@@ -102,9 +149,13 @@ nonisolated struct OSOGazeMotion {
         }
         guard isPursuing else {
             phase = .fixating
+            if allowsAutonomousMotion {
+                advanceSpontaneous(at: time, anchor: target, interval: fixationInterval)
+            }
             return offset
         }
 
+        nextSpontaneousAt = nil
         phase = .pursuing
         let responsiveness = min(targetSpeed / 700, 1)
         let pursuitTime = 0.10 - 0.065 * responsiveness
@@ -112,7 +163,37 @@ nonisolated struct OSOGazeMotion {
         return offset
     }
 
-    mutating func reset() { self = OSOGazeMotion() }
+    mutating func reset() {
+        self = OSOGazeMotion(idleInterval: idleInterval, fixationInterval: fixationInterval)
+    }
+
+    private mutating func advanceSpontaneous(at time: TimeInterval, anchor: CGSize,
+                                            interval: ClosedRange<TimeInterval>) {
+        if nextSpontaneousAt == nil { nextSpontaneousAt = time + Double.random(in: interval) }
+        if spontaneous == nil, time >= (nextSpontaneousAt ?? .infinity) {
+            spontaneous = Spontaneous(
+                origin: offset,
+                destination: CGSize(width: min(max(anchor.width + CGFloat.random(in: -24 ... 24), -150), 150),
+                                    height: min(max(anchor.height + CGFloat.random(in: -10 ... 10), -90), 90)),
+                start: time, hold: Double.random(in: 0.45 ... 0.85))
+        }
+        guard let glance = spontaneous else { return }
+        let elapsed = time - glance.start
+        let returnStart = 0.16 + glance.hold
+        if elapsed < 0.16 {
+            let p = min(max(elapsed / 0.16, 0), 1)
+            offset = interpolate(glance.origin, glance.destination, p * p * (3 - 2 * p))
+        } else if elapsed < returnStart {
+            offset = glance.destination
+        } else if elapsed < returnStart + 0.32 {
+            let p = (elapsed - returnStart) / 0.32
+            offset = interpolate(glance.destination, anchor, p * p * (3 - 2 * p))
+        } else {
+            offset = anchor
+            spontaneous = nil
+            nextSpontaneousAt = time + Double.random(in: interval)
+        }
+    }
 
     private mutating func beginTransition(to destination: CGSize, at time: TimeInterval, duration: TimeInterval, phase: Phase) {
         transition = Transition(origin: offset, destination: destination, start: time, duration: duration)

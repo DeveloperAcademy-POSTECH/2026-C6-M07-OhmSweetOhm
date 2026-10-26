@@ -109,6 +109,50 @@ struct GeminiEmotionChecks {
         assert(diagnosticEvents.filter { if case .sending(let bytes) = $0 { return bytes > 0 }; return false }.count == 12)
         assert(diagnosticEvents.filter { if case .response(let http, let bytes) = $0 { return http == 200 && bytes > 0 }; return false }.count == 12)
 
+        // Story decisions use the same bounded transport, with an independent schema.
+        func storyResponse(intent: String = "concern", confidence: Double = 0.9, summary: String = "발표 중 말을 잊어 창피했음") throws -> Data {
+            let decision: [String: Any] = ["scope": "story", "intent": intent, "intensity": 0.4,
+                                           "confidence": confidence, "petEmotion": "idle", "summary": summary,
+                                           "meaning": "clear", "evidence": "너무 창피했어"]
+            let body = String(data: try JSONSerialization.data(withJSONObject: decision), encoding: .utf8)!
+            return try JSONSerialization.data(withJSONObject: ["candidates": [["finishReason": "STOP", "content": ["parts": [["text": body]]]]]])
+        }
+        GeminiStub.handler = { request in
+            let body: Data
+            if let data = request.httpBody { body = data }
+            else {
+                let stream = request.httpBodyStream!
+                stream.open()
+                defer { stream.close() }
+                var data = Data()
+                var bytes = [UInt8](repeating: 0, count: 2048)
+                while stream.hasBytesAvailable {
+                    let count = stream.read(&bytes, maxLength: bytes.count)
+                    if count <= 0 { break }
+                    data.append(contentsOf: bytes.prefix(count))
+                }
+                body = data
+            }
+            let json = try JSONSerialization.jsonObject(with: body) as! [String: Any]
+            let generation = json["generationConfig"] as! [String: Any]
+            assert(generation["maxOutputTokens"] as? Int == 256)
+            let schema = generation["responseJsonSchema"] as! [String: Any]
+            let properties = schema["properties"] as! [String: [String: Any]]
+            assert(properties["summary"]?["enum"] as? [String] == [""])
+            assert(Set(properties["intent"]!["enum"] as! [String]) == Set(OSOListeningIntent.allCases.map(\.rawValue)))
+            assert(Set(schema["required"] as! [String]) == ["scope", "intent", "intensity", "confidence", "petEmotion", "summary", "meaning", "evidence"])
+            assert(request.timeoutInterval == 8)
+            return (200, try storyResponse())
+        }
+        let listening = try await reasoner.inferListening("{\"utterance\":\"너무 창피했어\"}")
+        assert(listening.intent == .concern && listening.confidence == 0.9 && listening.expressiveIntent == .concern)
+        for data in [try storyResponse(intent: "unknown"), try storyResponse(confidence: 2),
+                     try storyResponse(summary: String(repeating: "가", count: 481)), try response(emotion: "happy")] {
+            GeminiStub.handler = { _ in (200, data) }
+            do { _ = try await reasoner.inferListening("test"); fatalError("Invalid story response accepted") }
+            catch OSOGeminiEmotionReasoner.Failure.invalidResponse {}
+        }
+
         // Reject malformed, blocked, incomplete and out-of-schema answers.
         for data in [
             Data("not JSON".utf8), Data("{}".utf8),

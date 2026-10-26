@@ -42,6 +42,11 @@ private:
 
     unsigned long frameStartedAt = 0;
     unsigned long nextIdleMoveAt = 0;
+    unsigned long idleStartedAt = 0;
+    uint8_t idleTargetLeft = 0;
+    uint8_t idleTargetRight = 0;
+    bool idleMoving = false;
+    bool idleReturning = false;
 
     bool playing = false;
     bool holding = false;
