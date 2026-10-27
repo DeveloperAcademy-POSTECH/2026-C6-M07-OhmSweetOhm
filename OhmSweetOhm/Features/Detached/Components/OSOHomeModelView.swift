@@ -1,5 +1,8 @@
 import RealityKit
 import SwiftUI
+#if DEBUG
+import Darwin
+#endif
 
 /// House and alpaca share a camera and depth buffer, so the doorway actually occludes the animal.
 struct OSOHomeModelView: UIViewRepresentable {
@@ -24,6 +27,9 @@ struct OSOHomeModelView: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> FarmARView {
+#if DEBUG
+        let loadTrace = LoadTrace()
+#endif
         let view = FarmARView(frame: .zero, cameraMode: .nonAR, automaticallyConfigureSession: false)
         view.isOpaque = false
         view.backgroundColor = .clear
@@ -32,18 +38,39 @@ struct OSOHomeModelView: UIViewRepresentable {
         let coordinator = context.coordinator
         coordinator.input = self
         coordinator.install(in: view)
+#if DEBUG
+        loadTrace.mark("view and scene setup")
+#endif
         view.onLayout = { [weak coordinator] in coordinator?.update() }
         coordinator.loadTask = Task { @MainActor [weak coordinator] in
             do {
                 let house = try await Entity(named: "home.usdz", in: .main)
+#if DEBUG
+                loadTrace.mark("home.usdz loaded")
+#endif
                 guard !Task.isCancelled, let coordinator else { return }
                 coordinator.installHouse(house)
+#if DEBUG
+                loadTrace.mark("house installed")
+#endif
                 let alpaca = try await Entity(named: "Yangpaka.usdz", in: .main)
+#if DEBUG
+                loadTrace.mark("Yangpaka.usdz loaded")
+#endif
                 guard !Task.isCancelled else { return }
                 coordinator.installAlpaca(alpaca)
+#if DEBUG
+                loadTrace.mark("alpaca installed")
+#endif
                 if let can = try? await Entity(named: "WateringCan.usdz", in: .main), !Task.isCancelled {
+#if DEBUG
+                    loadTrace.mark("WateringCan.usdz loaded")
+#endif
                     coordinator.installWateringCan(can)
                 }
+#if DEBUG
+                loadTrace.mark("scene ready (before onReady)")
+#endif
                 coordinator.input?.onReady()
             } catch {
                 #if DEBUG
@@ -53,6 +80,23 @@ struct OSOHomeModelView: UIViewRepresentable {
         }
         return view
     }
+
+#if DEBUG
+    /// Measures CPU-side asset loading and installation, not first-frame GPU presentation.
+    @MainActor private final class LoadTrace {
+        private let startedAt = ProcessInfo.processInfo.systemUptime
+        private var previousAt: TimeInterval
+
+        init() { previousAt = startedAt }
+
+        func mark(_ stage: String) {
+            let now = ProcessInfo.processInfo.systemUptime
+            print(String(format: "[Farm3DLoad] %@ | stage=%.3fs total=%.3fs", stage, now - previousAt, now - startedAt))
+            fflush(stdout)
+            previousAt = now
+        }
+    }
+#endif
 
     func updateUIView(_ view: FarmARView, context: Context) {
         context.coordinator.input = self

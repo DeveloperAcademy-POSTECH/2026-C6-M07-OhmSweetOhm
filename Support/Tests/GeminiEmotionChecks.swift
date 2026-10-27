@@ -109,14 +109,20 @@ struct GeminiEmotionChecks {
         assert(diagnosticEvents.filter { if case .sending(let bytes) = $0 { return bytes > 0 }; return false }.count == 12)
         assert(diagnosticEvents.filter { if case .response(let http, let bytes) = $0 { return http == 200 && bytes > 0 }; return false }.count == 12)
 
-        // Story decisions use the same bounded transport, with an independent schema.
-        func storyResponse(intent: String = "concern", confidence: Double = 0.9, summary: String = "발표 중 말을 잊어 창피했음") throws -> Data {
-            let decision: [String: Any] = ["scope": "story", "intent": intent, "intensity": 0.4,
-                                           "confidence": confidence, "petEmotion": "idle", "summary": summary,
-                                           "meaning": "clear", "evidence": "너무 창피했어"]
+        // Compact wire decisions retain grounding and existing presentation gates.
+        func storyResponse(state: String = "story", emotion: String = "disappointed",
+                           confidence: Double = 0.9, evidence: String = "너무 창피했어") throws -> Data {
+            let decision: [String: Any] = ["state": state, "emotion": emotion,
+                                           "confidence": confidence, "evidence": evidence]
             let body = String(data: try JSONSerialization.data(withJSONObject: decision), encoding: .utf8)!
             return try JSONSerialization.data(withJSONObject: ["candidates": [["finishReason": "STOP", "content": ["parts": [["text": body]]]]]])
         }
+        let utterance = "친구가 발표를 잘했다고 했지만 나는 너무 창피했어"
+        let input: [String: Any] = ["utterance": utterance, "latestSegment": "너무 창피했어", "speechFinal": false,
+            "hand": "unused hand context", "currentPetEmotion": "idle",
+            "previousTurns": [["utterance": "오래된 이야기"], ["utterance": "발표했어"], ["utterance": "친구가 칭찬했어"]],
+            "storyContext": ["summary": String(repeating: "중복", count: 240), "recentTurns": [utterance]]]
+        let prompt = String(data: try JSONSerialization.data(withJSONObject: input), encoding: .utf8)!
         GeminiStub.handler = { request in
             let body: Data
             if let data = request.httpBody { body = data }
@@ -133,21 +139,53 @@ struct GeminiEmotionChecks {
                 }
                 body = data
             }
+            assert(body.count < 3500, "Listening request grew beyond compact fixture budget")
+            print("Compact listening fixture request: \(body.count) bytes")
             let json = try JSONSerialization.jsonObject(with: body) as! [String: Any]
             let generation = json["generationConfig"] as! [String: Any]
-            assert(generation["maxOutputTokens"] as? Int == 256)
+            assert(generation["maxOutputTokens"] as? Int == 128)
             let schema = generation["responseJsonSchema"] as! [String: Any]
             let properties = schema["properties"] as! [String: [String: Any]]
-            assert(properties["summary"]?["enum"] as? [String] == [""])
-            assert(Set(properties["intent"]!["enum"] as! [String]) == Set(OSOListeningIntent.allCases.map(\.rawValue)))
-            assert(Set(schema["required"] as! [String]) == ["scope", "intent", "intensity", "confidence", "petEmotion", "summary", "meaning", "evidence"])
+            assert(Set(properties.keys) == ["state", "emotion", "confidence", "evidence"])
+            assert(properties["evidence"]?["maxLength"] as? Int == 24)
+            assert(Set(schema["required"] as! [String]) == Set(properties.keys))
+            let contents = json["contents"] as! [[String: Any]]
+            let text = (contents[0]["parts"] as! [[String: String]])[0]["text"]!
+            let compact = try JSONSerialization.jsonObject(with: Data(text.utf8)) as! [String: Any]
+            assert(compact["utterance"] as? String == utterance)
+            assert(compact["latestSegment"] as? String == "너무 창피했어")
+            assert(compact["speechFinal"] as? Bool == false)
+            assert(compact["hand"] == nil && compact["storyContext"] == nil)
+            assert((compact["previousTurns"] as! [[String: String]]).map { $0["utterance"]! } == ["발표했어", "친구가 칭찬했어"])
             assert(request.timeoutInterval == 8)
             return (200, try storyResponse())
         }
-        let listening = try await reasoner.inferListening("{\"utterance\":\"너무 창피했어\"}")
+        let listening = try await reasoner.inferListening(prompt)
         assert(listening.intent == .concern && listening.confidence == 0.9 && listening.expressiveIntent == .concern)
-        for data in [try storyResponse(intent: "unknown"), try storyResponse(confidence: 2),
-                     try storyResponse(summary: String(repeating: "가", count: 481)), try response(emotion: "happy")] {
+        assert(listening.evidence == "너무 창피했어" && listening.summary.isEmpty && listening.meaning == .clear)
+        for emotion in ["happy", "expectation", "angry", "disappointed", "questioned", "surprised", "idle"] {
+            GeminiStub.handler = { _ in (200, try storyResponse(emotion: emotion)) }
+            let result = try await reasoner.inferListening(prompt)
+            assert(result.isValid && result.petEmotion == emotion)
+            assert((result.storyEmotion == nil) == (emotion == "idle"))
+        }
+        for state in ["unfinished", "uncertain"] {
+            GeminiStub.handler = { _ in (200, try storyResponse(state: state, emotion: "happy")) }
+            let result = try await reasoner.inferListening(prompt)
+            assert(result.isValid && result.storyEmotion == nil && result.directEmotion == nil)
+            assert(result.petEmotion == "idle" && result.intent == .deferReaction)
+        }
+        GeminiStub.handler = { _ in (200, try storyResponse(confidence: 0.69)) }
+        let lowConfidence = try await reasoner.inferListening(prompt)
+        assert(lowConfidence.storyEmotion == nil)
+        for emotion in OSOEmotion.allCases {
+            GeminiStub.handler = { _ in (200, try storyResponse(state: "petInteraction", emotion: emotion.modelName)) }
+            let direct = try await reasoner.inferListening(prompt)
+            assert(direct.directEmotion == (emotion == .idle ? nil : emotion))
+        }
+        for data in [try storyResponse(state: "unknown"), try storyResponse(emotion: "unknown"),
+                     try storyResponse(confidence: 2), try storyResponse(evidence: String(repeating: "가", count: 25)),
+                     try response(emotion: "happy")] {
             GeminiStub.handler = { _ in (200, data) }
             do { _ = try await reasoner.inferListening("test"); fatalError("Invalid story response accepted") }
             catch OSOGeminiEmotionReasoner.Failure.invalidResponse {}

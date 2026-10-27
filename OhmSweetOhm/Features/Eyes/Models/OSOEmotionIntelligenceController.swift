@@ -458,6 +458,9 @@ final class OSOEmotionIntelligenceController: ObservableObject {
     }
 
     private func recordInteraction(_ event: String) {
+#if DEBUG
+        print("[EmotionFlow] \(event) uptime=\(ProcessInfo.processInfo.systemUptime)")
+#endif
         interactionEvents.append(String(format: "%.3fs · %@", ProcessInfo.processInfo.systemUptime, event))
         interactionEvents = Array(interactionEvents.suffix(48))
     }
@@ -683,7 +686,10 @@ final class OSOEmotionIntelligenceController: ObservableObject {
                             utterance: request.speechID, request: request.diagnosticID)
                     }
                     let emotion = reaction.emotion
-                    guard self.lifecycle == token, !Task.isCancelled else { return }
+                    guard self.lifecycle == token, !Task.isCancelled else {
+                        self.recordTrace(request, "응답 표시 생략 · lifecycleCurrent=\(self.lifecycle == token) workerCancelled=\(Task.isCancelled)")
+                        return
+                    }
                     let now = ProcessInfo.processInfo.systemUptime
                     if let newer = self.queuedStoryCandidate, newer.id != request.speechID {
                         self.isAwaitingReaction = false
@@ -748,11 +754,17 @@ final class OSOEmotionIntelligenceController: ObservableObject {
 
     private func recordTrace(_ request: Request, _ message: String,
                              phase: OSOEmotionDiagnosticTrace.Phase? = nil) {
+#if DEBUG
+        print("[EmotionFlow][#\(request.diagnosticID)] \(message) uptime=\(ProcessInfo.processInfo.systemUptime)")
+#endif
         guard let index = diagnosticTraces.firstIndex(where: { $0.id == request.diagnosticID }) else { return }
         diagnosticTraces[index].record(message, phase: phase, at: ProcessInfo.processInfo.systemUptime)
     }
 
     private func finishTrace(_ request: Request, _ reason: String) {
+#if DEBUG
+        print("[EmotionFlow][#\(request.diagnosticID)] 종료 · \(reason) uptime=\(ProcessInfo.processInfo.systemUptime)")
+#endif
         guard let index = diagnosticTraces.firstIndex(where: { $0.id == request.diagnosticID }) else { return }
         if diagnosticTraces[index].finishedAt == nil {
             OSOLatencyAudit.record("trace_end_\(reason)", utterance: request.speechID, request: request.diagnosticID)
@@ -769,6 +781,8 @@ final class OSOEmotionIntelligenceController: ObservableObject {
 
     private func recordTransport(_ event: OSOGeminiEmotionReasoner.DiagnosticEvent, request: Request) {
         switch event {
+        case .parsing(let message):
+            recordTrace(request, message)
         case .throttle(let delay):
             recordTrace(request, String(format: "최소 호출 간격 대기 예정 %.2fs", delay), phase: .throttle)
         case .sending(let bytes):
@@ -789,6 +803,9 @@ final class OSOEmotionIntelligenceController: ObservableObject {
             // cancellation. Never replace its outcome, phase or elapsed totals.
             if let index = diagnosticTraces.firstIndex(where: { $0.id == request.diagnosticID }) {
                 diagnosticTraces[index].networkDetails = metrics.lines
+#if DEBUG
+                print("[EmotionFlow][#\(request.diagnosticID)] " + metrics.lines.joined(separator: " | "))
+#endif
             }
         }
     }
@@ -848,6 +865,7 @@ final class OSOEmotionIntelligenceController: ObservableObject {
             apply(reaction.emotion, request: request, at: time)
             return
         }
+        recordTrace(request, "경청 전달 검사 · valid=\(decision.isValid) current=\(gate.isCurrent(request.ticket, at: time)) speechExists=\(recentSpeech != nil) speechMatches=\(recentSpeech.map { matches(request, speech: $0) } ?? false)")
         guard decision.isValid, gate.isCurrent(request.ticket, at: time),
               let speech = recentSpeech, matches(request, speech: speech) else {
             isAwaitingReaction = false
@@ -869,6 +887,7 @@ final class OSOEmotionIntelligenceController: ObservableObject {
             // clear meaning, verbatim grounded evidence, and a recent opportunity.
             let evidence = decision.evidence.trimmingCharacters(in: .whitespacesAndNewlines)
             let grounded = !evidence.isEmpty && request.speechText?.contains(evidence) == true
+            recordTrace(request, "표시 조건 · valid=\(decision.isValid) current=\(gate.isCurrent(request.ticket, at: time)) speaking=\(userIsSpeaking) final=\(speech.isFinal) meaning=\(decision.meaning.rawValue) grounded=\(grounded) confidence=\(decision.confidence) intensity=\(decision.intensity)")
             guard decision.meaning == .clear, grounded else {
                 finishTrace(request, "무언 반응 보류 · 의미 / 근거 / 반응 시점 불충분")
                 return
@@ -904,6 +923,7 @@ final class OSOEmotionIntelligenceController: ObservableObject {
                 status = "로컬 표정 AI 확인 완료 · \(immediateFeeling.emotion.modelName)"
                 return
             }
+            recordTrace(request, "경청 표시 콜백 전달 · emotion=\(currentDecision.storyEmotion?.modelName ?? "없음") callback=\(onListeningReaction != nil)")
             onListeningReaction?(currentDecision)
         }
     }

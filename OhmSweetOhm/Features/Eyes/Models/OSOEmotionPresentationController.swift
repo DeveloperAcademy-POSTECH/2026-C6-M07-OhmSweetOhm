@@ -33,7 +33,15 @@ final class OSOEmotionPresentationController: ObservableObject {
     @Published private(set) var listeningSourcePose: OSOEyePose?
     @Published private(set) var listeningTransitionProgress: CGFloat = 1
     @Published private(set) var listeningReactionWeight: CGFloat = 0
-    @Published private(set) var listeningReactionStatus = "경청 반응 대기"
+    @Published private(set) var listeningReactionStatus = "경청 반응 대기" {
+        didSet { debugPresentation(listeningReactionStatus) }
+    }
+
+    private func debugPresentation(_ message: String) {
+#if DEBUG
+        print("[EmotionPresentation] \(message) uptime=\(ProcessInfo.processInfo.systemUptime)")
+#endif
+    }
     @Published private(set) var listeningFeedbackTiming = "아직 표시한 경청 반응이 없어요."
 
     private var pendingExpression: OSOEmotion?
@@ -165,7 +173,11 @@ final class OSOEmotionPresentationController: ObservableObject {
     func presentListeningReaction(_ decision: OSOListeningDecision) {
 
         let now = ProcessInfo.processInfo.systemUptime
-        guard isActive else { return }
+        debugPresentation("경청 수신 · request=\(decision.timing?.requestID.description ?? "local") emotion=\(decision.petEmotion) scope=\(decision.scope.rawValue) meaning=\(decision.meaning.rawValue) intent=\(decision.intent.rawValue) confidence=\(decision.confidence) intensity=\(decision.intensity) valid=\(decision.isValid)")
+        guard isActive else {
+            debugPresentation("표시 거부 · controller 비활성")
+            return
+        }
         guard now <= (decision.validUntil ?? .infinity) else {
             listeningReactionStatus = "표시 보류 · 판단 유효 시간 만료"
             return
@@ -254,6 +266,7 @@ final class OSOEmotionPresentationController: ObservableObject {
         pending.validUntil = min(decision.validUntil ?? now + OSOEmotionTiming.decisionLifetime,
                                  now + OSOEmotionTiming.decisionLifetime)
         pendingListeningReaction = pending
+        debugPresentation("대기 조건 · reacting=\(isReacting) displayed=\(displayedEmotion.modelName) transitioning=\(isTransitioning) protectionRemaining=\(max(0, attentionProtectedUntil - now))")
         listeningReactionStatus = "표시 대기 · 직접 반응 종료 후 최신 경청 반응 표시"
         pendingListeningTask = Task { [weak self] in
             do {
@@ -375,16 +388,19 @@ final class OSOEmotionPresentationController: ObservableObject {
 
     /// A silent one-eye gesture; speech recognition stays active throughout.
     func presentWink() {
-        guard isActive, winkTask == nil, !displayedEmotion.isClosedExpression else { return }
+        guard isActive, winkTask == nil else { return }
         cancelSocialCue()
         winkTask = Task { [weak self] in
             guard let self else { return }
             do {
-                while self.ordinaryBlinkIsRunning || self.isTransitioning {
+                // A closed expression cannot show a one-eye closure. Retain
+                // the request through its normal return instead of dropping it
+                // after speech has already reported that the wink was handled.
+                while self.ordinaryBlinkIsRunning || self.isTransitioning || self.displayedEmotion.isClosedExpression {
                     try await Task.sleep(for: .milliseconds(20))
                 }
                 try Task.checkCancellation()
-                guard self.isActive, !self.displayedEmotion.isClosedExpression else {
+                guard self.isActive else {
                     self.winkTask = nil
                     return
                 }
@@ -529,7 +545,11 @@ final class OSOEmotionPresentationController: ObservableObject {
     }
 
     func presentEmotion(_ emotion: OSOEmotion, fromHardware: Bool = false) {
-        guard ProcessInfo.processInfo.systemUptime >= careProtectedUntil else { return }
+        debugPresentation("직접 표정 수신 · emotion=\(emotion.modelName)")
+        guard ProcessInfo.processInfo.systemUptime >= careProtectedUntil else {
+            debugPresentation("표시 거부 · 돌봄 표정 보호 중 · remaining=\(careProtectedUntil - ProcessInfo.processInfo.systemUptime)")
+            return
+        }
         cancelPendingListeningReaction()
         cancelWink()
         if !isActive {

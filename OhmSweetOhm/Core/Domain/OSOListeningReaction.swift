@@ -1,10 +1,12 @@
 import Foundation
 
+// 사용자의 이야기에 대한 경청 반응과 판단 결과를 정의한다. 눈 애니메이션 자체는 표현 Controller가 담당한다.
+/// 계속 듣기·축하·걱정·놀람·반응 보류 중 어떤 방식으로 응답할지 나타낸다.
 nonisolated enum OSOListeningIntent: String, Codable, CaseIterable, Sendable {
     case listen, celebrate, concern, surprise, deferReaction = "defer"
 }
 
-/// Local timestamps only; excluded from the model's JSON contract.
+/// 전사 인식부터 판단·응답·표현 시작까지의 로컬 계측값. AI에 보내는 JSON에는 포함하지 않는다.
 nonisolated struct OSOListeningFeedbackTiming: Sendable {
     let requestID: UInt64
     let recognizedAt: TimeInterval
@@ -25,21 +27,24 @@ nonisolated struct OSOListeningFeedbackTiming: Sendable {
     }
 }
 
-/// A conversational eye cue is deliberately separate from a full pet emotion.
+/// 경청 판단 결과. 일상 이야기에 대한 조용한 눈 반응을 직접 교감의 감정·소리·모터 반응과 구분한다.
 nonisolated struct OSOListeningDecision: Codable, Sendable {
+    /// 사용자 이야기인지, 양파카에게 직접 하는 말인지, 구분이 어려운지 나타낸다.
     enum Scope: String, Codable, CaseIterable { case story, petInteraction, uncertain }
+    /// 의미가 완성됐는지 구분한다. 미완성·불확실한 이야기에는 성급하게 감정을 표현하지 않는다.
     enum Meaning: String, Codable, CaseIterable { case clear, unfinished, uncertain }
     let scope: Scope
     let intent: OSOListeningIntent
-    let intensity: Double
-    let confidence: Double
+    let intensity: Double // 표현 강도: 0~1.
+    let confidence: Double // 판단 신뢰도: 0~1.
     let petEmotion: String
     let summary: String
     let meaning: Meaning
-    let evidence: String
-    /// Local presentation deadline, never supplied by the model or sent to it.
+    let evidence: String // 판단 근거로 사용한 전사 원문 구간.
+    /// 앱이 정하는 표현 유효 기한. AI 입력·출력 JSON에는 포함하지 않는다.
     var validUntil: TimeInterval? = nil
     var timing: OSOListeningFeedbackTiming? = nil
+    // 로컬 유효 기한과 계측값은 직렬화 대상에서 제외한다.
     private enum CodingKeys: String, CodingKey {
         case scope, intent, intensity, confidence, petEmotion, summary, meaning, evidence
     }
@@ -56,17 +61,20 @@ nonisolated struct OSOListeningDecision: Codable, Sendable {
         self.evidence = evidence
     }
 
+    /// 수치 범위·텍스트 길이·감정 이름을 검사한다. 전사 근거와 최신성 검사는 별도로 수행한다.
     var isValid: Bool {
         intensity.isFinite && confidence.isFinite && (0 ... 1).contains(intensity)
             && (0 ... 1).contains(confidence) && summary.count <= 480 && evidence.count <= 120
             && OSOEmotion.allCases.contains { $0.modelName == petEmotion }
     }
 
+    /// 양파카에게 직접 한 말 중 신뢰도 0.7 이상의 비중립 감정만 반환한다.
     var directEmotion: OSOEmotion? {
         guard scope == .petInteraction, confidence >= 0.7 else { return nil }
         return OSOEmotion.allCases.first { $0.modelName == petEmotion && $0 != .idle }
     }
 
+    /// 의미가 명확하고 신뢰도·강도 조건을 충족한 이야기만 경청 표정으로 변환한다.
     var storyEmotion: OSOEmotion? {
         guard scope == .story, meaning == .clear, confidence >= 0.7, intensity > 0.1,
               intent != .listen, intent != .deferReaction else { return nil }
@@ -74,7 +82,7 @@ nonisolated struct OSOListeningDecision: Codable, Sendable {
            [.happy, .angry, .surprised, .questioned, .disappointed, .expectation].contains(emotion) {
             return emotion
         }
-        // Compatibility for earlier decisions that used idle for every story.
+        // 이야기 감정을 모두 idle로 반환하던 이전 형식은 반응 의도로 감정을 보완한다.
         guard petEmotion == "idle" else { return nil }
         switch intent {
         case .celebrate: return .happy
@@ -89,8 +97,8 @@ nonisolated struct OSOListeningDecision: Codable, Sendable {
     }
 }
 
-/// A narrow fast path for the latest explicit feeling clause. Earlier events
-/// remain context for the model; they must not hide a short, current feeling.
+/// 마지막 구간의 명시적인 감정 표현에 즉시 반응하는 제한된 로컬 규칙.
+/// 복잡한 문맥 해석은 AI가 맡고, 이 규칙은 인식 가능한 짧은 감정 문장만 처리한다.
 nonisolated enum OSOImmediateFeelingRule {
     struct Feeling {
         let emotion: OSOEmotion
@@ -102,9 +110,10 @@ nonisolated enum OSOImmediateFeelingRule {
     }
 
     static func feeling(in text: String) -> Feeling? {
+        // 질문·인용은 화자의 직접적인 감정으로 단정하지 않는다.
         guard text.count <= 800, !text.contains(where: { "?？\"'“”‘’".contains($0) }) else { return nil }
-        // Split only after a completed predicate or an explicit received-help
-        // clause, not arbitrary words: "친구가 행복해" must never become "행복해".
+        // 서술어가 끝난 지점 등에서만 나눈다. "친구가 행복해"의 주어를 떼어
+        // 사용자 자신의 "행복해"로 잘못 판정하지 않도록 한다.
         let boundaries = #"(?:\S+(?:어|아|워|뻐|퍼|해|돼|다|네|야|죠|거든)(?:요)?|\S*해줘서)(?:[.!。！…,，]+|(?=\s|$))|[.!。！…]+"#
         guard let boundary = try? NSRegularExpression(pattern: boundaries) else { return nil }
         var start = text.startIndex
@@ -134,7 +143,8 @@ nonisolated enum OSOImmediateFeelingRule {
     }
 }
 
-/// Opt-in diagnostic capture; stores timestamps/IDs only, never audio or text.
+/// DEBUG에서 OSO_LATENCY_AUDIT=1일 때만 지연 계측을 파일에 기록한다.
+/// 시각과 식별자만 저장하며 음성 원본이나 전사 내용은 기록하지 않는다.
 @MainActor enum OSOLatencyAudit {
     private static var initialized = false
     static func record(_ stage: String, at time: TimeInterval = ProcessInfo.processInfo.systemUptime,

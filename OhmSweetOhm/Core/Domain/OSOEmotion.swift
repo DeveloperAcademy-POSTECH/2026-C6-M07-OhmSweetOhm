@@ -1,5 +1,8 @@
 import Foundation
 
+// Domain은 화면·통신 구현과 별개로 앱의 핵심 데이터와 규칙을 정의한다.
+// 이 파일은 눈 표현, 감정 판단, 하드웨어 연결에서 공유하는 감정 종류를 관리한다.
+/// 양파카의 감정 코드. 0~6은 펌웨어 통신에도 사용하므로 기존 값을 유지한다.
 enum OSOEmotion: UInt8, CaseIterable, Sendable {
     case idle = 0
     case greeting = 1
@@ -14,18 +17,21 @@ enum OSOEmotion: UInt8, CaseIterable, Sendable {
     case closedDownSlow = 10
     case closedUp = 11
 
+    /// 감정 선택 UI의 표시 순서. 통신 코드 순서와는 별개다.
     nonisolated static var displayOrder: [Self] {
         [.idle, .greeting, .expectation, .happy, .questioned, .surprised,
          .disappointed, .angry, .dizzy, .closedDownFast, .closedDownSlow, .closedUp]
     }
 
+    /// 눈을 감은 상태로 표현하는 감정인지 구분한다.
     nonisolated var isClosedExpression: Bool {
         self == .closedDownFast || self == .closedDownSlow || self == .closedUp
     }
 
-    /// Firmware v1 understands only 0...6. Additional expressions are eye-only.
+    /// 펌웨어 v1은 0~6만 지원한다. 추가 눈 표정은 전송할 코드가 없어 nil을 반환한다.
     nonisolated var firmwareCode: UInt8? { rawValue <= 6 ? rawValue : nil }
 
+    /// AI 요청·응답에서 감정을 식별하는 이름. Swift case 이름과 다른 표기는 여기서 맞춘다.
     nonisolated var modelName: String {
         switch self {
         case .closedDownFast: "closed-down-fast"
@@ -37,12 +43,16 @@ enum OSOEmotion: UInt8, CaseIterable, Sendable {
 }
 
 
-/// Production response budget. Revision checks still reject superseded input
-/// immediately; a slower answer is eligible only while its situation is current.
+/// 감정 판단의 유효 시간과 호출 간격. 제한 시간 안이어도 발화가 수정되면 이전 결과는 폐기한다.
 nonisolated enum OSOEmotionTiming {
+    /// 판단 결과를 현재 상황에 적용할 수 있는 최대 시간(초).
     static let decisionLifetime: TimeInterval = 8
+    /// Gemini 네트워크 요청의 제한 시간(초).
     static let networkTimeout: TimeInterval = 8
+    /// 일반 감정 판단 요청 사이의 최소 간격(초).
     static let minimumRequestInterval: TimeInterval = 1.5
+    /// 연속 이야기를 듣는 동안 판단 요청 사이의 최소 간격(초).
     static let listeningRequestInterval: TimeInterval = 0.6
+    /// 전사 내용의 앞부분을 안정된 구간으로 보기 위한 시간(초).
     static let listeningStability: TimeInterval = 0.12
 }

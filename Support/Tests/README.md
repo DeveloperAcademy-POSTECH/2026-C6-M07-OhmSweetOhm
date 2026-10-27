@@ -992,3 +992,52 @@ confirm the eyes can still track the hand. Say a greeting/praise without showing
 hand and check the resulting expression. Try a forceful fist with no speech, a
 stationary fist, and a gentle approach. Resume speech after the short Angry
 protection, and rotate/background/reopen to check lifecycle recovery.
+
+
+## Emotion console diagnostics
+
+Run the app with the Debug configuration and filter the Xcode console by
+`EmotionFlow`, `EmotionPresentation`, or `EyeTimeline`. No environment variable
+is needed. `EmotionFlow` uses request numbers and system uptime to connect HTTP
+status/bytes, candidate count, prompt block reason, finish reason, JSON decode
+field paths, parsed decision values, evidence grounding, revision/deadline checks
+and the final applied/held/discarded outcome. Response bodies, speech text, API
+keys and headers are not printed.
+
+`EmotionPresentation` reports the received request number (or `local`), display
+eligibility, confidence/intensity, queue conditions, expiry and displayed listening
+emotion. `EyeTimeline` reports direct expression requests and pose commits.
+A listening expression uses `listeningEmotion` and its overlay weight, so its
+`표시 중` status is the relevant presentation event. These logs confirm published
+state, not physical screen refresh. Logs are compiled out of Release builds.
+
+
+## Compact emotion API contract (2026-10-26)
+
+The production listening API now returns four fields: `state` (`story`,
+`petInteraction`, `unfinished`, `uncertain`), `emotion`, `confidence`, and a short
+verbatim `evidence` (at most 24 characters). The adapter constructs the existing
+local `OSOListeningDecision`: state supplies scope/meaning, emotion supplies
+intent, expressive clear responses use a fixed mild intensity of 0.5, and summary
+is empty. Unfinished/uncertain states always become neutral deferred decisions,
+even if an expressive emotion is returned. Confidence >= 0.7, exact evidence
+matching, speech/revision/deadline checks and presentation gating still apply.
+The app no longer asks the model to independently estimate expression intensity.
+
+Instructions are condensed, output is capped at 128 tokens instead of 256,
+and network input retains the complete latest utterance/segment, speech-final
+flag, current emotion and at most two recent conversation turns. Duplicate story
+memory, summaries and hand context are omitted on this speech-only API path.
+Longer-term conversation context is consequently no longer available to this
+classifier. The legacy emotion-only API is unchanged. The model, MINIMAL
+thinking, eight-second timeout/deadline and request spacing are unchanged.
+
+The console reports the compact contract and before/after input byte counts.
+`GeminiEmotionChecks` checks the four-field schema and bounded request size,
+full latest-utterance preservation, recent context selection, all story/direct
+emotion mappings, low-confidence and incomplete/uncertain deferral, invalid
+values and the transport errors. Its representative compact listening request
+is 2,925 bytes (the exact size depends on the utterance/context).
+The offline checks establish encoding/decoding and orchestration behavior;
+actual Gemini latency and interpretation quality require a device run.
+No live API requests are made by these tests.

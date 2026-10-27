@@ -15,6 +15,7 @@ struct OhmSweetOhmApp: App {
     @StateObject private var alpacaStateStore: OSOAlpacaStateStore
     @StateObject private var interactionService: OSOInteractionService
     @StateObject private var careNotifications = OSOCareNotificationService()
+    @State private var showsSplash = true
 
     init() {
         let deviceConnectionManager = OSODeviceConnectionManager()
@@ -34,7 +35,20 @@ struct OhmSweetOhmApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            ZStack {
+                // Keep the same home scene mounted while the splash covers it,
+                // so RealityKit can load and install its models during playback.
+                ContentView()
+                    .allowsHitTesting(!showsSplash)
+                    .accessibilityHidden(showsSplash)
+
+                if showsSplash {
+                    OSOSplashView {
+                        showsSplash = false
+                    }
+                }
+            }
+                .statusBarHidden(showsSplash)
                 .environmentObject(deviceConnectionManager)
                 .environmentObject(emotionPresentationController)
                 .environmentObject(alpacaStateStore)

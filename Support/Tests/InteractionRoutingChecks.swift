@@ -109,6 +109,56 @@ import CoreGraphics
         interaction.stop(); eyes.stop()
         try await Task.sleep(for: .milliseconds(450))
         assert(eyes.winkProgress == 0 && prompts == beforeWink)
+
+        // A recognized request must survive a closed expression, rather than
+        // updating the speech status and silently dropping the gesture.
+        eyes.start()
+        eyes.presentEmotion(.closedUp)
+        try await Task.sleep(for: .milliseconds(300))
+        assert(eyes.displayedEmotion == .closedUp)
+        let cuesBeforeQueuedWink = eyes.soundCueID
+        await interaction.start(onGreeting: {}, onWink: { eyes.presentWink() })
+        interaction.speech.utter("윙크", id: 12)
+        var sawQueuedWink = false
+        for _ in 0 ..< 160 {
+            if eyes.winkProgress == 1 {
+                sawQueuedWink = true
+                break
+            }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        assert(sawQueuedWink, "A wink requested during a closed expression must run after reopening")
+        assert(eyes.displayedEmotion == .idle && eyes.blinkProgress == 0)
+        assert(eyes.soundCueID == cuesBeforeQueuedWink + 1,
+               "Only the existing neutral return may emit a cue; wink must stay silent")
+        interaction.stop(); eyes.stop()
+
+        // A request arriving while entry is closing must also survive the
+        // transition committing a closed expression after the request.
+        eyes.start()
+        eyes.presentEmotion(.closedDownFast)
+        eyes.presentWink()
+        sawQueuedWink = false
+        for _ in 0 ..< 160 {
+            if eyes.winkProgress == 1 {
+                sawQueuedWink = true
+                break
+            }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        assert(sawQueuedWink, "A closing transition must not consume a queued wink")
+        eyes.stop()
+
+        // Stopping while a wink is queued must not replay it on the next start.
+        eyes.start()
+        eyes.presentEmotion(.closedUp)
+        try await Task.sleep(for: .milliseconds(300))
+        eyes.presentWink()
+        eyes.stop()
+        eyes.start()
+        try await Task.sleep(for: .milliseconds(500))
+        assert(eyes.winkProgress == 0)
+        eyes.stop()
         print("PASS: speech-only routing, local silent wink with partial/final deduplication and lifecycle cancellation, fist protection, and camera resets")
     }
 }
