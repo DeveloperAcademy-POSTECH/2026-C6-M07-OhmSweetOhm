@@ -4,20 +4,21 @@ import SwiftUI
 import Vision
 import UIKit
 
+/// One camera stream: face position drives gaze; hands only feed gesture callbacks.
 @MainActor
-final class OSOHandTrackingController: ObservableObject {
+final class OSOPersonTrackingController: ObservableObject {
     @Published private(set) var gazeOffset: CGSize = .zero
     @Published private(set) var gazePhase: OSOGazeMotion.Phase = .searching
     @Published private(set) var cameraMessage: String?
-    @Published private(set) var trackingStatus = "손 찾는 중"
+    @Published private(set) var trackingStatus = "얼굴 찾는 중"
 
-    private var capture: OSOHandCapture?
+    private var capture: OSOPersonCapture?
     private var generation = 0
-    private var lastHandTime: TimeInterval?
+    private var lastFaceTime: TimeInterval?
     @Published private(set) var canCalibrate = false
     private var motion = OSOGazeMotion()
     var allowsAutonomousMotion = true
-    private var latestHandCenter: CGPoint?
+    private var latestFaceCenter: CGPoint?
     private var neutralCenter = CGPoint(x: 0.5, y: 0.5)
     private var displayLink: CADisplayLink?
     private var onHandSample: (@MainActor (CGPoint?, TimeInterval) -> Void)?
@@ -26,10 +27,10 @@ final class OSOHandTrackingController: ObservableObject {
 
     init() {
         let defaults = UserDefaults.standard
-        if defaults.object(forKey: "eyeGazeNeutralX") != nil,
-           defaults.object(forKey: "eyeGazeNeutralY") != nil {
-            let x = defaults.double(forKey: "eyeGazeNeutralX")
-            let y = defaults.double(forKey: "eyeGazeNeutralY")
+        if defaults.object(forKey: "personGazeNeutralX") != nil,
+           defaults.object(forKey: "personGazeNeutralY") != nil {
+            let x = defaults.double(forKey: "personGazeNeutralX")
+            let y = defaults.double(forKey: "personGazeNeutralY")
             if (0...1).contains(x), (0...1).contains(y) {
                 neutralCenter = CGPoint(x: x, y: y)
             }
@@ -37,10 +38,10 @@ final class OSOHandTrackingController: ObservableObject {
     }
 
     func calibrateNeutralCenter() {
-        guard canCalibrate, let latestHandCenter else { return }
-        neutralCenter = latestHandCenter
-        UserDefaults.standard.set(neutralCenter.x, forKey: "eyeGazeNeutralX")
-        UserDefaults.standard.set(neutralCenter.y, forKey: "eyeGazeNeutralY")
+        guard canCalibrate, let latestFaceCenter else { return }
+        neutralCenter = latestFaceCenter
+        UserDefaults.standard.set(neutralCenter.x, forKey: "personGazeNeutralX")
+        UserDefaults.standard.set(neutralCenter.y, forKey: "personGazeNeutralY")
         motion.reset()
         motion.receive(.zero, at: ProcessInfo.processInfo.systemUptime)
     }
@@ -56,7 +57,7 @@ final class OSOHandTrackingController: ObservableObject {
         self.onTrackingReset = onTrackingReset
         let token = generation
         cameraMessage = nil
-        trackingStatus = "손 찾는 중"
+        trackingStatus = "얼굴 찾는 중"
 
         // Presence does not depend on camera permission or camera availability.
         let target = OSOGazeDisplayLinkTarget(controller: self)
@@ -75,7 +76,7 @@ final class OSOHandTrackingController: ObservableObject {
         }
         guard generation == token, !Task.isCancelled else { return }
         guard authorized else {
-            cameraMessage = "손 따라보기를 사용하려면 설정에서 카메라 접근을 허용해주세요"
+            cameraMessage = "사람 따라보기를 사용하려면 설정에서 카메라 접근을 허용해주세요"
             return
         }
 
@@ -84,38 +85,38 @@ final class OSOHandTrackingController: ObservableObject {
             return
         }
         let rotationCoordinator = AVCaptureDevice.RotationCoordinator(device: camera, previewLayer: nil)
-        let capture = OSOHandCapture(camera: camera, rotationCoordinator: rotationCoordinator) { [weak self] event in
+        let capture = OSOPersonCapture(camera: camera, rotationCoordinator: rotationCoordinator) { [weak self] event in
             Task { @MainActor [weak self] in
                 guard let self, self.generation == token else { return }
                 switch event {
-                case let .hand(hand):
+                case let .sample(faceCenter, hand):
                     let now = ProcessInfo.processInfo.systemUptime
-                    let center = hand?.center
+                    let center = faceCenter
                     // Closed-fist motion belongs to Angry, not greeting waves.
-                    self.onHandSample?(hand?.isFist == true ? nil : (hand?.wavePoint ?? center), now)
+                    self.onHandSample?(hand?.isFist == true ? nil : (hand?.wavePoint ?? hand?.center), now)
                     self.onFistSample?(hand, now)
                     guard let center else { return }
-                    self.lastHandTime = ProcessInfo.processInfo.systemUptime
-                    let target = OSOHandTrackingTarget.gazeOffset(for: center, neutralCenter: self.neutralCenter)
-                    self.latestHandCenter = center
+                    self.lastFaceTime = ProcessInfo.processInfo.systemUptime
+                    let target = OSOPersonTrackingTarget.gazeOffset(for: center, neutralCenter: self.neutralCenter)
+                    self.latestFaceCenter = center
                     if !self.canCalibrate { self.canCalibrate = true }
                     self.motion.receive(target, at: ProcessInfo.processInfo.systemUptime)
                     if self.cameraMessage != nil { self.cameraMessage = nil }
                 case .orientationChanged:
                     self.onTrackingReset?()
-                    self.lastHandTime = nil
-                    self.trackingStatus = "손 찾는 중"
-                    self.latestHandCenter = nil
+                    self.lastFaceTime = nil
+                    self.trackingStatus = "얼굴 찾는 중"
+                    self.latestFaceCenter = nil
                     self.canCalibrate = false
                     self.motion.reset()
                     self.gazePhase = .searching
                     self.gazeOffset = .zero
                 case .unavailable:
                     self.onTrackingReset?()
-                    self.cameraMessage = "지금은 카메라를 사용할 수 없어 손 따라보기가 쉬고 있어요"
-                    self.lastHandTime = nil
-                    self.trackingStatus = "손 찾는 중"
-                    self.latestHandCenter = nil
+                    self.cameraMessage = "지금은 카메라를 사용할 수 없어 사람 따라보기가 쉬고 있어요"
+                    self.lastFaceTime = nil
+                    self.trackingStatus = "얼굴 찾는 중"
+                    self.latestFaceCenter = nil
                     self.canCalibrate = false
                     self.motion.reset()
                     self.gazePhase = .searching
@@ -136,16 +137,16 @@ final class OSOHandTrackingController: ObservableObject {
             withTransaction(transaction) { gazeOffset = offset }
         }
         if gazePhase != motion.phase { gazePhase = motion.phase }
-        let canCalibrate = lastHandTime.map { now - $0 < 0.25 } ?? false
+        let canCalibrate = lastFaceTime.map { now - $0 < 0.25 } ?? false
         if self.canCalibrate != canCalibrate { self.canCalibrate = canCalibrate }
         let status: String
         switch motion.phase {
-        case .acquiring: status = "손 발견 · 시선 맞추는 중"
-        case .pursuing: status = "손을 따라보는 중"
-        case .fixating: status = "손을 바라보는 중"
-        case .holding: status = "마지막 손 위치를 바라보는 중"
+        case .acquiring: status = "얼굴 발견 · 시선 맞추는 중"
+        case .pursuing: status = "사람을 따라보는 중"
+        case .fixating: status = "얼굴을 바라보는 중"
+        case .holding: status = "마지막 얼굴 위치를 바라보는 중"
         case .returning: status = "중앙으로 돌아오는 중"
-        case .searching: status = "손 찾는 중"
+        case .searching: status = "얼굴 찾는 중"
         }
         if trackingStatus != status { trackingStatus = status }
     }
@@ -159,8 +160,8 @@ final class OSOHandTrackingController: ObservableObject {
         displayLink = nil
         capture?.stop()
         capture = nil
-        lastHandTime = nil
-        latestHandCenter = nil
+        lastFaceTime = nil
+        latestFaceCenter = nil
         canCalibrate = false
         motion.reset()
         gazePhase = .searching
@@ -170,9 +171,9 @@ final class OSOHandTrackingController: ObservableObject {
 
 @MainActor
 private final class OSOGazeDisplayLinkTarget: NSObject {
-    private weak var controller: OSOHandTrackingController?
+    private weak var controller: OSOPersonTrackingController?
 
-    init(controller: OSOHandTrackingController) {
+    init(controller: OSOPersonTrackingController) {
         self.controller = controller
     }
 
@@ -186,23 +187,25 @@ private final class OSOGazeDisplayLinkTarget: NSObject {
 }
 
 /// Session configuration and Vision work stay on one serial queue, away from UI.
-nonisolated private final class OSOHandCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
+nonisolated private final class OSOPersonCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     enum Event: Sendable {
-        case hand(OSOHandTrackingTarget.Candidate?)
+        case sample(face: CGPoint?, hand: OSOHandTrackingTarget.Candidate?)
         case orientationChanged
         case unavailable
     }
 
-    private let queue = DispatchQueue(label: "com.ohmsweetohm.hand-tracking", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "com.ohmsweetohm.person-tracking", qos: .userInitiated)
     private let session = AVCaptureSession()
     private let camera: AVCaptureDevice
     private let rotationCoordinator: AVCaptureDevice.RotationCoordinator
     private var rotationObservation: NSKeyValueObservation?
     private var rotationAngle: CGFloat?
     private let onEvent: @Sendable (Event) -> Void
-    private var target = OSOHandTrackingTarget()
+    private var handTarget = OSOHandTrackingTarget()
+    private var faceTarget = OSOPersonTrackingTarget()
+    private let faceRequest = VNDetectFaceRectanglesRequest()
     private var lastFrameTime: TimeInterval = 0
-    private var lastDetectedHandTime: TimeInterval?
+    private var lastDetectedTargetTime: TimeInterval?
     private var isActive = false
     private let handRequest: VNDetectHumanHandPoseRequest = {
         let request = VNDetectHumanHandPoseRequest()
@@ -282,7 +285,7 @@ nonisolated private final class OSOHandCapture: NSObject, AVCaptureVideoDataOutp
                 // Capture can still run with its default rate if locking fails.
             }
             lastFrameTime = 0
-            lastDetectedHandTime = nil
+            lastDetectedTargetTime = nil
             isActive = true
             session.startRunning()
             if !session.isRunning { onEvent(.unavailable) }
@@ -310,7 +313,8 @@ nonisolated private final class OSOHandCapture: NSObject, AVCaptureVideoDataOutp
                   connection.isVideoRotationAngleSupported(angle) else { return }
             connection.videoRotationAngle = angle
             // Old bounding boxes belonged to a different image coordinate space.
-            target = OSOHandTrackingTarget()
+            handTarget = OSOHandTrackingTarget()
+            faceTarget = OSOPersonTrackingTarget()
             onEvent(.orientationChanged)
         }
     }
@@ -331,7 +335,7 @@ nonisolated private final class OSOHandCapture: NSObject, AVCaptureVideoDataOutp
         let ys = visible.map { $0.location.y }
         let area = ((xs.max() ?? 0) - (xs.min() ?? 0)) * ((ys.max() ?? 0) - (ys.min() ?? 0))
         // A wrist wave barely moves the palm center but moves the fingertips.
-        // Prefer one stable fingertip; keep gaze tracking anchored to the palm.
+        // Prefer one stable fingertip for gesture callbacks; gaze uses faces only.
         let wavePoint = [VNHumanHandPoseObservation.JointName.middleTip, .indexTip, .ringTip]
             .compactMap { points[$0] }
             .first { $0.confidence >= 0.25 }?.location
@@ -365,24 +369,32 @@ nonisolated private final class OSOHandCapture: NSObject, AVCaptureVideoDataOutp
     ) {
         guard isActive else { return }
         let now = ProcessInfo.processInfo.systemUptime
-        // Keep tracking responsive, then back off once the hand has been gone
-        // long enough for gaze hold/return and gesture-release handling.
-        let isTrackingHand = lastDetectedHandTime.map { now - $0 < 0.75 } ?? false
-        let interval = isTrackingHand ? 1.0 / 15.0 : 1.0 / 5.0
+        // Keep face/gesture tracking responsive, then back off when neither is visible.
+        let isTrackingTarget = lastDetectedTargetTime.map { now - $0 < 0.75 } ?? false
+        let interval = isTrackingTarget ? 1.0 / 15.0 : 1.0 / 5.0
         guard now - lastFrameTime >= interval - 0.001,
               let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         lastFrameTime = now
 
         let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: .up)
+        let faces: [OSOPersonTrackingTarget.Candidate]
+        do {
+            try handler.perform([faceRequest])
+            faces = (faceRequest.results ?? []).map {
+                .init(bounds: $0.boundingBox, confidence: $0.confidence)
+            }
+        } catch { faces = [] }
+        let faceCenter = faceTarget.selectFace(from: faces, at: now)
+
+        // Preserve the existing fist interaction, but never use a hand for gaze.
+        let hands: [OSOHandTrackingTarget.Candidate]
         do {
             try handler.perform([handRequest])
-            let hands = (handRequest.results ?? []).compactMap(Self.handCandidate)
-            if !hands.isEmpty { lastDetectedHandTime = now }
-            let center = target.selectHand(from: hands, at: now)
-            let selected = hands.first { $0.center == center }
-            onEvent(.hand(selected))
-        } catch {
-            onEvent(.hand(nil))
-        }
+            hands = (handRequest.results ?? []).compactMap(Self.handCandidate)
+        } catch { hands = [] }
+        if faceCenter != nil || !hands.isEmpty { lastDetectedTargetTime = now }
+        let handCenter = handTarget.selectHand(from: hands, at: now)
+        let selectedHand = hands.first { $0.center == handCenter }
+        onEvent(.sample(face: faceCenter, hand: selectedHand))
     }
 }

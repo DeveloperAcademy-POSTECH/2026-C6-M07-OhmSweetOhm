@@ -203,19 +203,47 @@ struct GeminiEmotionChecks {
             catch OSOGeminiEmotionReasoner.Failure.invalidResponse {}
         }
 
-        for (code, expected) in [(400, "요청"), (401, "키"), (403, "권한"), (404, "모델"), (500, "서버")] {
+        for (code, expected) in [(400, "요청"), (401, "키"), (403, "권한"), (404, "모델"), (500, "서버"), (503, "서버")] {
             GeminiStub.handler = { _ in (code, Data()) }
             do { _ = try await reasoner.infer("test"); fatalError("HTTP failure accepted") }
             catch let error as OSOGeminiEmotionReasoner.Failure { assert(error.status.contains(expected)) }
+            assert(diagnosticEvents.contains {
+                if case .apiFailure(let failure) = $0 { return failure.http == code && failure.status == nil }
+                return false
+            })
+        }
+        let unavailable = Data(#"{"error":{"code":503,"status":"UNAVAILABLE","message":"private transcript test-key"}}"#.utf8)
+        GeminiStub.handler = { _ in (503, unavailable) }
+        do { _ = try await reasoner.infer("test"); fatalError("HTTP failure accepted") }
+        catch OSOGeminiEmotionReasoner.Failure.server(503) {}
+        assert(diagnosticEvents.contains {
+            if case .apiFailure(let failure) = $0 {
+                return failure.http == 503 && failure.status == "UNAVAILABLE"
+                    && failure.description.contains("HTTP 503 / UNAVAILABLE")
+                    && !failure.description.contains("test-key")
+                    && failure.guidance.contains("혼잡")
+            }
+            return false
+        })
+        for body in [Data(), Data("not JSON".utf8), Data(#"{"error":{"status":"private transcript test-key"}}"#.utf8)] {
+            let failure = OSOGeminiEmotionReasoner.APIFailureDiagnostic(http: 429, data: body)
+            assert(failure.status == nil && failure.description.contains("HTTP 429"))
         }
         GeminiStub.handler = { _ in throw URLError(.notConnectedToInternet) }
         do { _ = try await reasoner.infer("test"); fatalError("Network failure accepted") }
         catch let error as URLError { assert(error.code == .notConnectedToInternet) }
         assert(diagnosticEvents.contains { if case .networkError(-1009) = $0 { return true }; return false })
 
-        GeminiStub.handler = { _ in (429, Data()) }
+        GeminiStub.handler = { _ in (429, Data(#"{"error":{"status":"RESOURCE_EXHAUSTED"}}"#.utf8)) }
         do { _ = try await reasoner.infer("test"); fatalError("Quota failure accepted") }
         catch OSOGeminiEmotionReasoner.Failure.quota {}
+        assert(diagnosticEvents.contains {
+            if case .apiFailure(let failure) = $0 {
+                return failure.http == 429 && failure.status == "RESOURCE_EXHAUSTED"
+                    && failure.guidance.contains("일일")
+            }
+            return false
+        })
         let before = GeminiStub.calls
         do { _ = try await reasoner.infer("test"); fatalError("Cooldown ignored") }
         catch OSOGeminiEmotionReasoner.Failure.quota {}

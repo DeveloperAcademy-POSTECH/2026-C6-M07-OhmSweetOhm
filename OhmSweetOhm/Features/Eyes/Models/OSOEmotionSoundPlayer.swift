@@ -13,7 +13,7 @@ final class OSOEmotionSoundPlayer: ObservableObject {
         let route: String
         let verified: Bool
     }
-    private let calibrationKey = "yampaca.audio.50cm.calibration.v3"
+    private let calibrationKey = "yampaca.audio.50cm.calibration.v5"
     private var calibrations: [String: Calibration] = [:]
     private var lastPreview: (resource: String, correction: Double, volume: Float, route: String, completed: Bool)?
     @Published private(set) var levelStatus = "50cm · 60~65dBA 목표 · 실측 보정 전"
@@ -127,14 +127,9 @@ final class OSOEmotionSoundPlayer: ObservableObject {
                 }
                 let rms = sqrt(energy / Double(max(1, count * Int(buffer.format.channelCount))))
                 let adjustment = correction(for: cue.resource)
-                // Normalize once after fades, with the shared calibrated peak limit.
+                // Apply requested gain without an app-level peak ceiling.
                 let gain = OSOVoiceLevel.gain(rms: rms, peak: peak, correctionDB: adjustment)
-                let requested = OSOVoiceLevel.requestedGain(rms: rms, correctionDB: adjustment)
-                let previousGain = OSOVoiceLevel.gain(rms: rms, peak: peak, correctionDB: adjustment, boostDB: 0)
-                let appliedBoostDB = gain > 0 && previousGain > 0 ? 20 * log10(gain / previousGain) : 0
-                levelStatus = gain + 0.0001 < requested
-                    ? String(format: "+20dB 요청 · 실제 증가 %+.1fdB · 피크 한계로 제한됨", appliedBoostDB)
-                    : "+20dB 증폭 적용 · 실제 dBA는 외부 측정이 필요해요."
+                levelStatus = "기존 설정에 +20dB 추가 · 앱 피크 제한 해제 · 출력 왜곡 가능"
                 for channel in 0..<Int(buffer.format.channelCount) {
                     for frame in 0..<count { channels[channel][frame] *= Float(gain) }
                 }
@@ -191,4 +186,112 @@ final class OSOEmotionSoundPlayer: ObservableObject {
         callback?(false)
     }
 
+}
+
+/// Short non-speech feedback uses a separate player: it never tears down ASR,
+/// replaces an emotional vocalization, or emits a hardware command.
+@MainActor
+final class OSOListeningSoundPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
+    private struct Calibration: Codable {
+        let correctionDB: Double
+        let systemVolume: Float
+        let route: String
+        let verified: Bool
+    }
+    // A changed waveform requires a fresh acoustic measurement.
+    private let calibrationKey = "yampaca.audio.listening.50cm.v5"
+    private var calibration: Calibration?
+    private var player: AVAudioPlayer?
+    private var preview: (correction: Double, volume: Float, route: String, completed: Bool)?
+    @Published private(set) var status = "50cm · 50~60dBA 목표 · 실측 보정 전"
+    @Published private(set) var revision = 0
+    var systemVolume: Float { AVAudioSession.sharedInstance().outputVolume }
+    var outputRouteDescription: String {
+        AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portName).joined(separator: ", ")
+    }
+    private var route: String {
+        AVAudioSession.sharedInstance().currentRoute.outputs.map(\.uid).joined(separator: "|")
+    }
+    private var correction: Double {
+        guard let calibration, calibration.route == route,
+              abs(calibration.systemVolume - systemVolume) < 0.001 else { return 0 }
+        return calibration.correctionDB
+    }
+    var calibrationStatus: String {
+        guard let calibration, calibration.route == route,
+              abs(calibration.systemVolume - systemVolume) < 0.001 else {
+            return "실측 보정 전 · 볼륨/출력이 바뀌면 다시 측정하세요."
+        }
+        return String(format: "%+.1fdB 보정 · %@", calibration.correctionDB,
+                      calibration.verified ? "50cm · 50~60dBA 확인" : "재생 후 다시 측정 필요")
+    }
+
+    override init() {
+        super.init()
+        if let data = UserDefaults.standard.data(forKey: calibrationKey) {
+            calibration = try? JSONDecoder().decode(Calibration.self, from: data)
+        }
+    }
+
+    func play(isPreview: Bool = false) {
+        stop()
+        do {
+            try OSOLandscapeAudioSession.prepare()
+            let applied = correction
+            let audio = try AVAudioPlayer(data: OSOListeningVoiceCue.waveData(correctionDB: applied))
+            audio.delegate = self
+            audio.volume = 1
+            audio.prepareToPlay()
+            guard audio.play() else { throw CocoaError(.fileReadUnknown) }
+            player = audio
+            OSOLatencyAudit.record(isPreview ? "listening_sound_preview_start" : "listening_sound_playback_start")
+            OSOLatencyAudit.record("listening_sound_system_volume_\(Int(systemVolume * 100))")
+            if isPreview { preview = (applied, systemVolume, route, false) }
+            status = "경청 확인음 +20dB 증폭 · 앱 피크 제한 해제 · 출력 왜곡 가능"
+        } catch {
+            stop()
+            status = "경청 확인음을 재생할 수 없어요."
+        }
+    }
+
+    func calibrate(measuredDBA: Double) -> String {
+        guard measuredDBA.isFinite, (20...110).contains(measuredDBA),
+              let preview, preview.completed, preview.route == route,
+              abs(preview.volume - systemVolume) < 0.001, preview.correction == correction else {
+            return "현재 볼륨으로 확인음을 먼저 재생하고 실측값을 입력하세요."
+        }
+        let verified = OSOListeningVoiceCue.targetRange.contains(measuredDBA)
+        calibration = Calibration(correctionDB: verified ? preview.correction
+            : OSOListeningVoiceCue.correctedDB(current: preview.correction, measuredDBA: measuredDBA),
+            systemVolume: systemVolume, route: route, verified: verified)
+        if let data = try? JSONEncoder().encode(calibration) {
+            UserDefaults.standard.set(data, forKey: calibrationKey)
+        }
+        self.preview = nil
+        revision += 1
+        return verified ? "50~60dBA 범위를 확인하고 저장했어요."
+            : "55dBA 목표로 보정했어요. 다시 재생해서 측정하세요."
+    }
+
+    func stop() {
+        player?.stop()
+        player = nil
+        preview = nil
+    }
+
+    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        Task { @MainActor [weak self] in
+            guard let self, self.player === player else { return }
+            self.preview?.completed = flag
+            self.player = nil
+        }
+    }
+
+    nonisolated func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
+        Task { @MainActor [weak self] in
+            guard let self, self.player === player else { return }
+            self.stop()
+            self.status = "경청 확인음 재생이 중단됐어요. 다시 재생 후 측정하세요."
+        }
+    }
 }

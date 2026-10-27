@@ -11,6 +11,9 @@ struct YangpacaEyesView: View, Animatable {
     var attentionWeight: CGFloat = 0
     var acknowledgementProgress: CGFloat = 0
     var gazeLockWeight: CGFloat = 0
+    var listeningGazeWeight: CGFloat = 0
+    var listeningGazeTime: TimeInterval = 0
+    var tracksPerson = false
     var listeningIntent: OSOListeningIntent? = nil
     var listeningEmotion: OSOEmotion? = nil
     var listeningSourcePose: OSOEyePose? = nil
@@ -19,19 +22,21 @@ struct YangpacaEyesView: View, Animatable {
     var winkProgress: CGFloat = 0
 
     typealias EyeAnimation = AnimatablePair<AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<CGFloat, CGFloat>>, CGFloat>
-    var animatableData: AnimatablePair<EyeAnimation, AnimatablePair<CGFloat, CGFloat>> {
-        get { AnimatablePair(EyeAnimation(AnimatablePair(AnimatablePair(transitionProgress, attentionWeight),
+    typealias ExistingAnimation = AnimatablePair<EyeAnimation, AnimatablePair<CGFloat, CGFloat>>
+    var animatableData: AnimatablePair<ExistingAnimation, CGFloat> {
+        get { AnimatablePair(ExistingAnimation(EyeAnimation(AnimatablePair(AnimatablePair(transitionProgress, attentionWeight),
                              AnimatablePair(acknowledgementProgress, gazeLockWeight)), listeningWeight),
-                             AnimatablePair(listeningTransitionProgress, winkProgress)) }
+                             AnimatablePair(listeningTransitionProgress, winkProgress)), listeningGazeWeight) }
         set {
-            let data = newValue.first
+            let data = newValue.first.first
             transitionProgress = data.first.first.first
             attentionWeight = data.first.first.second
             acknowledgementProgress = data.first.second.first
             gazeLockWeight = data.first.second.second
             listeningWeight = data.second
-            listeningTransitionProgress = newValue.second.first
-            winkProgress = newValue.second.second
+            listeningTransitionProgress = newValue.first.second.first
+            winkProgress = newValue.first.second.second
+            listeningGazeWeight = newValue.second
         }
     }
     var transitionProgress: CGFloat = 1
@@ -58,9 +63,11 @@ struct YangpacaEyesView: View, Animatable {
                                                          listeningIntent: listeningIntent, listeningWeight: listeningWeight,
                                                          listeningEmotion: listeningEmotion, listeningSourcePose: listeningSourcePose,
                                                          listeningTransitionProgress: listeningTransitionProgress)
-            let gazeAttention = max(attentionWeight, gazeLockWeight)
-            let attendedGaze = CGSize(width: gazeOffset.width * (1 - gazeAttention),
-                                      height: gazeOffset.height * (1 - gazeAttention))
+            let gazeAttention = tracksPerson ? gazeLockWeight : max(attentionWeight, gazeLockWeight)
+            let attendedGaze = OSOListeningGaze.offset(
+                from: gazeOffset, attention: gazeAttention, listening: listeningGazeWeight,
+                at: listeningGazeTime, tracksPerson: tracksPerson
+            )
             let listeningAperture = listeningEmotion == .surprised || listeningIntent == .surprise
                 ? max(0, 1 - 2 * listeningWeight) : 1
             let effectiveBlink = max(blinkProgress, 0.17 * attentionWeight * listeningAperture)
@@ -115,35 +122,36 @@ struct OSOAnimatedEyesView: View {
     @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
     @ObservedObject var presentationController: OSOEmotionPresentationController
     var gazeOffset: CGSize = .zero
+    var tracksPerson = false
 
     var body: some View {
-        YangpacaEyesView(
-            emotion: presentationController.displayedEmotion,
-            sourcePose: presentationController.sourcePose,
-            attentionWeight: presentationController.attentionWeight,
-            acknowledgementProgress: presentationController.isAcknowledging ? presentationController.socialBlinkProgress : 0,
-            gazeLockWeight: presentationController.gazeLockWeight,
-            listeningIntent: presentationController.listeningIntent,
-            listeningEmotion: presentationController.listeningEmotion,
-            listeningSourcePose: presentationController.listeningSourcePose,
-            listeningTransitionProgress: presentationController.listeningTransitionProgress,
-            listeningWeight: presentationController.listeningReactionWeight,
-            winkProgress: presentationController.winkProgress,
-            transitionProgress: presentationController.transitionProgress,
-            blinkProgress: max(presentationController.blinkProgress, presentationController.socialBlinkProgress),
-            blinkPresentationPhase: presentationController.blinkPresentationPhase,
-            tensionOffsetX: presentationController.tensionOffsetX,
-            gazeOffset: gazeOffset
-        )
-        .offset(y: presentationController.listeningNodOffset)
-        .task {
-            presentationController.start(reducesMotion: accessibilityReduceMotion)
+        TimelineView(.animation(minimumInterval: 0.1,
+                                paused: accessibilityReduceMotion || presentationController.listeningGazeWeight == 0)) { context in
+            YangpacaEyesView(
+                emotion: presentationController.displayedEmotion,
+                sourcePose: presentationController.sourcePose,
+                attentionWeight: presentationController.attentionWeight,
+                acknowledgementProgress: presentationController.isAcknowledging ? presentationController.socialBlinkProgress : 0,
+                gazeLockWeight: presentationController.gazeLockWeight,
+                listeningGazeWeight: presentationController.isReacting ? 0 : presentationController.listeningGazeWeight,
+                listeningGazeTime: accessibilityReduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate,
+                tracksPerson: tracksPerson,
+                listeningIntent: presentationController.listeningIntent,
+                listeningEmotion: presentationController.listeningEmotion,
+                listeningSourcePose: presentationController.listeningSourcePose,
+                listeningTransitionProgress: presentationController.listeningTransitionProgress,
+                listeningWeight: presentationController.listeningReactionWeight,
+                winkProgress: presentationController.winkProgress,
+                transitionProgress: presentationController.transitionProgress,
+                blinkProgress: max(presentationController.blinkProgress, presentationController.socialBlinkProgress),
+                blinkPresentationPhase: presentationController.blinkPresentationPhase,
+                tensionOffsetX: presentationController.tensionOffsetX,
+                gazeOffset: gazeOffset
+            )
         }
+        .offset(y: presentationController.listeningNodOffset)
         .onChange(of: accessibilityReduceMotion) { _, reducesMotion in
             presentationController.setReducesMotion(reducesMotion)
-        }
-        .onDisappear {
-            presentationController.stop()
         }
     }
 }

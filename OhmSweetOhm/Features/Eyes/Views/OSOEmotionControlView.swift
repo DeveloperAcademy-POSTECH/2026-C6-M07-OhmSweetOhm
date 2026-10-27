@@ -11,15 +11,21 @@ struct OSOEmotionControlView: View {
     @State private var showsTranscript = false
     @State private var showsSoundSettings = false
     @State private var showsDevicePicker = false
+    @State private var lifecycleScreenID = UUID()
+
+    private func traceLifecycle(_ event: String) {
+        OSOLatencyAudit.record("eye_view_\(event)_screen_\(lifecycleScreenID.uuidString.prefix(8))_phase_\(String(describing: scenePhase))_appState_\(UIApplication.shared.applicationState.rawValue)_cancelled_\(Task.isCancelled)")
+    }
 #if DEBUG
     @State private var lastCarrotAt: Date?
     @State private var carrotReadCount = 0
     @State private var showsCarrotNotice = false
 #endif
-    @StateObject private var handTrackingController = OSOHandTrackingController()
+    @StateObject private var personTrackingController = OSOPersonTrackingController()
     @StateObject private var greetingInteractionController = OSOGreetingInteractionController()
     @StateObject private var deviceMotionController = OSODeviceMotionController()
     @StateObject private var emotionSoundPlayer = OSOEmotionSoundPlayer()
+    @StateObject private var listeningSoundPlayer = OSOListeningSoundPlayer()
 
     var body: some View {
         ZStack {
@@ -27,7 +33,8 @@ struct OSOEmotionControlView: View {
 
             OSOAnimatedEyesView(
                 presentationController: presentationController,
-                gazeOffset: handTrackingController.gazeOffset
+                gazeOffset: personTrackingController.gazeOffset,
+                tracksPerson: personTrackingController.gazePhase != .searching
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .ignoresSafeArea()
@@ -47,9 +54,9 @@ struct OSOEmotionControlView: View {
                             Text("NFC 당근 수신 대기")
                                 .accessibilityIdentifier("debug-nfc-carrot-status")
                         }
-                        if handTrackingController.cameraMessage == nil {
-                            Text(handTrackingController.trackingStatus)
-                                .accessibilityIdentifier("production-hand-tracking-status")
+                        if personTrackingController.cameraMessage == nil {
+                            Text(personTrackingController.trackingStatus)
+                                .accessibilityIdentifier("production-person-tracking-status")
                         }
                         Text(greetingInteractionController.status)
                             .accessibilityIdentifier("production-greeting-detection-status")
@@ -60,12 +67,12 @@ struct OSOEmotionControlView: View {
                         OSOEmotionIntelligenceStatus(intelligence: greetingInteractionController.intelligence)
 #endif
 
-                        if let message = handTrackingController.cameraMessage {
+                        if let message = personTrackingController.cameraMessage {
                             Text(message)
                                 .accessibilityIdentifier("production-hand-tracking-message")
                         }
                         OSOGreetingListeningStatus(speech: greetingInteractionController.speech)
-                        if handTrackingController.cameraMessage != nil || greetingInteractionController.speech.message != nil {
+                        if personTrackingController.cameraMessage != nil || greetingInteractionController.speech.message != nil {
                             OSOOpenSettingsButton()
                         }
                     }
@@ -118,7 +125,8 @@ struct OSOEmotionControlView: View {
             )
         }
         .sheet(isPresented: $showsSoundSettings) {
-            OSOSoundLevelView(player: emotionSoundPlayer, presentation: presentationController) {
+            OSOSoundLevelView(player: emotionSoundPlayer, listeningPlayer: listeningSoundPlayer,
+                              presentation: presentationController) {
                 greetingInteractionController.speech.setPetVocalizing($0)
             }
         }
@@ -134,6 +142,12 @@ struct OSOEmotionControlView: View {
         }
         .persistentSystemOverlays(.hidden)
         .accessibilityIdentifier("production-eye-landscape-screen")
+        .onAppear {
+            traceLifecycle("appear")
+            // The screen owns the shared presenter. A child renderer or sheet
+            // must not stop it while speech callbacks remain active.
+            if scenePhase == .active { presentationController.start(reducesMotion: reducesMotion) }
+        }
         .task {
             UIApplication.shared.isIdleTimerDisabled = true
             do { try OSOLandscapeAudioSession.prepare() }
@@ -154,10 +168,12 @@ struct OSOEmotionControlView: View {
             }
         }
         .task(id: scenePhase) {
+            traceLifecycle("phase_task_enter")
+            defer { traceLifecycle("phase_task_exit") }
             let greeting = greetingInteractionController
             if scenePhase == .active {
                 presentationController.start(reducesMotion: reducesMotion)
-                await handTrackingController.start(
+                await personTrackingController.start(
                     onFistSample: { [weak greeting] hand, time in
                         greeting?.receiveFist(hand, at: time)
                     },
@@ -165,11 +181,16 @@ struct OSOEmotionControlView: View {
                         greeting?.resetHand()
                     }
                 )
+                traceLifecycle("camera_start_returned")
                 guard !Task.isCancelled else { return }
                 await greeting.start(
                     onGreeting: { presentationController.presentImmediateEmotion(.greeting) },
                     onAngry: { presentationController.presentImmediateEmotion(.angry) },
-                    onWink: { presentationController.presentWink() },
+                    onWink: {
+                        guard scenePhase == .active else { return }
+                        presentationController.start(reducesMotion: reducesMotion)
+                        presentationController.presentWink()
+                    },
                     onEmotion: { presentationController.presentEmotion($0) },
                     onAcknowledgement: { presentationController.acknowledgeEmotion($0) },
                     onVoiceActivity: { presentationController.setSpeechActive($0) },
@@ -178,6 +199,7 @@ struct OSOEmotionControlView: View {
                     onListeningReaction: { presentationController.presentListeningReaction($0) },
                     currentEmotion: presentationController.displayedEmotion
                 )
+                traceLifecycle("speech_start_returned")
                 guard !Task.isCancelled, scenePhase == .active else { return }
                 deviceMotionController.start { time in
                     greeting.receiveDeviceShake(at: time)
@@ -188,26 +210,39 @@ struct OSOEmotionControlView: View {
                 deviceMotionController.stop()
                 greeting.stop()
                 emotionSoundPlayer.stop()
-                handTrackingController.stop()
-                presentationController.stop()
+                listeningSoundPlayer.stop()
+                personTrackingController.stop()
+                presentationController.stop(reason: "scene_\(String(describing: scenePhase))_screen_\(lifecycleScreenID.uuidString.prefix(8))")
             }
         }
         .onDisappear {
+            traceLifecycle("disappear")
             interactionService.stop()
             deviceMotionController.stop()
             greetingInteractionController.stop()
             emotionSoundPlayer.stop()
-            handTrackingController.stop()
+            listeningSoundPlayer.stop()
+            personTrackingController.stop()
+            presentationController.stop(reason: "view_disappear_screen_\(lifecycleScreenID.uuidString.prefix(8))")
             UIApplication.shared.isIdleTimerDisabled = false
         }
-        .onChange(of: handTrackingController.gazePhase) { _, phase in
+        .onChange(of: personTrackingController.gazePhase) { _, phase in
             presentationController.updateGazePhase(phase)
         }
         .onChange(of: allowsAutonomousGaze, initial: true) { _, allowed in
-            handTrackingController.allowsAutonomousMotion = allowed
+            personTrackingController.allowsAutonomousMotion = allowed
         }
         .onChange(of: reducesMotion) { _, reduced in
             presentationController.setReducesMotion(reduced)
+        }
+        .onChange(of: showsSoundSettings) { _, visible in
+            if !visible, scenePhase == .active { presentationController.start(reducesMotion: reducesMotion) }
+        }
+        .onChange(of: showsAIDiagnostics) { _, visible in
+            if !visible, scenePhase == .active { presentationController.start(reducesMotion: reducesMotion) }
+        }
+        .onChange(of: showsTranscript) { _, visible in
+            if !visible, scenePhase == .active { presentationController.start(reducesMotion: reducesMotion) }
         }
         .onChange(of: presentationController.speechIsActive) { _, active in
             if active { emotionSoundPlayer.stop() }
@@ -221,10 +256,17 @@ struct OSOEmotionControlView: View {
         }
         .onChange(of: presentationController.soundCueID) { _, _ in
             guard scenePhase == .active else { return }
+            listeningSoundPlayer.stop()
             emotionSoundPlayer.play(presentationController.displayedEmotion,
                                     speechIsActive: presentationController.speechIsActive) { vocalizing in
                 greetingInteractionController.speech.setPetVocalizing(vocalizing)
             }
+        }
+        .onChange(of: presentationController.listeningSoundCueID) { _, _ in
+            guard scenePhase == .active, !showsSoundSettings,
+                  !presentationController.speechIsActive else { return }
+            // This brief non-speech cue leaves the microphone and transcript live.
+            listeningSoundPlayer.play()
         }
     }
 
@@ -287,13 +329,13 @@ struct OSOEmotionControlView: View {
                 .tint(.white)
                 .accessibilityIdentifier("production-ai-diagnostics")
 
-            Button("중앙 맞추기", action: handTrackingController.calibrateNeutralCenter)
+            Button("중앙 맞추기", action: personTrackingController.calibrateNeutralCenter)
                 .font(.caption.weight(.semibold))
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .tint(.white)
-                .disabled(!handTrackingController.canCalibrate)
-                .accessibilityHint("손을 두 눈의 가운데 앞에 놓은 뒤 눌러 시선 중앙을 맞춥니다")
+                .disabled(!personTrackingController.canCalibrate)
+                .accessibilityHint("얼굴을 화면 정면에 둔 뒤 눌러 시선 중앙을 맞춥니다")
                 .accessibilityIdentifier("production-gaze-calibrate")
 
             Button { showsDevicePicker = true } label: {
@@ -317,6 +359,7 @@ struct OSOEmotionControlView: View {
 
 private struct OSOSoundLevelView: View {
     @ObservedObject var player: OSOEmotionSoundPlayer
+    @ObservedObject var listeningPlayer: OSOListeningSoundPlayer
     @ObservedObject var presentation: OSOEmotionPresentationController
     let onActivityChanged: @MainActor (Bool) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -324,6 +367,8 @@ private struct OSOSoundLevelView: View {
     @State private var variant = 0
     @State private var measured = ""
     @State private var result = ""
+    @State private var listeningMeasured = ""
+    @State private var listeningResult = ""
 
     private var measuredValue: Double? {
         Double(measured.replacingOccurrences(of: ",", with: "."))
@@ -332,6 +377,32 @@ private struct OSOSoundLevelView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("경청 확인음 · 50cm에서 50~60dBA") {
+                    Text("말이 잠깐 끊겼을 때 짧게 한 번 들려주는 확인음이에요. 현재 기기 볼륨을 고정하고 스피커에서 50cm 떨어진 소음계로 A가중 Fast 최대값(LAFmax)을 측정하세요.")
+                    TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                        Text("기기 볼륨: \(Int(listeningPlayer.systemVolume * 100))% · \(listeningPlayer.outputRouteDescription)")
+                        Text(listeningPlayer.calibrationStatus).font(.caption)
+                    }
+                    Button("경청 확인음 재생") {
+                        player.stop()
+                        listeningMeasured = ""
+                        listeningResult = ""
+                        listeningPlayer.play(isPreview: true)
+                    }
+                    .disabled(presentation.speechIsActive)
+                    Text(listeningPlayer.status).font(.caption)
+                    TextField("확인음 실측 dBA (예: 55)", text: $listeningMeasured)
+                        .keyboardType(.decimalPad)
+                    Button("확인음 측정값으로 보정") {
+                        guard let value = Double(listeningMeasured.replacingOccurrences(of: ",", with: ".")) else { return }
+                        listeningResult = listeningPlayer.calibrate(measuredDBA: value)
+                        listeningMeasured = ""
+                    }
+                    .disabled(Double(listeningMeasured.replacingOccurrences(of: ",", with: ".")) == nil)
+                    if !listeningResult.isEmpty { Text(listeningResult) }
+                    Text("범위를 벗어나면 55dBA를 목표로 보정해요. 다시 재생해 확인하세요. 기기 볼륨이나 출력 장치가 바뀌면 다시 측정해야 해요.")
+                        .font(.caption)
+                }
                 Section("목표: 50cm에서 60~65dBA") {
                     Text("이 화면은 소리를 측정하지 않아요. 별도 소음계를 스피커에서 50cm 떨어뜨려 놓고, 조용한 곳에서 각 소리의 A가중 Fast 최대값(LAFmax)을 확인하세요.")
                     Text("기기 볼륨과 스피커 방향을 고정하세요. 볼륨이나 출력 장치가 바뀌면 다시 보정해야 해요.")
@@ -353,6 +424,7 @@ private struct OSOSoundLevelView: View {
                         Text("2번").tag(1)
                     }
                     Button("선택한 소리 재생") {
+                        listeningPlayer.stop()
                         measured = ""
                         result = ""
                         player.preview(emotion, variant: variant, onActivityChanged: onActivityChanged)
@@ -368,7 +440,7 @@ private struct OSOSoundLevelView: View {
                     }
                     .disabled(measuredValue == nil)
                     if !result.isEmpty { Text(result) }
-                    Text("범위를 벗어나면 62.5dBA를 목표로 보정해요. 보정 후에는 다시 재생·측정해 확인하세요. 피크 제한 때문에 충분히 커지지 않으면 기기 볼륨을 조정한 뒤 다시 측정하세요.")
+                    Text("범위를 벗어나면 62.5dBA를 목표로 보정해요. 보정 후에는 다시 재생·측정해 확인하세요. 앱 피크 제한을 해제한 상태로, 큰 출력에서는 음질이 깨질 수 있어요.")
                         .font(.caption)
                 }
             }
@@ -381,7 +453,7 @@ private struct OSOSoundLevelView: View {
             }
             .onChange(of: emotion) { _, _ in measured = ""; result = "" }
             .onChange(of: variant) { _, _ in measured = ""; result = "" }
-            .onDisappear { player.stop() }
+            .onDisappear { player.stop(); listeningPlayer.stop() }
         }
     }
 }
@@ -596,6 +668,14 @@ private struct OSOEmotionDiagnosticsView: View {
                                     .foregroundStyle(trace.finishedAt == nil ? .orange : .primary)
                                 Text(trace.summary(at: ProcessInfo.processInfo.systemUptime))
                                     .font(.caption.monospaced())
+                                if let failure = trace.apiFailure {
+                                    Text(failure.description)
+                                        .font(.subheadline.monospaced().weight(.semibold))
+                                        .foregroundStyle(.red)
+                                        .accessibilityIdentifier("ai-diagnostics-api-error")
+                                    Text(failure.guidance)
+                                        .font(.caption)
+                                }
                                 if let detail = trace.terminalTransportDescription {
                                     Text(detail)
                                         .font(.caption.monospaced())

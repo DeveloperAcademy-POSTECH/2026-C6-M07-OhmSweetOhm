@@ -1,6 +1,20 @@
 import Foundation
 import CoreGraphics
 
+/// Listening changes only the pupils' offset, never the eye shape or eyelids.
+nonisolated enum OSOListeningGaze {
+    static func offset(from gaze: CGSize, attention: CGFloat, listening: CGFloat,
+                       at time: TimeInterval, tracksPerson: Bool = false) -> CGSize {
+        let weight = min(max(listening, 0), 1)
+        // Listening keeps eye contact with a visible face instead of flattening
+        // camera tracking back to the middle of the screen.
+        let focus = min(max(tracksPerson ? attention : max(attention, weight), 0), 1)
+        let t = time.isFinite ? time : 0
+        return CGSize(width: gaze.width * (1 - focus) + 2.5 * sin(t * 2 * .pi / 5) * weight,
+                      height: gaze.height * (1 - focus) + sin(t * 2 * .pi / 7.3) * weight)
+    }
+}
+
 /// Camera samples select a target; display frames move the eyes independently.
 nonisolated struct OSOGazeMotion {
     enum Phase { case searching, acquiring, pursuing, fixating, holding, returning }

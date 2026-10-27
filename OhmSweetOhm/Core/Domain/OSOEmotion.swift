@@ -11,8 +11,8 @@ enum OSOEmotion: UInt8, CaseIterable, Sendable {
     case questioned = 4
     case disappointed = 5
     case angry = 6
-    case expectation = 7
-    case dizzy = 8
+    case dizzy = 7
+    case expectation = 8
     case closedDownFast = 9
     case closedDownSlow = 10
     case closedUp = 11

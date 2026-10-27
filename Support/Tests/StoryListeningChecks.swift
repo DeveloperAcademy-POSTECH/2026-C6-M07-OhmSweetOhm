@@ -28,6 +28,8 @@ import Foundation
 
     @MainActor static func main() async throws {
         checkOpportunities()
+        checkListeningSounds()
+        try await checkListeningReceiptPresentation()
         checkStoryMemory()
         checkMildRendering()
         checkFullStoryExpressions()
@@ -63,6 +65,71 @@ import Foundation
         longSpeech.observeSpeech(true, at: 0)
         longSpeech.observeTranscript("아주 오래 이어지는 이야기", isFinal: false, at: 9)
         assert(!longSpeech.takeOpportunity(at: 9.3), "Elapsed speech time alone must not trigger a nod")
+    }
+
+    static func checkListeningSounds() {
+        var policy = OSOListeningSoundPolicy()
+        policy.observeSpeech(true, at: 0)
+        assert(!policy.takeOpportunity(at: 0.3), "Noise without a transcript must stay silent")
+        policy.observeTranscript("오늘 발표했어", at: 1)
+        assert(!policy.takeOpportunity(at: 1.3), "Do not acknowledge over active speech")
+        policy.observeSpeech(false, at: 2)
+        assert(!policy.takeOpportunity(at: 2.05))
+        assert(policy.takeOpportunity(at: 2.2))
+        assert(!policy.takeOpportunity(at: 2.4), "One sound per opportunity")
+        policy.observeSpeech(true, at: 3)
+        policy.observeTranscript("정말 즐거웠어", at: 3.1)
+        policy.observeSpeech(false, at: 4)
+        assert(!policy.takeOpportunity(at: 4.2), "Continuation stays silent")
+        assert(!policy.takeOpportunity(at: 30), "Silence alone never makes a sound")
+        policy.observeSpeech(true, at: 31)
+        policy.observeTranscript("정말 즐거웠어", at: 31.1)
+        policy.observeSpeech(false, at: 32)
+        assert(policy.takeOpportunity(at: 32.2), "The same words in a new conversation can be acknowledged")
+        policy.observeSpeech(true, at: 41)
+        policy.observeTranscript("다시 말할게", at: 41.1)
+        policy.observeSpeech(false, at: 42)
+        assert(!policy.takeOpportunity(at: 42.2), "12-second cooldown applies across conversations")
+        assert(!policy.takeOpportunity(at: 44.3), "Cooldown cannot revive an expired cue")
+        var revised = OSOListeningSoundPolicy()
+        revised.observeTranscript("오늘", at: 0)
+        assert(!revised.takeOpportunity(at: 0.3), "Transcript-only fallback must not talk over an undetected voice")
+        revised.observeSpeech(true, at: 0.4)
+        revised.observeSpeech(false, at: 1)
+        revised.invalidate()
+        assert(!revised.takeOpportunity(at: 1.2))
+    }
+
+    @MainActor static func checkListeningReceiptPresentation() async throws {
+        let eyes = OSOEmotionPresentationController()
+        eyes.start(reducesMotion: true)
+        let initialSound = eyes.listeningSoundCueID
+        eyes.setSpeechActive(true)
+        eyes.observeListeningTranscript("오늘 발표했어", isFinal: false)
+        assert(eyes.listeningGazeWeight == 1, "Pupil attention publishes without waiting for an API")
+        try await Task.sleep(for: .milliseconds(180))
+        assert(eyes.listeningSoundCueID == initialSound, "No sound during speech")
+        eyes.setSpeechActive(false)
+        let limit = ProcessInfo.processInfo.systemUptime + 1
+        while eyes.listeningSoundCueID == initialSound, ProcessInfo.processInfo.systemUptime < limit {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        assert(eyes.listeningSoundCueID == initialSound + 1, "The first pause emits one listening cue")
+        assert(eyes.soundCueID == 0, "Listening feedback never emits an emotional sound or motor cue")
+        eyes.stop()
+        assert(eyes.listeningGazeWeight == 0, "Leaving the eye screen releases pupil attention")
+        let stoppedSound = eyes.listeningSoundCueID
+        try await Task.sleep(for: .milliseconds(200))
+        assert(eyes.listeningSoundCueID == stoppedSound, "No late cue after stop")
+        let happy = OSOListeningDecision(scope: .story, intent: .celebrate, intensity: 1,
+                                         confidence: 1, petEmotion: "happy", summary: "", evidence: "기분이 좋았어")
+        eyes.presentListeningReaction(happy)
+        assert(eyes.listeningReactionWeight == 0, "A stopped eye screen must not render an AI result")
+        eyes.start(reducesMotion: true)
+        eyes.presentListeningReaction(happy)
+        assert(eyes.listeningReactionWeight == 1 && eyes.listeningEmotion == .happy,
+               "Returning to the eye screen restores presentation independently of AI state")
+        eyes.stop()
     }
 
     static func checkStoryMemory() {

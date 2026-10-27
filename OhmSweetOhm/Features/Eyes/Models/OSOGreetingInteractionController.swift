@@ -15,6 +15,7 @@ final class OSOGreetingInteractionController: ObservableObject {
     private var onAngry: (@MainActor () -> Void)?
     private var onWink: (@MainActor () -> Void)?
     private var lastWinkSpeechID: UInt64?
+    private var lastWinkRequestCount = 0
     private var motionProtectedUntil: TimeInterval = 0
 
     init(intelligence: OSOEmotionIntelligenceController? = nil) {
@@ -59,12 +60,25 @@ final class OSOGreetingInteractionController: ObservableObject {
                 guard let self else { return }
                 let now = ProcessInfo.processInfo.systemUptime
                 onListeningTranscript(text, isFinal)
-                if OSOSpeechPhrasePolicy.isWinkRequest(text) {
-                    guard self.lastWinkSpeechID != id, now >= self.motionProtectedUntil else { return }
-                    self.lastWinkSpeechID = id
+                let winkCount = OSOSpeechPhrasePolicy.winkRequestCount(text)
+                if winkCount > 0 {
+                    guard now >= self.motionProtectedUntil else { return }
+                    if self.lastWinkSpeechID != id {
+                        self.lastWinkSpeechID = id
+                        self.lastWinkRequestCount = 0
+                    }
+                    let newRequests = winkCount - self.lastWinkRequestCount
+                    guard newRequests > 0 else {
+                        OSOLatencyAudit.record("wink_duplicate", utterance: id)
+                        return
+                    }
+                    self.lastWinkRequestCount = winkCount
                     self.intelligence.invalidateSpeech(reason: "윙크 요청 · 이전 판단 취소")
                     self.status = "발화 반응 · 윙크"
-                    self.onWink?()
+                    for _ in 0..<newRequests {
+                        OSOLatencyAudit.record("wink_forwarded", utterance: id)
+                        self.onWink?()
+                    }
                     return
                 }
                 self.intelligence.receiveSpeech(text, at: now,
@@ -145,6 +159,7 @@ final class OSOGreetingInteractionController: ObservableObject {
         onAngry = nil
         onWink = nil
         lastWinkSpeechID = nil
+        lastWinkRequestCount = 0
         status = "발화 반응 대기"
         fistStatus = "주먹 휘두르기 대기"
     }

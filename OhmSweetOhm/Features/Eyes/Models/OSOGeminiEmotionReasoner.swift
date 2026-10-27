@@ -99,10 +99,48 @@ private final class OSOGeminiMetricsDelegate: NSObject, URLSessionTaskDelegate, 
 /// Development-only direct API integration. A distributed app needs a server-held key.
 @MainActor
 final class OSOGeminiEmotionReasoner {
+    nonisolated struct APIFailureDiagnostic: Sendable {
+        let http: Int
+        let status: String?
+
+        init(http: Int, data: Data) {
+            struct Envelope: Decodable {
+                struct APIError: Decodable { let status: String? }
+                let error: APIError
+            }
+            self.http = http
+            // Extract only the symbolic status, never the error message/body,
+            // which can echo request content or credentials.
+            let value = (try? JSONDecoder().decode(Envelope.self, from: data))?.error.status
+            status = value.flatMap { value in
+                !value.isEmpty && value.count <= 80 && value.utf8.allSatisfy {
+                    (65...90).contains($0) || (48...57).contains($0) || $0 == 95
+                } ? value : nil
+            }
+        }
+
+        var description: String {
+            "Gemini 오류 · HTTP \(http)" + (status.map { " / \($0)" } ?? " · API 상태 미제공")
+        }
+
+        var guidance: String {
+            switch http {
+            case 400: "요청 형식·모델 옵션을 확인해 주세요."
+            case 401, 403: "API 키·접근 권한·프로젝트 설정을 확인해 주세요."
+            case 404: "모델 이름과 사용 가능 여부를 확인해 주세요."
+            case 429: "AI Studio에서 분당 요청·토큰·일일 사용량 한도를 확인해 주세요."
+            case 503: "서버 혼잡 또는 일시적 서비스 장애일 수 있어요. 잠시 후 다시 시도해 주세요."
+            case 500...599: "서버 오류예요. 반복되면 서비스 상태를 확인해 주세요."
+            default: "HTTP 코드와 발생 시각을 함께 확인해 주세요."
+            }
+        }
+    }
+
     enum DiagnosticEvent: Sendable {
         case throttle(TimeInterval)
         case sending(bytes: Int)
         case response(http: Int, bytes: Int)
+        case apiFailure(APIFailureDiagnostic)
         case networkError(Int)
         case quotaCooldown(TimeInterval)
         case metrics(OSOGeminiNetworkMetrics)
@@ -327,6 +365,9 @@ final class OSOGeminiEmotionReasoner {
         try Task.checkCancellation()
         guard let http = response as? HTTPURLResponse else { throw Failure.invalidResponse }
         onDiagnosticEvent?(.response(http: http.statusCode, bytes: data.count))
+        if http.statusCode != 200 {
+            onDiagnosticEvent?(.apiFailure(.init(http: http.statusCode, data: data)))
+        }
         switch http.statusCode {
         case 200: break
         case 400: throw Failure.invalidRequest

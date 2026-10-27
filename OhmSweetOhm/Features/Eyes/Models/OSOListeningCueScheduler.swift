@@ -46,3 +46,51 @@ nonisolated struct OSOListeningCueScheduler {
         opportunity = (time, time + 0.8)
     }
 }
+
+/// One acknowledgement at the first pause of a conversation, never on a timer.
+/// Requires recognized speech so a noise-only VAD event cannot make a sound.
+nonisolated struct OSOListeningSoundPolicy {
+    private var speaking = false
+    private var text = ""
+    private var lastInputAt: TimeInterval = -.infinity
+    private var lastTranscriptAt: TimeInterval = -.infinity
+    private var quietSince: TimeInterval?
+    private var pending = true
+    private var hasTranscript = false
+    private var heardVoice = false
+    private var lastPlayedAt: TimeInterval = -.infinity
+
+    mutating func observeSpeech(_ active: Bool, at time: TimeInterval) {
+        speaking = active
+        if active {
+            if time - lastInputAt >= 8 { pending = true; hasTranscript = false; text = "" }
+            heardVoice = true
+            quietSince = nil
+        } else { quietSince = time }
+        lastInputAt = time
+    }
+
+    mutating func observeTranscript(_ value: String, at time: TimeInterval) {
+        let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty, value != text else { return }
+        if time - lastInputAt >= 8 { pending = true; hasTranscript = false; heardVoice = false }
+        text = value
+        hasTranscript = true
+        lastTranscriptAt = time
+        lastInputAt = time
+        if !speaking, quietSince == nil { quietSince = time }
+    }
+
+    mutating func takeOpportunity(at time: TimeInterval) -> Bool {
+        guard pending, let quietSince, !speaking else { return false }
+        // Expire rather than playing a stale acknowledgement after an animation.
+        if time - quietSince > 1.2 { pending = false; return false }
+        guard heardVoice, hasTranscript, time - quietSince >= 0.12,
+              time - lastTranscriptAt <= 2, time - lastPlayedAt >= 12 else { return false }
+        pending = false
+        lastPlayedAt = time
+        return true
+    }
+
+    mutating func invalidate() { pending = false }
+}

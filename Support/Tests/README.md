@@ -278,6 +278,15 @@ Uses a stub URLProtocol, with no live API traffic. Checks all twelve expression 
 authentication and request contents, malformed/blocked/truncated output, HTTP/network
 errors, missing keys and quota cooldown. Semantic examples below **do** use API quota.
 
+In the eyes screen, open **AI 진단** to see failed requests highlighted with the
+HTTP code, Gemini's symbolic status (for example `429 / RESOURCE_EXHAUSTED` or
+`503 / UNAVAILABLE`), and a suggested check. **진단 복사** includes these details
+and the request time. An empty or malformed error body still shows the HTTP code;
+network failures retain their URLSession code. Only a bounded uppercase symbolic
+status is extracted from error JSON; error messages, bodies and API keys are not
+retained. The transport checks cover 429/503 statuses, missing/malformed error
+bodies, and exclusion of free-form error text. These checks make no live API calls.
+
 ## Real Gemini API examples
 
 With `GEMINI_API_KEY` set in the terminal environment, use the orchestration

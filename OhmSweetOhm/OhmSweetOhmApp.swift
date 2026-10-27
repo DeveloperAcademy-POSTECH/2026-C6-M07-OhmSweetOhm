@@ -9,6 +9,7 @@ import SwiftUI
 
 @main
 struct OhmSweetOhmApp: App {
+    @Environment(\.scenePhase) private var scenePhase
     @UIApplicationDelegateAdaptor(OSOAppDelegate.self) private var appDelegate
     @StateObject private var deviceConnectionManager: OSODeviceConnectionManager
     @StateObject private var emotionPresentationController: OSOEmotionPresentationController
@@ -54,6 +55,21 @@ struct OhmSweetOhmApp: App {
                 .environmentObject(alpacaStateStore)
                 .environmentObject(interactionService)
                 .environmentObject(careNotifications)
+                .onChange(of: showsSplash, initial: true) { _, _ in
+                    updateOrientation()
+                }
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active { updateOrientation() }
+                }
+        }
+    }
+
+    private func updateOrientation() {
+        let orientation = OSOInterfaceOrientationCoordinator.shared
+        if showsSplash {
+            orientation.lockToPortrait()
+        } else {
+            orientation.enableRotation()
         }
     }
 }

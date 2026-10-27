@@ -9,6 +9,11 @@ private enum OSOEmotionEventSource {
 
 @MainActor
 final class OSOEmotionPresentationController: ObservableObject {
+    private let lifecycleDiagnosticID = String(UUID().uuidString.prefix(8))
+
+    private func traceLifecycle(_ event: String, file: StaticString = #fileID, line: UInt = #line) {
+        OSOLatencyAudit.record("eye_lifecycle_\(event)_controller_\(lifecycleDiagnosticID)_active_\(isActive)_caller_\(file):\(line)")
+    }
     @Published private(set) var displayedEmotion: OSOEmotion = .idle
     @Published private(set) var usesEatingSound = false
     private var suppressesHardwareOutput = false
@@ -22,10 +27,15 @@ final class OSOEmotionPresentationController: ObservableObject {
     @Published private(set) var socialBlinkProgress: CGFloat = 0
     @Published private(set) var winkProgress: CGFloat = 0
     private var winkTask: Task<Void, Never>?
+    private var pendingWinkCount = 0
     @Published private(set) var isAcknowledging = false
     @Published private(set) var gazeLockWeight: CGFloat = 0
     @Published private(set) var isReacting = false
     @Published private(set) var speechIsActive = false
+    @Published private(set) var listeningGazeWeight: CGFloat = 0
+    @Published private(set) var listeningSoundCueID: UInt64 = 0
+    private var listeningSoundPolicy = OSOListeningSoundPolicy()
+    private var listeningGazeReleaseTask: Task<Void, Never>?
     @Published private(set) var awaitingReaction = false
     @Published private(set) var listeningNodOffset: CGFloat = 0
     @Published private(set) var listeningIntent: OSOListeningIntent?
@@ -115,10 +125,12 @@ final class OSOEmotionPresentationController: ObservableObject {
         self.onEmotionRequested = onEmotionRequested
     }
 
-    func start(reducesMotion: Bool = false) {
+    func start(reducesMotion: Bool = false, file: StaticString = #fileID, line: UInt = #line) {
+        traceLifecycle("start_call", file: file, line: line)
         self.reducesMotion = reducesMotion
         guard !isActive else { return }
         isActive = true
+        OSOLatencyAudit.record("eye_screen_started")
         beginPresenceLoop()
         beginIdleBlinkLoop()
     }
@@ -133,6 +145,8 @@ final class OSOEmotionPresentationController: ObservableObject {
         speechIsActive = active
         lastEngagementAt = ProcessInfo.processInfo.systemUptime
         listeningCues.observeSpeech(active, at: lastEngagementAt)
+        listeningSoundPolicy.observeSpeech(active, at: lastEngagementAt)
+        updateListeningGaze()
         idleBlinkScheduler.observeSpeech(active, at: ProcessInfo.processInfo.systemUptime)
         updateAttention()
         if active {
@@ -145,6 +159,10 @@ final class OSOEmotionPresentationController: ObservableObject {
 
     func observeListeningTranscript(_ text: String, isFinal: Bool) {
         lastEngagementAt = ProcessInfo.processInfo.systemUptime
+        if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            listeningSoundPolicy.observeTranscript(text, at: lastEngagementAt)
+            updateListeningGaze()
+        }
         listeningCues.observeTranscript(text, isFinal: isFinal, at: ProcessInfo.processInfo.systemUptime)
         if let pending = pendingListeningReaction, let emotion = pending.storyEmotion {
             let evidence = pending.evidence.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -165,16 +183,19 @@ final class OSOEmotionPresentationController: ObservableObject {
 
     func invalidateListeningTranscript() {
         listeningCues.invalidateTranscript()
+        // A recognition correction invalidates emotion, not receipt of speech.
         cancelPendingListeningReaction()
         cancelListeningReaction()
         listeningReactionStatus = "표시 취소 · 발화 내용 수정/이야기 전환"
     }
 
     func presentListeningReaction(_ decision: OSOListeningDecision) {
+        traceLifecycle("listening_reaction_received")
 
         let now = ProcessInfo.processInfo.systemUptime
         debugPresentation("경청 수신 · request=\(decision.timing?.requestID.description ?? "local") emotion=\(decision.petEmotion) scope=\(decision.scope.rawValue) meaning=\(decision.meaning.rawValue) intent=\(decision.intent.rawValue) confidence=\(decision.confidence) intensity=\(decision.intensity) valid=\(decision.isValid)")
         guard isActive else {
+            OSOLatencyAudit.record("expression_rejected_inactive", request: decision.timing?.requestID)
             debugPresentation("표시 거부 · controller 비활성")
             return
         }
@@ -364,6 +385,7 @@ final class OSOEmotionPresentationController: ObservableObject {
     func setAwaitingReaction(_ awaiting: Bool) {
         guard awaitingReaction != awaiting else { return }
         awaitingReaction = awaiting
+        if speechIsActive || listeningGazeWeight > 0 { updateListeningGaze() }
         // Hand-only interpretation must not steal attention from the hand.
         if speechIsActive || attentionWeight > 0 { updateAttention() }
     }
@@ -386,37 +408,64 @@ final class OSOEmotionPresentationController: ObservableObject {
         }
     }
 
+    /// Pupil-only receipt cue. No eyelid, emotion, audio, or motor judgement.
+    private func updateListeningGaze() {
+        guard isActive else { return }
+        listeningGazeReleaseTask?.cancel()
+        if listeningGazeWeight == 0 { OSOLatencyAudit.record("listening_gaze_animation_start") }
+        withAnimation(.easeOut(duration: reducesMotion ? 0 : 0.16)) { listeningGazeWeight = 1 }
+        guard !speechIsActive, !awaitingReaction else { return }
+        listeningGazeReleaseTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            guard let self, self.isActive, !self.speechIsActive, !self.awaitingReaction else { return }
+            withAnimation(.easeInOut(duration: self.reducesMotion ? 0 : 0.35)) { self.listeningGazeWeight = 0 }
+        }
+    }
+
     /// A silent one-eye gesture; speech recognition stays active throughout.
     func presentWink() {
-        guard isActive, winkTask == nil else { return }
+        OSOLatencyAudit.record("wink_received")
+        guard isActive else {
+            OSOLatencyAudit.record("wink_rejected_inactive")
+            return
+        }
+        pendingWinkCount += 1
+        guard winkTask == nil else { return }
         cancelSocialCue()
         winkTask = Task { [weak self] in
             guard let self else { return }
             do {
-                // A closed expression cannot show a one-eye closure. Retain
-                // the request through its normal return instead of dropping it
-                // after speech has already reported that the wink was handled.
-                while self.ordinaryBlinkIsRunning || self.isTransitioning || self.displayedEmotion.isClosedExpression {
-                    try await Task.sleep(for: .milliseconds(20))
+                while self.pendingWinkCount > 0 {
+                    // A closed expression cannot show a one-eye closure. Retain
+                    // the request through its normal return instead of dropping it
+                    // after speech has already reported that the wink was handled.
+                    while self.ordinaryBlinkIsRunning || self.isTransitioning || self.displayedEmotion.isClosedExpression {
+                        try await Task.sleep(for: .milliseconds(20))
+                    }
+                    try Task.checkCancellation()
+                    guard self.isActive else {
+                        self.winkTask = nil
+                        return
+                    }
+                    self.pendingWinkCount -= 1
+                    OSOLatencyAudit.record("wink_animation_start")
+                    withAnimation(.easeIn(duration: self.reducesMotion ? 0 : 0.1)) { self.winkProgress = 1 }
+                    try await Task.sleep(for: .milliseconds(220))
+                    try Task.checkCancellation()
+                    withAnimation(.easeOut(duration: self.reducesMotion ? 0 : 0.18)) { self.winkProgress = 0 }
+                    try await Task.sleep(for: .milliseconds(180))
+                    try Task.checkCancellation()
+                    self.recordCompletedBlink()
+                    OSOLatencyAudit.record("wink_animation_complete")
                 }
-                try Task.checkCancellation()
-                guard self.isActive else {
-                    self.winkTask = nil
-                    return
-                }
-                withAnimation(.easeIn(duration: self.reducesMotion ? 0 : 0.1)) { self.winkProgress = 1 }
-                try await Task.sleep(for: .milliseconds(220))
-                try Task.checkCancellation()
-                withAnimation(.easeOut(duration: self.reducesMotion ? 0 : 0.18)) { self.winkProgress = 0 }
-                try await Task.sleep(for: .milliseconds(180))
-                try Task.checkCancellation()
-                self.recordCompletedBlink()
                 self.winkTask = nil
             } catch { /* Lifecycle or a direct expression canceled this wink. */ }
         }
     }
 
     private func cancelWink() {
+        if winkTask != nil { OSOLatencyAudit.record("wink_cancelled") }
+        pendingWinkCount = 0
         winkTask?.cancel()
         winkTask = nil
         winkProgress = 0
@@ -505,7 +554,13 @@ final class OSOEmotionPresentationController: ObservableObject {
         )
     }
 
-    func stop() {
+    func stop(reason: String = "unspecified", file: StaticString = #fileID, line: UInt = #line) {
+        traceLifecycle("stop_\(reason)", file: file, line: line)
+        OSOLatencyAudit.record("eye_screen_stopped")
+        listeningGazeReleaseTask?.cancel()
+        listeningGazeReleaseTask = nil
+        listeningGazeWeight = 0
+        listeningSoundPolicy = OSOListeningSoundPolicy()
         cancelPendingListeningReaction()
         cancelWink()
         careProtectedUntil = 0
@@ -553,6 +608,7 @@ final class OSOEmotionPresentationController: ObservableObject {
         cancelPendingListeningReaction()
         cancelWink()
         if !isActive {
+            traceLifecycle("direct_emotion_reactivate_\(emotion.modelName)")
             isActive = true
         }
         beginPresenceLoop()
@@ -926,6 +982,11 @@ final class OSOEmotionPresentationController: ObservableObject {
                 }
                 if self.listeningCues.takeOpportunity(at: now) {
                     self.requestListeningNod(at: now)
+                }
+                if !self.isReacting, !self.isTransitioning, self.winkTask == nil,
+                   now >= self.attentionProtectedUntil,
+                   self.listeningSoundPolicy.takeOpportunity(at: now) {
+                    self.listeningSoundCueID &+= 1
                 }
             }
         }

@@ -171,10 +171,23 @@ nonisolated struct OSOEmotionConversation {
 
 nonisolated enum OSOSpeechPhrasePolicy {
     static func isWinkRequest(_ text: String) -> Bool {
-        let compact = text.precomposedStringWithCanonicalMapping.filter {
+        winkRequestCount(text) > 0
+    }
+
+    /// Speech partials may accumulate several commands before a pause commits them.
+    /// Match the entire phrase so narration and negation never become commands.
+    static func winkRequestCount(_ text: String) -> Int {
+        var remaining = text.precomposedStringWithCanonicalMapping.filter {
             !$0.isWhitespace && !$0.isPunctuation
         }
-        return ["윙크", "윙크해", "윙크해줘", "윙크해줘요", "윙크해주세요", "윙크해봐"].contains(compact)
+        let commands = ["윙크해주세요", "윙크해줘요", "윙크해줘", "윙크해봐", "윙크해", "윙크"]
+        var count = 0
+        while !remaining.isEmpty {
+            guard let command = commands.first(where: { remaining.hasPrefix($0) }) else { return 0 }
+            remaining.removeFirst(command.count)
+            count += 1
+        }
+        return count
     }
 
     /// Explicit character interaction: available even without Gemini/network.

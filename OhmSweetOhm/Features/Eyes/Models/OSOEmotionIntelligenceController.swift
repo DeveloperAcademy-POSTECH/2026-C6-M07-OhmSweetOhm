@@ -21,6 +21,7 @@ nonisolated struct OSOEmotionDiagnosticTrace: Identifiable {
     var durations: [Phase: TimeInterval] = [:]
     var events: [String] = []
     var http: Int?
+    var apiFailure: OSOGeminiEmotionReasoner.APIFailureDiagnostic?
     var networkDetails: [String] = []
     var transportError: Int?
     var finishedAt: TimeInterval?
@@ -796,6 +797,11 @@ final class OSOEmotionIntelligenceController: ObservableObject {
                 diagnosticTraces[index].transportError = code
             }
             recordTrace(request, "통신 오류 · URLError \(code)")
+        case .apiFailure(let failure):
+            if let index = diagnosticTraces.firstIndex(where: { $0.id == request.diagnosticID }) {
+                diagnosticTraces[index].apiFailure = failure
+            }
+            recordTrace(request, failure.description + " · " + failure.guidance)
         case .quotaCooldown(let delay):
             recordTrace(request, String(format: "429 이후 재호출 차단 · 남은 %.1fs", delay), phase: .preparing)
         case .metrics(let metrics):
@@ -849,7 +855,7 @@ final class OSOEmotionIntelligenceController: ObservableObject {
         let now = ProcessInfo.processInfo.systemUptime
         return (["상호작용 타임라인 (시스템 가동 후 초):\n" + interactionEvents.joined(separator: "\n"), "모델: \(diagnosticModel)", diagnosticBudget, "현재 상태: \(status)"] +
                 diagnosticTraces.map { trace in
-                    "#\(trace.id) · \(trace.date.formatted()) · \(trace.input)\n\(trace.outcome ?? trace.phase.rawValue)\n\(trace.summary(at: now))\n" + (trace.events + trace.networkDetails + (trace.terminalTransportDescription.map { [$0] } ?? [])).joined(separator: "\n")
+                    "#\(trace.id) · \(trace.date.formatted()) · \(trace.input)\n\(trace.outcome ?? trace.phase.rawValue)\n\(trace.summary(at: now))\n" + ((trace.apiFailure.map { [$0.description, $0.guidance] } ?? []) + trace.events + trace.networkDetails + (trace.terminalTransportDescription.map { [$0] } ?? [])).joined(separator: "\n")
                 }).joined(separator: "\n\n")
     }
 
