@@ -1,5 +1,114 @@
 import Foundation
 
+/// Tracks an unchanged prefix across evolving recognition hypotheses. This is a
+/// stability heuristic, not a claim that the recognized words are correct.
+nonisolated struct OSOListeningSpeechFlow {
+    private(set) var utteranceID: UInt64?
+    private(set) var text = ""
+    private var firstSeen: [TimeInterval] = []
+    private var anchor: String?
+    private var signaledTransitions = Set<String>()
+
+    mutating func observe(_ value: String, id: UInt64, at time: TimeInterval) -> Bool {
+        let value = String(value.trimmingCharacters(in: .whitespacesAndNewlines).suffix(800))
+        if utteranceID != id {
+            utteranceID = id
+            text = ""
+            firstSeen = []
+            anchor = nil
+            signaledTransitions = []
+        }
+        guard value != text else { return false }
+        let common = zip(text, value).prefix { $0 == $1 }.count
+        let rewroteAnchor = anchor.map { !value.hasPrefix($0) } ?? false
+        firstSeen = Array(firstSeen.prefix(common)) + Array(repeating: time, count: value.count - common)
+        text = value
+        // These markers suspend a pending interpretation; they never assign mood.
+        let markers = ["아니", "그게 아니라", "사실은", "정정", "잘못 말", "근데", "그런데", "하지만", "지금은", "이제는", "결국", "지만", "그러다", "반면", "다른 얘기"]
+        var transition = false
+        for marker in markers {
+            var search = value.startIndex..<value.endIndex
+            while let range = value.range(of: marker, range: search) {
+                let key = "\(value.distance(from: value.startIndex, to: range.lowerBound)):\(marker)"
+                if signaledTransitions.insert(key).inserted { transition = true }
+                search = range.upperBound..<value.endIndex
+            }
+        }
+        if rewroteAnchor || transition { anchor = nil }
+        return rewroteAnchor || transition
+    }
+
+    func stableCandidate(at time: TimeInterval) -> String? {
+        let count = firstSeen.prefix { time - $0 >= OSOEmotionTiming.listeningStability }.count
+        var stable = String(text.prefix(count))
+        if count < text.count {
+            let next = text[text.index(text.startIndex, offsetBy: count)]
+            if !next.isWhitespace && !next.isPunctuation,
+               stable.last?.isWhitespace == false {
+                stable = stable.lastIndex(where: \.isWhitespace).map { String(stable[..<$0]) } ?? ""
+            }
+        }
+        // Consider complete words with predicate/boundary cues, including clauses
+        // which can carry meaning while a longer sentence continues.
+        let expression = #"\S+(?:어|아|워|뻐|퍼|나|레|해|돼|요|다|고|서|데|지|네|야|죠|까|니|지만|거든)[.!?,…]*(?=\s|$)|[^.!?]+[.!?]"#
+        guard let regex = try? NSRegularExpression(pattern: expression),
+              !stable.isEmpty else { return nil }
+        for match in regex.matches(in: stable, range: NSRange(stable.startIndex..., in: stable)).reversed() {
+            guard let range = Range(match.range, in: stable) else { continue }
+            let candidate = String(stable[..<range.upperBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+            if candidate.count >= 2, OSOSpeechPhrasePolicy.canInterpretDuringSpeech(candidate) { return candidate }
+        }
+        return nil
+    }
+
+    mutating func anchorSubmitted(_ value: String) { anchor = value }
+
+    func preserves(_ value: String, id: UInt64) -> Bool {
+        // A new phrase alone is not a contradiction. A new eligible request or
+        // an explicit transition invalidates the old ticket in the controller.
+        utteranceID != id || text.hasPrefix(value)
+    }
+}
+
+/// Bounded session memory. Only current AI decisions may update the summary.
+nonisolated struct OSOStoryConversation {
+    struct Snapshot: Encodable {
+        let summary: String
+        let recentTurns: [String]
+    }
+    private struct Entry { let id: UInt64; var text: String; var time: TimeInterval }
+    private var entries: [Entry] = []
+    private var summary = ""
+    private var updatedAt: TimeInterval?
+
+    mutating func record(id: UInt64, text: String, at time: TimeInterval) {
+        if let updatedAt, time - updatedAt > 600 { self = Self() }
+        entries.removeAll { time - $0.time > 600 }
+        let text = String(text.suffix(800))
+        if let index = entries.firstIndex(where: { $0.id == id }) {
+            if entries[index].text != text { summary = "" }
+            entries[index] = Entry(id: id, text: text, time: time)
+        } else {
+            entries.append(Entry(id: id, text: text, time: time))
+        }
+        if ["아니", "사실은", "정정", "잘못 말", "그게 아니라"].contains(where: text.contains) { summary = "" }
+        entries = Array(entries.suffix(8))
+        updatedAt = time
+    }
+
+    mutating func updateSummary(_ value: String, at time: TimeInterval) {
+        summary = String(value.prefix(480))
+        updatedAt = time
+    }
+
+    mutating func invalidateSummary() { summary = "" }
+
+    func snapshot(excluding id: UInt64?, at time: TimeInterval) -> Snapshot {
+        guard let updatedAt, time - updatedAt <= 600 else { return Snapshot(summary: "", recentTurns: []) }
+        return Snapshot(summary: summary, recentTurns: entries.filter { $0.id != id && time - $0.time <= 600 }.map(\.text))
+    }
+}
+
 /// Short-lived context for the current attached-mode visit; never written to disk.
 nonisolated struct OSOEmotionConversation {
     struct Turn: Encodable {
@@ -26,7 +135,7 @@ nonisolated struct OSOEmotionConversation {
 
     mutating func noteReaction(_ emotion: OSOEmotion, for id: UInt64) {
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
-        entries[index].turn.petReaction = String(describing: emotion)
+        entries[index].turn.petReaction = emotion.modelName
     }
 
     func previousTurns(excluding id: UInt64?, at time: TimeInterval) -> [Turn] {
@@ -37,17 +146,66 @@ nonisolated struct OSOEmotionConversation {
 }
 
 nonisolated enum OSOSpeechPhrasePolicy {
+    /// Explicit character interaction: available even without Gemini/network.
+    static func immediateEmotion(_ text: String) -> OSOEmotion? {
+        let compact = text.precomposedStringWithCanonicalMapping.filter {
+            !$0.isWhitespace && !$0.isPunctuation
+        }
+        return compact.contains("궁디팡팡") ? .happy : nil
+    }
+
     static func canCommit(_ text: String) -> Bool {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
         guard !text.isEmpty else { return false }
         let lastWord = text.split(whereSeparator: \.isWhitespace).last.map(String.init) ?? text
-        let fragments = ["그런데", "하지만", "그래서", "아니", "정말", "같이", "나는", "너는", "너", "안", "못"]
-        let connectors = ["는데", "지만", "다고", "라고", "하려고", "하려면", "한다면"]
+        let fragments = ["그런데", "하지만", "그래서", "아니", "정말", "같이", "나는", "너는", "너", "안", "못", "그리고", "근데", "그러다가"]
+        let connectors = ["는데", "지만", "다고", "라고", "하려고", "하려면", "한다면", "했고", "하고", "해서"]
         return !fragments.contains(lastWord) && !connectors.contains { text.hasSuffix($0) }
+    }
+
+    /// Skip unresolved setup clauses, but retain already explicit feelings even
+    /// when followed by a connector. The model still decides polarity/subject.
+    static func canInterpretDuringSpeech(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+        guard let last = trimmed.split(whereSeparator: \.isWhitespace).last else { return false }
+        let word = String(last)
+        let connectors = ["는데", "지만", "고", "서", "다가", "면서", "려고", "려면"]
+        if connectors.contains(where: word.hasSuffix) {
+            let feelings = ["행복", "기쁘", "기뻐", "기뻤", "좋아", "좋았", "속상", "서운", "슬프", "슬펐",
+                            "걱정", "화나", "화났", "놀라", "놀랐", "궁금", "기대", "설레", "창피", "힘들",
+                            "무서", "무섭", "불안", "즐거", "재밌", "안심"]
+            return feelings.contains(where: word.contains)
+        }
+        return canCommit(trimmed)
     }
 
     static func canReactEarly(_ text: String) -> Bool {
         let compact = text.lowercased().filter { !$0.isWhitespace && !$0.isPunctuation }
         return ["안녕", "안녕하세요", "하이", "hi", "hello", "고마워", "고마워요", "잘했어", "사랑해", "놀자"].contains(compact)
+    }
+}
+
+/// Veto outdated reactions; this never chooses a new emotion from keywords.
+/// Compatible new words may coexist with a grounded, still-current AI response.
+nonisolated enum OSOStoryResponseRelevance {
+    static func allows(original: String, latest: String, emotion: OSOEmotion) -> Bool {
+        guard latest.hasPrefix(original) else { return false }
+        let tail = String(latest.dropFirst(original.count)).filter { !$0.isWhitespace }
+        guard !tail.isEmpty else { return true }
+        // Corrections, contrast, quotation and negation require fresh interpretation.
+        let revisions = ["아니", "않", "못", "없", "지만", "근데", "그런데", "그러다", "반면",
+                         "사실", "지금은", "이제는", "결국", "라고", "안좋", "안행", "안기", "안괜"]
+        if revisions.contains(where: tail.contains) { return false }
+        let emotions: [(OSOEmotion, [String])] = [
+            (.happy, ["행복", "기뻐", "기뻤", "좋았", "좋아", "기분이좋", "괜찮아졌", "안심", "마음이놓", "마음이풀", "잘됐"]),
+            (.expectation, ["기대", "설레"]),
+            (.angry, ["화나", "화났", "화가", "짜증", "억울", "분하"]),
+            (.disappointed, ["속상", "서운", "슬프", "슬펐", "걱정", "불안", "무서", "무섭", "힘들", "창피", "실망", "아쉽", "싫", "망했"]),
+            (.surprised, ["깜짝", "놀라", "놀랐", "갑자기"]),
+            (.questioned, ["궁금", "이해가안", "모르겠"])
+        ]
+        return !emotions.contains { candidate, words in
+            candidate != emotion && words.contains(where: tail.contains)
+        }
     }
 }

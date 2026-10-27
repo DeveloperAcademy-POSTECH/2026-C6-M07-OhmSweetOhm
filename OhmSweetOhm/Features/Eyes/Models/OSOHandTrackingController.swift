@@ -16,6 +16,7 @@ final class OSOHandTrackingController: ObservableObject {
     private var lastHandTime: TimeInterval?
     @Published private(set) var canCalibrate = false
     private var motion = OSOGazeMotion()
+    var allowsAutonomousMotion = true
     private var latestHandCenter: CGPoint?
     private var neutralCenter = CGPoint(x: 0.5, y: 0.5)
     private var displayLink: CADisplayLink?
@@ -56,6 +57,12 @@ final class OSOHandTrackingController: ObservableObject {
         let token = generation
         cameraMessage = nil
         trackingStatus = "손 찾는 중"
+
+        // Presence does not depend on camera permission or camera availability.
+        let target = OSOGazeDisplayLinkTarget(controller: self)
+        let link = CADisplayLink(target: target, selector: #selector(OSOGazeDisplayLinkTarget.tick(_:)))
+        link.add(to: .main, forMode: .common)
+        displayLink = link
 
         let authorized: Bool
         switch AVCaptureDevice.authorizationStatus(for: .video) {
@@ -105,7 +112,7 @@ final class OSOHandTrackingController: ObservableObject {
                     self.gazeOffset = .zero
                 case .unavailable:
                     self.onTrackingReset?()
-                    self.cameraMessage = "지금은 카메라를 사용할 수 없어 눈은 중앙을 바라봐요"
+                    self.cameraMessage = "지금은 카메라를 사용할 수 없어 손 따라보기가 쉬고 있어요"
                     self.lastHandTime = nil
                     self.trackingStatus = "손 찾는 중"
                     self.latestHandCenter = nil
@@ -119,16 +126,11 @@ final class OSOHandTrackingController: ObservableObject {
         self.capture = capture
         capture.start()
 
-        // The weak target avoids a display-link/controller retention cycle.
-        let target = OSOGazeDisplayLinkTarget(controller: self)
-        let link = CADisplayLink(target: target, selector: #selector(OSOGazeDisplayLinkTarget.tick(_:)))
-        link.add(to: .main, forMode: .common)
-        displayLink = link
     }
 
     fileprivate func renderGaze() {
         let now = ProcessInfo.processInfo.systemUptime
-        let offset = motion.advance(to: now)
+        let offset = motion.advance(to: now, allowsAutonomousMotion: allowsAutonomousMotion)
         if gazeOffset != offset {
             let transaction = Transaction(animation: nil)
             withTransaction(transaction) { gazeOffset = offset }

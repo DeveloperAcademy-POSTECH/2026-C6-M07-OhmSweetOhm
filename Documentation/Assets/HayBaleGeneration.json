@@ -1,0 +1,40 @@
+{
+  "task_id": "01a17287-64f0-751a-ac19-c42033a711f7",
+  "status": "SUCCEEDED",
+  "approved_model": "meshy-7.1",
+  "consumed_credits": 30,
+  "request": {
+    "ai_model": "meshy-7.1",
+    "model_type": "standard",
+    "file_path": "/Users/bino/Documents/GitHub/OhmSweetOhm/Documentation/Assets/hay-bale-single-reference.png",
+    "should_texture": true,
+    "texture_resolution": "2k",
+    "geometry_resolution": "standard",
+    "should_remesh": true,
+    "target_polycount": 2000,
+    "topology": "triangle",
+    "enable_pbr": true,
+    "image_enhancement": false,
+    "origin_at": "bottom",
+    "target_formats": [
+      "usdz",
+      "glb"
+    ],
+    "alpha_thumbnail": true,
+    "multi_view_thumbnails": true,
+    "texture_prompt": "Golden yellow compact dry hay bale in a soft rounded clay toy farming game style. Fine compressed straw grooves; two tan twine bands. Match the reference image colors and material. No green grass, no ground, no extra objects.",
+    "response_format": "json"
+  },
+  "imagegen": {
+    "tool": "built-in",
+    "empty_plot_prompt": "Use case: precise-object-edit. EDIT the provided three-cell horizontal sprite sheet. The user explicitly requires the EXACT original planter shape and style, so DO NOT redesign it. Output ONE square transparent sprite extracted from the LEFTMOST cell of the reference, keeping its exact camera, flat thick seamless rounded GREEN rectangular box rim, smooth continuous rounded sides, brown soil surface, little stones, same silhouette, lighting, and scale/position within its square cell. Remove ONLY the two green seedling plants (all stems and leaves) and fill those tiny areas with the same brown soil. Keep the existing soil pebbles. The green planter has continuous solid walls, not separate log pieces, not corner posts, not seams. DO NOT rotate it to a different isometric angle. It must be the IDENTICAL left reference tile without seedlings, with the same green rim dimensions, perspective and gentle clay material. Leave the upper formerly occupied plant area transparent, don't enlarge the box. Square transparent canvas. No text, no other cells, no crops, no new objects, no scene background.",
+    "hay_style_prompt": "Use case: stylized-concept. Asset type: single object image to be reconstructed as a low-poly textured 3D iOS game asset in Meshy. The attached three planter sprites are a STYLE REFERENCE ONLY. Make ONE compact rectangular bale of golden dry hay in the SAME premium soft rounded miniature clay toy farming game style. Warm golden yellow compressed straw block with softly rounded corners, fine shallow sculpted horizontal straw grooves, two slightly darker tan twine bands wrapped tightly around the short cross section at roughly one third and two thirds along its length. Clean simple connected geometry, stackable flat top and flat bottom, a rectangular prism about 1.7 width : 1 depth : 1 height. Show front, right side and top from the SAME three-quarter camera as the reference planters. Material must look dry golden straw, not grass or wood, warm soft matte clay-like shading, no green elements. Entire single bale isolated centered, fills 75% of square canvas, transparent background. No floor, no shelf, no other bales, no farm, no text, no labels, no UI, no loose floating straw, no loose rope ends. This will be repeated as separate real 3D bale objects in a hay storage pen.",
+    "hay_single_prompt": "Use case: precise-object-edit. Edit this image of three golden hay bales: isolate ONLY the CENTER bale as a SINGLE OBJECT image for image-to-3D reconstruction. Output a SQUARE canvas with exactly ONE single golden hay bale, centered and completely visible, same colors, straw grooves, rounded shape and tan twine bands as the center bale in the input. Remove the entire left and right bales. No duplication, no multi-view, no triptych, no sprite sheet. Exactly ONE bale. Transparent background. The single bale should fill about 75% of the square, with margin on all sides. Preserve the existing center bale's 3/4 viewpoint and 3D clay material. No text and no floor."
+  },
+  "files": {
+    "model": "OhmSweetOhm/Resources/HayBale.usdz",
+    "source_glb": "Documentation/Assets/HayBale.glb",
+    "reference": "Documentation/Assets/hay-bale-single-reference.png",
+    "empty_plot": "OhmSweetOhm/Assets.xcassets/FarmEmptyPlot.imageset/farm-empty-plot-matched.png"
+  }
+}

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Semantic smoke test with the real local model, separate from microphone QA.
+/// Semantic smoke test with the real Gemini API, separate from microphone QA.
 @main struct EmotionInterpretationExamples {
     private struct Example {
         let text: String

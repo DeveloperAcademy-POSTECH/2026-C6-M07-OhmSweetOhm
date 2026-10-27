@@ -339,8 +339,11 @@ struct OSOCurvedBlinkEyelidShape: Shape {
     func path(in rect: CGRect) -> Path {
         let p = min(max(progress, 0), 1)
         let openY: CGFloat = layer == .upper ? -0.1 : 1.1
-        let edgeY = rect.minY + rect.height * (openY + (0.54 - openY) * p)
-        let controlY = rect.minY + rect.height * (openY + (0.65 - openY) * p)
+        // Slightly overlap at full closure; two separately antialiased edges
+        // meeting exactly can otherwise leak a bright line from the iris.
+        let overlap = rect.height * 0.006 * pow(p, 8) * (layer == .upper ? 1 : -1)
+        let edgeY = rect.minY + rect.height * (openY + (0.54 - openY) * p) + overlap
+        let controlY = rect.minY + rect.height * (openY + (0.65 - openY) * p) + overlap
         let outsideY = layer == .upper ? rect.minY - rect.height : rect.maxY + rect.height
         var path = Path()
         path.move(to: CGPoint(x: rect.minX, y: outsideY))

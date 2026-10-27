@@ -1,7 +1,8 @@
 import Foundation
 import CoreGraphics
 
-/// Closed fingers plus a fast swing or rapid apparent approach to the camera.
+/// Closed fingers plus a short, forceful swing or thrust toward the camera.
+/// Camera motion estimates intent; it does not measure physical contact.
 nonisolated struct OSOFistGestureRule {
     struct Finger {
         let base: CGPoint
@@ -32,27 +33,44 @@ nonisolated struct OSOFistGestureRule {
     }
 
     mutating func receive(_ hand: OSOHandTrackingTarget.Candidate?, at time: TimeInterval) -> Bool {
-        guard let hand, hand.isFist else {
-            if let last = samples.last, time - last.time > 0.25 { samples.removeAll() }
-            // An observed open hand must not contribute motion to a later fist.
-            if hand != nil { samples.removeAll() }
+        // Missing observations must not bridge unrelated gestures or a tracking jump.
+        guard let hand, hand.isFist,
+              time.isFinite, hand.center.x.isFinite, hand.center.y.isFinite,
+              hand.palmArea.isFinite, hand.palmArea >= 0 else {
+            samples.removeAll()
             return false
         }
-        if let last = samples.last, time - last.time > 0.25 { samples.removeAll() }
+        if let last = samples.last, time <= last.time || time - last.time > 0.15 {
+            samples.removeAll()
+        }
         samples.append(Sample(center: hand.center, area: hand.palmArea, time: time))
-        samples.removeAll { time - $0.time > 0.45 }
+        samples.removeAll { time - $0.time > 0.24 }
         guard samples.count >= 3,
               lastTrigger.map({ time - $0 >= 3 }) ?? true else { return false }
         let current = samples[samples.count - 1]
-        let detected = samples.dropLast().contains { previous in
+        let detected = samples.dropLast(2).enumerated().contains { index, previous in
             let duration = current.time - previous.time
             guard duration >= 0.08 else { return false }
             let travel = Self.distance(current.center, previous.center)
-            let fastSwing = travel >= 0.12 && travel / duration >= 0.75
+            // Require meaningful motion on both sides of an intermediate frame.
+            // A single jumped landmark must never look like a strike.
+            let intermediates = samples[(index + 1)..<(samples.count - 1)]
+            let fastSwing = travel >= 0.24 && travel / duration >= 1.6 && intermediates.contains { middle in
+                let dx = current.center.x - previous.center.x
+                let dy = current.center.y - previous.center.y
+                let progress = ((middle.center.x - previous.center.x) * dx
+                              + (middle.center.y - previous.center.y) * dy) / (travel * travel)
+                let path = Self.distance(previous.center, middle.center) + Self.distance(middle.center, current.center)
+                return (0.2...0.8).contains(progress) && path <= travel * 1.15
+            }
             let approaching: Bool
-            if previous.area > 0.0001, current.area > previous.area {
+            if previous.area >= 0.001, current.area >= 0.004,
+               current.area - previous.area >= 0.003 {
                 let areaRatio = current.area / previous.area
-                approaching = areaRatio >= 1.8 && (sqrt(areaRatio) - 1) / duration >= 0.7
+                approaching = areaRatio >= 2.6 && (sqrt(areaRatio) - 1) / duration >= 3
+                    && intermediates.contains { middle in
+                        middle.area >= previous.area * 1.2 && current.area >= middle.area * 1.2
+                    }
             } else {
                 approaching = false
             }
