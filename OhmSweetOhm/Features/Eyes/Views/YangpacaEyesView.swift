@@ -11,19 +11,15 @@ struct YangpacaEyesView: View, Animatable {
     var attentionWeight: CGFloat = 0
     var acknowledgementProgress: CGFloat = 0
     var gazeLockWeight: CGFloat = 0
-    var listeningIntent: OSOListeningIntent? = nil
-    var listeningEmotion: OSOEmotion? = nil
-    var listeningWeight: CGFloat = 0
 
-    var animatableData: AnimatablePair<AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<CGFloat, CGFloat>>, CGFloat> {
-        get { AnimatablePair(AnimatablePair(AnimatablePair(transitionProgress, attentionWeight),
-                             AnimatablePair(acknowledgementProgress, gazeLockWeight)), listeningWeight) }
+    var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<CGFloat, CGFloat>> {
+        get { AnimatablePair(AnimatablePair(transitionProgress, attentionWeight),
+                             AnimatablePair(acknowledgementProgress, gazeLockWeight)) }
         set {
-            transitionProgress = newValue.first.first.first
-            attentionWeight = newValue.first.first.second
-            acknowledgementProgress = newValue.first.second.first
-            gazeLockWeight = newValue.first.second.second
-            listeningWeight = newValue.second
+            transitionProgress = newValue.first.first
+            attentionWeight = newValue.first.second
+            acknowledgementProgress = newValue.second.first
+            gazeLockWeight = newValue.second.second
         }
     }
     var transitionProgress: CGFloat = 1
@@ -46,15 +42,11 @@ struct YangpacaEyesView: View, Animatable {
             let pose = (sourcePose ?? OSOEyePose(emotion: .idle)).interpolated(
                 to: OSOEyePose(emotion: emotion), progress: progress
             )
-            let configuration = pose.renderConfiguration(attention: attentionWeight, acknowledgement: acknowledgementProgress,
-                                                         listeningIntent: listeningIntent, listeningWeight: listeningWeight,
-                                                         listeningEmotion: listeningEmotion)
+            let configuration = pose.renderConfiguration(attention: attentionWeight, acknowledgement: acknowledgementProgress)
             let gazeAttention = max(attentionWeight, gazeLockWeight)
             let attendedGaze = CGSize(width: gazeOffset.width * (1 - gazeAttention),
                                       height: gazeOffset.height * (1 - gazeAttention))
-            let listeningAperture = listeningEmotion == .surprised || listeningIntent == .surprise
-                ? max(0, 1 - 2 * listeningWeight) : 1
-            let effectiveBlink = max(blinkProgress, 0.17 * attentionWeight * listeningAperture)
+            let effectiveBlink = max(blinkProgress, 0.17 * attentionWeight)
 
             ZStack {
                 Group {
@@ -114,16 +106,12 @@ struct OSOAnimatedEyesView: View {
             attentionWeight: presentationController.attentionWeight,
             acknowledgementProgress: presentationController.isAcknowledging ? presentationController.socialBlinkProgress : 0,
             gazeLockWeight: presentationController.gazeLockWeight,
-            listeningIntent: presentationController.listeningIntent,
-            listeningEmotion: presentationController.listeningEmotion,
-            listeningWeight: presentationController.listeningReactionWeight,
             transitionProgress: presentationController.transitionProgress,
             blinkProgress: max(presentationController.blinkProgress, presentationController.socialBlinkProgress),
             blinkPresentationPhase: presentationController.blinkPresentationPhase,
             tensionOffsetX: presentationController.tensionOffsetX,
             gazeOffset: gazeOffset
         )
-        .offset(y: presentationController.listeningNodOffset)
         .task {
             presentationController.start(reducesMotion: accessibilityReduceMotion)
         }

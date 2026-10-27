@@ -15,7 +15,7 @@ nonisolated struct OSOSpeechUtteranceBuffer {
             // rather than cutting in the middle of the corrected Korean text.
             utterance = text
         }
-        return utterance.isEmpty ? nil : String(utterance.suffix(800))
+        return utterance.isEmpty ? nil : String(utterance.suffix(300))
     }
 
     mutating func take(_ transcript: String) -> String? {

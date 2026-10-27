@@ -27,7 +27,7 @@ final class OSOGreetingSpeechController: ObservableObject {
     private var prefersOnDeviceRecognition = true
     private var onWord: (@MainActor (TimeInterval) -> Void)?
     private var onUtterance: (@MainActor (String, Bool, UInt64) -> Void)?
-    private var onTranscriptChanged: (@MainActor (String, UInt64) -> Void)?
+    private var onTranscriptChanged: (@MainActor () -> Void)?
     private var onVoiceActivity: (@MainActor (Bool) -> Void)?
     private var utteranceTask: Task<Void, Never>?
     private var commitUtteranceTask: Task<Void, Never>?
@@ -59,7 +59,7 @@ final class OSOGreetingSpeechController: ObservableObject {
     func start(
         onWord: @escaping @MainActor (TimeInterval) -> Void,
         onUtterance: @escaping @MainActor (String, Bool, UInt64) -> Void = { _, _, _ in },
-        onTranscriptChanged: @escaping @MainActor (String, UInt64) -> Void = { _, _ in },
+        onTranscriptChanged: @escaping @MainActor () -> Void = {},
         onVoiceActivity: @escaping @MainActor (Bool) -> Void = { _ in }
     ) async {
         stop()
@@ -155,9 +155,6 @@ final class OSOGreetingSpeechController: ObservableObject {
                 Task { @MainActor [weak self] in
                     guard let self, self.isActive, self.generation == token, !self.isPetVocalizing else { return }
                     if let speaking = self.voiceActivity.receive(decibels: level, at: observedAt) {
-                        OSOLatencyAudit.record(speaking ? "voice_start" : "voice_end",
-                            at: (speaking ? self.voiceActivity.detectedSpeechStart : self.voiceActivity.detectedSpeechEnd) ?? observedAt,
-                            utterance: self.utteranceID)
                         self.updateVoiceActivity(speaking)
                     }
                 }
@@ -190,12 +187,9 @@ final class OSOGreetingSpeechController: ObservableObject {
                     guard let self, self.isActive, self.generation == token else { return }
                     if hasResult, self.recognizedText != text { self.recognizedText = text }
                     if hasResult, !text.isEmpty, self.latestTranscript != text {
-                        OSOLatencyAudit.record("transcript", utterance: self.utteranceID)
                         self.latestTranscript = text
                         self.lastSubmittedUtterance = nil
-                        if let preview = self.utteranceBuffer.preview(text) {
-                            self.onTranscriptChanged?(preview, self.utteranceID)
-                        }
+                        self.onTranscriptChanged?()
                         self.scheduleUtterance(generation: token)
                     }
                     // A partial transcript repeats previous words. Emit only for

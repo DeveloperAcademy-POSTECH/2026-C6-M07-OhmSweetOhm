@@ -22,22 +22,10 @@ final class OSOEmotionPresentationController: ObservableObject {
     @Published private(set) var socialBlinkProgress: CGFloat = 0
     @Published private(set) var isAcknowledging = false
     @Published private(set) var gazeLockWeight: CGFloat = 0
-    @Published private(set) var isReacting = false
-    @Published private(set) var speechIsActive = false
-    @Published private(set) var awaitingReaction = false
-    @Published private(set) var listeningNodOffset: CGFloat = 0
-    @Published private(set) var listeningIntent: OSOListeningIntent?
-    @Published private(set) var listeningEmotion: OSOEmotion?
-    @Published private(set) var listeningReactionWeight: CGFloat = 0
-    @Published private(set) var listeningReactionStatus = "경청 반응 대기"
-    @Published private(set) var listeningFeedbackTiming = "아직 표시한 경청 반응이 없어요."
 
     private var pendingExpression: OSOEmotion?
-    private var presenceTask: Task<Void, Never>?
-    private var listeningCues = OSOListeningCueScheduler()
-    private var listeningReactionTask: Task<Void, Never>?
-    private var lastListeningReactionAt: TimeInterval = -.infinity
-    private var lastEngagementAt = ProcessInfo.processInfo.systemUptime
+    private var speechIsActive = false
+    private var awaitingReaction = false
     private var attentionReleaseTask: Task<Void, Never>?
     private var socialTask: Task<Void, Never>?
     private var socialGeneration: UInt64 = 0
@@ -104,20 +92,17 @@ final class OSOEmotionPresentationController: ObservableObject {
         self.reducesMotion = reducesMotion
         guard !isActive else { return }
         isActive = true
-        beginPresenceLoop()
-        beginIdleBlinkLoop()
+        if displayedEmotion == restingEmotion { beginIdleBlinkLoop() }
+        else { presentEmotion(.idle) }
     }
 
     func setReducesMotion(_ reducesMotion: Bool) {
         self.reducesMotion = reducesMotion
-        if reducesMotion { cancelSocialCue() }
     }
 
     func setSpeechActive(_ active: Bool) {
         guard speechIsActive != active else { return }
         speechIsActive = active
-        lastEngagementAt = ProcessInfo.processInfo.systemUptime
-        listeningCues.observeSpeech(active, at: lastEngagementAt)
         idleBlinkScheduler.observeSpeech(active, at: ProcessInfo.processInfo.systemUptime)
         updateAttention()
         if active {
@@ -125,103 +110,8 @@ final class OSOEmotionPresentationController: ObservableObject {
             // aborted blink followed by another source's full blink.
             if !socialCueIsRunning || isAcknowledging { cancelSocialCue() }
             interruptPendingExpression()
-        }
-    }
-
-    func observeListeningTranscript(_ text: String, isFinal: Bool) {
-        listeningCues.observeTranscript(text, isFinal: isFinal, at: ProcessInfo.processInfo.systemUptime)
-    }
-
-    func invalidateListeningTranscript() {
-        listeningCues.invalidateTranscript()
-        cancelListeningReaction()
-        listeningReactionStatus = "표시 취소 · 발화 내용 수정/이야기 전환"
-    }
-
-    func presentListeningReaction(_ decision: OSOListeningDecision) {
-
-        let now = ProcessInfo.processInfo.systemUptime
-        guard isActive else { return }
-        guard decision.isValid, let intent = decision.expressiveIntent, let emotion = decision.storyEmotion else {
-            if decision.isValid, decision.scope == .story, decision.meaning == .clear,
-               decision.confidence >= 0.7, decision.intent == .listen {
-                cancelListeningReaction()
-                listeningIntent = nil
-                listeningEmotion = nil
-            }
-            listeningReactionStatus = "표시 보류 · 의미/확신/강도 불충분 또는 중립 경청"
-            return
-        }
-        guard now <= (decision.validUntil ?? .infinity) else {
-            listeningReactionStatus = "표시 보류 · 판단 유효 시간 만료"
-            return
-        }
-        guard !isReacting, displayedEmotion == .idle, !isTransitioning,
-              now >= attentionProtectedUntil else {
-            listeningReactionStatus = "표시 보류 · 직접 반응/표정 전환 보호 중"
-            return
-        }
-        // Repeated cues are throttled; a changed emotion replaces the old cue.
-        guard emotion != listeningEmotion || now - lastListeningReactionAt >= 3 else {
-            listeningReactionStatus = "표시 보류 · 같은 경청 반응 반복 간격 (3초)"
-            return
-        }
-        cancelListeningReaction()
-        // Publish the expression immediately. Existing blink/nod animations
-        // finish independently; do not hold the AI result behind an optional cue.
-        OSOLatencyAudit.record("expression_animation_start", at: now, request: decision.timing?.requestID)
-        lastListeningReactionAt = now
-        listeningIntent = intent
-        listeningEmotion = emotion
-        listeningReactionStatus = "표시 중 · \(emotion.modelName)"
-        if let timing = decision.timing {
-            listeningFeedbackTiming = timing.summary(displayedAt: now)
-        }
-        attentionReleaseTask?.cancel()
-        withAnimation(.easeOut(duration: reducesMotion ? 0 : 0.2)) {
-            attentionWeight = 1
-            listeningReactionWeight = 1
-        }
-        listeningReactionTask = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(self?.speechIsActive == true ? 1.2 : (intent == .surprise ? 1.0 : 1.6))) } catch { return }
-            guard let self, self.isActive else { return }
-            withAnimation(.easeInOut(duration: self.reducesMotion ? 0 : 0.25)) {
-                self.listeningReactionWeight = 0
-            }
-            self.listeningReactionStatus = "표시 완료 · 경청으로 복귀"
-            self.updateAttention()
-        }
-    }
-
-    private func cancelListeningReaction() {
-        listeningReactionTask?.cancel()
-        listeningReactionTask = nil
-        withAnimation(.easeOut(duration: reducesMotion || !isActive ? 0 : 0.12)) {
-            listeningReactionWeight = 0
-        }
-    }
-
-    private func requestListeningNod(at now: TimeInterval) {
-        guard isActive, !reducesMotion, !socialCueIsRunning, !ordinaryBlinkIsRunning,
-              !isTransitioning, !isReacting, listeningReactionWeight == 0,
-              gazeLockWeight < 0.5, now >= attentionProtectedUntil,
-              now - lastBlinkAt >= 0.5, now - lastAcknowledgementAt >= 3 else { return }
-        socialTask?.cancel()
-        socialGeneration &+= 1
-        let token = socialGeneration
-        socialCueIsRunning = true
-        lastAcknowledgementAt = now
-        listeningCues.didPerform(at: now)
-        socialTask = Task { [weak self] in
-            guard let self else { return }
-            defer { if self.socialGeneration == token { self.socialCueIsRunning = false } }
-            do {
-                withAnimation(.easeInOut(duration: 0.18)) { self.listeningNodOffset = 6 }
-                try await Task.sleep(for: .milliseconds(180))
-                try Task.checkCancellation()
-                withAnimation(.easeInOut(duration: 0.26)) { self.listeningNodOffset = 0 }
-                try await Task.sleep(for: .milliseconds(260))
-            } catch { }
+        } else if isActive {
+            requestSocialBlink(depth: 0.24, delay: 0.12)
         }
     }
 
@@ -230,7 +120,6 @@ final class OSOEmotionPresentationController: ObservableObject {
         guard pendingExpression != nil,
               ProcessInfo.processInfo.systemUptime >= attentionProtectedUntil else { return }
         pendingExpression = nil
-        isReacting = displayedEmotion != .idle
         invalidateCurrentSequence()
         blinkPresentationPhase = .generalOpening
         animateBlink(to: 0, duration: reducesMotion ? 0 : 0.2, curve: .easeOut)
@@ -258,7 +147,6 @@ final class OSOEmotionPresentationController: ObservableObject {
     }
 
     func setAwaitingReaction(_ awaiting: Bool) {
-        guard awaitingReaction != awaiting else { return }
         awaitingReaction = awaiting
         // Hand-only interpretation must not steal attention from the hand.
         if speechIsActive || attentionWeight > 0 { updateAttention() }
@@ -273,11 +161,11 @@ final class OSOEmotionPresentationController: ObservableObject {
                 attentionWeight = now < attentionProtectedUntil ? 0 : 1
             }
         }
-        guard !speechIsActive, !awaitingReaction, listeningReactionWeight == 0 else { return }
+        guard !speechIsActive else { return }
         attentionReleaseTask = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(1.6)) }
+            do { try await Task.sleep(for: .seconds(self?.awaitingReaction == true ? 3.2 : 1.0)) }
             catch { return }
-            guard let self, self.isActive, !self.speechIsActive, !self.awaitingReaction else { return }
+            guard let self, self.isActive, !self.speechIsActive else { return }
             withAnimation(.easeInOut(duration: self.reducesMotion ? 0 : 0.35)) { self.attentionWeight = 0 }
         }
     }
@@ -309,7 +197,6 @@ final class OSOEmotionPresentationController: ObservableObject {
         socialTask = nil
         socialCueIsRunning = false
         socialBlinkProgress = 0
-        withAnimation(.easeOut(duration: reducesMotion || !isActive ? 0 : 0.12)) { listeningNodOffset = 0 }
         isAcknowledging = false
         if preservingBlink { blinkProgress = max(blinkProgress, inherited) }
     }
@@ -368,14 +255,6 @@ final class OSOEmotionPresentationController: ObservableObject {
     func stop() {
         careProtectedUntil = 0
         isActive = false
-        presenceTask?.cancel()
-        presenceTask = nil
-        cancelListeningReaction()
-        listeningIntent = nil
-        listeningEmotion = nil
-        listeningCues = OSOListeningCueScheduler()
-        listeningFeedbackTiming = "아직 표시한 경청 반응이 없어요."
-        lastListeningReactionAt = -.infinity
         pendingExpression = nil
         attentionReleaseTask?.cancel()
         cancelSocialCue()
@@ -395,8 +274,6 @@ final class OSOEmotionPresentationController: ObservableObject {
         transitionProgress = 0
         idleBlinkScheduler = OSOIdleBlinkScheduler()
         gazePhase = .searching
-        isReacting = false
-        lastEngagementAt = ProcessInfo.processInfo.systemUptime
     }
 
     func presentEmotion(_ emotion: OSOEmotion, fromHardware: Bool = false) {
@@ -404,10 +281,6 @@ final class OSOEmotionPresentationController: ObservableObject {
         if !isActive {
             isActive = true
         }
-        beginPresenceLoop()
-        cancelListeningReaction()
-        isReacting = true
-        lastEngagementAt = ProcessInfo.processInfo.systemUptime
 
         suppressesHardwareOutput = fromHardware
         usesEatingSound = fromHardware && emotion == .happy
@@ -418,7 +291,7 @@ final class OSOEmotionPresentationController: ObservableObject {
         cancelSocialCue(preservingBlink: true)
         pendingExpression = emotion
         let startedAt = clock.now
-        logTimeline(event: "emotion_requested", emotion: emotion, source: .explicitRequest)
+        handleEmotionEvent(emotion, source: .explicitRequest)
         // Preserve the current expression and eyelid position until closed,
         // including when a new request interrupts an in-flight blink.
 
@@ -573,9 +446,6 @@ final class OSOEmotionPresentationController: ObservableObject {
 
     /// Expression geometry changes in one frame, exclusively behind closed lids.
     private func publishClosedPose(_ emotion: OSOEmotion) {
-        // The BLE motion and voice cue start on the same semantic beat as the
-        // eye pose. A superseded decision never reaches the physical character.
-        let wasRequested = pendingExpression != nil
         pendingExpression = nil
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
@@ -585,7 +455,6 @@ final class OSOEmotionPresentationController: ObservableObject {
             transitionProgress = 1
             tensionOffsetX = 0
         }
-        if wasRequested { handleEmotionEvent(emotion, source: .explicitRequest) }
     }
 
     private func performTimedIdleBlinkSwap(
@@ -719,7 +588,7 @@ final class OSOEmotionPresentationController: ObservableObject {
                 while self.isCurrent(activeToken), self.displayedEmotion == self.restingEmotion {
                     if self.idleBlinkScheduler.shouldBlink(
                         at: ProcessInfo.processInfo.systemUptime, phase: self.gazePhase
-                    ), !self.socialCueIsRunning, self.listeningReactionWeight == 0 {
+                    ), !self.socialCueIsRunning {
                         try await self.performBlink(token: activeToken)
                     } else {
                         // Scheduling uses wall time even with Reduce Motion enabled.
@@ -734,18 +603,17 @@ final class OSOEmotionPresentationController: ObservableObject {
 
     private func performBlink(token: UInt64) async throws {
         try ensureCurrent(token)
-        let motion = currentBlinkSpec
         ordinaryBlinkIsRunning = true
         defer { if generation == token { ordinaryBlinkIsRunning = false } }
 
         blinkPresentationPhase = .generalClosing
-        animateBlink(to: 1, duration: motion.closeDuration, curve: .easeIn)
-        try await sleep(motion.closeDuration, token: token)
-        try await sleep(motion.closedHoldDuration, token: token)
+        animateBlink(to: 1, duration: blinkSpec.closeDuration, curve: .easeIn)
+        try await sleep(blinkSpec.closeDuration, token: token)
+        try await sleep(blinkSpec.closedHoldDuration, token: token)
 
         blinkPresentationPhase = .generalOpening
-        animateBlink(to: 0, duration: motion.openDuration, curve: .easeOut)
-        try await sleep(motion.openDuration, token: token)
+        animateBlink(to: 0, duration: blinkSpec.openDuration, curve: .easeOut)
+        try await sleep(blinkSpec.openDuration, token: token)
         recordCompletedBlink()
     }
 
@@ -753,31 +621,8 @@ final class OSOEmotionPresentationController: ObservableObject {
         lastBlinkAt = ProcessInfo.processInfo.systemUptime
         idleBlinkScheduler.didBlink(
             at: ProcessInfo.processInfo.systemUptime,
-            nextInterval: Double.random(in: currentBlinkSpec.idleInterval)
+            nextInterval: Double.random(in: blinkSpec.idleInterval)
         )
-    }
-
-    private var currentBlinkSpec: OSOBlinkMotionSpec {
-        let quiet = ProcessInfo.processInfo.systemUptime - lastEngagementAt
-        let sleepy = quiet >= 45 && gazePhase == .searching && !speechIsActive && !awaitingReaction
-        return blinkSpec.adjusted(for: sleepy ? .sleepy : (speechIsActive || awaitingReaction ? .attentive : .relaxed))
-    }
-
-    private func beginPresenceLoop() {
-        guard presenceTask == nil else { return }
-        presenceTask = Task { [weak self] in
-            while !Task.isCancelled {
-                do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
-                guard let self, self.isActive else { return }
-                let now = ProcessInfo.processInfo.systemUptime
-                if self.speechIsActive || self.awaitingReaction || self.gazePhase != .searching {
-                    self.lastEngagementAt = now
-                }
-                if self.listeningCues.takeOpportunity(at: now) {
-                    self.requestListeningNod(at: now)
-                }
-            }
-        }
     }
 
     private func performOptionalBlink(token: UInt64) async throws {
@@ -948,7 +793,6 @@ final class OSOEmotionPresentationController: ObservableObject {
     }
 
     private func resetTransientState() {
-        isReacting = false
         withAnimation(.easeOut(duration: reducesMotion || !isActive ? 0 : 0.2)) { gazeLockWeight = 0 }
         blinkProgress = 0
         blinkPresentationPhase = .generalClosing
@@ -970,7 +814,7 @@ final class OSOEmotionPresentationController: ObservableObject {
             break
         }
 
-        logTimeline(event: "emotion_committed", emotion: emotion, source: source)
+        logTimeline(event: "emotion_requested", emotion: emotion, source: source)
     }
 
     private func logTimeline(
