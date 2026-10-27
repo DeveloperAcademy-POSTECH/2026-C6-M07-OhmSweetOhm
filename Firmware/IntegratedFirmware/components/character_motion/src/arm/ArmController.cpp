@@ -18,6 +18,12 @@ bool isWithinAutomaticRange(const ArmPose& pose) {
         pose.rightShoulder <= 180 && pose.rightArm <= 180;
 }
 
+uint8_t offsetPosition(uint8_t position, int8_t offset) {
+    return static_cast<uint8_t>(
+        std::clamp(static_cast<int>(position) + offset, 0, 180)
+    );
+}
+
 }  // namespace
 
 void ArmController::begin(
@@ -39,6 +45,7 @@ void ArmController::begin(
 
     playing = false;
     holding = false;
+    trembleSettled = false;
     motionStartedAt = 0;
     frameStartedAt = 0;
     lastLogAt = 0;
@@ -222,6 +229,7 @@ void ArmController::startFrame(
 
     frameStartedAt = now;
     holding = false;
+    trembleSettled = false;
 
     const ArmKeyFrame& frame =
         currentMotion->frames[
@@ -311,7 +319,47 @@ void ArmController::updateMotion(
         frame.holdDurationMs
     ) {
         advanceFrame(now);
+        return;
     }
+
+    updateTremble(frame, elapsed, now);
+}
+
+void ArmController::updateTremble(
+    const ArmKeyFrame& frame,
+    unsigned long elapsed,
+    unsigned long now
+) {
+    const ArmTremble& tremble = frame.tremble;
+    if (tremble.intervalMs == 0 || tremble.durationMs == 0 ||
+        elapsed < tremble.delayMs) {
+        return;
+    }
+
+    const unsigned long trembleElapsed = elapsed - tremble.delayMs;
+    if (trembleElapsed >= tremble.durationMs) {
+        if (!trembleSettled) {
+            writePose(frame.pose, now);
+            trembleSettled = true;
+        }
+        return;
+    }
+
+    const ArmPose offsetPose = {
+        offsetPosition(frame.pose.leftShoulder, tremble.shoulderOffset),
+        offsetPosition(frame.pose.leftArm, tremble.armOffset),
+        offsetPosition(frame.pose.rightShoulder, tremble.shoulderOffset),
+        offsetPosition(frame.pose.rightArm, tremble.armOffset)
+    };
+
+    const unsigned long segment = trembleElapsed / tremble.intervalMs;
+    const float segmentProgress =
+        static_cast<float>(trembleElapsed % tremble.intervalMs) /
+        static_cast<float>(tremble.intervalMs);
+    const float offsetProgress =
+        segment % 2 == 0 ? segmentProgress : 1.0f - segmentProgress;
+
+    writePose(interpolatePose(frame.pose, offsetPose, offsetProgress), now);
 }
 
 void ArmController::advanceFrame(

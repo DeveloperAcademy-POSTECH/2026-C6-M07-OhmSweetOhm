@@ -20,7 +20,7 @@ constexpr Beat greeting[] = {
 constexpr Beat happy[] = {
     {350, 100}, {180, 50}, {180, 150}, {450, 0}
 };
-constexpr Beat surprised[] = {{250, 1000}, {400, 0}};
+constexpr Beat surprised[] = {{250, 1370}, {400, 0}};
 constexpr Beat questioned[] = {{350, 1000}, {400, 0}};
 constexpr Beat disappointed[] = {{1800, 1000}, {500, 0}};
 constexpr Beat angry[] = {
@@ -38,13 +38,10 @@ constexpr Beat greeting[] = {
 constexpr Beat happy[] = {
     {350, 100}, {180, 50}, {180, 150}, {450, 0}
 };
-constexpr Beat surprised[] = {{250, 1000}, {400, 0}};
+constexpr Beat surprised[] = {{250, 1370}, {400, 0}};
 constexpr Beat questioned[] = {{350, 1000}, {400, 0}};
 constexpr Beat disappointed[] = {{1800, 1000}, {500, 0}};
-constexpr Beat angry[] = {
-    {300, 100}, {60, 0}, {60, 0}, {60, 0}, {60, 0},
-    {60, 0}, {60, 0}, {60, 0}, {60, 200}, {400, 0}
-};
+constexpr Beat angry[] = {{300, 780}, {400, 0}};
 
 }  // namespace Arm
 

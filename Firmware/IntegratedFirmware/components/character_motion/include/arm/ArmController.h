@@ -61,6 +61,7 @@ private:
 
     bool playing = false;
     bool holding = false;
+    bool trembleSettled = false;
 
     static constexpr unsigned long LOG_INTERVAL_MS = 50;
 
@@ -68,6 +69,7 @@ private:
 
     void startFrame(unsigned long now);
     void updateMotion(unsigned long now);
+    void updateTremble(const ArmKeyFrame& frame, unsigned long elapsed, unsigned long now);
     void advanceFrame(unsigned long now);
     void finishMotion(unsigned long now);
 

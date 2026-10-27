@@ -16,11 +16,20 @@ const ArmPose leftWaveIn = {
     0, 0
 };
 
-// 양팔을 몸쪽으로 당긴 채 떨리는 중간 자세
-const ArmPose angryTremble = {
-    40, 20,
-    40, 20
-};
+// 기준 자세에서 양쪽 팔의 같은 관절을 움직여 떨림을 만든다.
+ArmKeyFrame tremble(
+    const ArmPose& pose,
+    CharacterMotionTiming::Beat beat,
+    MotionEasing easing,
+    int8_t shoulderOffset,
+    int8_t armOffset,
+    uint16_t intervalMs,
+    uint16_t delayMs,
+    uint16_t durationMs
+) {
+    return {pose, beat.moveMs, beat.holdMs, easing,
+        {shoulderOffset, armOffset, intervalMs, delayMs, durationMs}};
+}
 
 const ArmKeyFrame idleFrames[] = {
     {ArmPoses::Neutral, timing::idle[0].moveMs, timing::idle[0].holdMs, MotionEasing::EaseInOut},
@@ -43,9 +52,9 @@ const ArmKeyFrame happyFrames[] = {
     {ArmPoses::Neutral, timing::happy[3].moveMs, timing::happy[3].holdMs, MotionEasing::EaseInOut},
 };
 
-// 양팔을 벌린 뒤 그 자세로 멈춘다.
+// 양팔을 벌린 뒤 잠시 멈추고 팔 관절을 떤다.
 const ArmKeyFrame surprisedFrames[] = {
-    {ArmPoses::Opened, timing::surprised[0].moveMs, timing::surprised[0].holdMs, MotionEasing::EaseInOut},
+    tremble(ArmPoses::Opened, timing::surprised[0], MotionEasing::EaseInOut, 0, 30, 60, 1000, 370),
     {ArmPoses::Neutral, timing::surprised[1].moveMs, timing::surprised[1].holdMs, MotionEasing::EaseInOut},
 };
 
@@ -63,16 +72,8 @@ const ArmKeyFrame disappointedFrames[] = {
 
 // 양팔을 몸쪽으로 당긴 뒤 작고 빠르게 떤다.
 const ArmKeyFrame angryFrames[] = {
-    {ArmPoses::Tucked, timing::angry[0].moveMs, timing::angry[0].holdMs, MotionEasing::EaseInOut},
-    {angryTremble, timing::angry[1].moveMs, timing::angry[1].holdMs, MotionEasing::Linear},
-    {ArmPoses::Tucked, timing::angry[2].moveMs, timing::angry[2].holdMs, MotionEasing::Linear},
-    {angryTremble, timing::angry[3].moveMs, timing::angry[3].holdMs, MotionEasing::Linear},
-    {ArmPoses::Tucked, timing::angry[4].moveMs, timing::angry[4].holdMs, MotionEasing::Linear},
-    {angryTremble, timing::angry[5].moveMs, timing::angry[5].holdMs, MotionEasing::Linear},
-    {ArmPoses::Tucked, timing::angry[6].moveMs, timing::angry[6].holdMs, MotionEasing::Linear},
-    {angryTremble, timing::angry[7].moveMs, timing::angry[7].holdMs, MotionEasing::Linear},
-    {ArmPoses::Tucked, timing::angry[8].moveMs, timing::angry[8].holdMs, MotionEasing::Linear},
-    {ArmPoses::Neutral, timing::angry[9].moveMs, timing::angry[9].holdMs, MotionEasing::EaseInOut},
+    tremble(ArmPoses::Tucked, timing::angry[0], MotionEasing::EaseInOut, -5, -10, 60, 100, 480),
+    {ArmPoses::Neutral, timing::angry[1].moveMs, timing::angry[1].holdMs, MotionEasing::EaseInOut},
 };
 
 static_assert(arraySize(idleFrames) == arraySize(timing::idle), "Arm idle frame count mismatch");

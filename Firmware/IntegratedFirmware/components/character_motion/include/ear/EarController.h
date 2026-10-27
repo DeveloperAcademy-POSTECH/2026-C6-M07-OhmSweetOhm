@@ -49,6 +49,7 @@ private:
 
     void startFrame(unsigned long now);
     void updateMotion(unsigned long now);
+    void updateTremble(const EarKeyFrame& frame, unsigned long elapsed);
     void updateIdle(unsigned long now);
 
     // 실제 좌우 서보 각도를 출력

@@ -31,6 +31,16 @@ uint8_t clampServoAngle(int angle) {
     return static_cast<uint8_t>(angle);
 }
 
+int8_t clampLogicalPosition(int position) {
+    if (position < -100) {
+        return -100;
+    }
+    if (position > 100) {
+        return 100;
+    }
+    return static_cast<int8_t>(position);
+}
+
 unsigned long randomIdleInterval() {
     return static_cast<unsigned long>(
         random(
@@ -295,7 +305,31 @@ void EarController::updateMotion(
         }
 
         startFrame(now);
+        return;
     }
+
+    updateTremble(frame, elapsed);
+}
+
+void EarController::updateTremble(
+    const EarKeyFrame& frame,
+    unsigned long elapsed
+) {
+    if (frame.tremble.amplitude == 0 ||
+        frame.tremble.intervalMs == 0 ||
+        elapsed < frame.tremble.delayMs) {
+        return;
+    }
+
+    const unsigned long trembleElapsed = elapsed - frame.tremble.delayMs;
+    const int offset =
+        ((trembleElapsed / frame.tremble.intervalMs) % 2 == 0 ? -1 : 1) *
+        static_cast<int>(frame.tremble.amplitude);
+
+    writeLogicalPositions(
+        clampLogicalPosition(getLogicalPosition(frame.pose.left) + offset),
+        clampLogicalPosition(getLogicalPosition(frame.pose.right) + offset)
+    );
 }
 
 void EarController::updateIdle(
