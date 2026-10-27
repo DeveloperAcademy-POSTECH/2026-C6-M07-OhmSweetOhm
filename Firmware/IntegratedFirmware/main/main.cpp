@@ -1,0 +1,65 @@
+#include "CharacterController.h"
+#include "arm/ArmController.h"
+#include "ble/BLEController.h"
+#include "config/AppConfig.h"
+#include "core/Emotion.h"
+#include "core/SystemTime.h"
+#include "ear/EarController.h"
+#include "hardware/ServoOutput.h"
+
+#include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+
+using SystemTime::millis;
+
+namespace {
+
+constexpr char TAG[] = "IntegratedFirmware";
+
+EarController ears;
+ArmController arms;
+CharacterController character(ears, arms);
+BLEController bleController;
+
+ServoOutput leftShoulder;
+ServoOutput leftArm;
+ServoOutput rightShoulder;
+ServoOutput rightArm;
+
+}  // namespace
+
+extern "C" void app_main() {
+    // 서보 전원이 안정화될 때까지 기다립니다.
+    vTaskDelay(pdMS_TO_TICKS(500));
+
+    // 왼쪽 어깨 채널을 먼저 확보합니다. 실제 각도는 모션 시작 시 출력합니다.
+    leftShoulder.setPeriodHertz(50);
+    leftShoulder.attach(
+        AppConfig::LEFT_SHOULDER_PIN,
+        AppConfig::SHOULDER_SERVO_MIN_US,
+        AppConfig::SHOULDER_SERVO_MAX_US
+    );
+
+    ears.begin();
+    arms.begin(leftShoulder, leftArm, rightShoulder, rightArm);
+
+    if (!bleController.begin()) {
+        ESP_LOGE(TAG, "BLE initialization failed");
+    }
+
+    while (true) {
+        uint8_t rawEmotion = 0;
+        if (
+            bleController.pollEmotion(rawEmotion) &&
+            isValidEmotion(rawEmotion)
+        ) {
+            character.play(static_cast<Emotion>(rawEmotion));
+        }
+
+        character.update(millis());
+
+        // CONFIG_FREERTOS_HZ=100에서 한 tick은 10ms입니다.
+        vTaskDelay(1);
+    }
+}
