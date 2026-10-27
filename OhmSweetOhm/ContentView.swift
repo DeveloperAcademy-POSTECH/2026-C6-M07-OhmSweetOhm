@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ContentView: View {
+    @StateObject private var farmScene = OSOHomeModelView.SceneStore()
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var deviceConnectionManager: OSODeviceConnectionManager
     @EnvironmentObject private var presentationController: OSOEmotionPresentationController
@@ -24,8 +25,8 @@ struct ContentView: View {
                     connected: deviceConnectionManager.state.isReady, store: careStore)
             }
         }
+        .environmentObject(farmScene)
         .task {
-            OSOInterfaceOrientationCoordinator.shared.enableRotation()
             updateRestingEmotion()
         }
         .task(id: scenePhase) {

@@ -109,6 +109,88 @@ struct GeminiEmotionChecks {
         assert(diagnosticEvents.filter { if case .sending(let bytes) = $0 { return bytes > 0 }; return false }.count == 12)
         assert(diagnosticEvents.filter { if case .response(let http, let bytes) = $0 { return http == 200 && bytes > 0 }; return false }.count == 12)
 
+        // Compact wire decisions retain grounding and existing presentation gates.
+        func storyResponse(state: String = "story", emotion: String = "disappointed",
+                           confidence: Double = 0.9, evidence: String = "너무 창피했어") throws -> Data {
+            let decision: [String: Any] = ["state": state, "emotion": emotion,
+                                           "confidence": confidence, "evidence": evidence]
+            let body = String(data: try JSONSerialization.data(withJSONObject: decision), encoding: .utf8)!
+            return try JSONSerialization.data(withJSONObject: ["candidates": [["finishReason": "STOP", "content": ["parts": [["text": body]]]]]])
+        }
+        let utterance = "친구가 발표를 잘했다고 했지만 나는 너무 창피했어"
+        let input: [String: Any] = ["utterance": utterance, "latestSegment": "너무 창피했어", "speechFinal": false,
+            "hand": "unused hand context", "currentPetEmotion": "idle",
+            "previousTurns": [["utterance": "오래된 이야기"], ["utterance": "발표했어"], ["utterance": "친구가 칭찬했어"]],
+            "storyContext": ["summary": String(repeating: "중복", count: 240), "recentTurns": [utterance]]]
+        let prompt = String(data: try JSONSerialization.data(withJSONObject: input), encoding: .utf8)!
+        GeminiStub.handler = { request in
+            let body: Data
+            if let data = request.httpBody { body = data }
+            else {
+                let stream = request.httpBodyStream!
+                stream.open()
+                defer { stream.close() }
+                var data = Data()
+                var bytes = [UInt8](repeating: 0, count: 2048)
+                while stream.hasBytesAvailable {
+                    let count = stream.read(&bytes, maxLength: bytes.count)
+                    if count <= 0 { break }
+                    data.append(contentsOf: bytes.prefix(count))
+                }
+                body = data
+            }
+            assert(body.count < 3500, "Listening request grew beyond compact fixture budget")
+            print("Compact listening fixture request: \(body.count) bytes")
+            let json = try JSONSerialization.jsonObject(with: body) as! [String: Any]
+            let generation = json["generationConfig"] as! [String: Any]
+            assert(generation["maxOutputTokens"] as? Int == 128)
+            let schema = generation["responseJsonSchema"] as! [String: Any]
+            let properties = schema["properties"] as! [String: [String: Any]]
+            assert(Set(properties.keys) == ["state", "emotion", "confidence", "evidence"])
+            assert(properties["evidence"]?["maxLength"] as? Int == 24)
+            assert(Set(schema["required"] as! [String]) == Set(properties.keys))
+            let contents = json["contents"] as! [[String: Any]]
+            let text = (contents[0]["parts"] as! [[String: String]])[0]["text"]!
+            let compact = try JSONSerialization.jsonObject(with: Data(text.utf8)) as! [String: Any]
+            assert(compact["utterance"] as? String == utterance)
+            assert(compact["latestSegment"] as? String == "너무 창피했어")
+            assert(compact["speechFinal"] as? Bool == false)
+            assert(compact["hand"] == nil && compact["storyContext"] == nil)
+            assert((compact["previousTurns"] as! [[String: String]]).map { $0["utterance"]! } == ["발표했어", "친구가 칭찬했어"])
+            assert(request.timeoutInterval == 8)
+            return (200, try storyResponse())
+        }
+        let listening = try await reasoner.inferListening(prompt)
+        assert(listening.intent == .concern && listening.confidence == 0.9 && listening.expressiveIntent == .concern)
+        assert(listening.evidence == "너무 창피했어" && listening.summary.isEmpty && listening.meaning == .clear)
+        for emotion in ["happy", "expectation", "angry", "disappointed", "questioned", "surprised", "idle"] {
+            GeminiStub.handler = { _ in (200, try storyResponse(emotion: emotion)) }
+            let result = try await reasoner.inferListening(prompt)
+            assert(result.isValid && result.petEmotion == emotion)
+            assert((result.storyEmotion == nil) == (emotion == "idle"))
+        }
+        for state in ["unfinished", "uncertain"] {
+            GeminiStub.handler = { _ in (200, try storyResponse(state: state, emotion: "happy")) }
+            let result = try await reasoner.inferListening(prompt)
+            assert(result.isValid && result.storyEmotion == nil && result.directEmotion == nil)
+            assert(result.petEmotion == "idle" && result.intent == .deferReaction)
+        }
+        GeminiStub.handler = { _ in (200, try storyResponse(confidence: 0.69)) }
+        let lowConfidence = try await reasoner.inferListening(prompt)
+        assert(lowConfidence.storyEmotion == nil)
+        for emotion in OSOEmotion.allCases {
+            GeminiStub.handler = { _ in (200, try storyResponse(state: "petInteraction", emotion: emotion.modelName)) }
+            let direct = try await reasoner.inferListening(prompt)
+            assert(direct.directEmotion == (emotion == .idle ? nil : emotion))
+        }
+        for data in [try storyResponse(state: "unknown"), try storyResponse(emotion: "unknown"),
+                     try storyResponse(confidence: 2), try storyResponse(evidence: String(repeating: "가", count: 25)),
+                     try response(emotion: "happy")] {
+            GeminiStub.handler = { _ in (200, data) }
+            do { _ = try await reasoner.inferListening("test"); fatalError("Invalid story response accepted") }
+            catch OSOGeminiEmotionReasoner.Failure.invalidResponse {}
+        }
+
         // Reject malformed, blocked, incomplete and out-of-schema answers.
         for data in [
             Data("not JSON".utf8), Data("{}".utf8),
@@ -121,19 +203,47 @@ struct GeminiEmotionChecks {
             catch OSOGeminiEmotionReasoner.Failure.invalidResponse {}
         }
 
-        for (code, expected) in [(400, "요청"), (401, "키"), (403, "권한"), (404, "모델"), (500, "서버")] {
+        for (code, expected) in [(400, "요청"), (401, "키"), (403, "권한"), (404, "모델"), (500, "서버"), (503, "서버")] {
             GeminiStub.handler = { _ in (code, Data()) }
             do { _ = try await reasoner.infer("test"); fatalError("HTTP failure accepted") }
             catch let error as OSOGeminiEmotionReasoner.Failure { assert(error.status.contains(expected)) }
+            assert(diagnosticEvents.contains {
+                if case .apiFailure(let failure) = $0 { return failure.http == code && failure.status == nil }
+                return false
+            })
+        }
+        let unavailable = Data(#"{"error":{"code":503,"status":"UNAVAILABLE","message":"private transcript test-key"}}"#.utf8)
+        GeminiStub.handler = { _ in (503, unavailable) }
+        do { _ = try await reasoner.infer("test"); fatalError("HTTP failure accepted") }
+        catch OSOGeminiEmotionReasoner.Failure.server(503) {}
+        assert(diagnosticEvents.contains {
+            if case .apiFailure(let failure) = $0 {
+                return failure.http == 503 && failure.status == "UNAVAILABLE"
+                    && failure.description.contains("HTTP 503 / UNAVAILABLE")
+                    && !failure.description.contains("test-key")
+                    && failure.guidance.contains("혼잡")
+            }
+            return false
+        })
+        for body in [Data(), Data("not JSON".utf8), Data(#"{"error":{"status":"private transcript test-key"}}"#.utf8)] {
+            let failure = OSOGeminiEmotionReasoner.APIFailureDiagnostic(http: 429, data: body)
+            assert(failure.status == nil && failure.description.contains("HTTP 429"))
         }
         GeminiStub.handler = { _ in throw URLError(.notConnectedToInternet) }
         do { _ = try await reasoner.infer("test"); fatalError("Network failure accepted") }
         catch let error as URLError { assert(error.code == .notConnectedToInternet) }
         assert(diagnosticEvents.contains { if case .networkError(-1009) = $0 { return true }; return false })
 
-        GeminiStub.handler = { _ in (429, Data()) }
+        GeminiStub.handler = { _ in (429, Data(#"{"error":{"status":"RESOURCE_EXHAUSTED"}}"#.utf8)) }
         do { _ = try await reasoner.infer("test"); fatalError("Quota failure accepted") }
         catch OSOGeminiEmotionReasoner.Failure.quota {}
+        assert(diagnosticEvents.contains {
+            if case .apiFailure(let failure) = $0 {
+                return failure.http == 429 && failure.status == "RESOURCE_EXHAUSTED"
+                    && failure.guidance.contains("일일")
+            }
+            return false
+        })
         let before = GeminiStub.calls
         do { _ = try await reasoner.infer("test"); fatalError("Cooldown ignored") }
         catch OSOGeminiEmotionReasoner.Failure.quota {}

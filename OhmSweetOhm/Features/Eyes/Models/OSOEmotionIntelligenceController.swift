@@ -21,6 +21,7 @@ nonisolated struct OSOEmotionDiagnosticTrace: Identifiable {
     var durations: [Phase: TimeInterval] = [:]
     var events: [String] = []
     var http: Int?
+    var apiFailure: OSOGeminiEmotionReasoner.APIFailureDiagnostic?
     var networkDetails: [String] = []
     var transportError: Int?
     var finishedAt: TimeInterval?
@@ -98,6 +99,8 @@ final class OSOEmotionIntelligenceController: ObservableObject {
     private var presentationRequest: (id: UInt64, emotion: OSOEmotion)?
     @Published private(set) var status = "감정 해석 준비 중"
     @Published private(set) var heardUtterance = ""
+    @Published private(set) var latestListeningSegment = ""
+    @Published private(set) var listeningTimingStatus = "의미 구간 인식 대기"
     @Published private(set) var interpretedEmotion: OSOEmotion?
     @Published private(set) var isAwaitingReaction = false {
         didSet {
@@ -105,18 +108,31 @@ final class OSOEmotionIntelligenceController: ObservableObject {
         }
     }
     @Published private(set) var diagnosticTraces: [OSOEmotionDiagnosticTrace] = []
-    var diagnosticBudget: String { "판단 한도 \(Int(gate.lifetime))초 · 최소 호출 간격 \(OSOEmotionTiming.minimumRequestInterval)초" }
+    var diagnosticBudget: String { "판단 한도 \(Int(gate.lifetime))초 · 최소 호출 간격 \(usesListeningReactions ? minimumListeningInterval : OSOEmotionTiming.minimumRequestInterval)초" }
     var diagnosticModel: String { realReasoner?.diagnosticModel ?? "테스트 추론기" }
     private var diagnosticSequence: UInt64 = 0
     private let realReasoner: OSOGeminiEmotionReasoner?
     private let usesHandContext: Bool
     private let allowsSpeechPreviews: Bool
+    private let usesListeningReactions: Bool
+    private let minimumListeningInterval: TimeInterval
+    private struct Reaction {
+        let emotion: OSOEmotion
+        let listening: OSOListeningDecision?
+        init(emotion: OSOEmotion) { self.emotion = emotion; listening = nil }
+        init(listening: OSOListeningDecision) {
+            self.listening = listening
+            emotion = listening.directEmotion ?? .idle
+        }
+    }
     private struct Situation: Encodable {
         let utterance: String
+        let latestSegment: String?
         let hand: String
         let speechFinal: Bool
         let previousTurns: [OSOEmotionConversation.Turn]
         let currentPetEmotion: String
+        let storyContext: OSOStoryConversation.Snapshot?
     }
     private struct Request {
         let diagnosticID: UInt64
@@ -124,6 +140,10 @@ final class OSOEmotionIntelligenceController: ObservableObject {
         let ticket: OSOEmotionDecisionGate.Ticket
         let speechID: UInt64?
         let speechText: String?
+        let speechFinal: Bool
+        let createdAt: TimeInterval
+        let recognizedAt: TimeInterval
+        var inferenceStartedAt: TimeInterval? = nil
     }
     private struct Speech {
         let text: String
@@ -131,11 +151,11 @@ final class OSOEmotionIntelligenceController: ObservableObject {
         let id: UInt64
         let isFinal: Bool
     }
-    private let infer: @MainActor (String) async throws -> OSOEmotion
+    private let infer: @MainActor (String) async throws -> Reaction
     private let unavailableReason: @MainActor () -> String?
     private var gate: OSOEmotionDecisionGate
     private var worker: Task<Void, Never>?
-    private var inference: Task<OSOEmotion, Error>?
+    private var inference: Task<Reaction, Error>?
     private var timeout: Task<Void, Never>?
     private var deferredReaction: Task<Void, Never>?
     private var pending: Request?
@@ -144,10 +164,18 @@ final class OSOEmotionIntelligenceController: ObservableObject {
     private var onAcknowledgement: (@MainActor (OSOEmotion) -> Void)?
     private var recentSpeech: Speech?
     private var conversation = OSOEmotionConversation()
+    private var storyConversation = OSOStoryConversation()
+    private var listeningFlow = OSOListeningSpeechFlow()
+    private var incrementalTask: Task<Void, Never>?
+    private var immediateFeeling: (id: UInt64, text: String, emotion: OSOEmotion)?
+    private var queuedStoryCandidate: Speech?
+    private var lastStorySubmission: (id: UInt64, text: String, at: TimeInterval)?
+    private var pendingStorySummary: (id: UInt64, text: String, summary: String)?
+    private var onListeningReaction: (@MainActor (OSOListeningDecision) -> Void)?
     private var speechSequence: UInt64 = 0
     private var displayedEmotion: OSOEmotion = .idle
     private var runningRequest: Request?
-    private var heldDecision: (request: Request, emotion: OSOEmotion)?
+    private var heldDecision: (request: Request, reaction: Reaction)?
     private var speechReaction: (id: UInt64, emotion: OSOEmotion)?
     private var immediateSpeechID: UInt64?
     private var recentGesture: (description: String, time: TimeInterval)?
@@ -159,34 +187,53 @@ final class OSOEmotionIntelligenceController: ObservableObject {
         unavailableReason: @escaping @MainActor () -> String? = OSOGeminiEmotionReasoner.unavailableReason,
         decisionLifetime: TimeInterval = OSOEmotionTiming.decisionLifetime,
         allowsSpeechPreviews: Bool = false,
-        usesHandContext: Bool = true
+        usesHandContext: Bool = true,
+        usesListeningReactions: Bool = false,
+        minimumListeningInterval: TimeInterval = OSOEmotionTiming.listeningRequestInterval,
+        inferListening: (@MainActor (String) async throws -> OSOListeningDecision)? = nil
     ) {
         self.usesHandContext = usesHandContext
         self.allowsSpeechPreviews = allowsSpeechPreviews
+        self.usesListeningReactions = usesListeningReactions || inferListening != nil
+        self.minimumListeningInterval = max(0, minimumListeningInterval)
         gate = OSOEmotionDecisionGate(lifetime: decisionLifetime)
-        if let infer {
-            self.infer = infer
+        if let inferListening {
+            self.infer = { Reaction(listening: try await inferListening($0)) }
+            realReasoner = nil
+        } else if let infer {
+            self.infer = { Reaction(emotion: try await infer($0)) }
             realReasoner = nil
         } else {
-            let reasoner = OSOGeminiEmotionReasoner()
-            self.infer = reasoner.infer
+            let reasoner = OSOGeminiEmotionReasoner(minimumInterval: self.usesListeningReactions
+                ? self.minimumListeningInterval : OSOEmotionTiming.minimumRequestInterval)
+            self.infer = usesListeningReactions
+                ? { Reaction(listening: try await reasoner.inferListening($0)) }
+                : { Reaction(emotion: try await reasoner.infer($0)) }
             realReasoner = reasoner
         }
         self.unavailableReason = unavailableReason
     }
 
     func start(onEmotion: @escaping @MainActor (OSOEmotion) -> Void, currentEmotion: OSOEmotion = .idle,
-               onAcknowledgement: @escaping @MainActor (OSOEmotion) -> Void = { _ in }) {
+               onAcknowledgement: @escaping @MainActor (OSOEmotion) -> Void = { _ in },
+               onListeningReaction: @escaping @MainActor (OSOListeningDecision) -> Void = { _ in }) {
         stop()
         displayedEmotion = currentEmotion
         self.onEmotion = onEmotion
         self.onAcknowledgement = onAcknowledgement
+        self.onListeningReaction = onListeningReaction
+        if usesListeningReactions { startIncrementalListening() }
         let unavailable = unavailableReason()
         status = unavailable ?? "Gemini · 상황 대기"
     }
 
     func receiveSpeech(_ text: String, at time: TimeInterval, isFinal: Bool = true, utteranceID: UInt64? = nil) {
         guard onEmotion != nil, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        if usesListeningReactions {
+            speechSequence &+= 1
+            receiveStorySpeech(text, at: time, isFinal: isFinal, id: utteranceID ?? speechSequence)
+            return
+        }
         let id: UInt64
         if let utteranceID { id = utteranceID }
         else { speechSequence &+= 1; id = speechSequence }
@@ -235,7 +282,7 @@ final class OSOEmotionIntelligenceController: ObservableObject {
                 timeout?.cancel()
                 timeout = nil
                 recordTrace(heldDecision.request, "발화 확정 · 수신된 AI 판단 재사용")
-                apply(heldDecision.emotion, request: heldDecision.request, at: time)
+                applyReaction(heldDecision.reaction, request: heldDecision.request, at: time)
                 return
             }
             // A final confirmation reuses the in-flight preview; no second model call.
@@ -249,6 +296,133 @@ final class OSOEmotionIntelligenceController: ObservableObject {
             }
         }
         submit(at: time, source: isFinal ? "발화 확정" : "발화 미리보기")
+    }
+
+    @discardableResult
+    func observeListeningTranscript(_ text: String, utteranceID: UInt64, at time: TimeInterval) -> Bool {
+        guard usesListeningReactions, onEmotion != nil else { return false }
+        let changedMeaning = listeningFlow.observe(text, id: utteranceID, at: time)
+        if changedMeaning {
+            invalidateSpeech(reason: listeningFlow.invalidatesPresentedReaction
+                ? "판단 근거 수정 · 이전 판단/표시 취소"
+                : "이야기 전환 · 이전 추론 취소 / 표시 반응 유지")
+            storyConversation.invalidateSummary()
+            // Retain the submitted prefix across a continuation, both to avoid
+            // sending it again and to identify only the newly added clause.
+            if listeningFlow.invalidatesPresentedReaction { lastStorySubmission = nil }
+        }
+        let final = recentSpeech.map { $0.id == utteranceID && $0.text == text && $0.isFinal } ?? false
+        recentSpeech = Speech(text: String(text.suffix(800)), time: time, id: utteranceID, isFinal: final)
+        heardUtterance = String(text.suffix(800))
+        // A continuation cancels obsolete inference, not the visible empathy.
+        // Corrections/recognition rewrites still remove an unsupported expression.
+        return changedMeaning && listeningFlow.invalidatesPresentedReaction
+    }
+
+    private func receiveStorySpeech(_ text: String, at time: TimeInterval, isFinal: Bool, id: UInt64) {
+        let text = String(text.trimmingCharacters(in: .whitespacesAndNewlines).suffix(800))
+        if isFinal, let previous = recentSpeech,
+           previous.id == id, previous.text == text, previous.isFinal { return }
+        observeListeningTranscript(text, utteranceID: id, at: time)
+        recentSpeech = Speech(text: text, time: time, id: id, isFinal: isFinal)
+        if isFinal {
+            storyConversation.record(id: id, text: text, at: time)
+            conversation.record(id: id, text: text, at: time)
+            if let pendingStorySummary, pendingStorySummary.id == id, pendingStorySummary.text == text {
+                storyConversation.updateSummary(pendingStorySummary.summary, at: time)
+            }
+            pendingStorySummary = nil
+        }
+        if immediateSpeechID == id { return }
+        if let emotion = OSOSpeechPhrasePolicy.immediateEmotion(text) {
+            immediateSpeechID = id
+            protectImmediateEmotion(emotion, at: time)
+            onEmotion?(emotion)
+            return
+        }
+        if isFinal, let heldDecision, heldDecision.reaction.listening?.scope == .petInteraction,
+           heldDecision.request.speechID == id, heldDecision.request.speechText == text,
+           gate.isCurrent(heldDecision.request.ticket, at: time) {
+            if !userIsSpeaking {
+                self.heldDecision = nil
+                timeout?.cancel()
+                timeout = nil
+                applyReaction(heldDecision.reaction, request: heldDecision.request, at: time)
+            }
+            return
+        }
+        submitStoryCandidate(at: time)
+    }
+
+    private func startIncrementalListening() {
+        incrementalTask = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+                guard let self, self.onEmotion != nil else { return }
+                self.submitStoryCandidate(at: ProcessInfo.processInfo.systemUptime)
+            }
+        }
+    }
+
+    private func submitStoryCandidate(at time: TimeInterval) {
+        // A current clause waiting behind another request uses the same bounded
+        // window as inference; queueing must not silently erase it after 3s.
+        guard let latest = recentSpeech, time - latest.time <= gate.lifetime,
+              immediateSpeechID != latest.id else { return }
+        let text: String
+        if latest.isFinal {
+            guard OSOSpeechPhrasePolicy.canCommit(latest.text),
+                  listeningFlow.containsCurrentMeaning(latest.text) else { return }
+            text = latest.text
+        } else {
+            guard let candidate = listeningFlow.stableCandidate(at: time) else { return }
+            text = candidate
+        }
+        if immediateFeeling?.id != latest.id || immediateFeeling?.text != text,
+           let feeling = OSOImmediateFeelingRule.feeling(in: text) {
+            let emotion = feeling.emotion
+            immediateFeeling = (latest.id, text, emotion)
+            let intent: OSOListeningIntent = emotion == .happy || emotion == .expectation
+                ? .celebrate : emotion == .surprised ? .surprise : .concern
+            var decision = OSOListeningDecision(scope: .story, intent: intent, intensity: 1,
+                confidence: 0.95, petEmotion: emotion.modelName, summary: "",
+                evidence: feeling.evidence)
+            // A short direct animation (e.g. the entry greeting) may temporarily
+            // occupy the eyes. Keep this grounded reaction eligible for handoff.
+            decision.validUntil = time + OSOEmotionTiming.decisionLifetime
+            decision.timing = OSOListeningFeedbackTiming(requestID: 0, recognizedAt: latest.time,
+                startedAt: time, receivedAt: time)
+            onListeningReaction?(decision)
+            listeningTimingStatus = "로컬 즉시 반응 · \(emotion.modelName) · AI 확인 중"
+        }
+        // Let one request finish instead of repeatedly canceling it during speech.
+        // Only the most recent stable candidate waits behind it.
+        if let runningRequest, gate.isCurrent(runningRequest.ticket, at: time) {
+            let oldText = runningRequest.speechText ?? ""
+            let newClause = text != oldText && OSOSpeechPhrasePolicy.canCommit(text)
+            if runningRequest.speechID != latest.id || newClause {
+                queuedStoryCandidate = Speech(text: text, time: latest.time, id: latest.id, isFinal: latest.isFinal)
+                listeningTimingStatus = "최신 의미 구간 대기 · 진행 중인 판단 후 처리"
+            }
+            return
+        }
+        if let pending, gate.isCurrent(pending.ticket, at: time) { return }
+        if let last = lastStorySubmission {
+            guard time - last.at >= minimumListeningInterval else { return }
+            if last.id == latest.id {
+                guard text != last.text else { return }
+                if !latest.isFinal, text.hasPrefix(last.text), text.count - last.text.count < 2 { return }
+            }
+        }
+        // Keep the complete recognized prefix for grounding/corrections, but
+        // identify newly added words separately from earlier emotional events.
+        let previous = lastStorySubmission.flatMap { $0.id == latest.id ? $0.text : nil }
+        let latestSegment = listeningFlow.latestSegment(in: text, after: previous)
+        listeningFlow.anchorSubmitted(text)
+        lastStorySubmission = (latest.id, text, time)
+        submit(at: time, source: latest.isFinal ? "발화 확정" : "안정된 의미 구간",
+               speechOverride: Speech(text: text, time: latest.time, id: latest.id, isFinal: latest.isFinal),
+               latestSegment: latestSegment)
     }
 
     /// Called by the view when the closed-lid pose has actually been published.
@@ -265,22 +439,39 @@ final class OSOEmotionIntelligenceController: ObservableObject {
         userIsSpeaking = active
         if active {
             activitySpeechID = utteranceID
-            invalidateSpeech(reason: "새 발화 감지 · 이전 판단 취소")
+            if !usesListeningReactions { invalidateSpeech(reason: "새 발화 감지 · 이전 판단 취소") }
             conversationState = .listening
-            status = "듣는 중 · 이전 반응 취소"
+            status = "듣는 중"
             recordInteraction("발화 #\(utteranceID) · 음성 감지 / 듣기 시작")
         } else {
             conversationState = .receiving
             recordInteraction("발화 #\(activitySpeechID ?? utteranceID) · 말끝 감지 / 무음 수신 반응")
+            if let heldDecision, heldDecision.reaction.listening != nil,
+               let speech = recentSpeech, speech.isFinal, matches(heldDecision.request, speech: speech),
+               gate.isCurrent(heldDecision.request.ticket, at: ProcessInfo.processInfo.systemUptime) {
+                self.heldDecision = nil
+                timeout?.cancel()
+                timeout = nil
+                applyReaction(heldDecision.reaction, request: heldDecision.request,
+                              at: ProcessInfo.processInfo.systemUptime)
+            }
         }
     }
 
     private func recordInteraction(_ event: String) {
+#if DEBUG
+        print("[EmotionFlow] \(event) uptime=\(ProcessInfo.processInfo.systemUptime)")
+#endif
         interactionEvents.append(String(format: "%.3fs · %@", ProcessInfo.processInfo.systemUptime, event))
         interactionEvents = Array(interactionEvents.suffix(48))
     }
 
     func invalidateSpeech(reason: String = "음성 인식 내용 변경 · 이전 판단 취소") {
+        OSOLatencyAudit.record("invalidated_\(reason)")
+        pendingStorySummary = nil
+        immediateFeeling = nil
+        queuedStoryCandidate = nil
+        listeningTimingStatus = "발화 수정 · 이전 판단 취소"
         finishOpenTraces(reason)
         isAwaitingReaction = false
         presentationRequest = nil
@@ -316,6 +507,7 @@ final class OSOEmotionIntelligenceController: ObservableObject {
     }
 
     func protectImmediateEmotion(_ emotion: OSOEmotion, at time: TimeInterval, duration: TimeInterval = 2) {
+        inference?.cancel()
         isAwaitingReaction = false
         finishOpenTraces("로컬 즉시 반응 우선: \(emotion.modelName)")
         gate.protect(emotion, at: time, duration: duration)
@@ -327,6 +519,9 @@ final class OSOEmotionIntelligenceController: ObservableObject {
     }
 
     func resetHand() {
+        recentGesture = nil
+        observedHand = nil
+        guard usesHandContext else { return }
         finishOpenTraces("손 추적 초기화 · 이전 판단 취소")
         isAwaitingReaction = false
         recentGesture = nil
@@ -339,6 +534,11 @@ final class OSOEmotionIntelligenceController: ObservableObject {
     }
 
     func stop() {
+        incrementalTask?.cancel()
+        incrementalTask = nil
+        listeningFlow = OSOListeningSpeechFlow()
+        lastStorySubmission = nil
+        pendingStorySummary = nil
         finishOpenTraces("화면 비활성화 / 세션 종료")
         isAwaitingReaction = false
         conversationState = .quiet
@@ -355,8 +555,10 @@ final class OSOEmotionIntelligenceController: ObservableObject {
         pending = nil
         onEmotion = nil
         onAcknowledgement = nil
+        onListeningReaction = nil
         recentSpeech = nil
         conversation.reset()
+        storyConversation = OSOStoryConversation()
         speechSequence = 0
         displayedEmotion = .idle
         runningRequest = nil
@@ -366,6 +568,10 @@ final class OSOEmotionIntelligenceController: ObservableObject {
         speechReaction = nil
         immediateSpeechID = nil
         heardUtterance = ""
+        latestListeningSegment = ""
+        immediateFeeling = nil
+        queuedStoryCandidate = nil
+        listeningTimingStatus = "의미 구간 인식 대기"
         interpretedEmotion = nil
         recentGesture = nil
         observedHand = nil
@@ -373,7 +579,7 @@ final class OSOEmotionIntelligenceController: ObservableObject {
         gate = OSOEmotionDecisionGate(lifetime: gate.lifetime)
     }
 
-    private func submit(at time: TimeInterval, source: String) {
+    private func submit(at time: TimeInterval, source: String, speechOverride: Speech? = nil, latestSegment: String? = nil) {
         if let reason = unavailableReason() {
             isAwaitingReaction = false
             status = reason
@@ -381,16 +587,20 @@ final class OSOEmotionIntelligenceController: ObservableObject {
         }
         guard let ticket = gate.begin(at: time) else { return }
         interpretedEmotion = nil
-        let speech = recentSpeech.flatMap { time - $0.time <= 4 ? $0 : nil }
+        latestListeningSegment = latestSegment ?? ""
+        if usesListeningReactions { listeningTimingStatus = "의미 구간 인식 · 판단 요청 대기" }
+        let speech = speechOverride ?? recentSpeech.flatMap { time - $0.time <= 4 ? $0 : nil }
         isAwaitingReaction = speech != nil
         let situation = Situation(
             utterance: speech?.text ?? "",
+            latestSegment: latestSegment,
             hand: usesHandContext ? (recentGesture.flatMap { time - $0.time <= 4 ? $0.description : nil }
                 ?? observedHand.flatMap { time - $0.time <= 0.5 ? $0.description : nil }
                 ?? "no recent hand gesture") : "speech-only classification; ignore hand gestures",
             speechFinal: speech?.isFinal ?? true,
             previousTurns: conversation.previousTurns(excluding: speech?.id, at: time),
-            currentPetEmotion: displayedEmotion.modelName
+            currentPetEmotion: displayedEmotion.modelName,
+            storyContext: usesListeningReactions ? storyConversation.snapshot(excluding: speech?.id, at: time) : nil
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
@@ -412,7 +622,9 @@ final class OSOEmotionIntelligenceController: ObservableObject {
         ), at: 0)
         diagnosticTraces = Array(diagnosticTraces.prefix(12))
         recordInteraction("발화 #\(speech?.id ?? activitySpeechID ?? 0) · 요청 #\(diagnosticSequence) 접수")
-        pending = Request(diagnosticID: diagnosticSequence, prompt: prompt, ticket: ticket, speechID: speech?.id, speechText: speech?.text)
+        pending = Request(diagnosticID: diagnosticSequence, prompt: prompt, ticket: ticket,
+                          speechID: speech?.id, speechText: speech?.text,
+                          speechFinal: speech?.isFinal ?? true, createdAt: time, recognizedAt: speech?.time ?? time)
         if worker == nil { startWorker() }
     }
 
@@ -420,7 +632,10 @@ final class OSOEmotionIntelligenceController: ObservableObject {
         let token = lifecycle
         worker = Task { [weak self] in
             guard let self else { return }
-            while let request = self.pending, !Task.isCancelled, self.lifecycle == token {
+            while let queuedRequest = self.pending, !Task.isCancelled, self.lifecycle == token {
+                var startedRequest = queuedRequest
+                startedRequest.inferenceStartedAt = ProcessInfo.processInfo.systemUptime
+                let request = startedRequest
                 self.pending = nil
                 guard self.gate.isCurrent(request.ticket, at: ProcessInfo.processInfo.systemUptime) else {
                     if self.pending == nil { self.isAwaitingReaction = false }
@@ -428,7 +643,12 @@ final class OSOEmotionIntelligenceController: ObservableObject {
                     self.status = "요청 대기 중 판단 기한 만료 · 기존 규칙 사용"
                     continue
                 }
+                OSOLatencyAudit.record("inference_start", utterance: request.speechID, request: request.diagnosticID)
                 self.status = "Gemini · 감정 해석 중"
+                if self.usesListeningReactions {
+                    self.listeningTimingStatus = String(format: "#%llu · 인식 → 판단 시작 %.0fms",
+                        request.diagnosticID, max(0, (request.inferenceStartedAt ?? request.createdAt) - request.recognizedAt) * 1000)
+                }
                 self.recordInteraction("요청 #\(request.diagnosticID) · 추론 시작")
                 self.recordTrace(request, "추론 시작", phase: .preparing)
                 self.runningRequest = request
@@ -452,20 +672,48 @@ final class OSOEmotionIntelligenceController: ObservableObject {
                     self.expire(request)
                 }
                 do {
-                    let emotion = try await inference.value
-                    guard self.lifecycle == token, !Task.isCancelled else { return }
+                    let rawReaction = try await inference.value
+                    OSOLatencyAudit.record("inference_response", utterance: request.speechID, request: request.diagnosticID)
+                    let reaction: Reaction
+                    if var decision = rawReaction.listening {
+                        decision.timing = OSOListeningFeedbackTiming(requestID: request.diagnosticID,
+                            recognizedAt: request.recognizedAt,
+                            startedAt: request.inferenceStartedAt ?? request.createdAt,
+                            receivedAt: ProcessInfo.processInfo.systemUptime)
+                        reaction = Reaction(listening: decision)
+                    } else { reaction = rawReaction }
+                    if let decision = reaction.listening {
+                        OSOLatencyAudit.record("decision_\(decision.scope.rawValue)_\(decision.meaning.rawValue)_\(decision.petEmotion)",
+                            utterance: request.speechID, request: request.diagnosticID)
+                    }
+                    let emotion = reaction.emotion
+                    guard self.lifecycle == token, !Task.isCancelled else {
+                        self.recordTrace(request, "응답 표시 생략 · lifecycleCurrent=\(self.lifecycle == token) workerCancelled=\(Task.isCancelled)")
+                        return
+                    }
                     let now = ProcessInfo.processInfo.systemUptime
-                    if self.gate.isCurrent(request.ticket, at: now) {
+                    if let newer = self.queuedStoryCandidate, newer.id != request.speechID {
+                        self.isAwaitingReaction = false
+                        OSOLatencyAudit.record("response_superseded", utterance: request.speechID, request: request.diagnosticID)
+                        self.finishTrace(request, "새 의미 구간 대기 · 이전 구간 응답 표시 생략")
+                    } else if self.gate.isCurrent(request.ticket, at: now) {
                         self.recordInteraction("요청 #\(request.diagnosticID) · API 결과 수신: \(emotion.modelName)")
                         self.interpretedEmotion = emotion
+                        if let timing = reaction.listening?.timing {
+                            self.listeningTimingStatus = timing.summary(displayedAt: nil)
+                        }
                         self.recordTrace(request, "감정 해석 완료: \(emotion.modelName)", phase: .preparing)
-                        if let speech = self.recentSpeech, self.matches(request, speech: speech),
+                        if reaction.listening?.scope == .petInteraction,
+                           self.userIsSpeaking || self.recentSpeech?.isFinal != true {
+                            self.heldDecision = (request, reaction)
+                            self.recordTrace(request, "일상 판단 수신 · 말끝 확인 대기", phase: .speech)
+                        } else if reaction.listening == nil, let speech = self.recentSpeech, self.matches(request, speech: speech),
                            !speech.isFinal, !OSOSpeechPhrasePolicy.canReactEarly(speech.text) {
-                            self.heldDecision = (request, emotion)
+                            self.heldDecision = (request, reaction)
                             self.recordTrace(request, "응답은 수신 완료 · 발화 확정 대기", phase: .speech)
                             self.status = "AI: \(emotion) · 문장 완성 확인 중"
                         } else {
-                            self.apply(emotion, request: request, at: now)
+                            self.applyReaction(reaction, request: request, at: now)
                         }
                     } else if self.pending == nil {
                         self.isAwaitingReaction = false
@@ -476,6 +724,7 @@ final class OSOEmotionIntelligenceController: ObservableObject {
                         }
                     }
                 } catch {
+                    OSOLatencyAudit.record("failure_\(self.failureStatus(error))", utterance: request.speechID, request: request.diagnosticID)
                     guard self.lifecycle == token, !Task.isCancelled else { return }
                     if self.pending == nil { self.isAwaitingReaction = false }
                     if self.gate.isCurrent(request.ticket, at: ProcessInfo.processInfo.systemUptime) {
@@ -494,6 +743,10 @@ final class OSOEmotionIntelligenceController: ObservableObject {
                 }
                 self.inference = nil
                 self.runningRequest = nil
+                if self.queuedStoryCandidate != nil {
+                    self.queuedStoryCandidate = nil
+                    self.submitStoryCandidate(at: ProcessInfo.processInfo.systemUptime)
+                }
             }
             guard self.lifecycle == token else { return }
             self.worker = nil
@@ -502,12 +755,21 @@ final class OSOEmotionIntelligenceController: ObservableObject {
 
     private func recordTrace(_ request: Request, _ message: String,
                              phase: OSOEmotionDiagnosticTrace.Phase? = nil) {
+#if DEBUG
+        print("[EmotionFlow][#\(request.diagnosticID)] \(message) uptime=\(ProcessInfo.processInfo.systemUptime)")
+#endif
         guard let index = diagnosticTraces.firstIndex(where: { $0.id == request.diagnosticID }) else { return }
         diagnosticTraces[index].record(message, phase: phase, at: ProcessInfo.processInfo.systemUptime)
     }
 
     private func finishTrace(_ request: Request, _ reason: String) {
+#if DEBUG
+        print("[EmotionFlow][#\(request.diagnosticID)] 종료 · \(reason) uptime=\(ProcessInfo.processInfo.systemUptime)")
+#endif
         guard let index = diagnosticTraces.firstIndex(where: { $0.id == request.diagnosticID }) else { return }
+        if diagnosticTraces[index].finishedAt == nil {
+            OSOLatencyAudit.record("trace_end_\(reason)", utterance: request.speechID, request: request.diagnosticID)
+        }
         diagnosticTraces[index].finish(reason, at: ProcessInfo.processInfo.systemUptime)
     }
 
@@ -520,6 +782,8 @@ final class OSOEmotionIntelligenceController: ObservableObject {
 
     private func recordTransport(_ event: OSOGeminiEmotionReasoner.DiagnosticEvent, request: Request) {
         switch event {
+        case .parsing(let message):
+            recordTrace(request, message)
         case .throttle(let delay):
             recordTrace(request, String(format: "최소 호출 간격 대기 예정 %.2fs", delay), phase: .throttle)
         case .sending(let bytes):
@@ -533,6 +797,11 @@ final class OSOEmotionIntelligenceController: ObservableObject {
                 diagnosticTraces[index].transportError = code
             }
             recordTrace(request, "통신 오류 · URLError \(code)")
+        case .apiFailure(let failure):
+            if let index = diagnosticTraces.firstIndex(where: { $0.id == request.diagnosticID }) {
+                diagnosticTraces[index].apiFailure = failure
+            }
+            recordTrace(request, failure.description + " · " + failure.guidance)
         case .quotaCooldown(let delay):
             recordTrace(request, String(format: "429 이후 재호출 차단 · 남은 %.1fs", delay), phase: .preparing)
         case .metrics(let metrics):
@@ -540,6 +809,9 @@ final class OSOEmotionIntelligenceController: ObservableObject {
             // cancellation. Never replace its outcome, phase or elapsed totals.
             if let index = diagnosticTraces.firstIndex(where: { $0.id == request.diagnosticID }) {
                 diagnosticTraces[index].networkDetails = metrics.lines
+#if DEBUG
+                print("[EmotionFlow][#\(request.diagnosticID)] " + metrics.lines.joined(separator: " | "))
+#endif
             }
         }
     }
@@ -583,12 +855,83 @@ final class OSOEmotionIntelligenceController: ObservableObject {
         let now = ProcessInfo.processInfo.systemUptime
         return (["상호작용 타임라인 (시스템 가동 후 초):\n" + interactionEvents.joined(separator: "\n"), "모델: \(diagnosticModel)", diagnosticBudget, "현재 상태: \(status)"] +
                 diagnosticTraces.map { trace in
-                    "#\(trace.id) · \(trace.date.formatted()) · \(trace.input)\n\(trace.outcome ?? trace.phase.rawValue)\n\(trace.summary(at: now))\n" + (trace.events + trace.networkDetails + (trace.terminalTransportDescription.map { [$0] } ?? [])).joined(separator: "\n")
+                    "#\(trace.id) · \(trace.date.formatted()) · \(trace.input)\n\(trace.outcome ?? trace.phase.rawValue)\n\(trace.summary(at: now))\n" + ((trace.apiFailure.map { [$0.description, $0.guidance] } ?? []) + trace.events + trace.networkDetails + (trace.terminalTransportDescription.map { [$0] } ?? [])).joined(separator: "\n")
                 }).joined(separator: "\n\n")
     }
 
     private func matches(_ request: Request, speech: Speech) -> Bool {
-        request.speechID == speech.id && request.speechText == speech.text
+        if usesListeningReactions, let id = request.speechID, let text = request.speechText {
+            return listeningFlow.preserves(text, id: id)
+        }
+        return request.speechID == speech.id && request.speechText == speech.text
+    }
+
+    private func applyReaction(_ reaction: Reaction, request: Request, at time: TimeInterval) {
+        guard let decision = reaction.listening else {
+            apply(reaction.emotion, request: request, at: time)
+            return
+        }
+        recordTrace(request, "경청 전달 검사 · valid=\(decision.isValid) current=\(gate.isCurrent(request.ticket, at: time)) speechExists=\(recentSpeech != nil) speechMatches=\(recentSpeech.map { matches(request, speech: $0) } ?? false)")
+        guard decision.isValid, gate.isCurrent(request.ticket, at: time),
+              let speech = recentSpeech, matches(request, speech: speech) else {
+            isAwaitingReaction = false
+            finishTrace(request, "일상 반응 폐기 · 발화 진행 / 맥락 변경 / 불완전 문장")
+            return
+        }
+        if decision.directEmotion != nil {
+            guard !userIsSpeaking, speech.isFinal,
+                  request.speechID == speech.id, request.speechText == speech.text else {
+                isAwaitingReaction = false
+                finishTrace(request, "양파카 직접 상호작용 · 발화 확정 전 보류")
+                return
+            }
+            // Direct pet interactions use finalized speech, independently of hands.
+            apply(reaction.emotion, request: request, at: time)
+        } else {
+            isAwaitingReaction = false
+            // Confidence alone cannot authorize an early expression: require a
+            // clear meaning, verbatim grounded evidence, and a recent opportunity.
+            let evidence = decision.evidence.trimmingCharacters(in: .whitespacesAndNewlines)
+            let grounded = !evidence.isEmpty && request.speechText?.contains(evidence) == true
+            recordTrace(request, "표시 조건 · valid=\(decision.isValid) current=\(gate.isCurrent(request.ticket, at: time)) speaking=\(userIsSpeaking) final=\(speech.isFinal) meaning=\(decision.meaning.rawValue) grounded=\(grounded) confidence=\(decision.confidence) intensity=\(decision.intensity)")
+            guard decision.meaning == .clear, grounded else {
+                finishTrace(request, "무언 반응 보류 · 의미 / 근거 / 반응 시점 불충분")
+                return
+            }
+            if decision.scope == .story {
+                guard speech.id == request.speechID, let original = request.speechText,
+                      OSOStoryResponseRelevance.allows(original: original, latest: speech.text,
+                          emotion: decision.storyEmotion ?? .idle) else {
+                    OSOLatencyAudit.record("response_superseded", utterance: request.speechID, request: request.diagnosticID)
+                    finishTrace(request, "새 감정/정정/발화 전환 · 이전 반응 보류")
+                    return
+                }
+            }
+            if decision.confidence >= 0.7, decision.scope == .story {
+                if request.speechFinal || (speech.isFinal && speech.id == request.speechID && speech.text == request.speechText) {
+                    storyConversation.updateSummary(decision.summary, at: time)
+                } else if !speech.isFinal, let id = request.speechID, let text = request.speechText {
+                    // A provisional recap becomes memory only after this exact
+                    // phrase is finalized, without a duplicate inference request.
+                    pendingStorySummary = (id, text, decision.summary)
+                }
+            }
+            status = "일상 표정 · \(decision.storyEmotion?.modelName ?? "idle") · 확신 \(Int(decision.confidence * 100))%"
+            finishTrace(request, "무언 경청 판단: \(decision.intent.rawValue)")
+            var currentDecision = decision
+            // The revision gate and relevance checks above decide whether a
+            // slower result still describes the current story. Keep its original
+            // bounded request deadline instead of silently dropping it at 3s.
+            currentDecision.validUntil = request.ticket.deadline
+            if let immediateFeeling, immediateFeeling.id == request.speechID,
+               immediateFeeling.text == request.speechText,
+               immediateFeeling.emotion == decision.storyEmotion {
+                status = "로컬 표정 AI 확인 완료 · \(immediateFeeling.emotion.modelName)"
+                return
+            }
+            recordTrace(request, "경청 표시 콜백 전달 · emotion=\(currentDecision.storyEmotion?.modelName ?? "없음") callback=\(onListeningReaction != nil)")
+            onListeningReaction?(currentDecision)
+        }
     }
 
     private func apply(_ emotion: OSOEmotion, request: Request, at time: TimeInterval) {

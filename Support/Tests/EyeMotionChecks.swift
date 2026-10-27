@@ -8,11 +8,27 @@ struct EyeMotionChecks {
     }
 
     static func main() {
+        checkListeningGaze()
         checkFixationAndPursuit()
         checkLossAndReacquisition()
         checkFrameRateIndependence()
         checkBlinkCoordination()
         print("PASS: stable fixation, slow/fast pursuit, no overshoot, brief detection loss, delayed return, reacquisition, frame-rate independence, and bounded gaze-aware blinking")
+    }
+
+    static func checkListeningGaze() {
+        let source = CGSize(width: 100, height: -40)
+        require(OSOListeningGaze.offset(from: source, attention: 0, listening: 0, at: 1) == source,
+                "Normal gaze must be unchanged outside listening")
+        for step in 0...500 {
+            let gaze = OSOListeningGaze.offset(from: source, attention: 0, listening: 1, at: Double(step) / 10)
+            require(abs(gaze.width) <= 2.50001 && abs(gaze.height) <= 1.00001,
+                    "Listening fixes pupils near center with bounded micro motion")
+        }
+        require(OSOListeningGaze.offset(from: source, attention: 0, listening: 1, at: 0) == .zero,
+                "Reduce Motion uses a still central gaze")
+        require(OSOListeningGaze.offset(from: source, attention: 1, listening: 0, at: 1) == .zero,
+                "Existing emotional gaze locks remain effective")
     }
 
     static func checkFixationAndPursuit() {

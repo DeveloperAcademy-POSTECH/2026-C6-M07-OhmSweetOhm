@@ -26,7 +26,17 @@ nonisolated struct OSOEyePose: Equatable {
     }
 
     /// One rendering contract for all iris-attached highlights and eyelids.
-    func renderConfiguration(attention: CGFloat = 0, acknowledgement: CGFloat = 0) -> OSOEyeConfiguration {
+    func renderConfiguration(attention: CGFloat = 0, acknowledgement: CGFloat = 0,
+                             listeningIntent: OSOListeningIntent? = nil, listeningWeight: CGFloat = 0,
+                             listeningEmotion: OSOEmotion? = nil, listeningSourcePose: OSOEyePose? = nil,
+                             listeningTransitionProgress: CGFloat = 1) -> OSOEyeConfiguration {
+        if let listeningEmotion {
+            let target = OSOEyePose(emotion: listeningEmotion)
+            let listeningPose = listeningSourcePose?.interpolated(to: target, progress: listeningTransitionProgress) ?? target
+            return interpolated(to: listeningPose,
+                                progress: min(max(listeningWeight, 0), 1))
+                .renderConfiguration(attention: attention, acknowledgement: acknowledgement)
+        }
         var result = configuration
         result.irisAssemblyScale *= 1 + 0.015 * attention + 0.06 * acknowledgement
         result.largeHighlightOpacity = largeHighlight
@@ -36,6 +46,17 @@ nonisolated struct OSOEyePose: Equatable {
         result.upperLidProgress = 1.05 * positiveUpper * (1 + 0.4 * acknowledgement)
         result.disappointedLidProgress = disappointed
         result.angryLidProgress = angry
+        let weight = min(max(listeningWeight, 0), 0.5)
+        switch listeningIntent {
+        case .celebrate:
+            result.lowerLidProgress += 0.7 * weight
+            result.upperLidProgress += 0.25 * weight
+        case .concern:
+            result.disappointedLidProgress = max(result.disappointedLidProgress, 0.65 * weight)
+        case .surprise:
+            result.irisAssemblyScale *= 1 + 0.12 * weight
+        default: break
+        }
         return result
     }
 

@@ -27,7 +27,7 @@ final class OSOGreetingSpeechController: ObservableObject {
     private var prefersOnDeviceRecognition = true
     private var onWord: (@MainActor (TimeInterval) -> Void)?
     private var onUtterance: (@MainActor (String, Bool, UInt64) -> Void)?
-    private var onTranscriptChanged: (@MainActor () -> Void)?
+    private var onTranscriptChanged: (@MainActor (String, UInt64) -> Void)?
     private var onVoiceActivity: (@MainActor (Bool) -> Void)?
     private var utteranceTask: Task<Void, Never>?
     private var commitUtteranceTask: Task<Void, Never>?
@@ -59,7 +59,7 @@ final class OSOGreetingSpeechController: ObservableObject {
     func start(
         onWord: @escaping @MainActor (TimeInterval) -> Void,
         onUtterance: @escaping @MainActor (String, Bool, UInt64) -> Void = { _, _, _ in },
-        onTranscriptChanged: @escaping @MainActor () -> Void = {},
+        onTranscriptChanged: @escaping @MainActor (String, UInt64) -> Void = { _, _ in },
         onVoiceActivity: @escaping @MainActor (Bool) -> Void = { _ in }
     ) async {
         stop()
@@ -124,7 +124,7 @@ final class OSOGreetingSpeechController: ObservableObject {
             request.taskHint = .dictation
             let petName = UserDefaults.standard.string(forKey: OSOAppPreferences.yampacaNameKey) ?? "양파카"
             request.contextualStrings = [petName, "양파카", "오소", "궁디팡팡", "궁디 팡팡", "안녕", "안녕하세요", "하이", "헬로", "hello", "hi",
-                                         "같이 놀자", "잘했어", "귀엽다", "고마워", "이리 와", "오늘은 못 놀아"]
+                                         "같이 놀자", "잘했어", "귀엽다", "고마워", "이리 와", "오늘은 못 놀아", "윙크", "윙크해줘"]
             request.requiresOnDeviceRecognition = prefersOnDeviceRecognition && recognizer.supportsOnDeviceRecognition
             self.request = request
             keywordCount = 0
@@ -155,6 +155,9 @@ final class OSOGreetingSpeechController: ObservableObject {
                 Task { @MainActor [weak self] in
                     guard let self, self.isActive, self.generation == token, !self.isPetVocalizing else { return }
                     if let speaking = self.voiceActivity.receive(decibels: level, at: observedAt) {
+                        OSOLatencyAudit.record(speaking ? "voice_start" : "voice_end",
+                            at: (speaking ? self.voiceActivity.detectedSpeechStart : self.voiceActivity.detectedSpeechEnd) ?? observedAt,
+                            utterance: self.utteranceID)
                         self.updateVoiceActivity(speaking)
                     }
                 }
@@ -163,6 +166,7 @@ final class OSOGreetingSpeechController: ObservableObject {
             engine.prepare()
             let audioStartTime = ProcessInfo.processInfo.systemUptime
             try engine.start()
+            OSOLatencyAudit.record("recognition_started", utterance: utteranceID)
             isListening = true
             message = nil
             recognitionTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
@@ -187,9 +191,12 @@ final class OSOGreetingSpeechController: ObservableObject {
                     guard let self, self.isActive, self.generation == token else { return }
                     if hasResult, self.recognizedText != text { self.recognizedText = text }
                     if hasResult, !text.isEmpty, self.latestTranscript != text {
+                        OSOLatencyAudit.record("transcript", utterance: self.utteranceID)
                         self.latestTranscript = text
                         self.lastSubmittedUtterance = nil
-                        self.onTranscriptChanged?()
+                        if let preview = self.utteranceBuffer.preview(text) {
+                            self.onTranscriptChanged?(preview, self.utteranceID)
+                        }
                         self.scheduleUtterance(generation: token)
                     }
                     // A partial transcript repeats previous words. Emit only for
@@ -224,6 +231,7 @@ final class OSOGreetingSpeechController: ObservableObject {
     }
 
     private func scheduleRestart(isFailure: Bool) {
+        OSOLatencyAudit.record(isFailure ? "recognition_retry" : "recognition_final_restart", utterance: utteranceID)
         generation += 1
         let token = generation
         tearDownRecognition()
@@ -293,25 +301,39 @@ final class OSOGreetingSpeechController: ObservableObject {
         commitUtteranceTask = Task { [weak self] in
             do { try await Task.sleep(for: .milliseconds(800)) } catch { return }
             guard let self, self.isActive, self.generation == token else { return }
-            self.deliverUtterance()
+            if let committed = self.deliverUtterance(), OSOSpeechPhrasePolicy.isWinkRequest(committed) {
+                // Some recognition results keep the same formatted text for a
+                // repeated short command. Start fresh after the command's quiet
+                // commit so another "윙크" is not discarded as an old transcript.
+                // Partial revisions before this boundary still share one ID;
+                // final/error callbacks already renew through scheduleRestart.
+                OSOLatencyAudit.record("wink_recognition_renew", utterance: self.utteranceID)
+                self.beginRecognition()
+            }
         }
     }
 
-    private func deliverUtterance(force: Bool = false) {
+    @discardableResult
+    private func deliverUtterance(force: Bool = false) -> String? {
         guard let preview = utteranceBuffer.preview(latestTranscript),
-              force || OSOSpeechPhrasePolicy.canCommit(preview) else { return }
+              force || OSOSpeechPhrasePolicy.canCommit(preview) else { return nil }
         if let text = utteranceBuffer.take(latestTranscript) {
             submitUtterance(text, isFinal: true)
             lastSubmittedUtterance = nil
             lastSubmissionWasFinal = false
             utteranceID &+= 1
+            return text
         }
+        return nil
     }
 
     private func submitUtterance(_ text: String, isFinal: Bool) {
         guard text != lastSubmittedUtterance || (isFinal && !lastSubmissionWasFinal) else { return }
         lastSubmittedUtterance = text
         lastSubmissionWasFinal = isFinal
+        if OSOSpeechPhrasePolicy.isWinkRequest(text) {
+            OSOLatencyAudit.record(isFinal ? "wink_speech_final" : "wink_speech_partial", utterance: utteranceID)
+        }
         onUtterance?(text, isFinal, utteranceID)
     }
 

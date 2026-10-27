@@ -1,8 +1,13 @@
+import Combine
 import RealityKit
 import SwiftUI
+#if DEBUG
+import Darwin
+#endif
 
 /// House and alpaca share a camera and depth buffer, so the doorway actually occludes the animal.
 struct OSOHomeModelView: UIViewRepresentable {
+    @EnvironmentObject private var sceneStore: SceneStore
     let plotStages: [Int]
     let lowerRowY: Double
     let characterX: Double
@@ -21,29 +26,73 @@ struct OSOHomeModelView: UIViewRepresentable {
     let reduceMotion: Bool
     var onReady: @MainActor () -> Void = {}
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    /// Owned above the portrait/landscape branch so the loaded scene survives rotation.
+    @MainActor final class SceneStore: ObservableObject {
+        fileprivate var view: FarmARView?
+        fileprivate let coordinator = Coordinator()
+    }
+
+    func makeCoordinator() -> Coordinator { sceneStore.coordinator }
 
     func makeUIView(context: Context) -> FarmARView {
+        let coordinator = context.coordinator
+        coordinator.input = self
+        if let view = sceneStore.view {
+            view.isHidden = false
+            view.onLayout = { [weak coordinator] in coordinator?.update() }
+            coordinator.update()
+            if coordinator.isReady {
+                // Restore the new home view's controls after SwiftUI finishes mounting it.
+                Task { @MainActor [weak coordinator] in
+                    coordinator?.input?.onReady()
+                }
+            }
+            return view
+        }
+#if DEBUG
+        let loadTrace = LoadTrace()
+#endif
         let view = FarmARView(frame: .zero, cameraMode: .nonAR, automaticallyConfigureSession: false)
         view.isOpaque = false
         view.backgroundColor = .clear
         view.environment.background = .color(.clear)
         view.isUserInteractionEnabled = false
-        let coordinator = context.coordinator
-        coordinator.input = self
+        sceneStore.view = view
         coordinator.install(in: view)
+#if DEBUG
+        loadTrace.mark("view and scene setup")
+#endif
         view.onLayout = { [weak coordinator] in coordinator?.update() }
         coordinator.loadTask = Task { @MainActor [weak coordinator] in
             do {
                 let house = try await Entity(named: "home.usdz", in: .main)
+#if DEBUG
+                loadTrace.mark("home.usdz loaded")
+#endif
                 guard !Task.isCancelled, let coordinator else { return }
                 coordinator.installHouse(house)
+#if DEBUG
+                loadTrace.mark("house installed")
+#endif
                 let alpaca = try await Entity(named: "Yangpaka.usdz", in: .main)
+#if DEBUG
+                loadTrace.mark("Yangpaka.usdz loaded")
+#endif
                 guard !Task.isCancelled else { return }
                 coordinator.installAlpaca(alpaca)
+#if DEBUG
+                loadTrace.mark("alpaca installed")
+#endif
                 if let can = try? await Entity(named: "WateringCan.usdz", in: .main), !Task.isCancelled {
+#if DEBUG
+                    loadTrace.mark("WateringCan.usdz loaded")
+#endif
                     coordinator.installWateringCan(can)
                 }
+#if DEBUG
+                loadTrace.mark("scene ready (before onReady)")
+#endif
+                coordinator.isReady = true
                 coordinator.input?.onReady()
             } catch {
                 #if DEBUG
@@ -54,17 +103,34 @@ struct OSOHomeModelView: UIViewRepresentable {
         return view
     }
 
+#if DEBUG
+    /// Measures CPU-side asset loading and installation, not first-frame GPU presentation.
+    @MainActor private final class LoadTrace {
+        private let startedAt = ProcessInfo.processInfo.systemUptime
+        private var previousAt: TimeInterval
+
+        init() { previousAt = startedAt }
+
+        func mark(_ stage: String) {
+            let now = ProcessInfo.processInfo.systemUptime
+            print(String(format: "[Farm3DLoad] %@ | stage=%.3fs total=%.3fs", stage, now - previousAt, now - startedAt))
+            fflush(stdout)
+            previousAt = now
+        }
+    }
+#endif
+
     func updateUIView(_ view: FarmARView, context: Context) {
         context.coordinator.input = self
         context.coordinator.update()
     }
 
     static func dismantleUIView(_ view: FarmARView, coordinator: Coordinator) {
-        coordinator.loadTask?.cancel()
-        coordinator.rig.onPoseUpdated = nil
-        coordinator.rig.stopWalking(animated: false)
+        // Rotation detaches the view, but keeps assets and an in-flight load alive.
+        coordinator.input = nil
+        coordinator.rig.setAnimating(false)
+        view.isHidden = true
         view.onLayout = nil
-        view.scene.anchors.removeAll()
     }
 
     final class FarmARView: ARView {
@@ -75,6 +141,7 @@ struct OSOHomeModelView: UIViewRepresentable {
     @MainActor final class Coordinator {
         var input: OSOHomeModelView?
         var loadTask: Task<Void, Never>?
+        var isReady = false
         let rig = OSOSheepModelView.Coordinator()
         private weak var view: ARView?
         private let anchor = AnchorEntity(world: .zero)

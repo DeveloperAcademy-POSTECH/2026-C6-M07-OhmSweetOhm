@@ -21,7 +21,21 @@ final class OSOFarmSoundPlayer: ObservableObject {
             // Home has no microphone capture; keep the original ambient/mix behavior.
             try session.setCategory(.ambient, mode: .default, options: .mixWithOthers)
             try session.setActive(true)
-            let audio = try AVAudioPlayer(contentsOf: url)
+            let file = try AVAudioFile(forReading: url)
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat,
+                                               frameCapacity: AVAudioFrameCount(file.length)) else { return }
+            try file.read(into: buffer)
+            guard let channels = buffer.floatChannelData else { return }
+            let channelCount = Int(buffer.format.channelCount)
+            var samples = [Float]()
+            samples.reserveCapacity(Int(buffer.frameLength) * channelCount)
+            for frame in 0..<Int(buffer.frameLength) {
+                for channel in 0..<channelCount {
+                    samples.append(channels[channel][frame] * OSOAudioPCM.additionalGain)
+                }
+            }
+            let audio = try AVAudioPlayer(data: OSOAudioPCM.waveData(samples: samples,
+                sampleRate: buffer.format.sampleRate, channels: channelCount))
             audio.volume = next.volume
             audio.numberOfLoops = next == .eating ? -1 : 0
             audio.prepareToPlay()

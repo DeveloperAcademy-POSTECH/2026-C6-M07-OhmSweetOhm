@@ -38,14 +38,58 @@ Dizzy uses only 1.4% slow pitch wobble. Attacks take up to 45 ms and releases up
 to 105 ms. This is a soft fictional creature sound, not a natural human voice.
 
 Each expression has two deterministic takes with small pitch/duration differences.
-They alternate on successful playback, avoiding identical consecutive sounds.
-PCM assets are 44.1 kHz, mono, signed 16-bit. RMS targets are 0.09 for positive
-expressions and 0.075 for other expressions; peaks are capped at 0.29 before app
-volume. Landscape playback now uses full player/mixer volume (1.0) and lifts
-the quiet source PCM by up to 2.5×, limited so the peak stays at or below 0.90.
-This replaces the previous 0.48–0.62 playback attenuation. Original recordings,
-relative performance dynamics, and edge fades are preserved. The NFC eating
-recording uses the same gain/headroom rule. No API or download is needed.
+They alternate on successful playback. Source PCM assets remain 44.1 kHz, mono,
+signed 16-bit, with RMS 0.09 for positive and 0.075 for other expressions and
+source peaks below 0.29. At playback, 25-ms edge fades are applied, then all
+22 takes are normalized to the same digital RMS target of 0.4 (about -8 dBFS), subject to the peak ceiling.
+A single linear gain is limited so the entire buffer stays below peak 0.9;
+there is no hard clipping or soft saturation. Per-emotion and
+repeat-volume attenuation is superseded by this common reference level.
+Normalization changes amplitude, not pitch, duration or acting.
+
+The output now requests an additional +20 dB (10× amplitude) after the 0.4
+RMS reference and calibration correction. The same linear peak ceiling still
+limits the applied gain: current assets already approach that ceiling, so this
+is **not** a claim of 20 dB more digital output or acoustic SPL. Playback status
+reports the actual digital increase relative to the previous, unboosted gain at
+the same calibration correction. Tests measure this for every take. Reaching a
+further 20 dB acoustically requires checking device volume/output and measuring
+on the device; changing only this gain cannot achieve it without clipping.
+Calibration storage is version 3 so old measurements cannot silently cancel
+the new boost or be presented as verified under the changed reference.
+The settings view shows the actual route, system volume, post-gain RMS and peak.
+Playback repairs an unexpected built-in receiver route to the loudspeaker while
+preserving selected external routes, and explicitly sets player/mixer volume to 1.
+
+## 50cm acoustic calibration
+
+The requested target is interpreted as **60–65 dBA at 50cm**, with 62.5 dBA as
+the correction midpoint. Because these cues are brief, use **LAFmax** (A-weighted,
+Fast maximum during the cue), not an average including pauses. Digital dBFS/RMS
+is not acoustic dBA; no SPL value is claimed before physical measurement.
+[Apple's outputVolume](https://developer.apple.com/documentation/avfaudio/avaudiosession/outputvolume)
+is the user's system volume, not an SPL measurement. A separate calibrated sound
+level meter is needed; see [NIOSH measurement guidance](https://www.cdc.gov/niosh/noise/about/app.html).
+Do not use the emitting iPhone's own microphone as a 50cm reference.
+
+In the eye screen, open **소리 설정**:
+
+1. Fix the phone's volume, orientation and speaker route in a quiet environment.
+2. Place the meter 50cm from the emitting speaker, facing it consistently.
+3. Select an emotion and take 1/2; play the complete cue and read LAFmax.
+4. Enter the measured dBA. If outside 60–65, the app adds `62.5 - measured` dB
+   to that take's correction, bounded to ±24 dB. Replay and remeasure.
+5. A measured value in range saves the current correction as verified without
+   changing it. Repeat for all 22 takes. Verification is the user's measurement,
+   not an automatic acoustic reading.
+
+Calibration is saved per take and matched to system volume and output route.
+Changed settings ignore the old correction and require another measurement.
+Interrupted or superseded test playback cannot be used to confirm calibration.
+The peak ceiling may prevent a requested boost; the UI reports that limitation,
+and device volume must be changed and recalibrated. Frequency response, background
+noise and speaker processing mean equal RMS alone cannot guarantee equal dBA.
+An all-take measurement pass is required to establish the requested range.
 
 The presentation controller's existing sound event fires when the new pose is
 published behind closed lids. Neutral is silent. Speech recognition remains
@@ -60,8 +104,8 @@ python3 Support/Audio/generate_character_voice.py
 ```
 
 The full preview is `/tmp/oso-cute-voice-preview.wav`, in table order excluding
-Idle, with pauses between emotions. It contains first takes at the app's nominal
-playback gain. The second take can be auditioned by triggering the same emotion
+Idle, with pauses between emotions. It contains the generator's first-take preview levels, before runtime normalization
+and acoustic calibration; use the in-app preview for actual output verification. The second take can be auditioned by triggering the same emotion
 again in the app. `/tmp/oso-cute-voice-highlights.wav` provides a shorter
 Happy → Angry → Dizzy comparison.
 
