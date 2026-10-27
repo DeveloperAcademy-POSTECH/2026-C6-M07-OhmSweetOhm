@@ -36,9 +36,6 @@ void ArmController::begin(
     motionStartedAt = 0;
     frameStartedAt = 0;
     lastLogAt = 0;
-    idleMoving = false;
-    idleReturning = false;
-    nextIdleMoveAt = millis() + static_cast<unsigned long>(random(6000, 11001));
 
     Serial.println(
         "ArmController started"
@@ -104,7 +101,6 @@ void ArmController::update(
     unsigned long now
 ) {
     if (!playing) {
-        updateIdle(now);
         return;
     }
 
@@ -149,8 +145,6 @@ void ArmController::play(
     }
 
     currentEmotion = emotion;
-    idleMoving = false;
-    idleReturning = false;
     currentMotion = &motion;
 
     motionStartedAt = startedAt;
@@ -182,9 +176,6 @@ void ArmController::stop() {
 
     playing = false;
     holding = false;
-    idleMoving = false;
-    idleReturning = false;
-    nextIdleMoveAt = now + static_cast<unsigned long>(random(6000, 11001));
 
     currentEmotion = Emotion::Idle;
     currentMotion = nullptr;
@@ -342,9 +333,6 @@ void ArmController::finishMotion(
 
     playing = false;
     holding = false;
-    idleMoving = false;
-    idleReturning = false;
-    nextIdleMoveAt = now + static_cast<unsigned long>(random(6000, 11001));
 
     currentEmotion = Emotion::Idle;
     currentMotion = nullptr;
@@ -356,35 +344,6 @@ void ArmController::finishMotion(
         now,
         elapsed
     );
-}
-
-void ArmController::updateIdle(unsigned long now) {
-    // Keep all existing calibration/automatic-motion gates in force.
-    if (!AppConfig::ARM_AUTO_MOTION_ENABLED || !ArmCalibration::areLeftJointsConfirmed() ||
-        !isWithinAutomaticRange(currentPose)) {
-        return;
-    }
-    if (idleMoving) {
-        const float progress = applyMotionEasing(
-            static_cast<float>(now - idleStartedAt) / 900.0f, MotionEasing::EaseInOut);
-        writePose(interpolatePose(frameStartPose, idleTargetPose, progress), now);
-        if (now - idleStartedAt >= 900) {
-            idleMoving = false;
-            nextIdleMoveAt = now + (idleReturning ? static_cast<unsigned long>(random(6000, 11001)) : 800);
-            idleReturning = !idleReturning;
-        }
-        return;
-    }
-    if (static_cast<long>(now - nextIdleMoveAt) < 0 || !ensureServosAttached()) { return; }
-    // Stay within the existing Neutral -> Drooped path; elbow positions stay put.
-    idleTargetPose = ArmPoses::Neutral;
-    if (!idleReturning) {
-        idleTargetPose.leftShoulder = static_cast<uint8_t>(random(3, 8));
-        idleTargetPose.rightShoulder = static_cast<uint8_t>(random(3, 8));
-    }
-    frameStartPose = currentPose;
-    idleStartedAt = now;
-    idleMoving = true;
 }
 
 ArmPose ArmController::interpolatePose(

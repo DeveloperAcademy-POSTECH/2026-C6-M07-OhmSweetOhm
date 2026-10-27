@@ -60,11 +60,6 @@ private:
 
     bool playing = false;
     bool holding = false;
-    bool idleMoving = false;
-    bool idleReturning = false;
-    unsigned long nextIdleMoveAt = 0;
-    unsigned long idleStartedAt = 0;
-    ArmPose idleTargetPose {0, 20, 0, 20};
 
     static constexpr unsigned long LOG_INTERVAL_MS = 50;
 
@@ -72,7 +67,6 @@ private:
 
     void startFrame(unsigned long now);
     void updateMotion(unsigned long now);
-    void updateIdle(unsigned long now);
     void advanceFrame(unsigned long now);
     void finishMotion(unsigned long now);
 

@@ -43,6 +43,4 @@ nonisolated enum OSOEmotionTiming {
     static let decisionLifetime: TimeInterval = 8
     static let networkTimeout: TimeInterval = 8
     static let minimumRequestInterval: TimeInterval = 1.5
-    static let listeningRequestInterval: TimeInterval = 0.6
-    static let listeningStability: TimeInterval = 0.12
 }
