@@ -35,7 +35,8 @@ namespace ArmCalibration
 // 정렬할 때 사용하는 임시 각도
 constexpr uint8_t ASSEMBLY_CENTER_ANGLE = 90;
 
-// 어깨는 서보 0~180도, 팔 관절은 서보 20~155도. 좌우 팔 관절은 거울 방향으로 배치됨.
+// 어깨는 서보 0~180도를 사용한다.
+// 팔 아래는 좌우 모두 90도이며, 왼팔은 30도, 오른팔은 150도 방향으로 움직인다.
 extern const ArmJointCalibration LEFT_SHOULDER;
 extern const ArmJointCalibration LEFT_ARM;
 extern const ArmJointCalibration RIGHT_SHOULDER;
