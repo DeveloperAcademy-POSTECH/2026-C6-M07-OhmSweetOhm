@@ -16,9 +16,13 @@ final class OSOGreetingInteractionController: ObservableObject {
     private var onWink: (@MainActor () -> Void)?
     private var lastWinkSpeechID: UInt64?
     private var lastWinkRequestCount = 0
+    private var lastNameCallSpeechID: UInt64?
+    private let nameProvider: () -> String
     private var motionProtectedUntil: TimeInterval = 0
 
-    init(intelligence: OSOEmotionIntelligenceController? = nil) {
+    init(intelligence: OSOEmotionIntelligenceController? = nil,
+         nameProvider: @escaping () -> String = { OSOAppPreferences.petName }) {
+        self.nameProvider = nameProvider
         if let intelligence {
             self.intelligence = intelligence
         } else {
@@ -60,6 +64,14 @@ final class OSOGreetingInteractionController: ObservableObject {
                 guard let self else { return }
                 let now = ProcessInfo.processInfo.systemUptime
                 onListeningTranscript(text, isFinal)
+                if OSOAppPreferences.isNameCall(text, name: self.nameProvider()) {
+                    guard now >= self.motionProtectedUntil, self.lastNameCallSpeechID != id else { return }
+                    self.lastNameCallSpeechID = id
+                    self.intelligence.protectImmediateEmotion(.greeting, at: now)
+                    self.status = "이름 부르기 · 인사"
+                    self.onGreeting?()
+                    return
+                }
                 let winkCount = OSOSpeechPhrasePolicy.winkRequestCount(text)
                 if winkCount > 0 {
                     guard now >= self.motionProtectedUntil else { return }
@@ -160,6 +172,7 @@ final class OSOGreetingInteractionController: ObservableObject {
         onWink = nil
         lastWinkSpeechID = nil
         lastWinkRequestCount = 0
+        lastNameCallSpeechID = nil
         status = "발화 반응 대기"
         fistStatus = "주먹 휘두르기 대기"
     }

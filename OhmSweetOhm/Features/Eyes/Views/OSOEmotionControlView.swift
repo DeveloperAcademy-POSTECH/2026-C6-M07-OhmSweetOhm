@@ -7,7 +7,7 @@ struct OSOEmotionControlView: View {
     @EnvironmentObject private var deviceConnectionManager: OSODeviceConnectionManager
     @EnvironmentObject private var presentationController: OSOEmotionPresentationController
     @EnvironmentObject private var interactionService: OSOInteractionService
-    @State private var showsAIDiagnostics = false
+    @State private var showsReactionDiagnostics = false
     @State private var showsTranscript = false
     @State private var showsSoundSettings = false
     @State private var showsDevicePicker = false
@@ -40,6 +40,7 @@ struct OSOEmotionControlView: View {
             .ignoresSafeArea()
 
             VStack(spacing: 0) {
+#if DEBUG
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("표시 중: \(visibleEmotion.title)")
@@ -81,10 +82,13 @@ struct OSOEmotionControlView: View {
 
                     Spacer()
                 }
+#endif
 
                 Spacer(minLength: 0)
 
+#if DEBUG
                 controls
+#endif
             }
             .safeAreaPadding(12)
         }
@@ -113,7 +117,7 @@ struct OSOEmotionControlView: View {
             showsCarrotNotice = false
         }
 #endif
-        .sheet(isPresented: $showsAIDiagnostics) {
+        .sheet(isPresented: $showsReactionDiagnostics) {
             OSOEmotionDiagnosticsView(intelligence: greetingInteractionController.intelligence,
                                       presentation: presentationController)
         }
@@ -238,7 +242,7 @@ struct OSOEmotionControlView: View {
         .onChange(of: showsSoundSettings) { _, visible in
             if !visible, scenePhase == .active { presentationController.start(reducesMotion: reducesMotion) }
         }
-        .onChange(of: showsAIDiagnostics) { _, visible in
+        .onChange(of: showsReactionDiagnostics) { _, visible in
             if !visible, scenePhase == .active { presentationController.start(reducesMotion: reducesMotion) }
         }
         .onChange(of: showsTranscript) { _, visible in
@@ -322,7 +326,7 @@ struct OSOEmotionControlView: View {
                 .tint(.white)
                 .accessibilityIdentifier("production-sound-settings")
 
-            Button("AI 진단") { showsAIDiagnostics = true }
+            Button("반응 진단") { showsReactionDiagnostics = true }
                 .font(.caption.weight(.semibold))
                 .buttonStyle(.bordered)
                 .controlSize(.small)
@@ -512,7 +516,7 @@ private struct OSOSpeechTranscriptView: View {
                     }
                     .font(.caption.monospaced())
                     .accessibilityIdentifier("speech-transcript-feedback-timing")
-                    Text("AI 판단 입력은 발화 단위로 나뉘어 원문과 다를 수 있어요. AI 서버 수신 여부는 ‘AI 진단’에서 확인할 수 있어요.")
+                    Text("인식한 말은 반응 처리를 위해 발화 단위로 나뉘어 원문과 다를 수 있어요. 반응 상태는 ‘반응 진단’에서 확인할 수 있어요.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -553,7 +557,7 @@ private struct OSOEmotionIntelligenceStatus: View {
             Text(intelligence.status)
                 .accessibilityIdentifier("production-ai-emotion-status")
             if !intelligence.heardUtterance.isEmpty {
-                Text("AI 입력: \(intelligence.heardUtterance)")
+                Text("반응 입력: \(intelligence.heardUtterance)")
                     .lineLimit(1)
                     .accessibilityIdentifier("production-ai-emotion-input")
             }
@@ -628,7 +632,7 @@ private struct OSOEmotionDiagnosticsView: View {
             TimelineView(.periodic(from: .now, by: 0.5)) { _ in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        Text("모델: \(intelligence.diagnosticModel)")
+                        Text("반응 방식: \(intelligence.diagnosticModel)")
                             .font(.subheadline.monospaced())
                         Text(intelligence.status)
                             .font(.headline)
@@ -640,9 +644,6 @@ private struct OSOEmotionDiagnosticsView: View {
                         Text(presentation.listeningReactionStatus)
                             .accessibilityIdentifier("ai-diagnostics-listening-presentation")
                         Text(intelligence.diagnosticBudget)
-                        Text("DNS·연결·TLS·첫 응답 계측은 요청 종료 직후 추가됩니다. 연결 재사용 등으로 미측정일 수 있고, 연결 시간에는 TLS가 포함될 수 있습니다. 첫 응답 대기는 서버 처리와 네트워크 왕복을 포함합니다.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
                         if intelligence.diagnosticTraces.isEmpty {
                             Text("눈 화면에서 말을 걸면 요청 기록이 표시됩니다.")
                                 .foregroundStyle(.secondary)
@@ -668,22 +669,9 @@ private struct OSOEmotionDiagnosticsView: View {
                                     .foregroundStyle(trace.finishedAt == nil ? .orange : .primary)
                                 Text(trace.summary(at: ProcessInfo.processInfo.systemUptime))
                                     .font(.caption.monospaced())
-                                if let failure = trace.apiFailure {
-                                    Text(failure.description)
-                                        .font(.subheadline.monospaced().weight(.semibold))
-                                        .foregroundStyle(.red)
-                                        .accessibilityIdentifier("ai-diagnostics-api-error")
-                                    Text(failure.guidance)
-                                        .font(.caption)
-                                }
                                 if let detail = trace.terminalTransportDescription {
                                     Text(detail)
                                         .font(.caption.monospaced())
-                                }
-                                ForEach(Array(trace.networkDetails.enumerated()), id: \.offset) { _, detail in
-                                    Text(detail)
-                                        .font(.caption.monospaced())
-                                        .foregroundStyle(.secondary)
                                 }
                                 ForEach(Array(trace.events.enumerated()), id: \.offset) { _, event in
                                     Text(event)
@@ -703,7 +691,7 @@ private struct OSOEmotionDiagnosticsView: View {
                     .textSelection(.enabled)
                 }
             }
-            .navigationTitle("AI 응답 진단")
+            .navigationTitle("반응 진단")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {

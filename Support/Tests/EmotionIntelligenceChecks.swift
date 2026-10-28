@@ -37,14 +37,14 @@ struct EmotionIntelligenceChecks {
         assert(!OSOSpeechPhrasePolicy.canReactEarly("너 정말 귀엽다"))
         assert(OSOSpeechPhrasePolicy.canReactEarly("고마워!"))
 
-        // Explicit affection reacts locally, even when Gemini is unavailable.
+        // Explicit affection reacts locally, without external inference.
         assert(OSOSpeechPhrasePolicy.immediateEmotion("궁디팡팡") == .happy)
         assert(OSOSpeechPhrasePolicy.immediateEmotion("궁디 팡 팡!") == .happy)
         assert(OSOSpeechPhrasePolicy.immediateEmotion("자, 궁디팡팡 해줄게") == .happy)
         assert(OSOSpeechPhrasePolicy.immediateEmotion("궁디팡") == nil)
         var keywordOutputs: [OSOEmotion] = []
         let keyword = OSOEmotionIntelligenceController(
-            infer: { _ in fatalError("Local keyword must not call Gemini") },
+            infer: { _ in fatalError("Local keyword must not invoke inference") },
             unavailableReason: { "offline" }
         )
         keyword.start { keywordOutputs.append($0) }
@@ -435,7 +435,7 @@ struct EmotionIntelligenceChecks {
 
         let actual = OSOEmotionIntelligenceController()
         actual.start { _ in }
-        print("Gemini configuration: \(actual.status)")
+        print("Reaction mode: \(actual.status)")
         actual.stop()
         print("PASS: production final-only speech, gesture coalescing, duplicate-final suppression, compact-request compatibility, request diagnostics (queue, deadline, speech-wait expiry, offline code, bounded metadata history, privacy, stage timing), early preview/context preservation, partial-revision cancellation, utterance deduplication, decision expiry, immediate-response priority, serial/latest-only inference, stop cancellation, timeout, unavailable model, and error fallback")
     }

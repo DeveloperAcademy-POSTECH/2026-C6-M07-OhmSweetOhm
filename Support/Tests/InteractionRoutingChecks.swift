@@ -181,6 +181,30 @@ import CoreGraphics
         try await Task.sleep(for: .milliseconds(500))
         assert(eyes.winkProgress == 0)
         eyes.stop()
-        print("PASS: speech-only routing, local silent wink with partial/final deduplication and lifecycle cancellation, fist protection, and camera resets")
+        // A saved name is read for each call; revisions and final callbacks
+        // must not replay the same greeting or match names inside narration.
+        var savedName = "초코"
+        var nameGreetings = 0
+        let namedPet = OSOGreetingInteractionController(nameProvider: { savedName })
+        await namedPet.start(onGreeting: { nameGreetings += 1 })
+        namedPet.speech.utter("초코야!", id: 100, isFinal: false)
+        namedPet.speech.utter("초코야!", id: 100)
+        assert(nameGreetings == 1)
+        savedName = "두부"
+        namedPet.speech.utter("초코야", id: 101)
+        assert(nameGreetings == 1, "The previous name must stop triggering greetings")
+        namedPet.speech.utter("두부야", id: 102)
+        assert(nameGreetings == 2)
+        namedPet.speech.utter("두부가 귀여워", id: 103)
+        namedPet.speech.utter("두부야 부르지 마", id: 104)
+        assert(nameGreetings == 2, "Narration must not be treated as a name call")
+        namedPet.stop()
+        await namedPet.start(onGreeting: { nameGreetings += 1 })
+        namedPet.speech.utter("두부", id: 102)
+        assert(nameGreetings == 3, "Restart must clear name-call deduplication")
+        namedPet.stop()
+        assert(OSOAppPreferences.isNameCall("  COCO! ", name: "Coco"))
+        assert(!OSOAppPreferences.isNameCall("아무말", name: ""))
+        print("PASS: speech-only routing, local silent wink, editable-name calls with deduplication and lifecycle reset, fist protection, and camera resets")
     }
 }

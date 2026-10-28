@@ -122,8 +122,8 @@ final class OSOGreetingSpeechController: ObservableObject {
             let request = SFSpeechAudioBufferRecognitionRequest()
             request.shouldReportPartialResults = true
             request.taskHint = .dictation
-            let petName = UserDefaults.standard.string(forKey: OSOAppPreferences.yampacaNameKey) ?? "양파카"
-            request.contextualStrings = [petName, "양파카", "오소", "궁디팡팡", "궁디 팡팡", "안녕", "안녕하세요", "하이", "헬로", "hello", "hi",
+            let petName = OSOAppPreferences.petName
+            request.contextualStrings = [petName, petName + "야", petName + "아", "양파카", "오소", "궁디팡팡", "궁디 팡팡", "안녕", "안녕하세요", "하이", "헬로", "hello", "hi",
                                          "같이 놀자", "잘했어", "귀엽다", "고마워", "이리 와", "오늘은 못 놀아", "윙크", "윙크해줘"]
             request.requiresOnDeviceRecognition = prefersOnDeviceRecognition && recognizer.supportsOnDeviceRecognition
             self.request = request

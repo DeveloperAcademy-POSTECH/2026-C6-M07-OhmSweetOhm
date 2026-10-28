@@ -190,7 +190,7 @@ nonisolated enum OSOSpeechPhrasePolicy {
         return count
     }
 
-    /// Explicit character interaction: available even without Gemini/network.
+    /// Explicit character interaction: handled entirely by local rules.
     static func immediateEmotion(_ text: String) -> OSOEmotion? {
         let compact = text.precomposedStringWithCanonicalMapping.filter {
             !$0.isWhitespace && !$0.isPunctuation

@@ -1,17 +1,8 @@
 # Emotion interpretation checks
 
-## Everyday story listening
+The app uses local reaction rules. External model integration and credentials have been removed. Scripted inference remains only to exercise the existing reaction coordinator in tests.
 
-The production coordinator requests structured decisions at stable meaning points
-during speech and at completed phrases: `scope` (story/petInteraction/uncertain), `intent`
-(listen/celebrate/concern/surprise/defer), `intensity`, `confidence`, `petEmotion`,
-`meaning` (clear/unfinished/uncertain), a verbatim `evidence` quote (at most 120
-characters), and a bounded factual session summary. It uses the existing Gemini configuration,
-serial worker, 0.6-second listening throttle (1.5 seconds for legacy emotion requests), eight-second deadline and cancellation gate;
-it does not issue a second empathy request alongside emotion inference. Output
-is bounded to 256 tokens; `summary` is constrained to an empty string so each
-expression does not wait for a generated recap. Finalized recent turns retain context. The legacy emotion-only interface remains covered for
-isolated existing checks. No live Gemini request was made for this implementation.
+## Everyday story listening
 
 Speech drives expressions independently of camera gestures. Finalized direct
 speech can select a full emotion; everyday stories use the existing full happy/angry/surprised/questioned/disappointed/expectation
@@ -106,17 +97,6 @@ Run all offline listening and existing interaction regressions:
 python3 Support/Tests/run_listening_checks.py
 ```
 
-The runner includes the domain/scheduler sources needed by the standalone
-Swift commands below. `StreamingListeningChecks` covers continuous transcript
-extensions without silence, prefix stability, evidence/meaning checks, in-speech
-weak expressions, compatible resumption, correction, direct-interaction deferral
-and stale-response/deferred-cue rejection. `StoryListeningChecks` covers opportunities/cooldowns,
-partial and uncertain deferral, corrected memory beyond 30 seconds, stale-result
-rejection, silent rendering, interruption and separation from direct interactions.
-`GeminiEmotionChecks` uses URLProtocol stubs for both schemas and rejects invalid
-intents, out-of-range confidence, overlong summaries and emotion-only story output.
-Mocks test routing and lifecycle, not live interpretation quality.
-
 Design references: [Bavelas et al., listener responses and gaze](https://onlinelibrary.wiley.com/doi/abs/10.1111/j.1460-2466.2002.tb02562.x),
 [socio-cultural perception of robot backchannels](https://www.frontiersin.org/journals/robotics-and-ai/articles/10.3389/frobt.2023.988042/full),
 and [different robot listening behaviors](https://link.springer.com/article/10.1007/s12369-023-01008-x).
@@ -181,100 +161,6 @@ Device comparison checklist — still requires an iPhone:
 
 Run from the repository root on an Apple Silicon Mac with macOS 26 or later and Xcode. Scripted checks need neither a key nor network access:
 
-```sh
-swiftc -module-cache-path /tmp/oso-swift-module-cache -target arm64-apple-macos26.0 \
-  OhmSweetOhm/Core/Domain/OSOEmotion.swift \
-  OhmSweetOhm/Core/Domain/OSOListeningReaction.swift \
-  OhmSweetOhm/Features/Eyes/Models/OSOEmotionDecisionGate.swift \
-  OhmSweetOhm/Features/Eyes/Models/OSOEmotionConversation.swift \
-  OhmSweetOhm/Features/Eyes/Models/OSOGeminiEmotionReasoner.swift \
-  OhmSweetOhm/Features/Eyes/Models/OSOEmotionIntelligenceController.swift \
-  OhmSweetOhm/Features/Eyes/Models/OSOSpeechUtteranceBuffer.swift \
-  Support/Tests/EmotionIntelligenceChecks.swift \
-  -o /tmp/oso-emotion-intelligence-checks
-/tmp/oso-emotion-intelligence-checks
-```
-
-These checks use a scripted model to verify orchestration and also print Gemini configuration status. They cover short conversation memory, phrase completion, preview reuse, stale-result rejection, cancellation, and fallback. They do not validate model interpretation quality or camera/microphone accuracy.
-
-After configuring Gemini on an internet-connected iPhone, rotate the phone to landscape to open the eyes, allow camera/microphone/speech access, and check the debug status. Try praise (happy), a question (questioned), canceled play (disappointed), a greeting with a wave (greeting), an abrupt large open-hand movement (surprised), and a fast fist swing (angry). Neutral input should leave the eyes idle after the current reaction finishes. Repeat with the Gemini key removed and then with the phone offline to check the existing wave-plus-greeting and fist rules. Confirm rotating back to portrait stops listening and prevents pending AI results from changing the expression.
-
-## Gemini configuration
-
-1. Copy `Support/Configuration/GeminiConfig.example.json` to
-   `OhmSweetOhm/GeminiConfig.local.json` if the local file does not exist.
-2. Replace `PASTE_API_KEY_HERE` with your Google AI Studio API key, preserving the quotes.
-   The default model is `gemini-3.5-flash-lite`; choose a model with free-tier access
-   in your project. The request uses Gemini 3 thinking level `MINIMAL`.
-3. Build and run again in Xcode. The synchronized app folder automatically copies
-   the JSON resource into the app bundle. On the DEBUG landscape eyes screen,
-   configuration success appears as `Gemini · 상황 대기`. Try “너 정말 귀엽다”.
-
-The local file is ignored by Git. This direct-key setup is for development devices:
-**the key can be extracted from a built app**. Do not distribute an IPA/TestFlight/
-App Store build containing it. A shipped app should call a backend that stores the key.
-For command-line checks, `GEMINI_API_KEY` and optional `GEMINI_MODEL` environment
-variables take precedence over the bundle resource. No secrets or API response bodies
-are logged by the integration.
-
-Gemini receives recognized speech, textual descriptions of hand gestures, the current
-pet expression and up to three earlier confirmed turns from the last 30 seconds.
-Camera frames and microphone recordings are not sent by this integration. Gemini's
-free tier may use submitted content to improve Google's products; review the
-[official pricing/data-use information](https://ai.google.dev/gemini-api/docs/pricing).
-
-Requests are serialized and start at least 1.5 seconds apart. This is a local throttle,
-not a guarantee of remaining within your project's free quota. HTTP 429 pauses requests
-for at least 60 seconds (or longer with a numeric `Retry-After`). There are no automatic
-retries. Network, quota, key, invalid response and model errors preserve the existing
-rule-based reactions. Responses must arrive within the current 8-second decision
-window; stale results never change the expression. Actual latency and free-tier quota
-must be checked on the intended device/project.
-
-## Gemini transport checks
-
-```sh
-swiftc -module-cache-path /tmp/oso-swift-module-cache -target arm64-apple-macos26.0 \
-  OhmSweetOhm/Core/Domain/OSOEmotion.swift \
-  OhmSweetOhm/Core/Domain/OSOListeningReaction.swift \
-  OhmSweetOhm/Features/Eyes/Models/OSOGeminiEmotionReasoner.swift \
-  Support/Tests/GeminiEmotionChecks.swift -o /tmp/oso-gemini-checks
-/tmp/oso-gemini-checks
-```
-
-Uses a stub URLProtocol, with no live API traffic. Checks all twelve expression mappings,
-authentication and request contents, malformed/blocked/truncated output, HTTP/network
-errors, missing keys and quota cooldown. Semantic examples below **do** use API quota.
-
-In the eyes screen, open **AI 진단** to see failed requests highlighted with the
-HTTP code, Gemini's symbolic status (for example `429 / RESOURCE_EXHAUSTED` or
-`503 / UNAVAILABLE`), and a suggested check. **진단 복사** includes these details
-and the request time. An empty or malformed error body still shows the HTTP code;
-network failures retain their URLSession code. Only a bounded uppercase symbolic
-status is extracted from error JSON; error messages, bodies and API keys are not
-retained. The transport checks cover 429/503 statuses, missing/malformed error
-bodies, and exclusion of free-form error text. These checks make no live API calls.
-
-## Real Gemini API examples
-
-With `GEMINI_API_KEY` set in the terminal environment, use the orchestration
-compile command at the top of this document with `Support/Tests/EmotionInterpretationExamples.swift` instead of
-`Support/Tests/EmotionIntelligenceChecks.swift` (the utterance buffer is optional).
-Run the resulting executable to print 24 expected/actual interpretations, including
-negation, reassurance, incomplete speech, and corrections to previous turns.
-The final count measures this small curated set using Gemini; it is not
-a measure of iPhone speech recognition accuracy. Failures print the input and status
-for diagnosis. Interpretations can vary across model releases.
-
-The DEBUG eyes screen shows recognized speech, the latest AI input, and the AI
-interpretation/request status separately. Memory lasts only for this screen session:
-at most three earlier confirmed turns within 30 seconds are sent with each input.
-Speech partials reach local listening/keyword handling after 250 ms of stability.
-Production Gemini requests wait for a final result or an 800 ms pause with a
-complete phrase. Evolving previews are not sent to the API. The explicit local
-keyword “궁디팡팡” can still react early. These are transcription stability
-windows, not guarantees of total response latency. Rotating back to portrait clears memory.
-
 ## Attached-mode integration checks
 
 Build the app target without signing:
@@ -331,13 +217,6 @@ noise still need review on the phone used inside the pet.
 
 ## Conversational eyes
 
-The microphone tap now drives a local, energy-based activity detector independently
-of Gemini and transcription. Activity sustained for 100 ms starts attention; 450 ms
-below the release threshold ends it. The detector uses an adaptive noise floor and
-hysteresis, but does not distinguish voices from every environmental sound. Check
-quiet speech, background music, fan noise and the actual enclosure on the phone.
-The pet's own sound playback retains the existing microphone suspension.
-
 During speech, the eyes ease toward the center over 160 ms, the iris assembly
 grows by 1.5%, and the lids gently focus, while retaining the current emotion. This is a forward
 attention cue, **not face or speaker-location tracking**. Hand tracking continues
@@ -393,12 +272,6 @@ the detector/animation settings are not measured end-to-end latency guarantees.
 
 ## Yangpaca personality review
 
-Gemini's system instructions describe Yangpaca as an ISFP character: timid but
-curious, stubborn and independent, affectionate but shy, emotionally candid,
-and comfortable both alone and with a trusted companion. The original seven
-emotions express this personality. The reference expression expansion below adds
-five more eye choices to the response enum.
-
 On device, check these additional interactions after configuring the key:
 
 | Input/context | Expected reaction |
@@ -438,24 +311,10 @@ The eye renderer now supports all twelve expressions in the supplied reference:
 | closed-down-slow | Same downward curve; 850 ms closing motion |
 | closed-up | White upward curve; 220 ms closing motion |
 
-The spiral and closed curves are resolution-independent SwiftUI paths; no new
-raster eye images are required. Reduce Motion stops the spiral's rotation. New
-choices are available in the manual control row and Gemini's JSON enum, including
-hyphenated names for the three closed expressions. Only explicit relevant input
-should select eye closure. Strong device shaking also selects dizziness locally,
-using Core Motion as described below.
-
 Firmware v1 is unchanged and still accepts only emotion bytes 0...6. The five new
 expressions are app-only: the encoder returns no packet for these choices.
 Existing seven emotion packets retain their exact bytes. All non-neutral poses
 now have original vocal cues; see the character voice notes below.
-
-Compile the conversational-eye command above with
-`Support/Tests/EyeExpressionChecks.swift` instead of `ConversationEyeChecks.swift`,
-and add `OhmSweetOhm/Core/Bluetooth/OSOBinaryProtocolV1.swift` to its sources.
-This exercises distinct eye configurations, fast/slow closure, interruption,
-firmware compatibility and the actual two-blink/four-second timeline. It takes
-about eight seconds and uses neither the microphone nor Gemini.
 
 `Support/Tests/RenderEyeExpressions.swift` renders a two-row contact sheet using
 the production view on macOS. Compile it with the conversational-eye sources
@@ -563,17 +422,6 @@ are at least 60 ms apart. A single impact, constant acceleration, low motion,
 rotation alone and isolated single-frame spikes do not qualify. Sensor gaps over
 120 ms clear a partial candidate; samples delayed over 150 ms are ignored.
 
-A qualifying shake immediately requests Dizzy through the existing blink-swap
-transition, without Gemini or an API call. It invalidates older AI decisions and
-protects the reaction from AI and camera hand gestures for 4.3 seconds, including
-its automatic return blink. Manual expression buttons can still interrupt it.
-Retriggering requires both a 4.5-second cooldown and 600 ms of quiet acceleration
-(below 0.3 g) / rotation (below 0.8 rad/s); continuous shaking does not restart the
-animation. Backgrounding or leaving the eyes screen stops sensor updates and
-clears detection state. Devices without device-motion support show a DEBUG
-status and keep all other interactions available. No motion recording is stored
-or sent to Gemini. Firmware v1 remains unchanged; Dizzy is displayed in the app.
-
 ```sh
 swiftc -module-cache-path /tmp/oso-swift-module-cache -target arm64-apple-macos26.0 \
   OhmSweetOhm/Core/Domain/OSOEmotion.swift \
@@ -597,22 +445,6 @@ and compilation cannot measure the physical feel.
 
 
 ## “궁디팡팡” voice interaction
-
-The recognized phrase `궁디팡팡` directly selects Happy using a local rule before
-Gemini availability/quota checks. Whitespace and punctuation are ignored, so
-`궁디 팡팡` and `궁디 팡 팡!` also work, including inside longer sentences. The
-speech recognizer includes the phrase in its contextual hints. Recognition still
-requires microphone/speech permission; hints do not guarantee transcription.
-
-The existing 250-ms stable transcript preview can trigger this reaction without
-waiting for the final transcript or a Gemini response. Preview revisions and the
-final result for the same utterance ID are consumed once, preventing repeated
-blinks/sounds. A new utterance can trigger it again, and the normal blink-led
-Happy animation and automatic neutral return remain in use. Older AI decisions
-are invalidated when the local reaction starts. The intelligence checks above
-cover matching, spacing, incomplete words, offline operation, duplicate results,
-new utterances and lifecycle reset. On an iPhone, say the phrase and confirm one
-Happy reaction, then say it again after the reaction finishes.
 
 
 ## Original emotion vocal cues
@@ -674,14 +506,6 @@ To investigate a real iPhone issue:
 4. Tap **진단 복사** to copy the bounded metadata report and paste it into this chat.
 5. Repeat while offline to confirm the connection error path, and with speech
    revisions to confirm cancellation differs from a network timeout.
-
-Reports contain no API key, HTTP headers, request/response body text, or recognized
-speech. There is no automatic upload, persistent logging, or additional Gemini
-request. Existing on-screen transcript UI remains separate. The intelligence and
-Gemini stub checks above cover stage timing, actual throttle/HTTP/error events,
-queueing, finalization-wait expiry, replacement, lifecycle retention, bounded
-history and report privacy without live API calls. Physical network behavior and
-sheet/copy interaction still require iPhone verification.
 
 
 ### Network-stage details after a three-second cancellation
@@ -750,26 +574,8 @@ transaction's HTTP 200 cannot be confused with a completed network inference.
 The fetch-type label describes Apple's observation, not an inferred diagnosis of
 the earlier transaction whose fetch type was not recorded.
 
-The checks assert eight-second production settings and accept a scripted current
-answer at 3.25 seconds, while preserving revision invalidation and deadline expiry.
-Short three-second controller/gate test configurations keep cancellation and
-speech-confirmation expiry regressions fast; production uses eight seconds.
-HTTP stub checks verify the request timeout/cache policy. Rebuild on iPhone and
-repeat the same input: inspect the received HTTP code/emotion and transport time,
-or the updated eight-second timeout plus detailed first-byte metrics if it still
-fails. The code change gives slower responses time to finish, but live Gemini
-success has not been established by offline tests.
-
 
 ### Live minimal-request observation (2026-10-22, Asia/Seoul)
-
-A limited diagnostic from the development Mac used the existing local key and
-configured `gemini-3.5-flash-lite` model. The key was read from its ignored JSON
-file, never printed or included in command arguments. A model metadata GET
-returned HTTP 200 in 0.24 seconds with `generateContent` support. One synthetic
-short Korean greeting request (848 bytes, 70 prompt tokens, 6 output tokens;
-MINIMAL thinking, the existing enum JSON schema) returned HTTP 200 / STOP /
-`greeting` after **25.02 seconds**. No real user transcript was sent.
 
 This reproduces long API round-trip latency outside the iPhone with a small
 prompt. It supports the eight-second deadline explanation but does not isolate
@@ -864,14 +670,6 @@ still require that device check; these scripted tests cannot measure them.
 
 ## Continuous story emotion handoff (2026-10-26)
 
-The production listening path can react to a completed clause while transcription
-continues. Short explicit feeling clauses at the end of a longer story now share
-the local fast path, including `너무 창피했어` and `지금은 괜찮아졌어` after
-`친구들이 잘했다고 해줘서`. Questions, quoted speech, negated feelings and
-standalone third-person feelings remain outside that narrow rule. Gemini still
-receives the complete candidate for context and checks the reaction; a matching
-confirmation does not replay the local expression.
-
 Comma boundaries (including full-width commas without a following space), polite
 `요` endings and `좀` are supported, so `너무 창피했어요` and `지금은 좀
 괜찮아졌어요` do not need the network for their first reaction. A comma following
@@ -903,15 +701,6 @@ longer discarded solely for taking three seconds: they must still satisfy the
 request deadline, current revision, verbatim evidence and latest-story relevance.
 The latest clause waiting behind another inference uses that same bounded window,
 so three seconds of queueing cannot silently prevent its submission.
-
-`StreamingListeningChecks` replays the presentation story with continuous voice
-activity and production 0.6-second request spacing: concern appears locally,
-survives the following setup, and changes to relief before either AI confirmation.
-It checks no duplicate old-clause request, no vocal cue, current results after
-3.1 seconds, expired-result rejection and correction cancellation.
-`StoryListeningChecks` checks the direct concern-to-happy pose interpolation.
-These are offline checks; microphone transcription quality, physical animation
-and live Gemini timing still need iPhone verification. No live API probe is used.
 
 ## Forceful fist reaction sensitivity
 
@@ -955,14 +744,6 @@ still fail the existing detector. Its three-second cooldown remains, with two
 seconds of immediate-reaction protection. A fist reaction cancels older inference
 so a late speech result cannot replace it. Device shake, manual expressions and
 neutral returns retain their existing behavior.
-
-`InteractionRoutingChecks` compiles the actual production coordinator with a
-host-only speech adapter and scripted intelligence. It verifies speech-only Happy
-and Greeting, no expressions/inference from open-hand motion, standalone fist
-Angry, immediate-reaction protection, and speech surviving camera reset.
-`FistGestureChecks` separately covers force thresholds, noise and cooldowns.
-Both run with the offline listening test runner above. No microphone, camera,
-Bluetooth or live Gemini calls are used by these tests.
 
 On iPhone, verify no expression change from a wave or a fast open-hand movement;
 confirm the eyes can still track the hand. Say a greeting/praise without showing a
@@ -1008,13 +789,3 @@ memory, summaries and hand context are omitted on this speech-only API path.
 Longer-term conversation context is consequently no longer available to this
 classifier. The legacy emotion-only API is unchanged. The model, MINIMAL
 thinking, eight-second timeout/deadline and request spacing are unchanged.
-
-The console reports the compact contract and before/after input byte counts.
-`GeminiEmotionChecks` checks the four-field schema and bounded request size,
-full latest-utterance preservation, recent context selection, all story/direct
-emotion mappings, low-confidence and incomplete/uncertain deferral, invalid
-values and the transport errors. Its representative compact listening request
-is 2,925 bytes (the exact size depends on the utterance/context).
-The offline checks establish encoding/decoding and orchestration behavior;
-actual Gemini latency and interpretation quality require a device run.
-No live API requests are made by these tests.

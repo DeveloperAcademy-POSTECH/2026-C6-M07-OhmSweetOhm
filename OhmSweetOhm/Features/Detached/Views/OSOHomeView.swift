@@ -18,7 +18,8 @@ struct OSOHomeView: View {
     @EnvironmentObject private var notifications: OSOCareNotificationService
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage(OSOAppPreferences.yampacaNameKey) private var name = "양파카네"
+    @AppStorage(OSOAppPreferences.yampacaNameKey) private var name = OSOAppPreferences.defaultName
+    @State private var showsNameEditor = false
     @StateObject private var soundPlayer = OSOFarmSoundPlayer()
     @State private var panel: OSOHomePanel? = OSOCarePreview.initialPanel
     @State private var now = Date.now
@@ -97,6 +98,9 @@ struct OSOHomeView: View {
         .preferredColorScheme(.light)
         .foregroundStyle(OSOFarmStyle.ink)
         .tint(OSOFarmStyle.orange)
+        .sheet(isPresented: $showsNameEditor) {
+            OSOPetNameEditor(name: petName) { name = $0 }
+        }
         .sheet(isPresented: $showsConnection) {
             NavigationStack {
                 OSOConnectionView(manager: connection)
@@ -184,7 +188,7 @@ struct OSOHomeView: View {
             } else {
                 Color.clear.frame(width: 44, height: 44)
                 Spacer()
-                Text(name.isEmpty ? "양파카네" : name).font(.title3.weight(.bold)).foregroundStyle(.white)
+                Text("\(petName)네").font(.title3.weight(.bold)).foregroundStyle(.white)
                 Spacer()
                 Button {
                     self.panel = .settings
@@ -776,9 +780,24 @@ struct OSOHomeView: View {
 
     private var alpacaPanel: some View {
         Group {
-            heading(
-                "양파카 상태", subtitle: store.state.hunger.state == .hungry ? "양파카가 배가 고픈가 봐요" : "양파카가 편안하게 지내고 있어요",
-                badge: hungerTitle, green: store.state.hunger.state != .hungry)
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 8) {
+                        Text(petName).font(.system(.title2, design: .rounded, weight: .bold))
+                        Button { showsNameEditor = true } label: {
+                            Image(systemName: "pencil")
+                                .frame(width: 44, height: 44)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("양파카 이름 수정")
+                        .accessibilityIdentifier("edit-pet-name")
+                    }
+                    Text(store.state.hunger.state == .hungry ? "\(petName)가 배가 고픈가 봐요" : "\(petName)가 편안하게 지내고 있어요")
+                        .font(.caption).foregroundStyle(OSOFarmStyle.secondary)
+                }
+                Spacer(minLength: 4)
+                OSOFarmBadge(title: hungerTitle, green: store.state.hunger.state != .hungry)
+            }
             HStack {
                 Text("현재 포만감").font(.subheadline.weight(.semibold))
                 Spacer()
@@ -804,7 +823,7 @@ struct OSOHomeView: View {
             heading("설정", subtitle: "양파카와 함께하는 환경을 관리해요")
             settingsLink("알림 설정", subtitle: "수확 준비와 양파카 상태 알림", target: .notifications)
             settingsLink("하드웨어 연결", subtitle: "ESP32 연결 상태 확인", target: .hardware)
-            settingsLink("앱 정보 및 개인정보", subtitle: "버전, 개인정보 및 오픈소스", target: .information)
+            settingsLink("개인정보처리방침", subtitle: "개인정보 처리에 관한 안내", target: .information)
             OSOFarmNote(text: "주황빛 농장에서 함께하는 하루\n\n양파카와 교감하고 풀을 키워 건초를 만들어 주세요.")
             Text("🌿 양파카네").font(.caption).foregroundStyle(OSOFarmStyle.secondary)
         }
@@ -865,27 +884,56 @@ struct OSOHomeView: View {
     }
 
     private var informationPanel: some View {
-        Group {
-            heading("앱 정보 및 개인정보", subtitle: "양파카 서비스를 안전하게 사용해요")
-            OSOFarmRow(title: "앱 버전", subtitle: "현재 설치된 버전") {
-                Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—")
+        OSOPrivacyPolicyView()
+    }
+
+    private var petName: String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? OSOAppPreferences.defaultName : trimmed
+    }
+}
+
+private struct OSOPetNameEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var isFocused: Bool
+    @State var name: String
+    let onSave: (String) -> Void
+
+    private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("이름", text: $name)
+                        .focused($isFocused)
+                        .autocorrectionDisabled()
+                        .submitLabel(.done)
+                        .onSubmit(save)
+                        .accessibilityIdentifier("pet-name-field")
+                } footer: {
+                    Text("1~20자로 입력해 주세요. 눈 화면에서 이름을 부르면 반응해요.")
+                }
             }
-            DisclosureGroup("개인정보 안내") {
-                Text(
-                    "교감 시간, 배고픔, 농장과 건초 기록은 이 기기에 저장됩니다. 기존 음성·감정 기능은 인식한 발화와 손동작 설명을 Gemini에 전송할 수 있습니다. 홈은 카메라 프레임이나 마이크 원본을 저장하지 않습니다."
-                )
-                .font(.caption).lineSpacing(5).padding(.top, 10)
-            }.padding(16).background(.white.opacity(0.75), in: RoundedRectangle(cornerRadius: 20))
-            DisclosureGroup("이용 안내") {
-                Text("교감 30초마다 풀 1개를 심을 수 있어요. 풀은 5분 동안 자라고 수확 후 1분 동안 건조됩니다. 건초를 먹이대에 쌓은 뒤 다음 재배를 시작할 수 있어요.")
-                    .font(.caption).lineSpacing(5).padding(.top, 10)
-            }.padding(16).background(.white.opacity(0.75), in: RoundedRectangle(cornerRadius: 20))
-            DisclosureGroup("오픈소스 라이선스") {
-                Text(
-                    "이 앱의 농장 화면은 SwiftUI·RealityKit·SwiftData 등 Apple 시스템 프레임워크를 사용합니다. 포함된 외부 에셋의 출처·라이선스는 배포 전에 별도 확인이 필요합니다."
-                )
-                .font(.caption).lineSpacing(5).padding(.top, 10)
-            }.padding(16).background(.white.opacity(0.75), in: RoundedRectangle(cornerRadius: 20))
+            .navigationTitle("이름 수정")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("취소") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("저장", action: save)
+                        .disabled(trimmedName.isEmpty || trimmedName.count > 20)
+                }
+            }
+            .onAppear { isFocused = true }
         }
+        .presentationDetents([.medium])
+    }
+
+    private func save() {
+        guard !trimmedName.isEmpty, trimmedName.count <= 20 else { return }
+        onSave(trimmedName)
+        dismiss()
     }
 }

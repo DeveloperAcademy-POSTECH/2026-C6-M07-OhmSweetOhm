@@ -5,11 +5,10 @@
 - macOS 및 Xcode
 - iOS 26.0 이상 iPhone — 현재 앱 타깃 설정 기준
 - ESP32 — 기기 연결 및 감정 전달 기능 확인 시 필요
-- Gemini API 키 — AI 감정 판단 기능 사용 시 필요
 
 ### 프로젝트 실행
 
-현재 앱은 세로 농장 홈과 가로 부착 모드를 제공합니다.
+현재 앱은 세로 농장 홈과 가로 부착 모드를 제공합니다. 외부 AI API를 사용하지 않으며, 음성 및 동작에 대한 반응은 기기 내 규칙으로 처리합니다.
 
 - 세로 홈에서 기존 3D 양파카와 밭·건초 보관함·포만감을 확인합니다.
 - 발화와 홈의 쓰다듬기로 교감을 쌓아 파종·수확·건조·보관·먹이기를 진행합니다.
@@ -51,32 +50,6 @@
    - **가로:** 눈 화면과 상호작용
 
 > 개인 Team 및 Bundle Identifier 변경은 커밋에서 제외합니다. 같은 프로젝트 파일에 공통 설정 변경이 있다면 해당 변경은 포함합니다.
-
-### Gemini 설정
-
-AI 감정 판단 기능을 사용하려면 다음과 같이 설정합니다.
-
-1. `Support/Configuration/GeminiConfig.example.json`을 복사합니다.
-2. 복사한 파일을 `OhmSweetOhm/GeminiConfig.local.json`으로 저장합니다.
-3. `apiKey`에 본인의 Gemini API 키를 입력합니다.
-
-```json
-{
-  "apiKey": "PASTE_API_KEY_HERE",
-  "model": "gemini-3.5-flash-lite"
-}
-```
-
-| 설정 | 설명 |
-|------|------|
-| `apiKey` | Gemini API 인증 키 |
-| `model` | 감정 판단에 사용할 모델 |
-
-환경 변수 `GEMINI_API_KEY`, `GEMINI_MODEL`로도 설정할 수 있습니다.
-
-`GEMINI_API_KEY`가 설정되어 있으면 환경 변수 설정을 우선 사용합니다.
-
-> `GeminiConfig.local.json`은 Git 추적에서 제외됩니다. 실제 API 키를 코드, README, PR에 포함하지 않습니다.
 
 ---
 
@@ -252,6 +225,5 @@ Support/
 | 음성 인식 | Speech, AVFoundation | 사용자 발화 인식 |
 | 움직임 감지 | CoreMotion | 기기 움직임 및 흔들림 감지 |
 | 오디오 | AVFoundation | 감정별 소리 재생 |
-| AI | Gemini API, URLSession | 상호작용 맥락에 따른 감정 판단 |
 | 하드웨어 | ESP32-S3 | 캐릭터 기기 제어 |
 | 펌웨어 | C++, Arduino, PlatformIO | BLE 통신 및 캐릭터 동작 구현 |

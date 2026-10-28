@@ -47,8 +47,6 @@ enum OSOEmotion: UInt8, CaseIterable, Sendable {
 nonisolated enum OSOEmotionTiming {
     /// 판단 결과를 현재 상황에 적용할 수 있는 최대 시간(초).
     static let decisionLifetime: TimeInterval = 8
-    /// Gemini 네트워크 요청의 제한 시간(초).
-    static let networkTimeout: TimeInterval = 8
     /// 일반 감정 판단 요청 사이의 최소 간격(초).
     static let minimumRequestInterval: TimeInterval = 1.5
     /// 연속 이야기를 듣는 동안 판단 요청 사이의 최소 간격(초).

@@ -20,9 +20,6 @@ nonisolated struct OSOEmotionDiagnosticTrace: Identifiable {
     var phaseStartedAt: TimeInterval
     var durations: [Phase: TimeInterval] = [:]
     var events: [String] = []
-    var http: Int?
-    var apiFailure: OSOGeminiEmotionReasoner.APIFailureDiagnostic?
-    var networkDetails: [String] = []
     var transportError: Int?
     var finishedAt: TimeInterval?
     var outcome: String?
@@ -109,9 +106,8 @@ final class OSOEmotionIntelligenceController: ObservableObject {
     }
     @Published private(set) var diagnosticTraces: [OSOEmotionDiagnosticTrace] = []
     var diagnosticBudget: String { "판단 한도 \(Int(gate.lifetime))초 · 최소 호출 간격 \(usesListeningReactions ? minimumListeningInterval : OSOEmotionTiming.minimumRequestInterval)초" }
-    var diagnosticModel: String { realReasoner?.diagnosticModel ?? "테스트 추론기" }
+    var diagnosticModel: String { "기기 내 규칙 기반 반응" }
     private var diagnosticSequence: UInt64 = 0
-    private let realReasoner: OSOGeminiEmotionReasoner?
     private let usesHandContext: Bool
     private let allowsSpeechPreviews: Bool
     private let usesListeningReactions: Bool
@@ -184,7 +180,7 @@ final class OSOEmotionIntelligenceController: ObservableObject {
 
     init(
         infer: (@MainActor (String) async throws -> OSOEmotion)? = nil,
-        unavailableReason: @escaping @MainActor () -> String? = OSOGeminiEmotionReasoner.unavailableReason,
+        unavailableReason: @escaping @MainActor () -> String? = { "기기 내 규칙 기반 반응 사용" },
         decisionLifetime: TimeInterval = OSOEmotionTiming.decisionLifetime,
         allowsSpeechPreviews: Bool = false,
         usesHandContext: Bool = true,
@@ -199,17 +195,10 @@ final class OSOEmotionIntelligenceController: ObservableObject {
         gate = OSOEmotionDecisionGate(lifetime: decisionLifetime)
         if let inferListening {
             self.infer = { Reaction(listening: try await inferListening($0)) }
-            realReasoner = nil
         } else if let infer {
             self.infer = { Reaction(emotion: try await infer($0)) }
-            realReasoner = nil
         } else {
-            let reasoner = OSOGeminiEmotionReasoner(minimumInterval: self.usesListeningReactions
-                ? self.minimumListeningInterval : OSOEmotionTiming.minimumRequestInterval)
-            self.infer = usesListeningReactions
-                ? { Reaction(listening: try await reasoner.inferListening($0)) }
-                : { Reaction(emotion: try await reasoner.infer($0)) }
-            realReasoner = reasoner
+            self.infer = { _ in throw CancellationError() }
         }
         self.unavailableReason = unavailableReason
     }
@@ -224,7 +213,7 @@ final class OSOEmotionIntelligenceController: ObservableObject {
         self.onListeningReaction = onListeningReaction
         if usesListeningReactions { startIncrementalListening() }
         let unavailable = unavailableReason()
-        status = unavailable ?? "Gemini · 상황 대기"
+        status = unavailable ?? "반응 판단 대기"
     }
 
     func receiveSpeech(_ text: String, at time: TimeInterval, isFinal: Bool = true, utteranceID: UInt64? = nil) {
@@ -254,7 +243,7 @@ final class OSOEmotionIntelligenceController: ObservableObject {
             }
         }
         // Preview and final recognition callbacks describe the same utterance.
-        // Consume it once, without replaying Happy or submitting it to Gemini.
+        // Consume it once, without replaying Happy or requesting another interpretation.
         if immediateSpeechID == id {
             isAwaitingReaction = false
             return
@@ -393,7 +382,7 @@ final class OSOEmotionIntelligenceController: ObservableObject {
             decision.timing = OSOListeningFeedbackTiming(requestID: 0, recognizedAt: latest.time,
                 startedAt: time, receivedAt: time)
             onListeningReaction?(decision)
-            listeningTimingStatus = "로컬 즉시 반응 · \(emotion.modelName) · AI 확인 중"
+            listeningTimingStatus = "로컬 즉시 반응 · \(emotion.modelName)"
         }
         // Let one request finish instead of repeatedly canceling it during speech.
         // Only the most recent stable candidate waits behind it.
@@ -644,7 +633,7 @@ final class OSOEmotionIntelligenceController: ObservableObject {
                     continue
                 }
                 OSOLatencyAudit.record("inference_start", utterance: request.speechID, request: request.diagnosticID)
-                self.status = "Gemini · 감정 해석 중"
+                self.status = "반응 판단 중"
                 if self.usesListeningReactions {
                     self.listeningTimingStatus = String(format: "#%llu · 인식 → 판단 시작 %.0fms",
                         request.diagnosticID, max(0, (request.inferenceStartedAt ?? request.createdAt) - request.recognizedAt) * 1000)
@@ -652,14 +641,7 @@ final class OSOEmotionIntelligenceController: ObservableObject {
                 self.recordInteraction("요청 #\(request.diagnosticID) · 추론 시작")
                 self.recordTrace(request, "추론 시작", phase: .preparing)
                 self.runningRequest = request
-                self.realReasoner?.onDiagnosticEvent = { [weak self] event in
-                    guard let self, self.lifecycle == token else { return }
-                    self.recordTransport(event, request: request)
-                }
-                // Scripted inference has no transport callbacks; count its wait explicitly.
-                if self.realReasoner == nil {
-                    self.recordTrace(request, "테스트 추론 응답 대기", phase: .transport)
-                }
+                self.recordTrace(request, "반응 판단 대기", phase: .transport)
                 let infer = self.infer
                 let inference = Task { try await infer(request.prompt) }
                 self.inference = inference
@@ -780,42 +762,6 @@ final class OSOEmotionIntelligenceController: ObservableObject {
         }
     }
 
-    private func recordTransport(_ event: OSOGeminiEmotionReasoner.DiagnosticEvent, request: Request) {
-        switch event {
-        case .parsing(let message):
-            recordTrace(request, message)
-        case .throttle(let delay):
-            recordTrace(request, String(format: "최소 호출 간격 대기 예정 %.2fs", delay), phase: .throttle)
-        case .sending(let bytes):
-            recordTrace(request, "HTTP 전송 시작 · 요청 \(bytes) bytes", phase: .transport)
-        case .response(let http, let bytes):
-            if let index = diagnosticTraces.firstIndex(where: { $0.id == request.diagnosticID }),
-               diagnosticTraces[index].finishedAt == nil { diagnosticTraces[index].http = http }
-            recordTrace(request, "HTTP \(http) 수신 · 응답 \(bytes) bytes", phase: .preparing)
-        case .networkError(let code):
-            if let index = diagnosticTraces.firstIndex(where: { $0.id == request.diagnosticID }) {
-                diagnosticTraces[index].transportError = code
-            }
-            recordTrace(request, "통신 오류 · URLError \(code)")
-        case .apiFailure(let failure):
-            if let index = diagnosticTraces.firstIndex(where: { $0.id == request.diagnosticID }) {
-                diagnosticTraces[index].apiFailure = failure
-            }
-            recordTrace(request, failure.description + " · " + failure.guidance)
-        case .quotaCooldown(let delay):
-            recordTrace(request, String(format: "429 이후 재호출 차단 · 남은 %.1fs", delay), phase: .preparing)
-        case .metrics(let metrics):
-            // Enrich even a finished trace: URLSession publishes metrics after
-            // cancellation. Never replace its outcome, phase or elapsed totals.
-            if let index = diagnosticTraces.firstIndex(where: { $0.id == request.diagnosticID }) {
-                diagnosticTraces[index].networkDetails = metrics.lines
-#if DEBUG
-                print("[EmotionFlow][#\(request.diagnosticID)] " + metrics.lines.joined(separator: " | "))
-#endif
-            }
-        }
-    }
-
     private func expire(_ request: Request) {
         // Both the deadline task and transport cancellation can arrive together.
         guard let trace = diagnosticTraces.first(where: { $0.id == request.diagnosticID }), trace.finishedAt == nil else { return }
@@ -838,7 +784,6 @@ final class OSOEmotionIntelligenceController: ObservableObject {
     }
 
     private func failureStatus(_ error: Error) -> String {
-        if let error = error as? OSOGeminiEmotionReasoner.Failure { return error.status }
         if let error = error as? URLError {
             switch error.code {
             case .timedOut: return "통신 시간 초과 (-1001) · 기존 규칙 사용"
@@ -848,14 +793,14 @@ final class OSOEmotionIntelligenceController: ObservableObject {
             default: return "통신 오류 (\(error.code.rawValue)) · 기존 규칙 사용"
             }
         }
-        return "Gemini 연결 또는 해석 실패 · 기존 규칙 사용"
+        return "반응 판단 실패 · 기존 규칙 사용"
     }
 
     var diagnosticReport: String {
         let now = ProcessInfo.processInfo.systemUptime
         return (["상호작용 타임라인 (시스템 가동 후 초):\n" + interactionEvents.joined(separator: "\n"), "모델: \(diagnosticModel)", diagnosticBudget, "현재 상태: \(status)"] +
                 diagnosticTraces.map { trace in
-                    "#\(trace.id) · \(trace.date.formatted()) · \(trace.input)\n\(trace.outcome ?? trace.phase.rawValue)\n\(trace.summary(at: now))\n" + ((trace.apiFailure.map { [$0.description, $0.guidance] } ?? []) + trace.events + trace.networkDetails + (trace.terminalTransportDescription.map { [$0] } ?? [])).joined(separator: "\n")
+                    "#\(trace.id) · \(trace.date.formatted()) · \(trace.input)\n\(trace.outcome ?? trace.phase.rawValue)\n\(trace.summary(at: now))\n" + (trace.events + (trace.terminalTransportDescription.map { [$0] } ?? [])).joined(separator: "\n")
                 }).joined(separator: "\n\n")
     }
 

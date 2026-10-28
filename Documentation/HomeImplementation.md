@@ -8,7 +8,7 @@
 - 주황 하늘·초록 농장 배경 위에 실제 모델, 버튼, 수량, 진행률을 각각 표시한다. 첨부 스크린샷 자체를 화면으로 띄우지 않는다.
 - 밭과 보관함을 열면 해당 대상에 맞춘 장면을 표시한다. 작은 화면이나 큰 글씨에서는 패널 내부가 스크롤된다.
 - 하드웨어 연결에서 기존 `OSOConnectionView`를 sheet로 연다. Bluetooth 전송·핸드셰이크·재연결 코드는 변경하지 않았다.
-- 기존 마이크·카메라·손동작·흔들림·Gemini 로직을 유지하고, `onVoiceActivity` 콜백에 교감 측정만 연결했다.
+- 기존 마이크·카메라·손동작·흔들림 로직을 유지하고, `onVoiceActivity` 콜백에 교감 측정만 연결했다.
 
 ## 적용한 규칙
 
@@ -67,7 +67,7 @@ bash Support/Tests/run_care_checks.sh
 - 직렬화 후 농장 미진입 상태의 수일 경과에도 수확량이 유지되는지 검증한다.
 - 기본 표정 초기화/반응 후 복귀, 반응 중 배고픔 갱신, 직접 돌봄의 우선순위를 검증한다.
 - 기존 `EyeTransitionChecks`를 함께 실행해 닫힌 눈 뒤의 표정 교체와 중단 처리를 회귀 검증한다.
-- 시뮬레이터 Debug 빌드와 화면 캡처로 안전 영역·모델 렌더링·패널 배치를 점검한다. 실제 BLE 센서, 마이크 측정 정확도, 알림 도착과 실제 기기 회전은 실기기 검증이 필요하다. 외부 Gemini API를 호출하는 테스트는 실행하지 않았다.
+- 시뮬레이터 Debug 빌드와 화면 캡처로 안전 영역·모델 렌더링·패널 배치를 점검한다. 실제 BLE 센서, 마이크 측정 정확도, 알림 도착과 실제 기기 회전은 실기기 검증이 필요하다.
 
 Debug launch argument `-oso-care-preview <scenario>`로 별도 in-memory 상태를 열 수 있다. `home`, `growing`, `harvest`, `drying`, `ready`, `hay`, `emptyHay`, `hungry`, `full`, `settings`, `notifications`, `hardware`, `information`을 지원한다. 실사용 저장소를 seed하거나 덮어쓰지 않으며 Release에서는 무시한다.
 

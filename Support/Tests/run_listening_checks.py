@@ -9,8 +9,9 @@ ROOT = Path(__file__).resolve().parents[2]
 MODELS = ROOT / "OhmSweetOhm/Features/Eyes/Models"
 SOURCES = list((ROOT / "OhmSweetOhm/Core/Domain").glob("*.swift")) + [
     ROOT / "OhmSweetOhm/Core/Bluetooth/OSOBinaryProtocolV1.swift",
+    ROOT / "OhmSweetOhm/Core/Storage/OSOAppPreferences.swift",
 ] + [MODELS / f"{name}.swift" for name in (
-    "OSOEmotionDecisionGate", "OSOEmotionConversation", "OSOGeminiEmotionReasoner",
+    "OSOEmotionDecisionGate", "OSOEmotionConversation",
     "OSOEmotionIntelligenceController", "OSOSpeechUtteranceBuffer", "OSOEmotionAgreementRule",
     "OSOEyeConfiguration", "OSOEyePose", "OSOEyeMotionSpec", "OSOGazeMotion",
     "OSOIdleBlinkScheduler", "OSOEmotionPresentationController", "OSOVoiceActivityDetector",
@@ -18,7 +19,7 @@ SOURCES = list((ROOT / "OhmSweetOhm/Core/Domain").glob("*.swift")) + [
 )]
 CHECKS = (
     "InteractionRoutingChecks", "FistGestureChecks",
-    "StreamingListeningChecks", "StoryListeningChecks", "EmotionIntelligenceChecks", "GeminiEmotionChecks",
+    "StreamingListeningChecks", "StoryListeningChecks", "EmotionIntelligenceChecks",
     "EmotionAgreementChecks", "ConversationEyeChecks", "EyeMotionChecks",
     "EyeTransitionChecks", "EyeExpressionChecks", "LivingInteractionChecks", "EmotionVoiceChecks",
 )
