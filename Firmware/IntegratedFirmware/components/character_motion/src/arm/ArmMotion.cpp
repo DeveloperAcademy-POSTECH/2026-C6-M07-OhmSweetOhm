@@ -44,11 +44,11 @@ const ArmKeyFrame greetingFrames[] = {
     {ArmPoses::Neutral, timing::greeting[4].moveMs, timing::greeting[4].holdMs, MotionEasing::EaseInOut},
 };
 
-// 양팔을 위로 두 번 통통 튀듯 움직인다.
+// 왼팔과 오른팔을 번갈아 들어 교차하며 춤추듯 움직인다.
 const ArmKeyFrame happyFrames[] = {
-    {ArmPoses::Raised, timing::happy[0].moveMs, timing::happy[0].holdMs, MotionEasing::EaseInOut},
-    {ArmPoses::HalfRaised, timing::happy[1].moveMs, timing::happy[1].holdMs, MotionEasing::EaseInOut},
-    {ArmPoses::Raised, timing::happy[2].moveMs, timing::happy[2].holdMs, MotionEasing::EaseInOut},
+    {ArmPoses::LeftRaised, timing::happy[0].moveMs, timing::happy[0].holdMs, MotionEasing::EaseInOut},
+    {ArmPoses::RightRaised, timing::happy[1].moveMs, timing::happy[1].holdMs, MotionEasing::EaseInOut},
+    {ArmPoses::LeftRaised, timing::happy[2].moveMs, timing::happy[2].holdMs, MotionEasing::EaseInOut},
     {ArmPoses::Neutral, timing::happy[3].moveMs, timing::happy[3].holdMs, MotionEasing::EaseInOut},
 };
 
