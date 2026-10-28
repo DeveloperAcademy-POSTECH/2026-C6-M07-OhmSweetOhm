@@ -7,6 +7,9 @@
 ## User settings
 xcuserdata/
 
+# Local editor settings
+**/.vscode/
+
 ## Obj-C/Swift specific
 *.hmap
 
