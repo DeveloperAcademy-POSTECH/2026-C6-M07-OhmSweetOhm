@@ -4,6 +4,7 @@
 #include <stddef.h>
 
 #include "hardware/ServoOutput.h"
+#include "arm/ArmAction.h"
 #include "arm/ArmMotion.h"
 #include "arm/ArmPose.h"
 #include "core/Emotion.h"
@@ -26,6 +27,9 @@ public:
         Emotion emotion,
         unsigned long startedAt
     );
+
+    void play(ArmAction action);
+    void play(ArmAction action, unsigned long startedAt);
 
     void stop();
 
@@ -66,6 +70,7 @@ private:
     static constexpr unsigned long LOG_INTERVAL_MS = 50;
 
     bool ensureServosAttached();
+    bool playMotion(const ArmMotion& motion, unsigned long startedAt);
 
     void startFrame(unsigned long now);
     void updateMotion(unsigned long now);

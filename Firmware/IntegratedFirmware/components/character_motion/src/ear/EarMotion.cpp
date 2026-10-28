@@ -68,6 +68,14 @@ constexpr EarKeyFrame angryFrames[] = {
     {{EarPose::Neutral, EarPose::Neutral}, timing::angry[5].moveMs, timing::angry[5].holdMs, EarEasing::EaseInOut},
 };
 
+constexpr EarKeyFrame offeredHand[] = {
+    {{EarPose::Neutral, EarPose::Neutral}, timing::offeredHand[0].moveMs, timing::offeredHand[0].holdMs, EarEasing::EaseInOut},
+    {{EarPose::Perked, EarPose::Perked}, timing::offeredHand[1].moveMs, timing::offeredHand[1].holdMs, EarEasing::EaseInOut},
+    {{EarPose::Neutral, EarPose::Neutral}, timing::offeredHand[2].moveMs, timing::offeredHand[2].holdMs, EarEasing::EaseInOut},
+};
+
+static_assert(arraySize(offeredHand) == arraySize(timing::offeredHand), "Ear offeredHand frame count mismatch");
+
 static_assert(arraySize(idleFrames) == arraySize(timing::idle), "Ear idle frame count mismatch");
 static_assert(arraySize(greetingFrames) == arraySize(timing::greeting), "Ear greeting frame count mismatch");
 static_assert(arraySize(happyFrames) == arraySize(timing::happy), "Ear happy frame count mismatch");
@@ -108,6 +116,11 @@ constexpr EarMotion angryMotion{
     arraySize(angryFrames)
 };
 
+constexpr EarMotion offeredHandMotion{
+    offeredHand,
+    arraySize(offeredHand)
+};
+
 }
 
 const EarMotion& getEarMotion(
@@ -136,4 +149,13 @@ const EarMotion& getEarMotion(
         default:
             return idleMotion;
     }
+}
+
+const EarMotion& getEarActionMotion(ArmAction action) {
+    switch (action) {
+        case ArmAction::OfferHand:
+            return offeredHandMotion;
+    }
+
+    return idleMotion;
 }

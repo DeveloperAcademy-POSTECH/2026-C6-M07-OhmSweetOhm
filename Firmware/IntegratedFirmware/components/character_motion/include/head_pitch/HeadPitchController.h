@@ -15,6 +15,7 @@ public:
 
     void play(Emotion emotion);
     void play(Emotion emotion, unsigned long startedAt);
+    void play(ArmAction action, unsigned long startedAt);
     void stop();
 
     bool isPlaying() const;
@@ -32,6 +33,8 @@ private:
 
     bool playing = false;
     bool holding = false;
+
+    void playMotion(const HeadPitchMotion& motion, unsigned long startedAt);
 
     void startFrame(unsigned long now);
     void updateMotion(unsigned long now);

@@ -133,31 +133,52 @@ void ArmController::play(
     Emotion emotion,
     unsigned long startedAt
 ) {
-    if (!ArmCalibration::areLeftJointsConfirmed()) {
-        ESP_LOGW(TAG, "Arm motion skipped: confirm GPIO 6 and 7 limits first");
-        return;
-    }
-    if (!AppConfig::ARM_AUTO_MOTION_ENABLED) {
-        ESP_LOGW(TAG, "Arm motion skipped: combined paths need physical verification");
-        return;
-    }
-    const ArmMotion& motion = getArmMotion(emotion);
-    if (!isWithinAutomaticRange(currentPose)) {
-        ESP_LOGW(TAG, "Arm motion skipped: current pose exceeds allowed range");
-        return;
-    }
-    for (size_t index = 0; index < motion.frameCount; ++index) {
-        if (!isWithinAutomaticRange(motion.frames[index].pose)) {
-            ESP_LOGW(TAG, "Arm motion skipped: pose exceeds tested range");
-            return;
-        }
-    }
-    if (!ensureServosAttached()) {
-        ESP_LOGW(TAG, "Arm motion skipped: servo attach failed");
+    if (!playMotion(getArmMotion(emotion), startedAt)) {
         return;
     }
 
     currentEmotion = emotion;
+    ESP_LOGI(TAG, "play emotion=%u", static_cast<unsigned int>(emotion));
+}
+
+void ArmController::play(ArmAction action) {
+    play(action, millis());
+}
+
+void ArmController::play(ArmAction action, unsigned long startedAt) {
+    if (!isValidArmAction(static_cast<uint8_t>(action)) ||
+        !playMotion(getArmActionMotion(action), startedAt)) {
+        return;
+    }
+
+    currentEmotion = Emotion::Idle;
+    ESP_LOGI(TAG, "play arm action=%u", static_cast<unsigned int>(action));
+}
+
+bool ArmController::playMotion(const ArmMotion& motion, unsigned long startedAt) {
+    if (!ArmCalibration::areLeftJointsConfirmed()) {
+        ESP_LOGW(TAG, "Arm motion skipped: confirm GPIO 6 and 7 limits first");
+        return false;
+    }
+    if (!AppConfig::ARM_AUTO_MOTION_ENABLED) {
+        ESP_LOGW(TAG, "Arm motion skipped: combined paths need physical verification");
+        return false;
+    }
+    if (!isWithinAutomaticRange(currentPose)) {
+        ESP_LOGW(TAG, "Arm motion skipped: current pose exceeds allowed range");
+        return false;
+    }
+    for (size_t index = 0; index < motion.frameCount; ++index) {
+        if (!isWithinAutomaticRange(motion.frames[index].pose)) {
+            ESP_LOGW(TAG, "Arm motion skipped: pose exceeds tested range");
+            return false;
+        }
+    }
+    if (!ensureServosAttached()) {
+        ESP_LOGW(TAG, "Arm motion skipped: servo attach failed");
+        return false;
+    }
+
     currentMotion = &motion;
 
     motionStartedAt = startedAt;
@@ -171,18 +192,11 @@ void ArmController::play(
         currentMotion->frameCount == 0
     ) {
         finishMotion(startedAt);
-        return;
+        return false;
     }
 
-    ESP_LOGI(
-        TAG,
-        "play emotion=%u",
-        static_cast<unsigned int>(
-            emotion
-        )
-    );
-
     startFrame(startedAt);
+    return true;
 }
 
 void ArmController::stop() {

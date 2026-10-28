@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <cstddef>
 
+#include "arm/ArmAction.h"
 #include "core/Emotion.h"
 #include "ear/EarPose.h"
 
@@ -35,3 +36,5 @@ struct EarMotion {
 const EarMotion& getEarMotion(
     Emotion emotion
 );
+
+const EarMotion& getEarActionMotion(ArmAction action);

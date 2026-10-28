@@ -51,7 +51,21 @@ void HeadPitchController::play(Emotion emotion) {
 }
 
 void HeadPitchController::play(Emotion emotion, unsigned long startedAt) {
-    currentMotion = &getHeadPitchMotion(emotion);
+    playMotion(getHeadPitchMotion(emotion), startedAt);
+    ESP_LOGI(TAG, "Playing emotion: %u", static_cast<unsigned int>(emotion));
+}
+
+void HeadPitchController::play(ArmAction action, unsigned long startedAt) {
+    if (!isValidArmAction(static_cast<uint8_t>(action))) {
+        return;
+    }
+
+    playMotion(getHeadPitchActionMotion(action), startedAt);
+    ESP_LOGI(TAG, "Playing head pitch action: %u", static_cast<unsigned int>(action));
+}
+
+void HeadPitchController::playMotion(const HeadPitchMotion& motion, unsigned long startedAt) {
+    currentMotion = &motion;
     currentFrameIndex = 0;
     motionStartedAt = startedAt;
     playing = true;
@@ -63,7 +77,6 @@ void HeadPitchController::play(Emotion emotion, unsigned long startedAt) {
     }
 
     startFrame(startedAt);
-    ESP_LOGI(TAG, "Playing emotion: %u", static_cast<unsigned int>(emotion));
 }
 
 void HeadPitchController::stop() {

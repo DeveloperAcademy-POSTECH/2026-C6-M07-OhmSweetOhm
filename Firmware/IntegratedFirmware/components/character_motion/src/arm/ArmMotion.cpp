@@ -16,6 +16,12 @@ const ArmPose leftWaveIn = {
     0, 0
 };
 
+// 왼쪽 어깨를 전방 90도까지 돌리고 팔 관절은 아래 방향으로 둔다.
+const ArmPose offeredHand = {
+    90, 0,
+    0, 0
+};
+
 // 기준 자세에서 양쪽 팔의 같은 관절을 움직여 떨림을 만든다.
 ArmKeyFrame tremble(
     const ArmPose& pose,
@@ -76,6 +82,12 @@ const ArmKeyFrame angryFrames[] = {
     {ArmPoses::Neutral, timing::angry[1].moveMs, timing::angry[1].holdMs, MotionEasing::EaseInOut},
 };
 
+// 손을 내밀고 기다린 뒤 부드럽게 원래 자세로 돌아온다.
+const ArmKeyFrame offerHandFrames[] = {
+    {offeredHand, timing::offeredHand[0].moveMs, timing::offeredHand[0].holdMs, MotionEasing::EaseInOut},
+    {ArmPoses::Neutral, timing::offeredHand[1].moveMs, timing::offeredHand[1].holdMs, MotionEasing::EaseInOut},
+};
+
 static_assert(arraySize(idleFrames) == arraySize(timing::idle), "Arm idle frame count mismatch");
 static_assert(arraySize(greetingFrames) == arraySize(timing::greeting), "Arm greeting frame count mismatch");
 static_assert(arraySize(happyFrames) == arraySize(timing::happy), "Arm happy frame count mismatch");
@@ -83,6 +95,7 @@ static_assert(arraySize(surprisedFrames) == arraySize(timing::surprised), "Arm s
 static_assert(arraySize(questionedFrames) == arraySize(timing::questioned), "Arm questioned frame count mismatch");
 static_assert(arraySize(disappointedFrames) == arraySize(timing::disappointed), "Arm disappointed frame count mismatch");
 static_assert(arraySize(angryFrames) == arraySize(timing::angry), "Arm angry frame count mismatch");
+static_assert(arraySize(offerHandFrames) == arraySize(timing::offeredHand), "Arm offeredHand frame count mismatch");
 
 const ArmMotion idleMotion {idleFrames, arraySize(idleFrames)};
 const ArmMotion greetingMotion {greetingFrames, arraySize(greetingFrames)};
@@ -91,6 +104,7 @@ const ArmMotion surprisedMotion {surprisedFrames, arraySize(surprisedFrames)};
 const ArmMotion questionedMotion {questionedFrames, arraySize(questionedFrames)};
 const ArmMotion disappointedMotion {disappointedFrames, arraySize(disappointedFrames)};
 const ArmMotion angryMotion {angryFrames, arraySize(angryFrames)};
+const ArmMotion offerHandMotion {offerHandFrames, arraySize(offerHandFrames)};
 
 }  // namespace
 
@@ -112,4 +126,13 @@ const ArmMotion& getArmMotion(Emotion emotion) {
         default:
             return idleMotion;
     }
+}
+
+const ArmMotion& getArmActionMotion(ArmAction action) {
+    switch (action) {
+        case ArmAction::OfferHand:
+            return offerHandMotion;
+    }
+
+    return idleMotion;
 }

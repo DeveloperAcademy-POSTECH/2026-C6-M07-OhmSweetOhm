@@ -55,6 +55,12 @@ const HeadPitchKeyFrame angryFrames[] = {
     {Neutral, timing::angry[1].moveMs, timing::angry[1].holdMs, MotionEasing::EaseInOut},
 };
 
+const HeadPitchKeyFrame offeredHandFrames[] = {
+    {Neutral, timing::offeredHand[0].moveMs, timing::offeredHand[0].holdMs, MotionEasing::EaseInOut},
+    {PositiveSmall, timing::offeredHand[1].moveMs, timing::offeredHand[1].holdMs, MotionEasing::EaseInOut},
+    {Neutral, timing::offeredHand[2].moveMs, timing::offeredHand[2].holdMs, MotionEasing::EaseInOut},
+};
+
 static_assert(arraySize(idleFrames) == arraySize(timing::idle), "Head pitch idle frame count mismatch");
 static_assert(arraySize(greetingFrames) == arraySize(timing::greeting), "Head pitch greeting frame count mismatch");
 static_assert(arraySize(happyFrames) == arraySize(timing::happy), "Head pitch happy frame count mismatch");
@@ -62,6 +68,7 @@ static_assert(arraySize(surprisedFrames) == arraySize(timing::surprised), "Head 
 static_assert(arraySize(questionedFrames) == arraySize(timing::questioned), "Head pitch questioned frame count mismatch");
 static_assert(arraySize(disappointedFrames) == arraySize(timing::disappointed), "Head pitch disappointed frame count mismatch");
 static_assert(arraySize(angryFrames) == arraySize(timing::angry), "Head pitch angry frame count mismatch");
+static_assert(arraySize(offeredHandFrames) == arraySize(timing::offeredHand), "Head pitch offeredHand frame count mismatch");
 
 const HeadPitchMotion idleMotion {idleFrames, arraySize(idleFrames)};
 const HeadPitchMotion greetingMotion {greetingFrames, arraySize(greetingFrames)};
@@ -70,6 +77,7 @@ const HeadPitchMotion surprisedMotion {surprisedFrames, arraySize(surprisedFrame
 const HeadPitchMotion questionedMotion {questionedFrames, arraySize(questionedFrames)};
 const HeadPitchMotion disappointedMotion {disappointedFrames, arraySize(disappointedFrames)};
 const HeadPitchMotion angryMotion {angryFrames, arraySize(angryFrames)};
+const HeadPitchMotion offeredHandMotion {offeredHandFrames, arraySize(offeredHandFrames)};
 
 }  // namespace
 
@@ -91,4 +99,13 @@ const HeadPitchMotion& getHeadPitchMotion(Emotion emotion) {
         default:
             return idleMotion;
     }
+}
+
+const HeadPitchMotion& getHeadPitchActionMotion(ArmAction action) {
+    switch (action) {
+        case ArmAction::OfferHand:
+            return offeredHandMotion;
+    }
+
+    return idleMotion;
 }

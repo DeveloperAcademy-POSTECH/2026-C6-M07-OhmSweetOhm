@@ -4,6 +4,7 @@
 #include <cstddef>
 
 #include "arm/ArmPose.h"
+#include "arm/ArmAction.h"
 #include "core/Emotion.h"
 #include "core/MotionEasing.h"
 
@@ -33,3 +34,5 @@ struct ArmMotion {
 const ArmMotion& getArmMotion(
     Emotion emotion
 );
+
+const ArmMotion& getArmActionMotion(ArmAction action);

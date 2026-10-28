@@ -111,7 +111,22 @@ void EarController::play(
     unsigned long startedAt
 ) {
     currentEmotion = emotion;
-    currentMotion = &getEarMotion(emotion);
+    playMotion(getEarMotion(emotion), startedAt);
+    ESP_LOGI(TAG, "Playing emotion: %u", static_cast<unsigned>(emotion));
+}
+
+void EarController::play(ArmAction action, unsigned long startedAt) {
+    if (!isValidArmAction(static_cast<uint8_t>(action))) {
+        return;
+    }
+
+    currentEmotion = Emotion::Idle;
+    playMotion(getEarActionMotion(action), startedAt);
+    ESP_LOGI(TAG, "Playing ear action: %u", static_cast<unsigned>(action));
+}
+
+void EarController::playMotion(const EarMotion& motion, unsigned long startedAt) {
+    currentMotion = &motion;
 
     currentFrameIndex = 0;
     holding = false;
@@ -127,8 +142,6 @@ void EarController::play(
     playing = true;
 
     startFrame(startedAt);
-
-    ESP_LOGI(TAG, "Playing emotion: %u", static_cast<unsigned>(emotion));
 }
 
 void EarController::stop() {

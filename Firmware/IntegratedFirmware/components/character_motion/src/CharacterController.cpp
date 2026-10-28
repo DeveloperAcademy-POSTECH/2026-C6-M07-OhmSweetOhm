@@ -22,6 +22,17 @@ void CharacterController::play(Emotion emotion) {
     headPitch.play(emotion, startedAt);
 }
 
+void CharacterController::play(ArmAction action) {
+    if (!isValidArmAction(static_cast<uint8_t>(action))) {
+        return;
+    }
+
+    const unsigned long startedAt = millis();
+    ears.play(action, startedAt);
+    arms.play(action, startedAt);
+    headPitch.play(action, startedAt);
+}
+
 void CharacterController::update(unsigned long now) {
     ears.update(now);
     arms.update(now);
