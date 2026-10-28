@@ -4,7 +4,8 @@ import OSLog
 @MainActor
 final class OSOInterfaceOrientationCoordinator {
     static let shared = OSOInterfaceOrientationCoordinator()
-    let supportedOrientations: UIInterfaceOrientationMask = .allButUpsideDown
+    // Apply the launch lock before UIKit asks for the initial orientation.
+    private(set) var supportedOrientations: UIInterfaceOrientationMask = .portrait
 
     private let logger = Logger(
         subsystem: Bundle.main.bundleIdentifier ?? "OhmSweetOhm",
@@ -13,7 +14,16 @@ final class OSOInterfaceOrientationCoordinator {
 
     private init() {}
 
+    func lockToPortrait() {
+        updateSupportedOrientations(.portrait)
+    }
+
     func enableRotation() {
+        updateSupportedOrientations(.allButUpsideDown)
+    }
+
+    private func updateSupportedOrientations(_ orientations: UIInterfaceOrientationMask) {
+        supportedOrientations = orientations
         guard let windowScene = UIApplication.shared.connectedScenes
             .compactMap({ $0 as? UIWindowScene })
             .first(where: { $0.activationState == .foregroundActive })

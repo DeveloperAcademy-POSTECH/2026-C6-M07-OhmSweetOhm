@@ -1,38 +1,38 @@
 import CoreGraphics
 
-struct OSOPupilVisualOverride: Equatable, Sendable {
+nonisolated struct OSOPupilVisualOverride: Equatable, Sendable {
     let ellipseFrame: CGRect
     let figmaBlurRadius: CGFloat
     var layerScale: CGFloat = 1
 }
 
-enum OSOEyeSide: Equatable, Sendable {
+nonisolated enum OSOEyeSide: Equatable, Sendable {
     case left
     case right
 }
 
-enum OSOEmotionOverlayRole: Equatable, Sendable {
+nonisolated enum OSOEmotionOverlayRole: Equatable, Sendable {
     case positiveLower
     case positiveUpper
     case disappointed
     case angry
 }
 
-enum OSOFlattenedPathCommand: Equatable, Sendable {
+nonisolated enum OSOFlattenedPathCommand: Equatable, Sendable {
     case move(CGPoint)
     case line(CGPoint)
     case curve(to: CGPoint, control1: CGPoint, control2: CGPoint)
     case close
 }
 
-struct OSOFlattenedEmotionOverlay: Equatable, Sendable {
+nonisolated struct OSOFlattenedEmotionOverlay: Equatable, Sendable {
     let eye: OSOEyeSide
     let role: OSOEmotionOverlayRole
     let commands: [OSOFlattenedPathCommand]
 }
 
-struct OSOEyeConfiguration: Equatable, Sendable {
-    let irisAssemblyScale: CGFloat
+nonisolated struct OSOEyeConfiguration: Equatable, Sendable {
+    var irisAssemblyScale: CGFloat
     let pupil: OSOPupilVisualOverride
     let showsLargeHighlight: Bool
     let showsSmallHighlights: Bool
@@ -42,15 +42,43 @@ struct OSOEyeConfiguration: Equatable, Sendable {
     var pupilOffsets: [CGSize] = [.zero, .zero]
     var pupilEllipseFrames: [CGRect]? = nil
     let overlays: [OSOFlattenedEmotionOverlay]
+    var largeHighlightOpacity: CGFloat? = nil
+    var starHighlightOpacity: CGFloat = 0
+    var dizzyOpacity: CGFloat = 0
+    var heartHighlightOpacity: CGFloat = 0
+    var sparkleOpacity: CGFloat = 1
+    var lowerLidProgress: CGFloat = 0
+    var upperLidProgress: CGFloat = 0
+    var disappointedLidProgress: CGFloat = 0
+    var angryLidProgress: CGFloat = 0
+}
+
+/// Shared stage geometry: centering moves eyes, lids and blink covers together.
+nonisolated enum OSOEyeGeometry {
+    static let stageSize = CGSize(width: 1679, height: 704)
+    static let scleraSize = CGSize(width: 578.203613, height: 564)
+    static let scleraOrigins = [CGPoint(x: 108.001, y: 63), CGPoint(x: 916.999779, y: 63)]
+    static let centeringOffset = CGSize(
+        width: stageSize.width / 2 - (scleraOrigins[0].x + scleraOrigins[1].x + scleraSize.width) / 2,
+        height: stageSize.height / 2 - (scleraOrigins[0].y + scleraSize.height / 2)
+    )
 }
 
 extension OSOEmotion {
-    var eyeConfiguration: OSOEyeConfiguration {
+    nonisolated var eyeConfiguration: OSOEyeConfiguration {
         switch self {
         case .idle:
             .idle
-        case .greeting, .happy:
+        case .greeting:
+            .greeting
+        case .happy:
             .positiveReaction
+        case .expectation:
+            .expectation
+        case .dizzy:
+            .dizzy
+        case .closedDownFast, .closedDownSlow, .closedUp:
+            .idle
         case .surprised:
             .surprised
         case .questioned:
@@ -64,12 +92,41 @@ extension OSOEmotion {
 }
 
 private extension OSOEyeConfiguration {
-    enum Source {
-        static let idlePupilFrameSize: CGFloat = 146.1575
-        static let finalPupilFrameSize: CGFloat = 329.183014
-        static let pupilScale = finalPupilFrameSize / idlePupilFrameSize
+    nonisolated static var greeting: OSOEyeConfiguration {
+        positiveReaction.removingUpperPositiveLids()
+    }
 
-        static let idlePupil = OSOPupilVisualOverride(
+    nonisolated static var expectation: OSOEyeConfiguration {
+        var result = idle.removingUpperPositiveLids()
+        result.starHighlightOpacity = 1
+        result.largeHighlightOpacity = 0
+        return result
+    }
+
+    nonisolated static var dizzy: OSOEyeConfiguration {
+        var result = idle
+        result.dizzyOpacity = 1
+        result.largeHighlightOpacity = 0
+        return result
+    }
+
+    nonisolated func removingUpperPositiveLids() -> OSOEyeConfiguration {
+        OSOEyeConfiguration(
+            irisAssemblyScale: irisAssemblyScale, pupil: pupil,
+            showsLargeHighlight: showsLargeHighlight, showsSmallHighlights: showsSmallHighlights,
+            showsSparkles: showsSparkles, showsHeartHighlights: showsHeartHighlights,
+            irisAssemblyOffsets: irisAssemblyOffsets, pupilOffsets: pupilOffsets,
+            pupilEllipseFrames: pupilEllipseFrames,
+            overlays: Source.positiveOverlays.filter { $0.role == .positiveLower }
+        )
+    }
+
+    nonisolated enum Source {
+        nonisolated static let idlePupilFrameSize: CGFloat = 146.1575
+        nonisolated static let finalPupilFrameSize: CGFloat = 329.183014
+        nonisolated static let pupilScale = finalPupilFrameSize / idlePupilFrameSize
+
+        nonisolated static let idlePupil = OSOPupilVisualOverride(
             ellipseFrame: CGRect(
                 x: -0.70703125,
                 y: 8.4208984375,
@@ -82,7 +139,7 @@ private extension OSOEyeConfiguration {
         // Every coordinate below is already flattened into the final 874×402
         // landscape validation canvas and re-anchored to the confirmed Final
         // BaseEye sclera bounds. No Figma hierarchy transform remains at runtime.
-        static let positiveOverlays = [
+        nonisolated static let positiveOverlays = [
             OSOFlattenedEmotionOverlay(
                 eye: .left,
                 role: .positiveLower,
@@ -163,7 +220,7 @@ private extension OSOEyeConfiguration {
             )
         ]
 
-        static let disappointedOverlays = [
+        nonisolated static let disappointedOverlays = [
             OSOFlattenedEmotionOverlay(
                 eye: .left,
                 role: .disappointed,
@@ -198,7 +255,7 @@ private extension OSOEyeConfiguration {
             )
         ]
 
-        static let angryOverlays = [
+        nonisolated static let angryOverlays = [
             OSOFlattenedEmotionOverlay(
                 eye: .left,
                 role: .angry,
@@ -224,7 +281,7 @@ private extension OSOEyeConfiguration {
         ]
     }
 
-    static let idle = OSOEyeConfiguration(
+    nonisolated static let idle = OSOEyeConfiguration(
         irisAssemblyScale: 1,
         pupil: Source.idlePupil,
         showsLargeHighlight: true,
@@ -235,7 +292,7 @@ private extension OSOEyeConfiguration {
         overlays: []
     )
 
-    static let positiveReaction = OSOEyeConfiguration(
+    nonisolated static let positiveReaction = OSOEyeConfiguration(
         irisAssemblyScale: 219.723663 / 211.300446,
         pupil: OSOPupilVisualOverride(
             ellipseFrame: CGRect(
@@ -255,7 +312,7 @@ private extension OSOEyeConfiguration {
         overlays: Source.positiveOverlays
     )
 
-    static let surprised = OSOEyeConfiguration(
+    nonisolated static let surprised = OSOEyeConfiguration(
         irisAssemblyScale: 1,
         pupil: OSOPupilVisualOverride(
             ellipseFrame: Source.idlePupil.ellipseFrame,
@@ -277,7 +334,7 @@ private extension OSOEyeConfiguration {
         overlays: []
     )
 
-    static let questioned = OSOEyeConfiguration(
+    nonisolated static let questioned = OSOEyeConfiguration(
         irisAssemblyScale: 1,
         pupil: Source.idlePupil,
         showsLargeHighlight: true,
@@ -313,7 +370,7 @@ private extension OSOEyeConfiguration {
         overlays: []
     )
 
-    static let disappointed = OSOEyeConfiguration(
+    nonisolated static let disappointed = OSOEyeConfiguration(
         irisAssemblyScale: 1,
         pupil: Source.idlePupil,
         showsLargeHighlight: true,
@@ -324,7 +381,7 @@ private extension OSOEyeConfiguration {
         overlays: Source.disappointedOverlays
     )
 
-    static let angry = OSOEyeConfiguration(
+    nonisolated static let angry = OSOEyeConfiguration(
         irisAssemblyScale: 1,
         pupil: Source.idlePupil,
         showsLargeHighlight: false,

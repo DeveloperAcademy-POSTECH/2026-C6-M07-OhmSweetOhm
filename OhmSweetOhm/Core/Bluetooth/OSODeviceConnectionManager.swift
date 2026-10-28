@@ -55,6 +55,53 @@ final class OSODeviceConnectionManager: NSObject, ObservableObject {
     @Published private(set) var lastReceivedMessage: Data?
     @Published private(set) var writeErrorMessage: String?
 
+    struct DiscoveredDevice: Identifiable {
+        let id: UUID
+        let name: String
+        let rssi: Int
+    }
+    @Published private(set) var discoveredDevices: [DiscoveredDevice] = []
+    private var discoveredPeripherals: [UUID: CBPeripheral] = [:]
+
+    var canSearchDevices: Bool {
+        switch state {
+        case .idle, .failed: true
+        default: false
+        }
+    }
+
+    func selectDevice(_ identifier: UUID) {
+        guard targetPeripheral == nil, centralManager?.state == .poweredOn,
+              let peripheral = discoveredPeripherals[identifier] else { return }
+        switch state {
+        case .idle, .failed, .scanning: break
+        default: return
+        }
+        selectedPeripheralIdentifier = identifier
+        selectedPeripheralName = discoveredDevices.first { $0.id == identifier }?.name
+        shouldReconnectAutomatically = true
+        directReconnectAttempts = 0
+        hasTriedReconnectScan = false
+        writeErrorMessage = nil
+        connect(to: peripheral, isReconnect: false)
+    }
+
+    func stopDeviceSearch() {
+        switch state {
+        case .scanning, .waitingForBluetooth: disconnect()
+        default: break
+        }
+    }
+
+    let carrotEvents = PassthroughSubject<OSOCarrotSignal, Never>()
+    private var snackEventGate = OSOSnackEventGate()
+
+    @Published private(set) var isLegacyNFCConnection = false
+    private var isTerminalSetupFailure = false
+    private var messageUUID: CBUUID {
+        isLegacyNFCConnection ? OSOBluetoothGATT.legacySnackCharacteristicUUID : OSOBluetoothGATT.deviceMessageCharacteristicUUID
+    }
+
     private var centralManager: CBCentralManager?
     private var targetPeripheral: CBPeripheral?
     private var commandCharacteristic: CBCharacteristic?
@@ -120,8 +167,10 @@ final class OSODeviceConnectionManager: NSObject, ObservableObject {
     }
 
     func connect() {
-        guard !isDisconnecting else { return }
+        guard canSearchDevices else { return }
 
+        discoveredDevices = []
+        discoveredPeripherals = [:]
         cancelTasks()
         centralManager?.stopScan()
         advanceConnectionGeneration()
@@ -135,6 +184,7 @@ final class OSODeviceConnectionManager: NSObject, ObservableObject {
         hasTriedReconnectScan = false
         writeErrorMessage = nil
         lastReceivedMessage = nil
+        isTerminalSetupFailure = false
 
         guard let centralManager else {
             state = .waitingForBluetooth
@@ -189,6 +239,11 @@ final class OSODeviceConnectionManager: NSObject, ObservableObject {
 
     @discardableResult
     func sendEmotion(_ emotion: OSOEmotion) -> Bool {
+        if state.isReady && isLegacyNFCConnection {
+            // The old NFC-only firmware has no command characteristic.
+            lastRequestedEmotion = emotion
+            return true
+        }
         guard state.isReady,
               let targetPeripheral,
               let commandCharacteristic else {
@@ -197,8 +252,13 @@ final class OSODeviceConnectionManager: NSObject, ObservableObject {
         }
 
         writeErrorMessage = nil
+        guard let payload = OSOBinaryProtocolV1.encodeSetEmotion(emotion) else {
+            // Eye-only expressions must never send unknown v1 emotion bytes.
+            lastRequestedEmotion = emotion
+            return true
+        }
         targetPeripheral.writeValue(
-            OSOBinaryProtocolV1.encodeSetEmotion(emotion),
+            payload,
             for: commandCharacteristic,
             type: .withResponse
         )
@@ -209,14 +269,9 @@ final class OSODeviceConnectionManager: NSObject, ObservableObject {
     private func startConnectionIfPossible(using central: CBCentralManager) {
         switch central.state {
         case .poweredOn:
-            if let selectedPeripheralIdentifier,
-               let peripheral = central.retrievePeripherals(
-                   withIdentifiers: [selectedPeripheralIdentifier]
-               ).first {
-                connect(to: peripheral, isReconnect: false)
-            } else {
-                startScanning(isReconnect: false)
-            }
+            // A manual search never reconnects a remembered device without selection.
+            guard targetPeripheral == nil else { return }
+            startScanning(isReconnect: isReconnectScan)
         case .unknown, .resetting:
             state = .waitingForBluetooth
         case .poweredOff:
@@ -246,7 +301,9 @@ final class OSODeviceConnectionManager: NSObject, ObservableObject {
             ? .reconnecting(deviceName: currentDeviceName)
             : .scanning
         centralManager.scanForPeripherals(
-            withServices: [OSOBluetoothGATT.serviceUUID],
+            // Some ESP32 firmware omits the service UUID from its advertisement.
+            // Show every discovered BLE peripheral; validate GATT only after selection.
+            withServices: nil,
             options: [CBCentralManagerScanOptionAllowDuplicatesKey: false]
         )
 
@@ -268,8 +325,13 @@ final class OSODeviceConnectionManager: NSObject, ObservableObject {
             self.centralManager?.stopScan()
             self.isReconnectScan = false
             self.shouldReconnectAutomatically = false
-            self.reportError("ESP32를 찾지 못했어요")
-            self.state = .failed(message: "ESP32를 찾지 못했어요")
+            if !isReconnect && !self.discoveredDevices.isEmpty {
+                self.state = .idle
+            } else {
+                let message = isReconnect ? (self.writeErrorMessage ?? "선택한 기기를 다시 찾지 못했어요") : "주변 BLE 기기를 찾지 못했어요. 기기의 전원과 광고 상태를 확인하고 다시 검색해 주세요."
+                self.reportError(message)
+                self.state = .failed(message: message)
+            }
         }
     }
 
@@ -283,6 +345,7 @@ final class OSODeviceConnectionManager: NSObject, ObservableObject {
         centralManager?.stopScan()
         advanceConnectionGeneration()
         isReconnectScan = false
+        isTerminalSetupFailure = false
         resetTransportState()
         targetPeripheral = peripheral
         isConnectionRequestInFlight = true
@@ -322,10 +385,12 @@ final class OSODeviceConnectionManager: NSObject, ObservableObject {
         }
     }
 
-    private func handleConnectionFailure(_ message: String, peripheral: CBPeripheral) {
+    private func handleConnectionFailure(_ message: String, peripheral: CBPeripheral, retry: Bool = true) {
         guard targetPeripheral?.identifier == peripheral.identifier else { return }
 
         reportError(message)
+        isTerminalSetupFailure = !retry
+        if !retry { shouldReconnectAutomatically = false }
         setupTimeoutTask?.cancel()
         setupTimeoutTask = nil
         resetCharacteristics()
@@ -336,8 +401,9 @@ final class OSODeviceConnectionManager: NSObject, ObservableObject {
             isAwaitingFailureDisconnect = true
             centralManager?.cancelPeripheralConnection(peripheral)
         } else {
-            isAwaitingFailureDisconnect = false
+            isAwaitingFailureDisconnect = true
             state = .failed(message: message)
+            centralManager?.cancelPeripheralConnection(peripheral)
         }
     }
 
@@ -378,8 +444,9 @@ final class OSODeviceConnectionManager: NSObject, ObservableObject {
 
         guard !hasTriedReconnectScan else {
             shouldReconnectAutomatically = false
-            reportError("ESP32에 다시 연결하지 못했어요")
-            state = .failed(message: "ESP32에 다시 연결하지 못했어요")
+            let message = writeErrorMessage ?? "ESP32에 다시 연결하지 못했어요"
+            reportError(message)
+            state = .failed(message: message)
             targetPeripheral = nil
             return
         }
@@ -391,7 +458,7 @@ final class OSODeviceConnectionManager: NSObject, ObservableObject {
 
     private func markReady(peripheral: CBPeripheral) {
         guard targetPeripheral?.identifier == peripheral.identifier,
-              isInSetupPhase(.handshaking) else {
+              (isInSetupPhase(.handshaking) || (isLegacyNFCConnection && isInSetupPhase(.subscribing))) else {
             return
         }
 
@@ -431,6 +498,8 @@ final class OSODeviceConnectionManager: NSObject, ObservableObject {
     }
 
     private func resetCharacteristics() {
+        isLegacyNFCConnection = false
+        snackEventGate.reset()
         commandCharacteristic = nil
         deviceMessageCharacteristic = nil
         pingWriteGeneration = nil
@@ -528,7 +597,8 @@ final class OSODeviceConnectionManager: NSObject, ObservableObject {
     }
 
     private func displayName(for peripheral: CBPeripheral) -> String {
-        peripheral.name ?? selectedPeripheralName ?? "ESP32"
+        discoveredDevices.first { $0.id == peripheral.identifier }?.name
+            ?? peripheral.name ?? (peripheral.identifier == selectedPeripheralIdentifier ? selectedPeripheralName : nil) ?? "ESP32"
     }
 
     private var currentDeviceName: String {
@@ -562,8 +632,24 @@ extension OSODeviceConnectionManager: CBCentralManagerDelegate {
             return
         }
 
-        let wasReconnectScan = isReconnectScan
-        connect(to: peripheral, isReconnect: wasReconnectScan)
+        if isReconnectScan {
+            // Never fall back to a different nearby device after losing the selected one.
+            guard peripheral.identifier == selectedPeripheralIdentifier else { return }
+            connect(to: peripheral, isReconnect: true)
+        } else {
+            discoveredPeripherals[peripheral.identifier] = peripheral
+            let names = [advertisementData[CBAdvertisementDataLocalNameKey] as? String, peripheral.name]
+            let name = names.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .first { !$0.isEmpty } ?? "이름 없는 BLE 기기"
+            let device = DiscoveredDevice(id: peripheral.identifier, name: name, rssi: RSSI.intValue)
+            discoveredDevices.removeAll { $0.id == device.id }
+            discoveredDevices.append(device)
+            discoveredDevices.sort {
+                let a = $0.rssi == 127 ? Int.min : $0.rssi
+                let b = $1.rssi == 127 ? Int.min : $1.rssi
+                return a == b ? $0.id.uuidString < $1.id.uuidString : a > b
+            }
+        }
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
@@ -582,7 +668,7 @@ extension OSODeviceConnectionManager: CBCentralManagerDelegate {
             peripheral: peripheral,
             expectedPhase: .discoveringServices
         )
-        peripheral.discoverServices([OSOBluetoothGATT.serviceUUID])
+        peripheral.discoverServices([OSOBluetoothGATT.serviceUUID, OSOBluetoothGATT.legacySnackServiceUUID])
     }
 
     func centralManager(
@@ -651,11 +737,19 @@ extension OSODeviceConnectionManager: CBCentralManagerDelegate {
 
         guard acceptsUnexpectedDisconnect || isAwaitingFailureDisconnect else { return }
 
-        reportError(
-            error.map { "ESP32 연결 끊김: \($0.localizedDescription)" }
-                ?? "ESP32 연결이 예기치 않게 끊어졌어요"
-        )
+        // A cleanup disconnect must not overwrite the original setup failure.
+        if !isAwaitingFailureDisconnect {
+            reportError(
+                error.map { "ESP32 연결 끊김: \($0.localizedDescription)" }
+                    ?? "ESP32 연결이 예기치 않게 끊어졌어요"
+            )
+        }
         peripheral.delegate = nil
+        if isTerminalSetupFailure {
+            isAwaitingFailureDisconnect = false
+            resetTransportState()
+            return // Keep the precise failed state for the picker.
+        }
         scheduleReconnect(to: peripheral)
     }
 }
@@ -677,12 +771,11 @@ extension OSODeviceConnectionManager: CBPeripheralDelegate {
             return
         }
 
-        guard let service = peripheral.services?.first(where: {
-            $0.uuid == OSOBluetoothGATT.serviceUUID
-        }) else {
-            handleConnectionFailure("필요한 ESP32 서비스를 찾지 못했어요", peripheral: peripheral)
+        guard let service = OSOBluetoothGATT.preferredService(in: peripheral.services ?? []) else {
+            handleConnectionFailure("선택한 기기는 양파카 통신 서비스를 지원하지 않아요. ESP32 펌웨어를 확인해 주세요.", peripheral: peripheral, retry: false)
             return
         }
+        isLegacyNFCConnection = service.uuid == OSOBluetoothGATT.legacySnackServiceUUID
 
         state = .discoveringCharacteristics(deviceName: displayName(for: peripheral))
         startSetupTimeout(
@@ -691,7 +784,7 @@ extension OSODeviceConnectionManager: CBPeripheralDelegate {
             expectedPhase: .discoveringCharacteristics
         )
         peripheral.discoverCharacteristics(
-            [
+            isLegacyNFCConnection ? [OSOBluetoothGATT.legacySnackCharacteristicUUID] : [
                 OSOBluetoothGATT.commandCharacteristicUUID,
                 OSOBluetoothGATT.deviceMessageCharacteristicUUID
             ],
@@ -706,7 +799,7 @@ extension OSODeviceConnectionManager: CBPeripheralDelegate {
     ) {
         guard isCurrentTarget(peripheral),
               isInSetupPhase(.discoveringCharacteristics),
-              service.uuid == OSOBluetoothGATT.serviceUUID else {
+              service.uuid == (isLegacyNFCConnection ? OSOBluetoothGATT.legacySnackServiceUUID : OSOBluetoothGATT.serviceUUID) else {
             return
         }
         setupTimeoutTask?.cancel()
@@ -719,17 +812,31 @@ extension OSODeviceConnectionManager: CBPeripheralDelegate {
             return
         }
 
+        if isLegacyNFCConnection {
+            guard let message = service.characteristics?.first(where: {
+                $0.uuid == OSOBluetoothGATT.legacySnackCharacteristicUUID && $0.properties.contains(.notify)
+            }) else {
+                handleConnectionFailure("예전 NFC 알림 채널을 찾지 못했어요", peripheral: peripheral, retry: false)
+                return
+            }
+            deviceMessageCharacteristic = message
+            state = .subscribing(deviceName: displayName(for: peripheral))
+            startSetupTimeout(message: "NFC 알림 구독 시간이 초과됐어요", peripheral: peripheral, expectedPhase: .subscribing)
+            peripheral.setNotifyValue(true, for: message)
+            return
+        }
+
         guard let command = service.characteristics?.first(where: {
             $0.uuid == OSOBluetoothGATT.commandCharacteristicUUID
         }), command.properties.contains(.write) else {
-            handleConnectionFailure("WRITE Command 채널을 찾지 못했어요", peripheral: peripheral)
+            handleConnectionFailure("이 펌웨어에는 양파카 감정 명령 채널이 없어요", peripheral: peripheral, retry: false)
             return
         }
 
         guard let deviceMessage = service.characteristics?.first(where: {
             $0.uuid == OSOBluetoothGATT.deviceMessageCharacteristicUUID
         }), deviceMessage.properties.contains(.notify) else {
-            handleConnectionFailure("NOTIFY Device Message 채널을 찾지 못했어요", peripheral: peripheral)
+            handleConnectionFailure("이 펌웨어에는 양파카 알림 채널이 없어요", peripheral: peripheral, retry: false)
             return
         }
 
@@ -752,7 +859,7 @@ extension OSODeviceConnectionManager: CBPeripheralDelegate {
         guard isCurrentTarget(peripheral),
               isInSetupPhase(.subscribing),
               characteristic === deviceMessageCharacteristic,
-              characteristic.uuid == OSOBluetoothGATT.deviceMessageCharacteristicUUID else {
+              characteristic.uuid == messageUUID else {
             return
         }
         setupTimeoutTask?.cancel()
@@ -765,6 +872,10 @@ extension OSODeviceConnectionManager: CBPeripheralDelegate {
             return
         }
 
+        if isLegacyNFCConnection && characteristic.isNotifying {
+            markReady(peripheral: peripheral)
+            return
+        }
         guard characteristic.isNotifying, let commandCharacteristic else {
             handleConnectionFailure("ESP32 Notify를 활성화하지 못했어요", peripheral: peripheral)
             return
@@ -816,7 +927,7 @@ extension OSODeviceConnectionManager: CBPeripheralDelegate {
     ) {
         guard isCurrentTarget(peripheral),
               characteristic === deviceMessageCharacteristic,
-              characteristic.uuid == OSOBluetoothGATT.deviceMessageCharacteristicUUID else {
+              characteristic.uuid == messageUUID else {
             return
         }
 
@@ -842,6 +953,9 @@ extension OSODeviceConnectionManager: CBPeripheralDelegate {
             markReady(peripheral: peripheral)
         } else if state.isReady {
             lastReceivedMessage = value
+            if let signal = snackEventGate.accept(value, at: ProcessInfo.processInfo.systemUptime) {
+                carrotEvents.send(signal)
+            }
         }
     }
 }

@@ -1,0 +1,28 @@
+{
+  "date": "2026-10-25",
+  "image_generation_mode": "built-in image_gen",
+  "background": {
+    "source": "OhmSweetOhm/Assets.xcassets/FarmLandscape.imageset/farm-landscape-empty-storage.png",
+    "saved_path": "OhmSweetOhm/Assets.xcassets/FarmLandscape.imageset/farm-landscape-no-fences.png",
+    "prompt": "Use case: precise-object-edit. Edit this exact portrait farm game background. Remove ALL wooden fence/barricade posts and rails: the large fence on the RIGHT and the short fences next to the house on the LEFT. Replace those fence areas only with seamless grassy ground and matching hill background. Keep the house, orange sky, clouds, rolling hills, trees, rocks, plants, colors, camera, overall layout and empty foreground precisely unchanged. Do not add any hay, furniture, animals, text, or new objects. Preserve full portrait aspect ratio and composition."
+  },
+  "feeding_trough": {
+    "saved_path": "Documentation/Assets/feeding-trough-reference.png",
+    "prompt": "Use case: stylized-concept. Asset type: image-to-3D reference for a cozy iOS clay farm game. One single empty low feeding trough for a cute sheep/alpaca, isolated transparent background. A wide shallow rectangular OPEN trough with four short stout feet, warm honey wooden rim, rounded smooth handmade toy-like edges, cream ceramic inner bowl inset in wooden frame. Subtle wood grain. Low front rim easy for a small sheep to eat from. No fence rails, no canopy, no bars, no hay, no food, no animal, no ground, no surrounding props, no text. Clear simple watertight construction, front three-quarter product view slightly above showing the EMPTY bowl interior and all four feet, softly lit high-quality stylized 3D clay render, entire object visible, square frame. Width about 2 times height, bowl depth half width. The empty interior must be spacious enough to put separate golden hay bales inside in a game."
+  },
+  "meshy": {
+    "status": "awaiting_model_and_cost_confirmation",
+    "proposed_models": {
+      "meshy-7.1": 30,
+      "meshy-t2.5": 15
+    },
+    "target_formats": [
+      "usdz",
+      "glb"
+    ],
+    "target_polycount": 2000,
+    "texture_resolution": "2k",
+    "should_texture": true,
+    "credits_consumed": 0
+  }
+}

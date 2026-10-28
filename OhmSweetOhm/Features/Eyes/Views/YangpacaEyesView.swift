@@ -1,12 +1,44 @@
 import SwiftUI
 
-struct YangpacaEyesView: View {
+struct YangpacaEyesView: View, Animatable {
     private enum Layout {
         static let landscapeDesignSize = CGSize(width: 874, height: 402)
-        static let finalStageSize = CGSize(width: 1679, height: 704)
+        static let finalStageSize = OSOEyeGeometry.stageSize
     }
 
     let emotion: OSOEmotion
+    var sourcePose: OSOEyePose? = nil
+    var attentionWeight: CGFloat = 0
+    var acknowledgementProgress: CGFloat = 0
+    var gazeLockWeight: CGFloat = 0
+    var listeningGazeWeight: CGFloat = 0
+    var listeningGazeTime: TimeInterval = 0
+    var tracksPerson = false
+    var listeningIntent: OSOListeningIntent? = nil
+    var listeningEmotion: OSOEmotion? = nil
+    var listeningSourcePose: OSOEyePose? = nil
+    var listeningTransitionProgress: CGFloat = 1
+    var listeningWeight: CGFloat = 0
+    var winkProgress: CGFloat = 0
+
+    typealias EyeAnimation = AnimatablePair<AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<CGFloat, CGFloat>>, CGFloat>
+    typealias ExistingAnimation = AnimatablePair<EyeAnimation, AnimatablePair<CGFloat, CGFloat>>
+    var animatableData: AnimatablePair<ExistingAnimation, CGFloat> {
+        get { AnimatablePair(ExistingAnimation(EyeAnimation(AnimatablePair(AnimatablePair(transitionProgress, attentionWeight),
+                             AnimatablePair(acknowledgementProgress, gazeLockWeight)), listeningWeight),
+                             AnimatablePair(listeningTransitionProgress, winkProgress)), listeningGazeWeight) }
+        set {
+            let data = newValue.first.first
+            transitionProgress = data.first.first.first
+            attentionWeight = data.first.first.second
+            acknowledgementProgress = data.first.second.first
+            gazeLockWeight = data.first.second.second
+            listeningWeight = data.second
+            listeningTransitionProgress = newValue.first.second.first
+            winkProgress = newValue.first.second.second
+            listeningGazeWeight = newValue.second
+        }
+    }
     var transitionProgress: CGFloat = 1
     var blinkProgress: CGFloat = 0
     var blinkPresentationPhase: OSOBlinkPresentationPhase = .transition
@@ -23,51 +55,55 @@ struct YangpacaEyesView: View {
                 proxy.size.width / Layout.landscapeDesignSize.width,
                 proxy.size.height / Layout.landscapeDesignSize.height
             )
-            let progress = emotion == .idle
-                ? CGFloat.zero
-                : min(max(transitionProgress, 0), 1)
-            let configuration = interpolatedConfiguration(progress: progress)
+            let progress = min(max(transitionProgress, 0), 1)
+            let pose = (sourcePose ?? OSOEyePose(emotion: .idle)).interpolated(
+                to: OSOEyePose(emotion: emotion), progress: progress
+            )
+            let configuration = pose.renderConfiguration(attention: attentionWeight, acknowledgement: acknowledgementProgress,
+                                                         listeningIntent: listeningIntent, listeningWeight: listeningWeight,
+                                                         listeningEmotion: listeningEmotion, listeningSourcePose: listeningSourcePose,
+                                                         listeningTransitionProgress: listeningTransitionProgress)
+            let gazeAttention = tracksPerson ? gazeLockWeight : max(attentionWeight, gazeLockWeight)
+            let attendedGaze = OSOListeningGaze.offset(
+                from: gazeOffset, attention: gazeAttention, listening: listeningGazeWeight,
+                at: listeningGazeTime, tracksPerson: tracksPerson
+            )
+            let listeningAperture = listeningEmotion == .surprised || listeningIntent == .surprise
+                ? max(0, 1 - 2 * listeningWeight) : 1
+            let effectiveBlink = max(blinkProgress, 0.17 * attentionWeight * listeningAperture)
 
             ZStack {
-                OSOFinalEyesStage(
-                    configuration: configuration,
-                    transitionProgress: progress,
-                    blinkProgresses: [blinkProgress, blinkProgress],
-                    blinkPresentationPhase: blinkPresentationPhase,
-                    gazeOffset: gazeOffset,
-                    renderScale: stageScale
-                )
-                .frame(
-                    width: Layout.finalStageSize.width,
-                    height: Layout.finalStageSize.height
-                )
-                .scaleEffect(stageScale)
-
-                if configuration.showsHeartHighlights, progress > 0 {
-                    OSOPositiveHeartHighlightsView(progress: progress)
-                        .frame(
-                            width: Layout.landscapeDesignSize.width,
-                            height: Layout.landscapeDesignSize.height
-                        )
-                        .scaleEffect(canvasScale)
-                }
-
-                OSOEmotionOverlayView(
-                    placements: emotion.eyeConfiguration.overlays,
-                    progress: progress
-                )
-                    .frame(
-                        width: Layout.landscapeDesignSize.width,
-                        height: Layout.landscapeDesignSize.height
+                Group {
+                    OSOFinalEyesStage(
+                        configuration: configuration,
+                        transitionProgress: progress,
+                        blinkProgresses: [max(effectiveBlink, winkProgress), effectiveBlink],
+                        blinkPresentationPhase: blinkPresentationPhase,
+                        gazeOffset: attendedGaze,
+                        renderScale: stageScale
                     )
-                    .scaleEffect(canvasScale)
+                    .frame(
+                        width: Layout.finalStageSize.width,
+                        height: Layout.finalStageSize.height
+                    )
+                    .scaleEffect(stageScale)
 
-                OSOStageBlinkCoverView(progress: blinkProgress, phase: blinkPresentationPhase)
+
+                }
+                .opacity(1 - pose.closed)
+
+                OSOClosedExpressionStage(upProgress: pose.closedUp)
+                    .frame(width: Layout.finalStageSize.width, height: Layout.finalStageSize.height)
+                    .scaleEffect(stageScale)
+                    .opacity(pose.closed)
+
+                OSOStageBlinkCoverView(progress: effectiveBlink, phase: blinkPresentationPhase, winkProgress: winkProgress)
                     .frame(width: Layout.finalStageSize.width, height: Layout.finalStageSize.height)
                     .scaleEffect(stageScale)
 
             }
-            .offset(x: tensionOffsetX * canvasScale)
+            .offset(x: tensionOffsetX * canvasScale + OSOEyeGeometry.centeringOffset.width * stageScale,
+                    y: OSOEyeGeometry.centeringOffset.height * stageScale)
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
         .aspectRatio(
@@ -79,112 +115,51 @@ struct YangpacaEyesView: View {
         .accessibilityValue(emotion.accessibilityName)
     }
 
-    private func interpolatedConfiguration(progress: CGFloat) -> OSOEyeConfiguration {
-        let idle = OSOEmotion.idle.eyeConfiguration
-        let target = emotion.eyeConfiguration
 
-        if progress <= 0 { return idle }
-        if progress >= 1 { return target }
-
-        let idlePupilFrames = idle.pupilEllipseFrames
-            ?? Array(repeating: idle.pupil.ellipseFrame, count: 2)
-        let targetPupilFrames = target.pupilEllipseFrames
-            ?? Array(repeating: target.pupil.ellipseFrame, count: 2)
-
-        return OSOEyeConfiguration(
-            irisAssemblyScale: interpolate(
-                idle.irisAssemblyScale,
-                target.irisAssemblyScale,
-                progress
-            ),
-            pupil: OSOPupilVisualOverride(
-                ellipseFrame: interpolate(
-                    idle.pupil.ellipseFrame,
-                    target.pupil.ellipseFrame,
-                    progress
-                ),
-                figmaBlurRadius: interpolate(
-                    idle.pupil.figmaBlurRadius,
-                    target.pupil.figmaBlurRadius,
-                    progress
-                ),
-                layerScale: interpolate(
-                    idle.pupil.layerScale,
-                    target.pupil.layerScale,
-                    progress
-                )
-            ),
-            showsLargeHighlight: target.showsLargeHighlight,
-            showsSmallHighlights: target.showsSmallHighlights,
-            showsSparkles: target.showsSparkles,
-            showsHeartHighlights: target.showsHeartHighlights,
-            irisAssemblyOffsets: zip(
-                idle.irisAssemblyOffsets,
-                target.irisAssemblyOffsets
-            ).map { interpolate($0, $1, progress) },
-            pupilOffsets: zip(
-                idle.pupilOffsets,
-                target.pupilOffsets
-            ).map { interpolate($0, $1, progress) },
-            pupilEllipseFrames: zip(
-                idlePupilFrames,
-                targetPupilFrames
-            ).map { interpolate($0, $1, progress) },
-            overlays: target.overlays
-        )
-    }
-
-    private func interpolate(_ from: CGFloat, _ to: CGFloat, _ progress: CGFloat) -> CGFloat {
-        from + ((to - from) * progress)
-    }
-
-    private func interpolate(_ from: CGRect, _ to: CGRect, _ progress: CGFloat) -> CGRect {
-        CGRect(
-            x: interpolate(from.origin.x, to.origin.x, progress),
-            y: interpolate(from.origin.y, to.origin.y, progress),
-            width: interpolate(from.width, to.width, progress),
-            height: interpolate(from.height, to.height, progress)
-        )
-    }
-
-    private func interpolate(_ from: CGSize, _ to: CGSize, _ progress: CGFloat) -> CGSize {
-        CGSize(
-            width: interpolate(from.width, to.width, progress),
-            height: interpolate(from.height, to.height, progress)
-        )
-    }
 }
 
 struct OSOAnimatedEyesView: View {
     @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
     @ObservedObject var presentationController: OSOEmotionPresentationController
     var gazeOffset: CGSize = .zero
+    var tracksPerson = false
 
     var body: some View {
-        YangpacaEyesView(
-            emotion: presentationController.displayedEmotion,
-            transitionProgress: presentationController.transitionProgress,
-            blinkProgress: presentationController.blinkProgress,
-            blinkPresentationPhase: presentationController.blinkPresentationPhase,
-            tensionOffsetX: presentationController.tensionOffsetX,
-            gazeOffset: gazeOffset
-        )
-        .task {
-            presentationController.start(reducesMotion: accessibilityReduceMotion)
+        TimelineView(.animation(minimumInterval: 0.1,
+                                paused: accessibilityReduceMotion || presentationController.listeningGazeWeight == 0)) { context in
+            YangpacaEyesView(
+                emotion: presentationController.displayedEmotion,
+                sourcePose: presentationController.sourcePose,
+                attentionWeight: presentationController.attentionWeight,
+                acknowledgementProgress: presentationController.isAcknowledging ? presentationController.socialBlinkProgress : 0,
+                gazeLockWeight: presentationController.gazeLockWeight,
+                listeningGazeWeight: presentationController.isReacting ? 0 : presentationController.listeningGazeWeight,
+                listeningGazeTime: accessibilityReduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate,
+                tracksPerson: tracksPerson,
+                listeningIntent: presentationController.listeningIntent,
+                listeningEmotion: presentationController.listeningEmotion,
+                listeningSourcePose: presentationController.listeningSourcePose,
+                listeningTransitionProgress: presentationController.listeningTransitionProgress,
+                listeningWeight: presentationController.listeningReactionWeight,
+                winkProgress: presentationController.winkProgress,
+                transitionProgress: presentationController.transitionProgress,
+                blinkProgress: max(presentationController.blinkProgress, presentationController.socialBlinkProgress),
+                blinkPresentationPhase: presentationController.blinkPresentationPhase,
+                tensionOffsetX: presentationController.tensionOffsetX,
+                gazeOffset: gazeOffset
+            )
         }
+        .offset(y: presentationController.listeningNodOffset)
         .onChange(of: accessibilityReduceMotion) { _, reducesMotion in
             presentationController.setReducesMotion(reducesMotion)
-        }
-        .onDisappear {
-            presentationController.stop()
         }
     }
 }
 
 private struct OSOFinalEyesStage: View {
     fileprivate enum Layout {
-        static let stageSize = CGSize(width: 1679, height: 704)
-        static let finalScleraSize = CGSize(width: 578.203613, height: 564)
+        static let stageSize = OSOEyeGeometry.stageSize
+        static let finalScleraSize = OSOEyeGeometry.scleraSize
         static let finalIrisGroupSize = CGSize(width: 475.90381, height: 468.46753)
 
         // Group 28/27 are the placement anchors. The mirrored left sclera's raw
@@ -351,11 +326,9 @@ private struct OSOFinalEyeCompositionView: View {
 
         }
         .frame(width: Self.scleraSize.width, height: Self.scleraSize.height)
+        .compositingGroup()
         .mask {
-            OSOFinalScleraShape()
-                .fill(.white)
-                .frame(width: Self.scleraSize.width, height: Self.scleraSize.height)
-                .scaleEffect(x: scleraScaleX, y: 1, anchor: .center)
+            OSOEyeApertureMask(eye: eye, configuration: configuration)
         }
     }
 }
@@ -464,18 +437,6 @@ private struct OSOCanonicalIrisAssemblyView: View {
             width: 329.183,
             height: 329.183
         )
-        static let topShadow = CGRect(
-            x: 0,
-            y: 2.125,
-            width: 466.343,
-            height: 466.343
-        )
-        static let topShadowLeaf = CGRect(
-            x: -2.125,
-            y: 1.06250024,
-            width: 466.342529,
-            height: 466.342529
-        )
         static let goldenReflection = irisBase
         static let largeHighlight = CGRect(
             x: 258.156494140625,
@@ -510,10 +471,6 @@ private struct OSOCanonicalIrisAssemblyView: View {
             m00: 0, m01: 1, m02: 0,
             m10: -1, m11: 0, m12: 1
         )
-        static let topShadow = OSOFigmaGradientTransform(
-            m00: 0.015979, m01: 2.162444, m02: -1.018157,
-            m10: -2.162444, m11: 0.015979, m12: 1.290506
-        )
         static let goldenReflection = OSOFigmaGradientTransform(
             m00: -0.921240, m01: 1.942501, m02: -0.594151,
             m10: -1.942501, m11: -0.921240, m12: 2.155762
@@ -527,7 +484,6 @@ private struct OSOCanonicalIrisAssemblyView: View {
 
     var body: some View {
         let irisVector = GradientTransform.irisBase.vector
-        let topShadowVector = GradientTransform.topShadow.vector
         let goldenReflectionVector = GradientTransform.goldenReflection.vector
 
         ZStack(alignment: .topLeading) {
@@ -556,6 +512,7 @@ private struct OSOCanonicalIrisAssemblyView: View {
             // 1. Iris Texture
             OSOFlattenedIrisTextureView()
                 .canonicalFrame(Layout.irisTexture)
+                .opacity(1 - 0.85 * configuration.dizzyOpacity)
 
             // 2. Pupil
             OSOFinalPupilView(
@@ -563,6 +520,7 @@ private struct OSOCanonicalIrisAssemblyView: View {
             )
                 .canonicalFrame(Layout.pupil)
                 .scaleEffect(configuration.pupil.layerScale, anchor: .center)
+                .opacity(1 - configuration.dizzyOpacity)
                 .offset(pupilOffset)
                 .blur(
                     radius: OSOFigmaLayerBlur.radius(
@@ -570,28 +528,15 @@ private struct OSOCanonicalIrisAssemblyView: View {
                     )
                 )
 
-            // 3. Top Shadow — its final Figma transform is 180 degrees.
-            ZStack(alignment: .topLeading) {
-                Circle()
-                    .fill(
-                        LinearGradient(
-                            stops: [
-                                .init(color: .black.opacity(0), location: 0.320413),
-                                .init(color: ColorToken.topShadow.opacity(0.9), location: 0.770257)
-                            ],
-                            startPoint: topShadowVector.start,
-                            endPoint: topShadowVector.end
-                        )
-                    )
-                    .canonicalFrame(Layout.topShadowLeaf)
-            }
-                .frame(
-                    width: Layout.topShadow.width,
-                    height: Layout.topShadow.height,
-                    alignment: .topLeading
-                )
-                .position(x: Layout.topShadow.midX, y: Layout.topShadow.midY)
-                .rotationEffect(.degrees(180))
+            // Upper shading stays attached to the iris, with the same light
+            // direction in both eyes. The Figma matrix already encoded rotation.
+            Circle()
+                .fill(LinearGradient(stops: [
+                    .init(color: ColorToken.topShadow.opacity(0.72), location: 0),
+                    .init(color: ColorToken.topShadow.opacity(0.28), location: 0.30),
+                    .init(color: .clear, location: 0.65)
+                ], startPoint: .top, endPoint: .bottom))
+                .canonicalFrame(Layout.irisBase)
 
             // 4. Golden Reflection
             Circle()
@@ -610,58 +555,49 @@ private struct OSOCanonicalIrisAssemblyView: View {
                 )
                 .canonicalFrame(Layout.goldenReflection)
 
-            // 5. Large Highlight
-            if configuration.showsLargeHighlight || transitionProgress <= 0 {
-                Circle()
-                    .fill(
-                        Color(
-                            red: 1,
-                            green: 0.94523984,
-                            blue: 0.90074742
-                        )
-                    )
-                    .canonicalFrame(Layout.largeHighlight)
-                    .blur(
-                        radius: OSOFigmaLayerBlur.radius(
-                            figmaRadius: 8.686773300170898
-                        )
-                    )
-            } else if transitionProgress < 1 {
-                Circle()
-                    .fill(
-                        Color(
-                            red: 1,
-                            green: 0.94523984,
-                            blue: 0.90074742
-                        )
-                    )
-                    .canonicalFrame(Layout.largeHighlight)
-                    .blur(
-                        radius: OSOFigmaLayerBlur.radius(
-                            figmaRadius: 8.686773300170898
-                        )
-                    )
-                    .scaleEffect(
-                        1 - (0.15 * transitionProgress)
-                    )
-                    .opacity(1 - transitionProgress)
-            }
+            // 5. Large Highlight: continuous even when the morph is interrupted.
+            Circle()
+                .fill(Color(red: 1, green: 0.94523984, blue: 0.90074742))
+                .canonicalFrame(Layout.largeHighlight)
+                .blur(radius: OSOFigmaLayerBlur.radius(figmaRadius: 8.686773300170898))
+                .opacity((configuration.largeHighlightOpacity ?? (configuration.showsLargeHighlight ? 1 : 0))
+                         * (1 - configuration.dizzyOpacity))
+
+            OSOSparkleShape()
+                .fill(.white)
+                .canonicalFrame(Layout.largeHighlight.insetBy(dx: -12, dy: -12))
+                .opacity(configuration.starHighlightOpacity * (1 - configuration.dizzyOpacity))
 
             // 6. Small Highlights
             if configuration.showsSmallHighlights {
                 OSOFinalSmallHighlightsView()
                     .canonicalFrame(Layout.smallHighlights)
+                    .opacity(1 - configuration.dizzyOpacity)
             }
 
             // 7. Sparkles
             if configuration.showsSparkles || transitionProgress <= 0 {
                 OSOFinalSparklesView()
                     .canonicalFrame(Layout.sparkles)
+                    .opacity(configuration.sparkleOpacity)
             } else if transitionProgress < 1 {
                 OSOFinalSparklesView()
                     .canonicalFrame(Layout.sparkles)
-                    .opacity(1 - transitionProgress)
+                    .opacity((1 - transitionProgress) * configuration.sparkleOpacity)
             }
+
+            // Hearts share the iris' scale, gaze, perspective and aperture.
+            OSOHeartHighlightShape()
+                .fill(Color(red: 1, green: 0.96499, blue: 0.93436))
+                .canonicalFrame(CGRect(x: 72, y: 100, width: 152, height: 143))
+                .opacity(configuration.heartHighlightOpacity * (1 - configuration.dizzyOpacity))
+            OSOHeartHighlightShape()
+                .fill(Color(red: 1, green: 0.92222, blue: 0.85415))
+                .canonicalFrame(CGRect(x: 344, y: 380, width: 40, height: 36))
+                .opacity(configuration.heartHighlightOpacity * (1 - configuration.dizzyOpacity))
+
+            OSODizzySpiralView(visibility: configuration.dizzyOpacity)
+                .canonicalFrame(Layout.irisBase.insetBy(dx: 35, dy: 35))
 
         }
         .frame(width: Layout.assemblySize.width, height: Layout.assemblySize.height)
@@ -979,86 +915,6 @@ private struct OSOFinalPupilView: View {
     }
 }
 
-private struct OSOPositiveHeartHighlightsView: View {
-    private enum Layout {
-        static let largeFrames = [
-            CGRect(x: 143.612950499, y: 121.327072571, width: 79.315336845, height: 74.245695723),
-            CGRect(x: 524.800206718, y: 121.327072571, width: 79.315336845, height: 74.245695723)
-        ]
-        static let smallFrames = [
-            CGRect(x: 285.001159657, y: 266.338197029, width: 20.690957438, height: 18.561423931),
-            CGRect(x: 666.188415876, y: 266.338197029, width: 20.690957438, height: 18.561423931)
-        ]
-    }
-
-    let progress: CGFloat
-
-    var body: some View {
-        ZStack(alignment: .topLeading) {
-            ForEach(Layout.largeFrames.indices, id: \.self) { index in
-                if progress >= 1 {
-                    OSOHeartHighlightShape()
-                        .fill(Color(red: 1, green: 0.96499, blue: 0.93436))
-                        .canonicalFrame(Layout.largeFrames[index])
-                        .blur(radius: OSOFigmaLayerBlur.radius(figmaRadius: 2))
-                } else {
-                    OSOHeartHighlightShape()
-                        .fill(Color(red: 1, green: 0.96499, blue: 0.93436))
-                        .canonicalFrame(Layout.largeFrames[index])
-                        .blur(radius: OSOFigmaLayerBlur.radius(figmaRadius: 2))
-                        .scaleEffect(0.7 + (0.3 * progress))
-                        .opacity(progress)
-                }
-            }
-
-            ForEach(Layout.smallFrames.indices, id: \.self) { index in
-                if progress >= 1 {
-                    OSOHeartHighlightShape()
-                        .fill(Color(red: 1, green: 0.92222, blue: 0.85415))
-                        .canonicalFrame(Layout.smallFrames[index])
-                        .blur(radius: OSOFigmaLayerBlur.radius(figmaRadius: 2))
-                } else {
-                    OSOHeartHighlightShape()
-                        .fill(Color(red: 1, green: 0.92222, blue: 0.85415))
-                        .canonicalFrame(Layout.smallFrames[index])
-                        .blur(radius: OSOFigmaLayerBlur.radius(figmaRadius: 2))
-                        .scaleEffect(0.7 + (0.3 * progress))
-                        .opacity(progress)
-                }
-            }
-        }
-        .frame(width: 874, height: 402)
-    }
-}
-
-private struct OSOEmotionOverlayView: View {
-    let placements: [OSOFlattenedEmotionOverlay]
-    let progress: CGFloat
-
-    var body: some View {
-        ZStack(alignment: .topLeading) {
-            ForEach(placements.indices, id: \.self) { index in
-                let placement = placements[index]
-
-                OSOEmotionOverlayShape(commands: placement.commands)
-                    .fill(.black)
-                    .offset(
-                        y: OSOEyelidMotionSpec.spec(for: placement.role)
-                            .hiddenTranslationY * (1 - progress)
-                    )
-                    .mask {
-                        OSOEmotionScleraMask(eye: placement.eye)
-                    }
-                    // The overlay must exist before the animated progress update.
-                    // Otherwise SwiftUI's default insertion transition adds an
-                    // opacity fade on top of the physical translation.
-                    .transition(.identity)
-            }
-        }
-        .allowsHitTesting(false)
-    }
-}
-
 private struct OSOEmotionOverlayShape: Shape {
     let commands: [OSOFlattenedPathCommand]
 
@@ -1101,28 +957,48 @@ private enum OSOEmotionScleraLayout {
     }
 }
 
-private struct OSOEmotionScleraMask: View {
-
+/// A single aperture clips the sclera, iris and highlights together. Rounding
+/// the aperture also softens the pointed junction of the lids and outer eye.
+private struct OSOEyeApertureMask: View {
     let eye: OSOEyeSide
+    let configuration: OSOEyeConfiguration
 
     var body: some View {
-        let origin = OSOEmotionScleraLayout.origin(for: eye)
-        let scaleX: CGFloat = eye == .left ? -1 : 1
-
-        ZStack(alignment: .topLeading) {
-            OSOFinalScleraShape()
-                .fill(.white)
-                .frame(
-                    width: OSOEmotionScleraLayout.size.width,
-                    height: OSOEmotionScleraLayout.size.height
-                )
-                .scaleEffect(x: scaleX, y: 1, anchor: .center)
-                .position(
-                    x: origin.x + (OSOEmotionScleraLayout.size.width / 2),
-                    y: origin.y + (OSOEmotionScleraLayout.size.height / 2)
-                )
+        Canvas { context, size in
+            let bounds = CGRect(origin: .zero, size: size)
+            var sclera = OSOFinalScleraShape().path(in: bounds)
+            if eye == .left {
+                sclera = sclera.applying(CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: size.width, ty: 0))
+            }
+            // Filter the completed silhouette, not separate eye/eyelid edges.
+            context.addFilter(.alphaThreshold(min: 0.5, color: .white))
+            context.addFilter(.blur(radius: size.width * 0.017))
+            context.drawLayer { layer in
+                layer.fill(sclera, with: .color(.white))
+                layer.blendMode = .destinationOut
+                let sourceOrigin = OSOEmotionScleraLayout.origin(for: eye)
+                let scale = size.width / OSOEmotionScleraLayout.size.width
+                let overlays = OSOEmotion.happy.eyeConfiguration.overlays
+                    + OSOEmotion.disappointed.eyeConfiguration.overlays
+                    + OSOEmotion.angry.eyeConfiguration.overlays
+                for overlay in overlays where overlay.eye == eye {
+                    let progress: CGFloat
+                    switch overlay.role {
+                    case .positiveLower: progress = configuration.lowerLidProgress
+                    case .positiveUpper: progress = configuration.upperLidProgress
+                    case .disappointed: progress = configuration.disappointedLidProgress
+                    case .angry: progress = configuration.angryLidProgress
+                    }
+                    guard progress > 0 else { continue }
+                    let translation = OSOEyelidMotionSpec.spec(for: overlay.role).hiddenTranslationY * (1 - progress)
+                    let path = OSOEmotionOverlayShape(commands: overlay.commands).path(in: .zero)
+                        .applying(CGAffineTransform(a: scale, b: 0, c: 0, d: scale,
+                                                  tx: -sourceOrigin.x * scale,
+                                                  ty: (translation - sourceOrigin.y) * scale))
+                    layer.fill(path, with: .color(.white))
+                }
+            }
         }
-        .frame(width: 874, height: 402)
     }
 }
 
@@ -1130,20 +1006,21 @@ private struct OSOEmotionScleraMask: View {
 private struct OSOStageBlinkCoverView: View {
     let progress: CGFloat
     let phase: OSOBlinkPresentationPhase
+    var winkProgress: CGFloat = 0
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             ForEach(OSOFinalEyesStage.Layout.placements.indices, id: \.self) { index in
                 let placement = OSOFinalEyesStage.Layout.placements[index]
                 let size = OSOFinalEyesStage.Layout.finalScleraSize
-                OSOBlinkOverlay(eye: placement.eye, progress: progress, phase: phase)
+                OSOBlinkOverlay(eye: placement.eye, progress: index == 0 ? max(progress, winkProgress) : progress, phase: phase)
                     .frame(width: size.width, height: size.height)
-                    .mask {
-                        OSOFinalScleraShape()
-                            .scaleEffect(x: placement.scleraScaleX, y: 1, anchor: .center)
-                    }
+                    // A rectangular cover also hides the aperture's antialiased
+                    // outer edge. Re-masking to the sclera exposed a white rim.
+                    .clipped()
                     .position(x: placement.scleraOrigin.x + size.width / 2,
                               y: placement.scleraOrigin.y + size.height / 2)
+
             }
         }
         .allowsHitTesting(false)
@@ -1440,6 +1317,27 @@ private struct OSOEmotionEyelidView: View {
 }
 #endif
 
+private struct OSOClosedExpressionStage: View {
+    let upProgress: CGFloat
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(OSOFinalEyesStage.Layout.placements.indices, id: \.self) { index in
+                let placement = OSOFinalEyesStage.Layout.placements[index]
+                let size = OSOFinalEyesStage.Layout.finalScleraSize
+                OSOClosedExpressionLine(upProgress: upProgress)
+                    .stroke(.white, style: StrokeStyle(lineWidth: size.height * 0.080, lineCap: .round))
+                    .frame(width: size.width, height: size.height)
+                    .position(x: placement.scleraOrigin.x + size.width / 2,
+                              y: placement.scleraOrigin.y + size.height / 2)
+            }
+        }
+        .frame(width: OSOFinalEyesStage.Layout.stageSize.width,
+               height: OSOFinalEyesStage.Layout.stageSize.height)
+        .allowsHitTesting(false)
+    }
+}
+
 private struct OSOBlinkOverlay: View, Animatable {
     let eye: OSOEyeSide
     var progress: CGFloat
@@ -1460,9 +1358,9 @@ private struct OSOBlinkOverlay: View, Animatable {
                 // A closed eyelid stays visible against the black pet background.
                 OSOClosedEyeLine()
                     .stroke(.white.opacity(0.85), style: StrokeStyle(
-                        lineWidth: proxy.size.height * 0.014, lineCap: .round
+                        lineWidth: proxy.size.height * 0.055, lineCap: .round
                     ))
-                    .opacity(min(max((progress - 0.94) / 0.06, 0), 1))
+                    .opacity(min(max((progress - 0.985) / 0.015, 0), 1))
             }
         }
         .allowsHitTesting(false)
@@ -1499,6 +1397,11 @@ private extension OSOEmotion {
         case .questioned: "궁금함"
         case .disappointed: "실망"
         case .angry: "화남"
+        case .expectation: "기대"
+        case .dizzy: "어지러움"
+        case .closedDownFast: "빠르게 감은 눈"
+        case .closedDownSlow: "천천히 감은 눈"
+        case .closedUp: "웃으며 감은 눈"
         }
     }
 }

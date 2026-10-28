@@ -6,6 +6,12 @@ nonisolated struct OSOEmotionDecisionGate {
         let revision: UInt64
         let deadline: TimeInterval
     }
+    let lifetime: TimeInterval
+
+    init(lifetime: TimeInterval = OSOEmotionTiming.decisionLifetime) {
+        self.lifetime = lifetime
+    }
+
     private var revision: UInt64 = 0
     private var protectedUntil: TimeInterval = 0
     private var lastEmotion: OSOEmotion?
@@ -14,7 +20,7 @@ nonisolated struct OSOEmotionDecisionGate {
     mutating func begin(at time: TimeInterval) -> Ticket? {
         guard time >= protectedUntil else { return nil }
         revision &+= 1
-        return Ticket(revision: revision, deadline: time + 3)
+        return Ticket(revision: revision, deadline: time + lifetime)
     }
 
     func isCurrent(_ ticket: Ticket, at time: TimeInterval) -> Bool {
@@ -38,11 +44,20 @@ nonisolated struct OSOEmotionDecisionGate {
         return true
     }
 
-    mutating func protect(_ emotion: OSOEmotion, at time: TimeInterval) {
+    mutating func protect(_ emotion: OSOEmotion, at time: TimeInterval, duration: TimeInterval = 2) {
         revision &+= 1
-        protectedUntil = time + 2
+        protectedUntil = time + max(0, duration)
         lastEmotion = emotion
         lastApplied = time
+    }
+
+    /// A new utterance can acknowledge an already visible emotion without
+    /// replaying its sound, firmware command or full animation.
+    mutating func acceptAcknowledgement(_ emotion: OSOEmotion, ticket: Ticket, at time: TimeInterval) -> Bool {
+        guard isCurrent(ticket, at: time), emotion != .idle, time - lastApplied >= 1 else { return false }
+        lastEmotion = emotion
+        lastApplied = time
+        return true
     }
 
     mutating func invalidate() { revision &+= 1 }

@@ -5,11 +5,12 @@ enum OSOBinaryProtocolV1 {
 
     private static let setEmotionMessageType: UInt8 = 0x01
 
-    static func encodeSetEmotion(_ emotion: OSOEmotion) -> Data {
-        Data([
+    static func encodeSetEmotion(_ emotion: OSOEmotion) -> Data? {
+        guard let code = emotion.firmwareCode else { return nil }
+        return Data([
             version,
             setEmotionMessageType,
-            emotion.rawValue
+            code
         ])
     }
 }

@@ -259,10 +259,11 @@
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "ESP32에 연결해 양파카의 감정을 전달하기 위해 Bluetooth를 사용합니다.";
 				INFOPLIST_KEY_NSCameraUsageDescription = "부착 모드에서 손동작을 인식하고 시선을 움직이기 위해 카메라를 사용합니다.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "부착 모드에서 양파카에게 하는 말을 듣기 위해 마이크를 사용합니다.";
+				INFOPLIST_KEY_NSMotionUsageDescription = "휴대폰을 흔드는 움직임을 감지해 양파카가 어지러운 표정으로 반응하기 위해 동작 센서를 사용합니다.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "부착 모드에서 말을 이해하고 감정으로 반응하기 위해 음성 인식을 사용합니다.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
@@ -296,10 +297,11 @@
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "ESP32에 연결해 양파카의 감정을 전달하기 위해 Bluetooth를 사용합니다.";
 				INFOPLIST_KEY_NSCameraUsageDescription = "부착 모드에서 손동작을 인식하고 시선을 움직이기 위해 카메라를 사용합니다.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "부착 모드에서 양파카에게 하는 말을 듣기 위해 마이크를 사용합니다.";
+				INFOPLIST_KEY_NSMotionUsageDescription = "휴대폰을 흔드는 움직임을 감지해 양파카가 어지러운 표정으로 반응하기 위해 동작 센서를 사용합니다.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "부착 모드에서 말을 이해하고 감정으로 반응하기 위해 음성 인식을 사용합니다.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;

@@ -6,8 +6,15 @@ nonisolated struct OSOIdleBlinkScheduler {
     private var lastBlinkTime: TimeInterval?
     private var settledBlinkTime: TimeInterval?
     private var isWaitingForFixation = false
-    private let minimumBlinkInterval: TimeInterval = 1.5
+    private let minimumBlinkInterval: TimeInterval = 2
     private let maximumMovementDeferral: TimeInterval = 0.45
+    private var speechStartedAt: TimeInterval?
+
+    mutating func observeSpeech(_ active: Bool, at time: TimeInterval) {
+        speechStartedAt = active ? time : nil
+        // A gaze-settling blink should not compete with the listening onset.
+        if active { settledBlinkTime = nil }
+    }
 
     mutating func scheduleIfNeeded(at time: TimeInterval, interval: TimeInterval) {
         if nextBlinkTime == nil { nextBlinkTime = time + interval }
@@ -37,6 +44,7 @@ nonisolated struct OSOIdleBlinkScheduler {
     }
 
     func shouldBlink(at time: TimeInterval, phase: OSOGazeMotion.Phase) -> Bool {
+        if let speechStartedAt, time - speechStartedAt < 0.6 { return false }
         guard let nextBlinkTime else { return false }
         var due = min(nextBlinkTime, settledBlinkTime ?? .infinity)
         if let lastBlinkTime { due = max(due, lastBlinkTime + minimumBlinkInterval) }

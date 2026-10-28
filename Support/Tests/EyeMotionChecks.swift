@@ -8,11 +8,27 @@ struct EyeMotionChecks {
     }
 
     static func main() {
+        checkListeningGaze()
         checkFixationAndPursuit()
         checkLossAndReacquisition()
         checkFrameRateIndependence()
         checkBlinkCoordination()
         print("PASS: stable fixation, slow/fast pursuit, no overshoot, brief detection loss, delayed return, reacquisition, frame-rate independence, and bounded gaze-aware blinking")
+    }
+
+    static func checkListeningGaze() {
+        let source = CGSize(width: 100, height: -40)
+        require(OSOListeningGaze.offset(from: source, attention: 0, listening: 0, at: 1) == source,
+                "Normal gaze must be unchanged outside listening")
+        for step in 0...500 {
+            let gaze = OSOListeningGaze.offset(from: source, attention: 0, listening: 1, at: Double(step) / 10)
+            require(abs(gaze.width) <= 2.50001 && abs(gaze.height) <= 1.00001,
+                    "Listening fixes pupils near center with bounded micro motion")
+        }
+        require(OSOListeningGaze.offset(from: source, attention: 0, listening: 1, at: 0) == .zero,
+                "Reduce Motion uses a still central gaze")
+        require(OSOListeningGaze.offset(from: source, attention: 1, listening: 0, at: 1) == .zero,
+                "Existing emotional gaze locks remain effective")
     }
 
     static func checkFixationAndPursuit() {
@@ -97,7 +113,8 @@ struct EyeMotionChecks {
         scheduler.observe(.acquiring, at: 3.6, blinkAfterSettling: true, settlingDelay: 0.2)
         scheduler.observe(.fixating, at: 3.8, blinkAfterSettling: true, settlingDelay: 0.2)
         require(!scheduler.shouldBlink(at: 4.1, phase: .fixating), "Settling must respect the blink refractory period")
-        require(scheduler.shouldBlink(at: 5.01, phase: .fixating), "A selected settled gaze may blink before the idle deadline")
+        require(!scheduler.shouldBlink(at: 5.49, phase: .fixating), "Gaze settling must share the two-second cooldown")
+        require(scheduler.shouldBlink(at: 5.51, phase: .fixating), "A selected settled gaze may blink before the idle deadline")
 
         scheduler.didBlink(at: 6, nextInterval: 4)
         scheduler.observe(.acquiring, at: 8, blinkAfterSettling: false, settlingDelay: 0.2)
