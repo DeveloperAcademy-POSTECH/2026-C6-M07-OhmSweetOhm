@@ -32,6 +32,14 @@ constexpr uint8_t SERVO_MAX_ANGLE = 180;
 constexpr int SHOULDER_SERVO_MIN_US = 500;
 constexpr int SHOULDER_SERVO_MAX_US = 2400;
 
+// 목 피치 MG996R: 90도 정렬 기준으로 -5도 ~ +20도만 사용
+constexpr uint8_t HEAD_PITCH_PIN = 10;
+constexpr uint8_t HEAD_PITCH_CENTER_ANGLE = 90;
+constexpr int8_t HEAD_PITCH_MIN_OFFSET = -5;
+constexpr int8_t HEAD_PITCH_MAX_OFFSET = 20;
+constexpr int HEAD_PITCH_SERVO_MIN_US = 500;
+constexpr int HEAD_PITCH_SERVO_MAX_US = 2500;
+
 // 공통 서보 설정
 constexpr int SERVO_MIN_US = 500;
 constexpr int SERVO_MAX_US = 2400;

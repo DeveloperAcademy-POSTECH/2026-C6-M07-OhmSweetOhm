@@ -14,6 +14,9 @@ idf_component_register(
         "src/arm/ArmMotion.cpp"
         "src/arm/ArmPose.cpp"
 
+        "src/head_pitch/HeadPitchController.cpp"
+        "src/head_pitch/HeadPitchMotion.cpp"
+
         "src/hardware/ServoOutput.cpp"
 
     INCLUDE_DIRS "include"
