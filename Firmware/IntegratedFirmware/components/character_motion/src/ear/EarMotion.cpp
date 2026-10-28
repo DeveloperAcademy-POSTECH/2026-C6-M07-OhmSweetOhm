@@ -50,7 +50,8 @@ constexpr EarKeyFrame surprisedFrames[] = {
 
 constexpr EarKeyFrame questionedFrames[] = {
     {{EarPose::Tilted, EarPose::Perked}, timing::questioned[0].moveMs, timing::questioned[0].holdMs, EarEasing::EaseInOut},
-    {{EarPose::Neutral, EarPose::Neutral}, timing::questioned[1].moveMs, timing::questioned[1].holdMs, EarEasing::EaseInOut},
+    {{EarPose::Perked, EarPose::Tilted}, timing::questioned[1].moveMs, timing::questioned[1].holdMs, EarEasing::EaseInOut},
+    {{EarPose::Neutral, EarPose::Neutral}, timing::questioned[2].moveMs, timing::questioned[2].holdMs, EarEasing::EaseInOut},
 };
 
 constexpr EarKeyFrame disappointedFrames[] = {

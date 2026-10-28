@@ -41,7 +41,8 @@ const HeadPitchKeyFrame surprisedFrames[] = {
 
 const HeadPitchKeyFrame questionedFrames[] = {
     {PositiveSmall, timing::questioned[0].moveMs, timing::questioned[0].holdMs, MotionEasing::EaseInOut},
-    {Neutral, timing::questioned[1].moveMs, timing::questioned[1].holdMs, MotionEasing::EaseInOut},
+    {PositiveSmall, timing::questioned[1].moveMs, timing::questioned[1].holdMs, MotionEasing::EaseInOut},
+    {Neutral, timing::questioned[2].moveMs, timing::questioned[2].holdMs, MotionEasing::EaseInOut},
 };
 
 const HeadPitchKeyFrame disappointedFrames[] = {

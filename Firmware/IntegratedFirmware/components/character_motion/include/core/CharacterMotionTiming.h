@@ -21,7 +21,7 @@ constexpr Beat happy[] = {
     {450, 150}, {350, 150}, {350, 150}, {600, 0}
 };
 constexpr Beat surprised[] = {{250, 1370}, {400, 0}};
-constexpr Beat questioned[] = {{350, 1000}, {400, 0}};
+constexpr Beat questioned[] = {{350, 500}, {350, 500}, {400, 0}};
 constexpr Beat disappointed[] = {{1800, 1000}, {500, 0}};
 constexpr Beat angry[] = {
     {300, 100}, {60, 0}, {60, 0}, {60, 0}, {60, 440}, {400, 0}
@@ -39,7 +39,7 @@ constexpr Beat happy[] = {
     {450, 150}, {350, 150}, {350, 150}, {600, 0}
 };
 constexpr Beat surprised[] = {{250, 1370}, {400, 0}};
-constexpr Beat questioned[] = {{350, 1000}, {400, 0}};
+constexpr Beat questioned[] = {{600, 1100}, {400, 0}};
 constexpr Beat disappointed[] = {{1800, 1000}, {500, 0}};
 constexpr Beat angry[] = {{300, 780}, {400, 0}};
 

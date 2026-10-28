@@ -60,7 +60,7 @@ const ArmKeyFrame surprisedFrames[] = {
 
 // 왼팔만 살짝 들고 궁금한 자세로 유지한다.
 const ArmKeyFrame questionedFrames[] = {
-    {{125, 0, 0, 0}, timing::questioned[0].moveMs, timing::questioned[0].holdMs, MotionEasing::EaseInOut},
+    {ArmPoses::Opened, timing::questioned[0].moveMs, timing::questioned[0].holdMs, MotionEasing::EaseInOut},
     {ArmPoses::Neutral, timing::questioned[1].moveMs, timing::questioned[1].holdMs, MotionEasing::EaseInOut},
 };
 
