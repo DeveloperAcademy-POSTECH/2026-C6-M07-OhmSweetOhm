@@ -47,23 +47,23 @@ bool BLEController::begin() {
         return true;
     }
 
-    emotionQueue = xQueueCreate(1, sizeof(uint8_t));
-    if (emotionQueue == nullptr) {
-        ESP_LOGE(tag, "Failed to create emotion queue");
+    commandQueue = xQueueCreate(1, sizeof(CharacterCommand));
+    if (commandQueue == nullptr) {
+        ESP_LOGE(tag, "Failed to create character command queue");
         return false;
     }
 
     if (!initializeNvs()) {
-        vQueueDelete(emotionQueue);
-        emotionQueue = nullptr;
+        vQueueDelete(commandQueue);
+        commandQueue = nullptr;
         return false;
     }
 
     const esp_err_t initResult = nimble_port_init();
     if (initResult != ESP_OK) {
         ESP_LOGE(tag, "Failed to initialize NimBLE: %s", esp_err_to_name(initResult));
-        vQueueDelete(emotionQueue);
-        emotionQueue = nullptr;
+        vQueueDelete(commandQueue);
+        commandQueue = nullptr;
         return false;
     }
 
@@ -75,8 +75,8 @@ bool BLEController::begin() {
     if (!registerGattService()) {
         activeController = nullptr;
         nimble_port_deinit();
-        vQueueDelete(emotionQueue);
-        emotionQueue = nullptr;
+        vQueueDelete(commandQueue);
+        commandQueue = nullptr;
         return false;
     }
 
@@ -85,22 +85,47 @@ bool BLEController::begin() {
         ESP_LOGE(tag, "Failed to set BLE device name: %d", nameResult);
         activeController = nullptr;
         nimble_port_deinit();
-        vQueueDelete(emotionQueue);
-        emotionQueue = nullptr;
+        vQueueDelete(commandQueue);
+        commandQueue = nullptr;
         return false;
     }
 
+    ble_npl_event_init(
+        &phoneAttachmentEvent,
+        handlePhoneAttachmentEvent,
+        this
+    );
     initialized = true;
     nimble_port_freertos_init(hostTask);
     return true;
 }
 
-bool BLEController::pollEmotion(uint8_t& emotion) {
-    if (emotionQueue == nullptr) {
+bool BLEController::pollCommand(CharacterCommand& command) {
+    if (commandQueue == nullptr) {
         return false;
     }
 
-    return xQueueReceive(emotionQueue, &emotion, 0) == pdTRUE;
+    return xQueueReceive(commandQueue, &command, 0) == pdTRUE;
+}
+
+void BLEController::updatePhoneAttachmentState(bool attached) {
+    phoneAttached.store(attached);
+    phoneAttachmentStateKnown.store(true);
+
+    if (!initialized) {
+        return;
+    }
+
+    ble_npl_eventq* eventQueue = nimble_port_get_dflt_eventq();
+    if (eventQueue == nullptr) {
+        ESP_LOGE(tag, "Failed to schedule phone attachment notification");
+        return;
+    }
+
+    // NimBLE coalesces duplicate submissions of the same event. The callback
+    // reads the latest atomic sensor state, so rapid changes cannot queue stale
+    // snapshots or race the host callbacks.
+    ble_npl_eventq_put(eventQueue, &phoneAttachmentEvent);
 }
 
 bool BLEController::initializeNvs() {
@@ -222,6 +247,9 @@ void BLEController::handleHostReset(int reason) {
         activeController->connectionHandle = invalidConnectionHandle;
         activeController->connected = false;
         activeController->notificationSubscribed = false;
+        activeController->handshakeReady = false;
+        activeController->phoneAttachmentSyncEnabled = false;
+        activeController->lastNotifiedPhoneAttachmentState = -1;
     }
 
     ESP_LOGE(tag, "NimBLE host reset: %d", reason);
@@ -261,6 +289,19 @@ void BLEController::handleHostSync() {
     }
 
     activeController->startAdvertising();
+}
+
+void BLEController::handlePhoneAttachmentEvent(ble_npl_event* event) {
+    if (event == nullptr) {
+        return;
+    }
+
+    auto* controller = static_cast<BLEController*>(
+        ble_npl_event_get_arg(event)
+    );
+    if (controller != nullptr) {
+        controller->processPhoneAttachmentState();
+    }
 }
 
 void BLEController::hostTask(void*) {
@@ -331,6 +372,9 @@ int BLEController::handleGapEvent(ble_gap_event* event, void* argument) {
                 controller->connectionHandle = event->connect.conn_handle;
                 controller->connected = true;
                 controller->notificationSubscribed = false;
+                controller->handshakeReady = false;
+                controller->phoneAttachmentSyncEnabled = false;
+                controller->lastNotifiedPhoneAttachmentState = -1;
                 ESP_LOGI(
                     tag,
                     "GAP connected: conn_handle=%u; waiting for NOTIFY subscription",
@@ -350,6 +394,9 @@ int BLEController::handleGapEvent(ble_gap_event* event, void* argument) {
             controller->connectionHandle = invalidConnectionHandle;
             controller->connected = false;
             controller->notificationSubscribed = false;
+            controller->handshakeReady = false;
+            controller->phoneAttachmentSyncEnabled = false;
+            controller->lastNotifiedPhoneAttachmentState = -1;
             ESP_LOGI(tag, "iPhone disconnected; reason=%d", event->disconnect.reason);
             controller->startAdvertising();
             return 0;
@@ -367,6 +414,11 @@ int BLEController::handleGapEvent(ble_gap_event* event, void* argument) {
             if (event->subscribe.attr_handle == controller->deviceMessageValueHandle) {
                 controller->notificationSubscribed =
                     controller->connected && event->subscribe.cur_notify != 0;
+                if (!controller->notificationSubscribed) {
+                    controller->handshakeReady = false;
+                    controller->phoneAttachmentSyncEnabled = false;
+                    controller->lastNotifiedPhoneAttachmentState = -1;
+                }
                 ESP_LOGI(
                     tag,
                     "Notifications %s",
@@ -464,23 +516,47 @@ void BLEController::handleCommand(const uint8_t* data, size_t size) {
         return;
     }
 
-    uint8_t emotion = 0;
-    if (!BinaryProtocolV1::decodeSetEmotion(data, size, emotion)) {
-        ESP_LOGW(tag, "Invalid command packet (%u bytes)", static_cast<unsigned>(size));
+    if (BinaryProtocolV1::decodePhoneAttachmentStateRequest(data, size)) {
+        if (!handshakeReady) {
+            ESP_LOGW(tag, "Phone attachment state request ignored before READY");
+            return;
+        }
+
+        ESP_LOGI(tag, "Phone attachment state requested");
+        phoneAttachmentSyncEnabled = true;
+        lastNotifiedPhoneAttachmentState = -1;
+        notifyPhoneAttachmentState(true);
         return;
     }
 
-    enqueueEmotion(emotion);
-    ESP_LOGI(tag, "Emotion command queued: %u", static_cast<unsigned>(emotion));
+    uint8_t emotion = 0;
+    if (BinaryProtocolV1::decodeSetEmotion(data, size, emotion)) {
+        enqueueCommand({CharacterCommandType::Emotion, emotion});
+        ESP_LOGI(tag, "Emotion command queued: %u", static_cast<unsigned>(emotion));
+        return;
+    }
+
+    uint8_t action = 0;
+    if (BinaryProtocolV1::decodeSetAction(data, size, action)) {
+        enqueueCommand({CharacterCommandType::Action, action});
+        ESP_LOGI(tag, "Character action queued: %u", static_cast<unsigned>(action));
+        return;
+    }
+
+    ESP_LOGW(tag, "Invalid command packet (%u bytes)", static_cast<unsigned>(size));
 }
 
-void BLEController::enqueueEmotion(uint8_t emotion) {
-    if (emotionQueue != nullptr) {
-        xQueueOverwrite(emotionQueue, &emotion);
+void BLEController::enqueueCommand(CharacterCommand command) {
+    if (commandQueue != nullptr) {
+        xQueueOverwrite(commandQueue, &command);
     }
 }
 
 void BLEController::sendReadyIfSubscribed() {
+    handshakeReady = false;
+    phoneAttachmentSyncEnabled = false;
+    lastNotifiedPhoneAttachmentState = -1;
+
     if (
         !connected ||
         !notificationSubscribed ||
@@ -510,5 +586,65 @@ void BLEController::sendReadyIfSubscribed() {
         return;
     }
 
+    handshakeReady = true;
     ESP_LOGI(tag, "READY notified");
+}
+
+void BLEController::processPhoneAttachmentState() {
+    if (!phoneAttachmentSyncEnabled) {
+        return;
+    }
+
+    notifyPhoneAttachmentState(false);
+}
+
+bool BLEController::notifyPhoneAttachmentState(bool force) {
+    if (
+        !connected ||
+        !notificationSubscribed ||
+        !handshakeReady ||
+        !phoneAttachmentSyncEnabled ||
+        connectionHandle == invalidConnectionHandle ||
+        deviceMessageValueHandle == 0
+    ) {
+        return false;
+    }
+
+    if (!phoneAttachmentStateKnown.load()) {
+        ESP_LOGW(tag, "Phone attachment state is not available");
+        return false;
+    }
+
+    const bool attached = phoneAttached.load();
+    const int8_t encodedState = attached
+        ? BinaryProtocolV1::phoneAttached
+        : BinaryProtocolV1::phoneDetached;
+    if (!force && lastNotifiedPhoneAttachmentState == encodedState) {
+        return true;
+    }
+
+    const auto payload = BinaryProtocolV1::encodePhoneAttachmentState(attached);
+    os_mbuf* packet = ble_hs_mbuf_from_flat(payload.data(), payload.size());
+    if (packet == nullptr) {
+        ESP_LOGE(tag, "Failed to allocate phone attachment notification");
+        return false;
+    }
+
+    const int result = ble_gatts_notify_custom(
+        connectionHandle,
+        deviceMessageValueHandle,
+        packet
+    );
+    if (result != 0) {
+        ESP_LOGE(tag, "Failed to notify phone attachment state: %d", result);
+        return false;
+    }
+
+    lastNotifiedPhoneAttachmentState = encodedState;
+    ESP_LOGI(
+        tag,
+        "Phone attachment state notified: %s",
+        attached ? "ATTACHED" : "DETACHED"
+    );
+    return true;
 }

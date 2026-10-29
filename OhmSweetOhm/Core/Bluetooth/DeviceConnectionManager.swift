@@ -58,8 +58,10 @@ final class DeviceConnectionManager: NSObject, ObservableObject {
 
     @Published private(set) var state: ConnectionState = .idle
     @Published private(set) var lastRequestedEmotion: Emotion?
+    @Published private(set) var lastRequestedExpression: CharacterExpressionRequest?
     @Published private(set) var lastReceivedMessage: Data?
     @Published private(set) var writeErrorMessage: String?
+    @Published private(set) var isPhoneAttached: Bool?
 
     struct DiscoveredDevice: Identifiable {
         let id: UUID
@@ -149,7 +151,19 @@ final class DeviceConnectionManager: NSObject, ObservableObject {
     private var connectionGeneration: UInt = 0
     private var isConnectionRequestInFlight = false
     private var isAwaitingFailureDisconnect = false
-    private var pingWriteGeneration: UInt?
+
+    private enum CommandWritePurpose {
+        case ping
+        case phoneAttachmentStateRequest
+        case expression
+    }
+
+    private struct PendingCommandWrite {
+        let generation: UInt
+        let purpose: CommandWritePurpose
+    }
+
+    private var pendingCommandWrites: [PendingCommandWrite] = []
 
     override init() {
         if let identifier = UserDefaults.standard.string(
@@ -226,6 +240,7 @@ final class DeviceConnectionManager: NSObject, ObservableObject {
         let disconnectGeneration = advanceConnectionGeneration()
         resetCharacteristics()
         lastRequestedEmotion = nil
+        lastRequestedExpression = nil
         lastReceivedMessage = nil
         writeErrorMessage = nil
 
@@ -255,9 +270,20 @@ final class DeviceConnectionManager: NSObject, ObservableObject {
 
     @discardableResult
     func sendEmotion(_ emotion: Emotion) -> Bool {
+        send(.emotion(emotion))
+    }
+
+    @discardableResult
+    func sendAction(_ action: CharacterAction) -> Bool {
+        send(.action(action))
+    }
+
+    /// READY transport를 통해 감정과 행동을 서로 다른 v1 메시지 타입으로 전송합니다.
+    @discardableResult
+    func send(_ request: CharacterExpressionRequest) -> Bool {
         if state.isReady && isLegacyNFCConnection {
             // The old NFC-only firmware has no command characteristic.
-            lastRequestedEmotion = emotion
+            recordRequestedExpression(request)
             return true
         }
         guard state.isReady,
@@ -268,18 +294,40 @@ final class DeviceConnectionManager: NSObject, ObservableObject {
         }
 
         writeErrorMessage = nil
-        guard let payload = BinaryProtocolV1.encodeSetEmotion(emotion) else {
-            // Eye-only expressions must never send unknown v1 emotion bytes.
-            lastRequestedEmotion = emotion
-            return true
+        let payload: Data
+        switch request {
+        case let .emotion(emotion):
+            guard let emotionPayload = BinaryProtocolV1.encodeSetEmotion(emotion) else {
+                // Eye-only expressions must never send unknown v1 emotion bytes.
+                recordRequestedExpression(request)
+                return true
+            }
+            payload = emotionPayload
+        case let .action(action):
+            payload = BinaryProtocolV1.encodeSetAction(action)
         }
+        pendingCommandWrites.append(
+            PendingCommandWrite(
+                generation: connectionGeneration,
+                purpose: .expression
+            )
+        )
         targetPeripheral.writeValue(
             payload,
             for: commandCharacteristic,
             type: .withResponse
         )
-        lastRequestedEmotion = emotion
+        recordRequestedExpression(request)
         return true
+    }
+
+    private func recordRequestedExpression(_ request: CharacterExpressionRequest) {
+        lastRequestedExpression = request
+        if case let .emotion(emotion) = request {
+            lastRequestedEmotion = emotion
+        } else {
+            lastRequestedEmotion = nil
+        }
     }
 
     private func startConnectionIfPossible(using central: CBCentralManager) {
@@ -497,6 +545,30 @@ final class DeviceConnectionManager: NSObject, ObservableObject {
             forKey: BluetoothGATT.StorageKey.peripheralName
         )
         state = .ready(deviceName: currentDeviceName)
+        if !isLegacyNFCConnection {
+            requestCurrentPhoneAttachmentState(from: peripheral)
+        }
+    }
+
+    private func requestCurrentPhoneAttachmentState(from peripheral: CBPeripheral) {
+        guard state.isReady,
+              isCurrentTarget(peripheral),
+              let commandCharacteristic else {
+            return
+        }
+
+        isPhoneAttached = nil
+        pendingCommandWrites.append(
+            PendingCommandWrite(
+                generation: connectionGeneration,
+                purpose: .phoneAttachmentStateRequest
+            )
+        )
+        peripheral.writeValue(
+            BinaryProtocolV1.requestPhoneAttachmentState,
+            for: commandCharacteristic,
+            type: .withResponse
+        )
     }
 
     private func cancelTasks() {
@@ -518,7 +590,8 @@ final class DeviceConnectionManager: NSObject, ObservableObject {
         snackEventGate.reset()
         commandCharacteristic = nil
         deviceMessageCharacteristic = nil
-        pingWriteGeneration = nil
+        pendingCommandWrites.removeAll(keepingCapacity: true)
+        isPhoneAttached = nil
     }
 
     @discardableResult
@@ -938,7 +1011,12 @@ extension DeviceConnectionManager: CBPeripheralDelegate {
             peripheral: peripheral,
             expectedPhase: .handshaking
         )
-        pingWriteGeneration = connectionGeneration
+        pendingCommandWrites.append(
+            PendingCommandWrite(
+                generation: connectionGeneration,
+                purpose: .ping
+            )
+        )
         peripheral.writeValue(
             BluetoothGATT.ping,
             for: commandCharacteristic,
@@ -957,18 +1035,25 @@ extension DeviceConnectionManager: CBPeripheralDelegate {
             return
         }
 
-        if pingWriteGeneration == connectionGeneration {
-            pingWriteGeneration = nil
-            guard let error else { return }
+        guard !pendingCommandWrites.isEmpty else { return }
+        let pendingWrite = pendingCommandWrites.removeFirst()
+        guard pendingWrite.generation == connectionGeneration,
+              let error else {
+            return
+        }
+
+        switch pendingWrite.purpose {
+        case .ping:
             handleConnectionFailure(
                 "ESP32 PING 전송 실패: \(error.localizedDescription)",
                 peripheral: peripheral
             )
-            return
+        case .phoneAttachmentStateRequest:
+            isPhoneAttached = nil
+            reportError("아이폰 부착 상태 요청 실패: \(error.localizedDescription)")
+        case .expression:
+            reportError("감정·행동 전송 실패: \(error.localizedDescription)")
         }
-
-        guard state.isReady, let error else { return }
-        reportError("Emotion 전송 실패: \(error.localizedDescription)")
     }
 
     func peripheral(
@@ -1004,6 +1089,13 @@ extension DeviceConnectionManager: CBPeripheralDelegate {
             markReady(peripheral: peripheral)
         } else if state.isReady {
             lastReceivedMessage = value
+            if let message = BinaryProtocolV1.decodeDeviceMessage(value) {
+                switch message {
+                case let .phoneAttachment(isAttached):
+                    isPhoneAttached = isAttached
+                }
+                return
+            }
             if let signal = snackEventGate.accept(value, at: ProcessInfo.processInfo.systemUptime) {
                 carrotEvents.send(signal)
             }

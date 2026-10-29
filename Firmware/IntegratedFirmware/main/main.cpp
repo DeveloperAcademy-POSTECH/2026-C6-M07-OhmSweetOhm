@@ -1,7 +1,9 @@
 #include "CharacterController.h"
+#include "PhoneAttachmentSensor.h"
 #include "arm/ArmController.h"
 #include "ble/BLEController.h"
 #include "config/AppConfig.h"
+#include "core/CharacterAction.h"
 #include "core/Emotion.h"
 #include "core/SystemTime.h"
 #include "ear/EarController.h"
@@ -23,6 +25,7 @@ ArmController arms;
 HeadPitchController headPitch;
 CharacterController character(ears, arms, headPitch);
 BLEController bleController;
+PhoneAttachmentSensor phoneAttachmentSensor;
 
 ServoOutput leftShoulder;
 ServoOutput leftArm;
@@ -47,17 +50,47 @@ extern "C" void app_main() {
     arms.begin(leftShoulder, leftArm, rightShoulder, rightArm);
     headPitch.begin();
 
+    const bool phoneAttachmentSensorReady = phoneAttachmentSensor.begin();
+    if (!phoneAttachmentSensorReady) {
+        ESP_LOGE(TAG, "Phone attachment sensor initialization failed; continuing without it");
+    }
+
+    PhoneAttachmentSensor::State lastPhoneAttachmentState =
+        phoneAttachmentSensor.getState();
+    if (phoneAttachmentSensorReady) {
+        bleController.updatePhoneAttachmentState(
+            lastPhoneAttachmentState == PhoneAttachmentSensor::State::ATTACHED
+        );
+    }
+
     if (!bleController.begin()) {
         ESP_LOGE(TAG, "BLE initialization failed");
     }
 
     while (true) {
-        uint8_t rawEmotion = 0;
+        phoneAttachmentSensor.update();
+        const PhoneAttachmentSensor::State phoneAttachmentState =
+            phoneAttachmentSensor.getState();
         if (
-            bleController.pollEmotion(rawEmotion) &&
-            isValidEmotion(rawEmotion)
+            phoneAttachmentSensorReady &&
+            phoneAttachmentState != lastPhoneAttachmentState
         ) {
-            character.play(static_cast<Emotion>(rawEmotion));
+            lastPhoneAttachmentState = phoneAttachmentState;
+            bleController.updatePhoneAttachmentState(
+                phoneAttachmentState == PhoneAttachmentSensor::State::ATTACHED
+            );
+        }
+
+        CharacterCommand command{};
+        if (bleController.pollCommand(command)) {
+            if (command.type == CharacterCommandType::Emotion && isValidEmotion(command.value)) {
+                character.play(static_cast<Emotion>(command.value));
+            } else if (
+                command.type == CharacterCommandType::Action &&
+                isValidCharacterAction(command.value)
+            ) {
+                character.play(static_cast<CharacterAction>(command.value));
+            }
         }
 
         character.update(millis());

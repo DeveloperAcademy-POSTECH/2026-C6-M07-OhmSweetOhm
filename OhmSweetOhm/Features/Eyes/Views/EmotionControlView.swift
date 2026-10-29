@@ -21,6 +21,8 @@ struct EmotionControlView: View {
     @State private var showsTranscript = false
     @State private var showsSoundSettings = false
     @State private var showsDevicePicker = false
+    @State private var isLandscape = false
+    @State private var hidesScreenUI = false
     @State private var lifecycleScreenID = UUID()
 
     private func traceLifecycle(_ event: String) {
@@ -131,10 +133,27 @@ struct EmotionControlView: View {
                 controls
             }
             .safeAreaPadding(12)
+            .opacity(hidesScreenUI ? 0 : 1)
+            .allowsHitTesting(!hidesScreenUI)
+            .accessibilityHidden(hidesScreenUI)
         }
+        .contentShape(Rectangle())
+        .onGeometryChange(for: Bool.self) { geometry in
+            geometry.size.width > geometry.size.height
+        } action: { landscape in
+            isLandscape = landscape
+            if !landscape { hidesScreenUI = false }
+        }
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 1.5)
+                .onEnded { _ in
+                    guard isLandscape else { return }
+                    hidesScreenUI.toggle()
+                }
+        )
 #if DEBUG
         .overlay(alignment: .topTrailing) {
-            if showsCarrotNotice {
+            if showsCarrotNotice && !hidesScreenUI {
                 Label("당근 NFC를 읽었어요 · \(carrotReadCount)회", systemImage: "checkmark.circle.fill")
                     .font(.callout.bold())
                     .foregroundStyle(.white)
@@ -251,7 +270,7 @@ struct EmotionControlView: View {
                 await greeting.start(
                     onGreeting: { presentationController.presentImmediateEmotion(.greeting) },
                     onAngry: { presentationController.presentImmediateEmotion(.angry) },
-                    onOfferhand: { presentationController.presentImmediateEmotion(.offerhand) },
+                    onOfferhand: { presentationController.presentImmediately(.action(.offerHand)) },
                     onWink: {
                         guard scenePhase == .active else { return }
                         presentationController.start(reducesMotion: reducesMotion)
@@ -269,7 +288,7 @@ struct EmotionControlView: View {
                 guard !Task.isCancelled, scenePhase == .active else { return }
                 deviceMotionController.start { time in
                     greeting.receiveDeviceShake(at: time)
-                    presentationController.presentImmediateEmotion(.dizzy)
+                    presentationController.presentImmediately(.action(.dizzy))
                 }
             } else {
                 deviceMotionController.stop()
@@ -750,7 +769,6 @@ private extension Emotion {
     var title: String {
         switch self {
         case .idle: "Idle"
-        case .offerhand: "Offerhand"
         case .greeting: "Greeting"
         case .happy: "Happy"
         case .surprised: "Surprised"

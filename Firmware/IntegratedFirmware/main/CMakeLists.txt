@@ -4,6 +4,7 @@ idf_component_register(
     PRIV_REQUIRES
         ble_controller
         character_motion
+        phone_attachment
         freertos
         log
 )

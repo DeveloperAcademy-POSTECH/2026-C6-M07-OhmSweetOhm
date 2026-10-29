@@ -6,10 +6,10 @@ idf_component_register(
     INCLUDE_DIRS "include"
 
     REQUIRES
+        bt
         freertos
 
     PRIV_REQUIRES
-        bt
         log
         nvs_flash
 )

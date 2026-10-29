@@ -26,9 +26,9 @@ struct OhmSweetOhmApp: App {
         _deviceConnectionManager = StateObject(wrappedValue: deviceConnectionManager)
         _emotionPresentationController = StateObject(
             wrappedValue: EmotionPresentationController(
-                onEmotionRequested: { [weak deviceConnectionManager] emotion in
+                onExpressionRequested: { [weak deviceConnectionManager] request in
                     guard deviceConnectionManager?.state.isReady == true else { return }
-                    deviceConnectionManager?.sendEmotion(emotion)
+                    deviceConnectionManager?.send(request)
                 }
             )
         )

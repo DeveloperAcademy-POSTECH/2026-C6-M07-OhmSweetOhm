@@ -36,6 +36,7 @@ import Foundation
         checkExpressionHandoffRendering()
         try await checkLatestStoryOnly()
         checkRapidEmotionChanges()
+        checkListeningHardwareOutput()
         try await checkSilentPresentation()
         try await checkPendingPresentation()
         print("PASS: flow-based local nods, bounded corrected story memory, incomplete/uncertain deferral, latest-only AI reactions, independent hand policy, silent mild expressions, and listening interruption")
@@ -352,7 +353,7 @@ import Foundation
         eyes.setSpeechActive(false)
         eyes.presentListeningReaction(decision())
         assert(eyes.listeningReactionWeight > 0 && eyes.displayedEmotion == .idle)
-        assert(eyes.soundCueID == 0 && commands.isEmpty)
+        assert(eyes.soundCueID == 0 && commands == [.disappointed])
         eyes.invalidateListeningTranscript()
         assert(eyes.listeningReactionWeight == 0)
         eyes.setSpeechActive(true)
@@ -371,7 +372,7 @@ import Foundation
         assert(eyes.listeningReactionWeight > 0, "A nod must not delay a grounded expression")
         eyes.invalidateListeningTranscript()
         try await Task.sleep(for: .milliseconds(800))
-        assert(eyes.listeningReactionWeight == 0 && commands.isEmpty && eyes.soundCueID == 0)
+        assert(eyes.listeningReactionWeight == 0 && commands == [.disappointed, .disappointed] && eyes.soundCueID == 0)
         eyes.stop()
 
         eyes.start()
@@ -383,7 +384,31 @@ import Foundation
         try await Task.sleep(for: .milliseconds(2000))
         assert(eyes.listeningReactionWeight == 0 && eyes.attentionWeight == 1,
                "Empathy must return to user-facing listening before attention releases")
-        assert(eyes.soundCueID == 0 && commands.isEmpty)
+        assert(eyes.soundCueID == 0 && commands == [.disappointed, .disappointed, .happy])
+        eyes.stop()
+    }
+
+    @MainActor static func checkListeningHardwareOutput() {
+        var commands: [Emotion] = []
+        let eyes = EmotionPresentationController(onEmotionRequested: { commands.append($0) })
+        let happy = decision(.celebrate, petEmotion: "happy")
+        eyes.presentListeningReaction(happy)
+        assert(commands.isEmpty, "Inactive reactions must not reach hardware")
+        eyes.start(reducesMotion: true)
+        var expired = happy
+        expired.validUntil = ProcessInfo.processInfo.systemUptime - 1
+        eyes.presentListeningReaction(expired)
+        eyes.presentListeningReaction(decision(.deferReaction))
+        assert(commands.isEmpty, "Expired and deferred reactions must not reach hardware")
+        eyes.presentListeningReaction(happy)
+        assert(commands == [.happy], "An accepted speech expression must reach the BLE callback")
+        eyes.presentListeningReaction(happy)
+        assert(commands == [.happy], "Throttled repeat reactions must not send another command")
+        eyes.presentListeningReaction(decision(.concern, petEmotion: "disappointed"))
+        assert(commands == [.happy, .disappointed], "A changed speech emotion must reach hardware")
+        eyes.invalidateListeningTranscript()
+        assert(commands == [.happy, .disappointed], "Visual cancellation must not replay a motor command")
+        assert(eyes.soundCueID == 0, "Speech reactions must remain silent")
         eyes.stop()
     }
 }

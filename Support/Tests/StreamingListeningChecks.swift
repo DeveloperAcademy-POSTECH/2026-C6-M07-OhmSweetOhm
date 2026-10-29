@@ -378,7 +378,8 @@ import Foundation
         try await settle()
         assert(reactions.count == 1 && eyes.speechIsActive)
         assert(eyes.listeningReactionWeight > 0 && eyes.listeningReactionWeight <= 1)
-        assert(commands.isEmpty && eyes.soundCueID == 0)
+        assert(commands == [eyes.listeningEmotion!] && eyes.soundCueID == 0,
+               "A displayed streaming speech emotion reaches hardware without an emotional sound")
         brain.receiveVoiceActivity(false, utteranceID: 1)
         eyes.setSpeechActive(false)
         brain.receiveVoiceActivity(true, utteranceID: 1)
