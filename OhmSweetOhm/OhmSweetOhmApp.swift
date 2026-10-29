@@ -19,6 +19,7 @@ struct OhmSweetOhmApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var deviceConnectionManager: DeviceConnectionManager
     @StateObject private var emotionPresentationController: EmotionPresentationController
+    @State private var isShowingSplash = true
 
     init() {
         let deviceConnectionManager = DeviceConnectionManager()
@@ -35,7 +36,13 @@ struct OhmSweetOhmApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            Group {
+                if isShowingSplash {
+                    SplashView { isShowingSplash = false }
+                } else {
+                    ContentView()
+                }
+            }
                 .environmentObject(deviceConnectionManager)
                 .environmentObject(emotionPresentationController)
                 .task {
@@ -49,10 +56,17 @@ struct OhmSweetOhmApp: App {
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active { updateOrientation() }
                 }
+                .onChange(of: isShowingSplash) { _, _ in
+                    updateOrientation()
+                }
         }
     }
 
     private func updateOrientation() {
-        InterfaceOrientationCoordinator.shared.enableRotation()
+        if isShowingSplash {
+            InterfaceOrientationCoordinator.shared.lockPortrait()
+        } else {
+            InterfaceOrientationCoordinator.shared.enableRotation()
+        }
     }
 }

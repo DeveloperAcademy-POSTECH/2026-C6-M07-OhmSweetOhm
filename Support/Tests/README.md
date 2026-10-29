@@ -1,3 +1,19 @@
+## Apple Intelligence context experiment
+
+`SpeechCompletionChecks` replays sustained background energy after speech and verifies
+the normal 0.5-second quiet boundary, the 1.5-second stable-transcript escape from
+a stuck VAD, reset on new words, and protection for unfinished connectors. It also
+feeds cumulative previews of `카페가서 커피 마셨는데 커피 맛있었어` through the real
+coordinator and verifies that the complete finalized sentence reaches the injected
+reasoner once. These are deterministic checks, not a microphone or live-model evaluation.
+
+`AppleContextChecks` validates bounded input, grounded output, model/local isolation,
+exact-revision rejection, confirmed context and presentation request IDs without invoking a model.
+The production adapter now uses Apple's on-device Foundation Models when Apple AI mode is selected.
+The comparison sheet exposes availability and explicit local fallback. See
+[the experiment notes](../../Documentation/AppleIntelligenceExperiment.md) for real Mac model results
+and the remaining iPhone evaluation. The older local-only runtime description below is historical.
+
 ## Current runtime
 
 The app uses local speech rules, eye presentation, camera gestures and device motion.

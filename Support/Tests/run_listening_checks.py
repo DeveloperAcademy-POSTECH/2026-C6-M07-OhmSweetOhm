@@ -11,14 +11,14 @@ SOURCES = list((ROOT / "OhmSweetOhm/Core/Domain").glob("*.swift")) + [
     ROOT / "OhmSweetOhm/Core/Bluetooth/BinaryProtocolV1.swift",
     ROOT / "OhmSweetOhm/Core/Storage/AppPreferences.swift",
 ] + [MODELS / f"{name}.swift" for name in (
-    "EmotionDecisionGate", "EmotionConversation",
+    "IdleVoiceSchedule", "EmotionContext", "EmotionDecisionGate", "EmotionConversation",
     "EmotionIntelligenceController", "SpeechUtteranceBuffer", "EmotionAgreementRule",
     "EyeConfiguration", "EyePose", "EyeMotionSpec", "GazeMotion",
     "IdleBlinkScheduler", "EmotionPresentationController", "VoiceActivityDetector",
     "EmotionVoiceCue", "ListeningCueScheduler",
 )]
 CHECKS = (
-    "LocalEmotionChecks", "InteractionRoutingChecks", "FistGestureChecks",
+    "IdleVoiceChecks", "AppleContextChecks", "SpeechCompletionChecks", "LocalEmotionChecks", "InteractionRoutingChecks", "FistGestureChecks",
     "StreamingListeningChecks", "StoryListeningChecks", "EmotionIntelligenceChecks",
     "EmotionAgreementChecks", "ConversationEyeChecks", "EyeMotionChecks",
     "EyeTransitionChecks", "EyeExpressionChecks", "LivingInteractionChecks", "EmotionVoiceChecks",

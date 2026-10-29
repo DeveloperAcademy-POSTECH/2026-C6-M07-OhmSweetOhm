@@ -1,3 +1,31 @@
+## Idle Korean calls
+
+While the eye screen stays idle for 3 seconds, the app randomly plays one of:
+
+- `OhmSweetOhm/Resources/Audio/YampacaIdle_yangpa.wav` — 양파?
+- `OhmSweetOhm/Resources/Audio/YampacaIdle_paka.wav` — 파카?
+
+These use the same rounded, high-register creature coo synthesis as the emotion
+sounds, replacing the earlier human Yuna TTS renders. Each has two short notes
+with a rising question contour; the labels describe the intended calls, not clear
+human Korean pronunciation. Regenerate just these two files with
+`python3 Support/Audio/generate_idle_calls.py`.
+
+The files are 44.1 kHz mono 16-bit WAV, about 0.63 and 0.56 seconds long, with
+RMS 0.14 and a peak ceiling of 0.65. The iPhone uses `AVAudioPlayer` with volume 1.
+The existing emotion audio gain is not applied to these files.
+
+Open **소리 설정 → Idle 음성** to preview either file regardless of the automatic
+Idle waiting conditions. Playback errors and the current system volume/output route
+are shown there. The Debug eye screen also shows the countdown or why automatic
+playback is waiting, such as detected speech, another expression or an open sheet.
+
+The quiet interval starts again after playback finishes. Speech, an emotion
+reaction, listening feedback, a wink, an open sheet or backgrounding resets the
+timer; missed calls are never queued. Ordinary idle blinking and gaze do not reset it.
+Recognition is suspended during playback and for its 200-ms acoustic tail using
+the existing pet-vocalizing guard. Neither expression nor BLE output is changed.
+
 # Character vocal direction
 
 These are original **procedural synthetic voice studies**, not sampled Usagi
@@ -16,7 +44,7 @@ by `EmotionSoundPlayer`.
 
 | Expression | Acting direction | First-take duration |
 | --- | --- | --- |
-| Idle | Silent, including automatic return | — |
+| Idle emotion cue | Silent on automatic return; separate idle calls are described above | — |
 | Greeting | Two tiny rounded rising coos | 0.47 s |
 | Happy | Three playful, lightly rising coos | 0.67 s |
 | Expectation | Two soft anticipatory coos | 0.50 s |

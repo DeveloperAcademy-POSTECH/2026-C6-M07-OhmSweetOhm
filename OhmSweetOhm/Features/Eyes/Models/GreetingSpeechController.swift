@@ -15,7 +15,9 @@ final class GreetingSpeechController: ObservableObject {
     @Published private(set) var isListening = false
     @Published private(set) var recognizedText = ""
     @Published private(set) var isUserSpeaking = false
+    @Published private(set) var completionStatus = "발화 입력 대기"
     private var voiceActivity = VoiceActivityDetector()
+    private(set) var captureTiming = SpeechCaptureTiming(startedAt: nil, endedAt: nil)
     private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "ko-KR"))
     private let engine = AVAudioEngine()
     private var request: SFSpeechAudioBufferRecognitionRequest?
@@ -42,6 +44,7 @@ final class GreetingSpeechController: ObservableObject {
     private(set) var utteranceID: UInt64 = 0
     private var utteranceBuffer = SpeechUtteranceBuffer()
     private var latestTranscript = ""
+    private var lastTranscriptChangedAt: TimeInterval = 0
     private var interruptionObserver: NSObjectProtocol?
 
     init() {
@@ -166,7 +169,13 @@ final class GreetingSpeechController: ObservableObject {
                 let observedAt = ProcessInfo.processInfo.systemUptime
                 Task { @MainActor [weak self] in
                     guard let self, self.isActive, self.generation == token, !self.isPetVocalizing else { return }
-                    if let speaking = self.voiceActivity.receive(decibels: level, at: observedAt) {
+                    let change = self.voiceActivity.receive(decibels: level, at: observedAt)
+                    if self.voiceActivity.isSpeaking || self.captureTiming.startedAt != nil {
+                        self.captureTiming = SpeechCaptureTiming(
+                            startedAt: self.captureTiming.startedAt ?? self.voiceActivity.detectedSpeechStart,
+                            endedAt: self.voiceActivity.detectedSpeechEnd)
+                    }
+                    if let speaking = change {
                         LatencyAudit.record(speaking ? "voice_start" : "voice_end",
                             at: (speaking ? self.voiceActivity.detectedSpeechStart : self.voiceActivity.detectedSpeechEnd) ?? observedAt,
                             utterance: self.utteranceID)
@@ -212,6 +221,8 @@ final class GreetingSpeechController: ObservableObject {
                     if hasResult, !text.isEmpty, self.latestTranscript != text {
                         LatencyAudit.record("transcript", utterance: self.utteranceID)
                         self.latestTranscript = text
+                        self.lastTranscriptChangedAt = ProcessInfo.processInfo.systemUptime
+                        self.completionStatus = "발화 확정 대기 · 새 전사 이후 0.5초 대기"
                         self.lastSubmittedUtterance = nil
                         if let preview = self.utteranceBuffer.preview(text) {
                             self.onTranscriptChanged?(preview, self.utteranceID)
@@ -230,8 +241,11 @@ final class GreetingSpeechController: ObservableObject {
                         // language assets are ready. Retry using normal Speech.
                         self.prefersOnDeviceRecognition = false
                     }
-                    if finished || failed {
-                        self.deliverUtterance(force: finished)
+                    if finished && !failed {
+                        // Speech의 final도 앱의 0.5초 무발화 경계를 통과한 뒤 전달한다.
+                        self.scheduleUtterance(generation: token, restartAfterCommit: true)
+                    } else if failed {
+                        self.deliverUtterance()
                         self.scheduleRestart(isFailure: failed)
                     }
                 }
@@ -289,6 +303,7 @@ final class GreetingSpeechController: ObservableObject {
 
     private func tearDownRecognition() {
         voiceActivity = VoiceActivityDetector()
+        captureTiming = SpeechCaptureTiming(startedAt: nil, endedAt: nil)
         updateVoiceActivity(false)
         utteranceTask?.cancel()
         utteranceTask = nil
@@ -309,7 +324,7 @@ final class GreetingSpeechController: ObservableObject {
         onVoiceActivity?(speaking)
     }
 
-    private func scheduleUtterance(generation token: Int) {
+    private func scheduleUtterance(generation token: Int, restartAfterCommit: Bool = false) {
         utteranceTask?.cancel()
         commitUtteranceTask?.cancel()
         utteranceTask = Task { [weak self] in
@@ -323,32 +338,69 @@ final class GreetingSpeechController: ObservableObject {
         // Previewing early must not commit a prefix and turn its continuation
         // into a context-free fragment.
         commitUtteranceTask = Task { [weak self] in
-            do { try await Task.sleep(for: .milliseconds(800)) } catch { return }
-            guard let self, self.isActive, self.generation == token else { return }
-            if let committed = self.deliverUtterance(), SpeechPhrasePolicy.isWinkRequest(committed) {
-                // Some recognition results keep the same formatted text for a
-                // repeated short command. Start fresh after the command's quiet
-                // commit so another "윙크" is not discarded as an old transcript.
-                // Partial revisions before this boundary still share one ID;
-                // final/error callbacks already renew through scheduleRestart.
-                LatencyAudit.record("wink_recognition_renew", utterance: self.utteranceID)
-                self.beginRecognition()
+            while !Task.isCancelled {
+                guard let self, self.isActive, self.generation == token else { return }
+                let now = ProcessInfo.processInfo.systemUptime
+                let state = self.completionState(force: restartAfterCommit, at: now)
+                if state == .waitingForTranscript || state == .waitingForVoice {
+                    let waitingStatus = state == .waitingForTranscript
+                        ? "발화 확정 대기 · 새 전사 이후 0.5초 대기"
+                        : "발화 확정 대기 · 음성 감지 지속, 완성된 전사 1.5초 고정 시 확정"
+                    if self.completionStatus != waitingStatus { self.completionStatus = waitingStatus }
+                    let delay = state == .waitingForTranscript
+                        ? max(0.02, SpeechCompletionPolicy.quietInterval - (now - self.lastTranscriptChangedAt)) : 0.1
+                    do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+                    continue
+                }
+                let committed = self.deliverUtterance(force: restartAfterCommit)
+                if restartAfterCommit {
+                    self.scheduleRestart(isFailure: false)
+                } else if let committed, SpeechPhrasePolicy.isWinkRequest(committed) {
+                    // Renew recognition so repeated identical commands get a new ID.
+                    LatencyAudit.record("wink_recognition_renew", utterance: self.utteranceID)
+                    self.beginRecognition()
+                }
+                return
             }
         }
     }
 
     @discardableResult
     private func deliverUtterance(force: Bool = false) -> String? {
+        let state = completionState(force: force, at: ProcessInfo.processInfo.systemUptime)
+        guard state == .ready || state == .transcriptFallback else { return nil }
         guard let preview = utteranceBuffer.preview(latestTranscript),
-              force || SpeechPhrasePolicy.canCommit(preview) else { return nil }
+              force || SpeechPhrasePolicy.canCommit(preview)
+                || SpeechPhrasePolicy.canInterpretDuringSpeech(preview) else {
+            completionStatus = "발화 확정 보류 · 미완성 어미 또는 새 전사 없음"
+            return nil
+        }
+        if state == .transcriptFallback {
+            // 배경음일 수 있는 마지막 VAD 시각을 실제 말끝 지연으로 표시하지 않는다.
+            captureTiming = SpeechCaptureTiming(startedAt: captureTiming.startedAt, endedAt: nil)
+            voiceActivity = VoiceActivityDetector()
+            updateVoiceActivity(false)
+            completionStatus = "발화 확정 · 전사 1.5초 고정으로 음성 감지 대기 우회"
+            LatencyAudit.record("speech_commit_transcript_fallback", utterance: utteranceID)
+        } else {
+            completionStatus = "발화 확정 · 0.5초 무발화 경계 통과"
+        }
         if let text = utteranceBuffer.take(latestTranscript) {
             submitUtterance(text, isFinal: true)
+            captureTiming = SpeechCaptureTiming(startedAt: nil, endedAt: nil)
             lastSubmittedUtterance = nil
             lastSubmissionWasFinal = false
             utteranceID &+= 1
             return text
         }
         return nil
+    }
+
+    private func completionState(force: Bool, at time: TimeInterval) -> SpeechCompletionPolicy.State {
+        let preview = utteranceBuffer.preview(latestTranscript)
+        return SpeechCompletionPolicy.state(lastTranscriptAt: lastTranscriptChangedAt,
+            lastVoiceAt: voiceActivity.detectedSpeechEnd, isSpeaking: isUserSpeaking,
+            canCommit: preview.map { force || SpeechPhrasePolicy.canCommit($0) } ?? false, at: time)
     }
 
     private func submitUtterance(_ text: String, isFinal: Bool) {

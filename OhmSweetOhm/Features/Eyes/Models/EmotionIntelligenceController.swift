@@ -1,6 +1,6 @@
 // EmotionIntelligenceController.swift
 // 음성 인식 내용과 로컬 감정 규칙을 표정 요청으로 연결합니다.
-// 실제 앱은 로컬 규칙만 사용합니다. infer/inferListening 콜백은 외부 API 없이 판단 순서를 검증하는 테스트용으로 주입할 수 있습니다.
+// 로컬 모드와 Apple Intelligence 모드가 같은 최신성·표정 적용 검사를 사용합니다. 판단 함수는 테스트에서도 교체할 수 있습니다.
 // 이름·손동작 등 직접 반응이 우선하며, 취소·발화 수정·회차 번호 검사를 지켜야 과거 판단이 새 표정을 덮어쓰지 않습니다.
 // @Published는 화면이 관찰하는 상태이고, Task는 취소할 수 있는 비동기 작업입니다.
 
@@ -13,7 +13,7 @@ nonisolated struct EmotionDiagnosticTrace: Identifiable {
         case queued = "요청 처리 대기열"
         case preparing = "요청 준비 / 응답 해석"
         case throttle = "최소 호출 간격 대기"
-        case transport = "통신 대기 (네트워크 + 서버)"
+        case transport = "판단 응답 대기"
         case speech = "AI 응답 수신 · 발화 확정 대기"
         case expression = "표정 전환 간격 대기"
         case finished = "종료"
@@ -31,6 +31,7 @@ nonisolated struct EmotionDiagnosticTrace: Identifiable {
     var transportError: Int?
     var finishedAt: TimeInterval?
     var outcome: String?
+    var feedbackTiming: ListeningFeedbackTiming?
 
     init(id: UInt64, input: String, at time: TimeInterval, decisionLifetime: TimeInterval = EmotionTiming.decisionLifetime) {
         self.id = id
@@ -99,6 +100,9 @@ final class EmotionIntelligenceController: ObservableObject {
     }
     @Published private(set) var conversationState: ConversationState = .quiet
     @Published private(set) var interactionEvents: [String] = []
+    @Published private(set) var latestFeedbackTiming: ListeningFeedbackTiming?
+    @Published private(set) var latestOutputDescription = "아직 감정 출력이 없어요."
+    private var captureTimings: [UInt64: SpeechCaptureTiming] = [:]
     private var userIsSpeaking = false
     private var activitySpeechID: UInt64?
     private var presentationRequest: (id: UInt64, emotion: Emotion)?
@@ -122,6 +126,9 @@ final class EmotionIntelligenceController: ObservableObject {
     var diagnosticBudget: String { "판단 한도 \(Int(gate.lifetime))초 · 최소 호출 간격 \(usesListeningReactions ? minimumListeningInterval : EmotionTiming.minimumRequestInterval)초" }
     private var diagnosticSequence: UInt64 = 0
     private let hasInjectedInference: Bool
+    private let usesLocalFeelingRules: @MainActor () -> Bool
+    private let inferenceEnabled: @MainActor () -> Bool
+    private let requiresExactSpeechMatch: Bool
     private let usesHandContext: Bool
     private let allowsSpeechPreviews: Bool
     private let usesListeningReactions: Bool
@@ -136,6 +143,7 @@ final class EmotionIntelligenceController: ObservableObject {
         }
     }
     private struct Situation: Encodable {
+        let requestID: UInt64
         let utterance: String
         let latestSegment: String?
         let hand: String
@@ -153,6 +161,7 @@ final class EmotionIntelligenceController: ObservableObject {
         let speechFinal: Bool
         let createdAt: TimeInterval
         let recognizedAt: TimeInterval
+        let captureTiming: SpeechCaptureTiming?
         var inferenceStartedAt: TimeInterval? = nil
     }
     private struct Speech {
@@ -200,8 +209,14 @@ final class EmotionIntelligenceController: ObservableObject {
         usesHandContext: Bool = true,
         usesListeningReactions: Bool = false,
         minimumListeningInterval: TimeInterval = EmotionTiming.listeningRequestInterval,
-        inferListening: (@MainActor (String) async throws -> ListeningDecision)? = nil
+        inferListening: (@MainActor (String) async throws -> ListeningDecision)? = nil,
+        usesLocalFeelingRules: @escaping @MainActor () -> Bool = { true },
+        inferenceEnabled: @escaping @MainActor () -> Bool = { true },
+        requiresExactSpeechMatch: Bool = false
     ) {
+        self.usesLocalFeelingRules = usesLocalFeelingRules
+        self.inferenceEnabled = inferenceEnabled
+        self.requiresExactSpeechMatch = requiresExactSpeechMatch
         self.usesHandContext = usesHandContext
         self.allowsSpeechPreviews = allowsSpeechPreviews
         self.usesListeningReactions = usesListeningReactions || inferListening != nil
@@ -230,11 +245,22 @@ final class EmotionIntelligenceController: ObservableObject {
         self.onListeningReaction = onListeningReaction
         if usesListeningReactions { startIncrementalListening() }
         let unavailable = unavailableReason()
-        status = unavailable ?? "로컬 반응 대기"
+        if let unavailable {
+            status = unavailable
+        } else if hasInjectedInference && inferenceEnabled() {
+            status = "문맥 판단 대기"
+        } else {
+            status = "로컬 반응 대기"
+        }
     }
 
-    func receiveSpeech(_ text: String, at time: TimeInterval, isFinal: Bool = true, utteranceID: UInt64? = nil) {
+    func receiveSpeech(_ text: String, at time: TimeInterval, isFinal: Bool = true, utteranceID: UInt64? = nil,
+                       captureTiming: SpeechCaptureTiming? = nil) {
         guard onEmotion != nil, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        if let utteranceID, let captureTiming {
+            captureTimings[utteranceID] = captureTiming
+            for key in captureTimings.keys.sorted().dropLast(8) { captureTimings.removeValue(forKey: key) }
+        }
         if usesListeningReactions {
             speechSequence &+= 1
             receiveStorySpeech(text, at: time, isFinal: isFinal, id: utteranceID ?? speechSequence)
@@ -378,16 +404,19 @@ final class EmotionIntelligenceController: ObservableObject {
         // window as inference; queueing must not silently erase it after 3s.
         guard let latest = recentSpeech, time - latest.time <= gate.lifetime,
               immediateSpeechID != latest.id else { return }
+        // Apple AI는 0.5초 무발화로 확정된 문장을 판단한다. 250ms 미리보기는 표시용이다.
+        guard !requiresExactSpeechMatch || latest.isFinal else { return }
         let text: String
         if latest.isFinal {
-            guard SpeechPhrasePolicy.canCommit(latest.text),
+            guard SpeechPhrasePolicy.canCommit(latest.text) || SpeechPhrasePolicy.canInterpretDuringSpeech(latest.text),
                   listeningFlow.containsCurrentMeaning(latest.text) else { return }
             text = latest.text
         } else {
             guard let candidate = listeningFlow.stableCandidate(at: time) else { return }
             text = candidate
         }
-        if immediateFeeling?.id != latest.id || immediateFeeling?.text != text,
+        if usesLocalFeelingRules(),
+           immediateFeeling?.id != latest.id || immediateFeeling?.text != text,
            let feeling = ImmediateFeelingRule.feeling(in: text) {
             let emotion = feeling.emotion
             immediateFeeling = (latest.id, text, emotion)
@@ -407,11 +436,16 @@ final class EmotionIntelligenceController: ObservableObject {
             // occupy the eyes. Keep this grounded reaction eligible for handoff.
             decision.validUntil = time + EmotionTiming.decisionLifetime
             decision.timing = ListeningFeedbackTiming(requestID: 0, recognizedAt: latest.time,
-                startedAt: time, receivedAt: time)
+                startedAt: time, receivedAt: time,
+                speechStartedAt: captureTimings[latest.id]?.startedAt,
+                speechEndedAt: captureTimings[latest.id]?.endedAt,
+                confirmedAt: latest.isFinal ? latest.time : nil)
+            latestFeedbackTiming = decision.timing
+            latestOutputDescription = "로컬 · \(emotion.modelName)"
             onListeningReaction?(decision)
             listeningTimingStatus = "로컬 즉시 반응 · \(emotion.modelName)"
         }
-        guard hasInjectedInference else { return }
+        guard hasInjectedInference, inferenceEnabled() else { return }
         // Let one request finish instead of repeatedly canceling it during speech.
         // Only the most recent stable candidate waits behind it.
         if let runningRequest, gate.isCurrent(runningRequest.ticket, at: time) {
@@ -566,6 +600,9 @@ final class EmotionIntelligenceController: ObservableObject {
         conversationState = .quiet
         userIsSpeaking = false
         activitySpeechID = nil
+        captureTimings.removeAll()
+        latestFeedbackTiming = nil
+        latestOutputDescription = "아직 감정 출력이 없어요."
         presentationRequest = nil
         lifecycle &+= 1
         worker?.cancel()
@@ -616,7 +653,7 @@ final class EmotionIntelligenceController: ObservableObject {
     }
 
     private func submit(at time: TimeInterval, source: String, speechOverride: Speech? = nil, latestSegment: String? = nil) {
-        guard hasInjectedInference else { return }
+        guard hasInjectedInference, inferenceEnabled() else { return }
         if let reason = unavailableReason() {
             isAwaitingReaction = false
             status = reason
@@ -643,6 +680,7 @@ final class EmotionIntelligenceController: ObservableObject {
             storyContext = nil
         }
         let situation = Situation(
+            requestID: diagnosticSequence &+ 1,
             utterance: speech?.text ?? "",
             latestSegment: latestSegment,
             hand: handDescription(at: time),
@@ -673,7 +711,8 @@ final class EmotionIntelligenceController: ObservableObject {
         recordInteraction("발화 #\(speech?.id ?? activitySpeechID ?? 0) · 요청 #\(diagnosticSequence) 접수")
         pending = Request(diagnosticID: diagnosticSequence, prompt: prompt, ticket: ticket,
                           speechID: speech?.id, speechText: speech?.text,
-                          speechFinal: speech?.isFinal ?? true, createdAt: time, recognizedAt: speech?.time ?? time)
+                          speechFinal: speech?.isFinal ?? true, createdAt: time, recognizedAt: speech?.time ?? time,
+                          captureTiming: speech.flatMap { captureTimings[$0.id] })
         if worker == nil { startWorker() }
     }
 
@@ -701,7 +740,7 @@ final class EmotionIntelligenceController: ObservableObject {
                 self.recordInteraction("요청 #\(request.diagnosticID) · 추론 시작")
                 self.recordTrace(request, "추론 시작", phase: .preparing)
                 self.runningRequest = request
-                self.recordTrace(request, "테스트 추론 응답 대기", phase: .transport)
+                self.recordTrace(request, "판단 응답 대기", phase: .transport)
                 let infer = self.infer
                 let inference = Task { try await infer(request.prompt) }
                 self.inference = inference
@@ -721,7 +760,10 @@ final class EmotionIntelligenceController: ObservableObject {
                         decision.timing = ListeningFeedbackTiming(requestID: request.diagnosticID,
                             recognizedAt: request.recognizedAt,
                             startedAt: request.inferenceStartedAt ?? request.createdAt,
-                            receivedAt: ProcessInfo.processInfo.systemUptime)
+                            receivedAt: ProcessInfo.processInfo.systemUptime,
+                            speechStartedAt: request.captureTiming?.startedAt,
+                            speechEndedAt: request.captureTiming?.endedAt,
+                            confirmedAt: request.speechFinal ? request.recognizedAt : nil)
                         reaction = Reaction(listening: decision)
                     } else { reaction = rawReaction }
                     if let decision = reaction.listening {
@@ -734,6 +776,10 @@ final class EmotionIntelligenceController: ObservableObject {
                         return
                     }
                     let now = ProcessInfo.processInfo.systemUptime
+                    if let timing = reaction.listening?.timing,
+                       let index = self.diagnosticTraces.firstIndex(where: { $0.id == request.diagnosticID }) {
+                        self.diagnosticTraces[index].feedbackTiming = timing
+                    }
                     if let newer = self.queuedStoryCandidate, newer.id != request.speechID {
                         self.isAwaitingReaction = false
                         LatencyAudit.record("response_superseded", utterance: request.speechID, request: request.diagnosticID)
@@ -743,6 +789,12 @@ final class EmotionIntelligenceController: ObservableObject {
                         self.interpretedEmotion = emotion
                         if let timing = reaction.listening?.timing {
                             self.listeningTimingStatus = timing.summary(displayedAt: nil)
+                            self.latestFeedbackTiming = timing
+                            if let decision = reaction.listening {
+                                let output = decision.storyEmotion ?? decision.directEmotion
+                                self.latestOutputDescription = output.map { "#\(request.diagnosticID) · \($0.modelName)" }
+                                    ?? "#\(request.diagnosticID) · \(decision.nonExpressiveStatus)"
+                            }
                         }
                         self.recordTrace(request, "감정 해석 완료: \(emotion.modelName)", phase: .preparing)
                         if reaction.listening?.scope == .petInteraction,
@@ -835,7 +887,11 @@ final class EmotionIntelligenceController: ObservableObject {
         case .queued:
             reason = "직전 요청 종료 대기 중 판단 기한 \(budget)초 만료"
         default:
-            reason = "통신 대기 중 판단 기한 \(budget)초 만료 · 네트워크/서버 구분 불가"
+            if requiresExactSpeechMatch {
+                reason = "모델 판단 기한 \(budget)초 만료"
+            } else {
+                reason = "통신 대기 중 판단 기한 \(budget)초 만료 · 네트워크/서버 구분 불가"
+            }
         }
         isAwaitingReaction = false
         heldDecision = nil
@@ -853,6 +909,9 @@ final class EmotionIntelligenceController: ObservableObject {
             default: return "통신 오류 (\(error.code.rawValue)) · 기존 규칙 사용"
             }
         }
+        if let reason = (error as? LocalizedError)?.errorDescription {
+            return reason
+        }
         return "감정 판단 실패 · 기존 규칙 사용"
     }
 
@@ -865,6 +924,10 @@ final class EmotionIntelligenceController: ObservableObject {
     }
 
     private func matches(_ request: Request, speech: Speech) -> Bool {
+        // Apple AI 실험에서는 입력이 한 글자라도 달라졌다면 이전 결과를 표시하지 않습니다.
+        if requiresExactSpeechMatch {
+            return request.speechID == speech.id && request.speechText == speech.text
+        }
         if usesListeningReactions, let id = request.speechID, let text = request.speechText {
             return listeningFlow.preserves(text, id: id)
         }
@@ -881,6 +944,15 @@ final class EmotionIntelligenceController: ObservableObject {
               let speech = recentSpeech, matches(request, speech: speech) else {
             isAwaitingReaction = false
             finishTrace(request, "일상 반응 폐기 · 발화 진행 / 맥락 변경 / 불완전 문장")
+            return
+        }
+        if requiresExactSpeechMatch, decision.storyEmotion == nil && decision.directEmotion == nil {
+            isAwaitingReaction = false
+            status = decision.nonExpressiveStatus
+            finishTrace(request, decision.nonExpressiveStatus)
+            var currentDecision = decision
+            currentDecision.validUntil = request.ticket.deadline
+            onListeningReaction?(currentDecision)
             return
         }
         if decision.directEmotion != nil {
@@ -921,7 +993,7 @@ final class EmotionIntelligenceController: ObservableObject {
                     pendingStorySummary = (id, text, decision.summary)
                 }
             }
-            status = "일상 표정 · \(decision.storyEmotion?.modelName ?? "idle") · 확신 \(Int(decision.confidence * 100))%"
+            status = "일상 표정 · \(decision.storyEmotion?.modelName ?? "idle")"
             finishTrace(request, "무언 경청 판단: \(decision.intent.rawValue)")
             var currentDecision = decision
             // The revision gate and relevance checks above decide whether a

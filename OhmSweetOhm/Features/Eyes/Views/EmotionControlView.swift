@@ -15,6 +15,9 @@ struct EmotionControlView: View {
     @AppStorage(AppPreferences.yampacaNameKey) private var petName = AppPreferences.defaultPetName
     @State private var showsNameEditor = false
     @State private var draftName = ""
+    @State private var idleVoiceSchedule = IdleVoiceSchedule()
+    @State private var interactionResetID = UUID()
+    @State private var showsContextComparison = false
     @State private var showsTranscript = false
     @State private var showsSoundSettings = false
     @State private var showsDevicePicker = false
@@ -29,10 +32,38 @@ struct EmotionControlView: View {
     @State private var showsCarrotNotice = false
 #endif
     @StateObject private var personTrackingController = PersonTrackingController()
-    @StateObject private var greetingInteractionController = GreetingInteractionController()
+    @StateObject private var appleReasoner: AppleEmotionReasoner
+    @StateObject private var greetingInteractionController: GreetingInteractionController
     @StateObject private var deviceMotionController = DeviceMotionController()
     @StateObject private var emotionSoundPlayer = EmotionSoundPlayer()
     @StateObject private var listeningSoundPlayer = ListeningSoundPlayer()
+    @StateObject private var idleVoicePlayer = IdleVoicePlayer()
+
+    init() {
+        let reasoner = AppleEmotionReasoner()
+        _appleReasoner = StateObject(wrappedValue: reasoner)
+        _greetingInteractionController = StateObject(wrappedValue:
+            GreetingInteractionController(intelligence: reasoner.makeController()))
+    }
+
+    private var interactionSessionID: String {
+        "\(scenePhase)-\(appleReasoner.mode.rawValue)-\(interactionResetID)"
+    }
+
+    private func selectReactionMode(_ mode: AppleEmotionReasoner.Mode) {
+        guard mode != appleReasoner.mode else { return }
+        // 이전 판단과 입력을 먼저 취소한 뒤 새 모드로 다시 시작합니다.
+        greetingInteractionController.stop()
+        presentationController.invalidateListeningTranscript()
+        appleReasoner.selectMode(mode)
+    }
+
+    private func startNewConversation() {
+        greetingInteractionController.stop()
+        presentationController.invalidateListeningTranscript()
+        appleReasoner.clearEvaluations()
+        interactionResetID = UUID()
+    }
 
     var body: some View {
         ZStack {
@@ -51,6 +82,10 @@ struct EmotionControlView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("표시 중: \(visibleEmotion.title)")
                             .accessibilityIdentifier("production-emotion-status")
+                        if appleReasoner.mode == .apple {
+                            Text(appleReasoner.availabilityMessage)
+                                .accessibilityIdentifier("apple-intelligence-availability")
+                        }
 
 #if DEBUG
                         if let lastCarrotAt {
@@ -69,6 +104,8 @@ struct EmotionControlView: View {
                             .accessibilityIdentifier("production-greeting-detection-status")
                         Text(greetingInteractionController.fistStatus)
                             .accessibilityIdentifier("production-fist-detection-status")
+                        Text(idleVoicePlayer.status)
+                            .accessibilityIdentifier("idle-voice-status")
                         Text(deviceMotionController.status)
                             .accessibilityIdentifier("production-motion-status")
                         EmotionIntelligenceStatus(intelligence: greetingInteractionController.intelligence)
@@ -135,6 +172,15 @@ struct EmotionControlView: View {
         .onChange(of: petName) { _, _ in
             greetingInteractionController.speech.refreshPetName()
         }
+        .sheet(isPresented: $showsContextComparison) {
+            EmotionContextComparisonView(
+                reasoner: appleReasoner,
+                intelligence: greetingInteractionController.intelligence,
+                presentation: presentationController,
+                speech: greetingInteractionController.speech,
+                onModeChanged: selectReactionMode,
+                onNewConversation: startNewConversation)
+        }
         .sheet(isPresented: $showsTranscript) {
             SpeechTranscriptView(
                 speech: greetingInteractionController.speech,
@@ -144,7 +190,7 @@ struct EmotionControlView: View {
         }
         .sheet(isPresented: $showsSoundSettings) {
             SoundLevelView(player: emotionSoundPlayer, listeningPlayer: listeningSoundPlayer,
-                              presentation: presentationController) {
+                           idlePlayer: idleVoicePlayer, presentation: presentationController) {
                 greetingInteractionController.speech.setPetVocalizing($0)
             }
         }
@@ -185,7 +231,8 @@ struct EmotionControlView: View {
 #endif
             }
         }
-        .task(id: scenePhase) {
+        .task(id: interactionSessionID) {
+            appleReasoner.refreshAvailability()
             traceLifecycle("phase_task_enter")
             defer { traceLifecycle("phase_task_exit") }
             let greeting = greetingInteractionController
@@ -226,16 +273,49 @@ struct EmotionControlView: View {
             } else {
                 deviceMotionController.stop()
                 greeting.stop()
+                idleVoicePlayer.stop()
                 emotionSoundPlayer.stop()
                 listeningSoundPlayer.stop()
                 personTrackingController.stop()
                 presentationController.stop(reason: "scene_\(String(describing: scenePhase))_screen_\(lifecycleScreenID.uuidString.prefix(8))")
             }
         }
+        .task(id: interactionSessionID) {
+            idleVoiceSchedule.reset()
+            defer {
+                idleVoicePlayer.stop()
+                idleVoiceSchedule.reset()
+            }
+            guard scenePhase == .active else { return }
+            let speech = greetingInteractionController.speech
+            while !Task.isCancelled {
+                let canSpeak = canPlayIdleVoice && !idleVoicePlayer.isSpeaking
+                let time = ProcessInfo.processInfo.systemUptime
+                if let reason = idleVoicePauseReason {
+                    idleVoicePlayer.updateWaitingStatus("Idle 음성 대기 · \(reason)")
+                } else if let nextVoiceAt = idleVoiceSchedule.nextVoiceAt {
+                    let remaining = max(0, Int(ceil(nextVoiceAt - time)))
+                    idleVoicePlayer.updateWaitingStatus("Idle 음성 · 약 \(remaining)초 뒤")
+                }
+                if idleVoiceSchedule.takeOpportunity(at: time, canSpeak: canSpeak) {
+                    let phrase = IdleVoicePhrase.allCases.randomElement() ?? .yangpa
+                    idleVoicePlayer.speak(phrase) { [weak speech] vocalizing in
+                        speech?.setPetVocalizing(vocalizing)
+                    }
+                }
+                do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+            }
+        }
+        .onChange(of: canPlayIdleVoice) { _, allowed in
+            if !allowed {
+                idleVoicePlayer.stop()
+            }
+        }
         .onDisappear {
             traceLifecycle("disappear")
             deviceMotionController.stop()
             greetingInteractionController.stop()
+            idleVoicePlayer.stop()
             emotionSoundPlayer.stop()
             listeningSoundPlayer.stop()
             personTrackingController.stop()
@@ -269,6 +349,7 @@ struct EmotionControlView: View {
         }
         .onChange(of: presentationController.soundCueID) { _, _ in
             guard scenePhase == .active else { return }
+            idleVoicePlayer.stop()
             listeningSoundPlayer.stop()
             emotionSoundPlayer.play(presentationController.displayedEmotion,
                                     speechIsActive: presentationController.speechIsActive) { vocalizing in
@@ -276,11 +357,35 @@ struct EmotionControlView: View {
             }
         }
         .onChange(of: presentationController.listeningSoundCueID) { _, _ in
-            guard scenePhase == .active, !showsSoundSettings,
+            guard scenePhase == .active, !showsSoundSettings, !idleVoicePlayer.isSpeaking,
                   !presentationController.speechIsActive else { return }
             // This brief non-speech cue leaves the microphone and transcript live.
             listeningSoundPlayer.play()
         }
+    }
+
+    // 기본 깜빡임과 시선 이동은 허용하지만, 대화·표정 반응·설정 중에는 Idle 음성을 내지 않습니다.
+    private var canPlayIdleVoice: Bool {
+        idleVoicePauseReason == nil
+    }
+
+    private var idleVoicePauseReason: String? {
+        if scenePhase != .active { return "앱이 비활성 상태" }
+        if presentationController.displayedEmotion != .idle { return "다른 표정 재생 중" }
+        if presentationController.isReacting { return "표정 반응 중" }
+        if presentationController.speechIsActive || greetingInteractionController.speech.isUserSpeaking {
+            return "말소리를 감지하는 중"
+        }
+        if presentationController.awaitingReaction { return "문맥 판단 대기 중" }
+        if presentationController.listeningReactionWeight != 0 { return "경청 표정 재생 중" }
+        if presentationController.winkProgress != 0 || presentationController.isAcknowledging {
+            return "윙크/경청 동작 중"
+        }
+        if showsNameEditor || showsTranscript || showsSoundSettings || showsDevicePicker || showsContextComparison {
+            return "설정/비교 화면이 열려 있음"
+        }
+        if emotionSoundPlayer.isPlaying || listeningSoundPlayer.isPlaying { return "다른 소리 재생 중" }
+        return nil
     }
 
     private var visibleEmotion: Emotion {
@@ -320,6 +425,13 @@ struct EmotionControlView: View {
                 }
             }
 
+            Button("문맥 비교", systemImage: "brain") { showsContextComparison = true }
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .tint(.white)
+                .accessibilityIdentifier("production-context-comparison")
+
             Button("이름 변경", systemImage: "pencil") {
                 draftName = AppPreferences.normalizedPetName(petName)
                 showsNameEditor = true
@@ -336,7 +448,7 @@ struct EmotionControlView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .tint(.white)
-                .accessibilityHint("음성 인식 원문과 로컬 반응에 사용하는 최근 발화를 확인합니다")
+                .accessibilityHint("음성 인식 원문과 반응에 사용하는 최근 발화를 확인합니다")
                 .accessibilityIdentifier("production-speech-transcript")
 
             Button("소리 설정", systemImage: "speaker.wave.2") { showsSoundSettings = true }
@@ -377,8 +489,9 @@ struct EmotionControlView: View {
 private struct SoundLevelView: View {
     @ObservedObject var player: EmotionSoundPlayer
     @ObservedObject var listeningPlayer: ListeningSoundPlayer
+    @ObservedObject var idlePlayer: IdleVoicePlayer
     @ObservedObject var presentation: EmotionPresentationController
-    let onActivityChanged: @MainActor (Bool) -> Void
+    let onActivityChanged: @MainActor @Sendable (Bool) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var emotion: Emotion = .happy
     @State private var variant = 0
@@ -391,9 +504,33 @@ private struct SoundLevelView: View {
         Double(measured.replacingOccurrences(of: ",", with: "."))
     }
 
+    private var idleVoiceSection: some View {
+        Section("Idle 음성 · 3초 간격") {
+            Text("자동 재생은 Idle 상태가 이어질 때만 나와요. 아래 버튼으로 음원을 바로 확인할 수 있어요.")
+            ForEach(IdleVoicePhrase.allCases, id: \.self) { phrase in
+                Button("\(phrase.rawValue) 미리듣기") {
+                    player.stop()
+                    listeningPlayer.stop()
+                    idlePlayer.speak(phrase, onActivityChanged: onActivityChanged)
+                }
+                .disabled(idlePlayer.isSpeaking)
+            }
+            Text(idlePlayer.status)
+                .accessibilityIdentifier("idle-voice-preview-status")
+            TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                Text("기기 볼륨: \(Int(player.systemVolume * 100))% · \(player.outputRouteDescription)")
+                    .font(.caption)
+            }
+            if let error = idlePlayer.lastError {
+                Text(error).foregroundStyle(.red)
+            }
+        }
+    }
+
     var body: some View {
         NavigationStack {
             Form {
+                idleVoiceSection
                 Section("경청 확인음 · 50cm에서 50~60dBA") {
                     Text("말이 잠깐 끊겼을 때 짧게 한 번 들려주는 확인음이에요. 현재 기기 볼륨을 고정하고 스피커에서 50cm 떨어진 소음계로 A가중 Fast 최대값(LAFmax)을 측정하세요.")
                     TimelineView(.periodic(from: .now, by: 0.5)) { _ in
@@ -401,6 +538,7 @@ private struct SoundLevelView: View {
                         Text(listeningPlayer.calibrationStatus).font(.caption)
                     }
                     Button("경청 확인음 재생") {
+                        idlePlayer.stop()
                         player.stop()
                         listeningMeasured = ""
                         listeningResult = ""
@@ -441,6 +579,7 @@ private struct SoundLevelView: View {
                         Text("2번").tag(1)
                     }
                     Button("선택한 소리 재생") {
+                        idlePlayer.stop()
                         listeningPlayer.stop()
                         measured = ""
                         result = ""
@@ -470,7 +609,7 @@ private struct SoundLevelView: View {
             }
             .onChange(of: emotion) { _, _ in measured = ""; result = "" }
             .onChange(of: variant) { _, _ in measured = ""; result = "" }
-            .onDisappear { player.stop(); listeningPlayer.stop() }
+            .onDisappear { player.stop(); listeningPlayer.stop(); idlePlayer.stop() }
         }
     }
 }
@@ -510,7 +649,7 @@ private struct SpeechTranscriptView: View {
                         .foregroundStyle(.secondary)
 
                     transcriptSection(
-                        "로컬 반응에 사용하는 최근 발화",
+                        "반응에 사용하는 최근 발화",
                         text: intelligence.heardUtterance,
                         placeholder: "아직 전달된 텍스트가 없어요.",
                         identifier: "speech-transcript-local-input"
@@ -523,13 +662,19 @@ private struct SpeechTranscriptView: View {
                     )
                     VStack(alignment: .leading, spacing: 8) {
                         Text("실시간 피드백 속도").font(.subheadline.weight(.semibold))
+                        Text(speech.completionStatus)
+                        Text(intelligence.latestOutputDescription)
+                        if let timing = intelligence.latestFeedbackTiming {
+                            Text(timing.outputSummary)
+                                .accessibilityIdentifier("speech-to-emotion-latency")
+                        }
                         Text(intelligence.listeningTimingStatus)
                         Text("최근 표시: \(presentation.listeningFeedbackTiming)")
                         Text(presentation.listeningReactionStatus)
                     }
                     .font(.caption.monospaced())
                     .accessibilityIdentifier("speech-transcript-feedback-timing")
-                    Text("표정은 인식된 말에서 정해진 표현을 찾아 반응해요.")
+                    Text("로컬 모드는 정해진 표현으로, Apple AI 모드는 앞의 대화와 현재 문맥으로 판단해요.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

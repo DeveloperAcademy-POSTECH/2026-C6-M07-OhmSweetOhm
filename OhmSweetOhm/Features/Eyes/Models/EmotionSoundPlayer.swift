@@ -11,6 +11,7 @@ import Combine
 final class EmotionSoundPlayer: ObservableObject {
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
+    var isPlaying: Bool { player.isPlaying }
     private var policy = VocalizationPolicy()
     private struct Calibration: Codable {
         let correctionDB: Double
@@ -207,6 +208,7 @@ final class ListeningSoundPlayer: NSObject, ObservableObject, AVAudioPlayerDeleg
     private let calibrationKey = "yampaca.audio.listening.50cm.v5"
     private var calibration: Calibration?
     private var player: AVAudioPlayer?
+    var isPlaying: Bool { player?.isPlaying == true }
     private var preview: (correction: Double, volume: Float, route: String, completed: Bool)?
     @Published private(set) var status = "50cm · 50~60dBA 목표 · 실측 보정 전"
     @Published private(set) var revision = 0

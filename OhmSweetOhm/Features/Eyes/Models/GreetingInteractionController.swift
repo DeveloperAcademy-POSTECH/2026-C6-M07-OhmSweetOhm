@@ -95,7 +95,8 @@ final class GreetingInteractionController: ObservableObject {
         if receiveWinkRequest(text, id: id, at: time) {
             return
         }
-        intelligence.receiveSpeech(text, at: time, isFinal: isFinal, utteranceID: id)
+        intelligence.receiveSpeech(text, at: time, isFinal: isFinal, utteranceID: id,
+                                   captureTiming: speech.captureTiming)
     }
 
     // 실시간 결과에서는 이름과 인사를 먼저 처리합니다. 윙크는 발화 결과에서 처리합니다.

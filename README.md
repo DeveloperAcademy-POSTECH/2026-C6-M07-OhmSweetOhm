@@ -16,6 +16,12 @@
 - iPhone은 양쪽 가로 방향을 지원하며 iPad는 회전과 Split View를 지원합니다.
 - 세로 농장 홈, 파종·수확·건조·건초 보관·먹이기, 포만감, 쓰다듬기와 돌봄 알림은 제거되었습니다.
 
+### Apple Intelligence 문맥 반응 실험
+
+눈 화면의 **문맥 비교**에서 로컬 규칙과 Apple AI를 전환해 문맥 판단을 비교할 수 있습니다.
+Apple AI는 지원 기기에서 Apple Intelligence와 한국어 모델이 준비되어 있어야 합니다.
+자세한 사용법·실제 모델 예문 결과·검증 범위는 [문맥 반응 실험 문서](Documentation/AppleIntelligenceExperiment.md)를 참고하세요.
+
 ## 🔐 개발용 서명 및 Bundle Identifier
 
 실제 기기에서 실행할 때는 각자 본인의 Apple 개발팀과 개인별 Bundle Identifier를 사용합니다.

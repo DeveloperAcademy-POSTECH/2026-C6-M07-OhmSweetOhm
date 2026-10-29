@@ -1,6 +1,6 @@
 // InterfaceOrientationCoordinator.swift
 // 앱에서 허용하는 화면 방향을 UIKit에 알려줍니다.
-// iPhone은 가로 방향을 사용하고, iPad는 회전과 Split View를 위해 모든 방향을 허용합니다.
+// 스플래시는 세로로 시작하고, 이후 iPhone은 가로, iPad는 모든 방향을 허용합니다.
 // 화면 방향 요청은 현재 활성화된 창에만 보냅니다.
 
 import UIKit
@@ -9,8 +9,8 @@ import OSLog
 @MainActor
 final class InterfaceOrientationCoordinator {
     static let shared = InterfaceOrientationCoordinator()
-    // Keep iPad rotation available for Split View; iPhone starts in landscape.
-    private(set) var supportedOrientations = InterfaceOrientationCoordinator.allowedOrientations
+    // Start in portrait before the splash view's first layout.
+    private(set) var supportedOrientations: UIInterfaceOrientationMask = .portrait
 
     private static var allowedOrientations: UIInterfaceOrientationMask {
         if UIDevice.current.userInterfaceIdiom == .pad {
@@ -28,6 +28,10 @@ final class InterfaceOrientationCoordinator {
 
     func enableRotation() {
         updateSupportedOrientations(Self.allowedOrientations)
+    }
+
+    func lockPortrait() {
+        updateSupportedOrientations(.portrait)
     }
 
     private func updateSupportedOrientations(_ orientations: UIInterfaceOrientationMask) {

@@ -5,6 +5,7 @@ import CoreGraphics
 /// unchanged, with microphone recognition replaced by deterministic callbacks.
 @MainActor final class GreetingSpeechController {
     private(set) var utteranceID: UInt64 = 0
+    let captureTiming = SpeechCaptureTiming(startedAt: nil, endedAt: nil)
     private var onUtterance: ((String, Bool, UInt64) -> Void)?
     private var onTranscriptChanged: ((String, UInt64) -> Void)?
     private var onVoiceActivity: ((Bool) -> Void)?

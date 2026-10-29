@@ -16,11 +16,11 @@ enum Emotion: UInt8, CaseIterable, Sendable {
     case questioned = 4
     case disappointed = 5
     case angry = 6
-    case dizzy = 7
+    case closedUp = 7
     case expectation = 8
     case closedDownFast = 9
     case closedDownSlow = 10
-    case closedUp = 11
+    case dizzy = 11
 
     /// 감정 선택 UI의 표시 순서. 통신 코드 순서와는 별개다.
     nonisolated static var displayOrder: [Self] {
