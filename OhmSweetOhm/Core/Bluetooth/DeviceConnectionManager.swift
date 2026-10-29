@@ -58,6 +58,7 @@ final class DeviceConnectionManager: NSObject, ObservableObject {
 
     @Published private(set) var state: ConnectionState = .idle
     @Published private(set) var lastRequestedEmotion: Emotion?
+    @Published private(set) var lastRequestedExpression: CharacterExpressionRequest?
     @Published private(set) var lastReceivedMessage: Data?
     @Published private(set) var writeErrorMessage: String?
 
@@ -226,6 +227,7 @@ final class DeviceConnectionManager: NSObject, ObservableObject {
         let disconnectGeneration = advanceConnectionGeneration()
         resetCharacteristics()
         lastRequestedEmotion = nil
+        lastRequestedExpression = nil
         lastReceivedMessage = nil
         writeErrorMessage = nil
 
@@ -255,9 +257,20 @@ final class DeviceConnectionManager: NSObject, ObservableObject {
 
     @discardableResult
     func sendEmotion(_ emotion: Emotion) -> Bool {
+        send(.emotion(emotion))
+    }
+
+    @discardableResult
+    func sendAction(_ action: CharacterAction) -> Bool {
+        send(.action(action))
+    }
+
+    /// READY transport를 통해 감정과 행동을 서로 다른 v1 메시지 타입으로 전송합니다.
+    @discardableResult
+    func send(_ request: CharacterExpressionRequest) -> Bool {
         if state.isReady && isLegacyNFCConnection {
             // The old NFC-only firmware has no command characteristic.
-            lastRequestedEmotion = emotion
+            recordRequestedExpression(request)
             return true
         }
         guard state.isReady,
@@ -268,18 +281,34 @@ final class DeviceConnectionManager: NSObject, ObservableObject {
         }
 
         writeErrorMessage = nil
-        guard let payload = BinaryProtocolV1.encodeSetEmotion(emotion) else {
-            // Eye-only expressions must never send unknown v1 emotion bytes.
-            lastRequestedEmotion = emotion
-            return true
+        let payload: Data
+        switch request {
+        case let .emotion(emotion):
+            guard let emotionPayload = BinaryProtocolV1.encodeSetEmotion(emotion) else {
+                // Eye-only expressions must never send unknown v1 emotion bytes.
+                recordRequestedExpression(request)
+                return true
+            }
+            payload = emotionPayload
+        case let .action(action):
+            payload = BinaryProtocolV1.encodeSetAction(action)
         }
         targetPeripheral.writeValue(
             payload,
             for: commandCharacteristic,
             type: .withResponse
         )
-        lastRequestedEmotion = emotion
+        recordRequestedExpression(request)
         return true
+    }
+
+    private func recordRequestedExpression(_ request: CharacterExpressionRequest) {
+        lastRequestedExpression = request
+        if case let .emotion(emotion) = request {
+            lastRequestedEmotion = emotion
+        } else {
+            lastRequestedEmotion = nil
+        }
     }
 
     private func startConnectionIfPossible(using central: CBCentralManager) {

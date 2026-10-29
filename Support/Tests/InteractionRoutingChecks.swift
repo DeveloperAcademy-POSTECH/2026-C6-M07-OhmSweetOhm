@@ -33,7 +33,7 @@ import CoreGraphics
     @MainActor static func main() async throws {
         try await checkNameCalls()
         var prompts = 0
-        var expressions: [Emotion] = []
+        var expressions: [CharacterExpressionRequest] = []
         var speechEmotion: Emotion = .happy
         let brain = EmotionIntelligenceController(infer: { _ in
             prompts += 1
@@ -41,10 +41,10 @@ import CoreGraphics
         }, unavailableReason: { nil }, usesHandContext: false)
         let interaction = GreetingInteractionController(intelligence: brain)
         func start() async {
-            await interaction.start(onGreeting: { expressions.append(.greeting) },
-                                    onAngry: { expressions.append(.angry) },
-                                    onOfferhand: { expressions.append(.offerhand) },
-                                    onEmotion: { expressions.append($0) })
+            await interaction.start(onGreeting: { expressions.append(.emotion(.greeting)) },
+                                    onAngry: { expressions.append(.emotion(.angry)) },
+                                    onOfferhand: { expressions.append(.action(.offerHand)) },
+                                    onEmotion: { expressions.append(.emotion($0)) })
         }
         await start()
         // Open-hand movement never submits inference or changes expressions.
@@ -57,14 +57,14 @@ import CoreGraphics
         assert(expressions.isEmpty && prompts == 0)
         interaction.speech.utter("너 정말 귀여워", id: 1)
         try await Task.sleep(for: .milliseconds(80))
-        assert(expressions == [.happy] && prompts == 1, "Speech alone must reach the actual presentation callback")
+        assert(expressions == [.emotion(.happy)] && prompts == 1, "Speech alone must reach the actual presentation callback")
         interaction.stop()
 
         speechEmotion = .greeting
         await start()
         interaction.speech.utter("안녕 반가워", id: 2)
         try await Task.sleep(for: .milliseconds(80))
-        assert(expressions.last == .greeting, "Greeting speech must not require a wave")
+        assert(expressions.last == .emotion(.greeting), "Greeting speech must not require a wave")
         interaction.stop()
 
         for listening in [false, true] {
@@ -99,7 +99,7 @@ import CoreGraphics
             interaction.receiveFist(.init(center: .init(x: 0.5, y: 0.5), area: 0.05, isOfferhand: true),
                                     at: offerTime + Double(frame) / 10)
         }
-        assert(expressions.count == beforeOffer + 2 && expressions.last == .offerhand,
+        assert(expressions.count == beforeOffer + 2 && expressions.last == .action(.offerHand),
                "A held downward palm must repeat Offerhand after protection and cooldown")
         interaction.stop()
 
@@ -112,7 +112,7 @@ import CoreGraphics
                                            area: 0.01, isFist: true, palmArea: 0.01),
                                     at: strike + Double(frame) / 15)
         }
-        assert(expressions.count == before + 1 && expressions.last == .angry)
+        assert(expressions.count == before + 1 && expressions.last == .emotion(.angry))
         interaction.speech.utter("너 정말 귀여워", id: 3)
         try await Task.sleep(for: .milliseconds(80))
         assert(expressions.count == before + 1, "An immediate fist reaction must retain its short protection")
@@ -125,7 +125,7 @@ import CoreGraphics
         interaction.speech.utter("깜짝 놀랐어", id: 4)
         interaction.resetHand()
         try await Task.sleep(for: .milliseconds(80))
-        assert(expressions.last == .surprised)
+        assert(expressions.last == .emotion(.surprised))
         interaction.stop()
 
         // Offerhand speech follows the same local path as the camera gesture.
@@ -141,13 +141,13 @@ import CoreGraphics
         interaction.speech.preview("손", id: 500)
         interaction.speech.utter("손", id: 500, isFinal: false)
         interaction.speech.utter("손", id: 500)
-        assert(expressions.count == beforeHandSpeech + 1 && expressions.last == .offerhand)
+        assert(expressions.count == beforeHandSpeech + 1 && expressions.last == .action(.offerHand))
         assert(prompts == promptsBeforeHandSpeech, "Hand command must run locally without inference")
         try await Task.sleep(for: .milliseconds(2800))
         interaction.speech.utter("손", id: 500)
         assert(expressions.count == beforeHandSpeech + 1, "The same utterance must not replay")
         interaction.speech.utter("손", id: 501)
-        assert(expressions.count == beforeHandSpeech + 2 && expressions.last == .offerhand,
+        assert(expressions.count == beforeHandSpeech + 2 && expressions.last == .action(.offerHand),
                "A new spoken hand command must work again after the reaction")
         assert(prompts == promptsBeforeHandSpeech)
         interaction.stop()
