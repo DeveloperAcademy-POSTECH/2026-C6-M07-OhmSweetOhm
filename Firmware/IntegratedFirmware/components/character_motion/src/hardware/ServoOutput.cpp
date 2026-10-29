@@ -79,7 +79,7 @@ int ServoOutput::attach(uint8_t pin, int minimumUs, int maximumUs) {
     channelConfig.timer_sel = TIMER;
     channelConfig.duty = 0;
     channelConfig.hpoint = 0;
-    // ESP-IDF v5.3 does not expose the LEDC sleep_mode field.
+    channelConfig.sleep_mode = LEDC_SLEEP_MODE_NO_ALIVE_NO_PD;
 
     const esp_err_t result = ledc_channel_config(&channelConfig);
     if (result != ESP_OK) {
