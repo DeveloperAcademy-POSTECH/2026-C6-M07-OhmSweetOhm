@@ -18,6 +18,13 @@ struct EyeExpressionChecks {
         assert(CharacterAction.dizzy.rawValue == 11)
         assert(BinaryProtocolV1.encodeSetAction(.offerHand) == Data([0x01, 0x02, 0x0A]))
         assert(BinaryProtocolV1.encodeSetAction(.dizzy) == Data([0x01, 0x02, 0x0B]))
+        assert(BinaryProtocolV1.requestPhoneAttachmentState == Data([0x01, 0x03]))
+        assert(BinaryProtocolV1.decodeDeviceMessage(Data([0x01, 0x03, 0x00])) ==
+            .phoneAttachment(isAttached: false))
+        assert(BinaryProtocolV1.decodeDeviceMessage(Data([0x01, 0x03, 0x01])) ==
+            .phoneAttachment(isAttached: true))
+        assert(BinaryProtocolV1.decodeDeviceMessage(Data([0x01, 0x03, 0x02])) == nil)
+        assert(BinaryProtocolV1.decodeDeviceMessage(Data([0x01, 0x02, 0x0B])) == nil)
         assert(CharacterAction.offerHand.eyeEmotion == .idle)
         assert(CharacterAction.dizzy.eyeEmotion == .dizzy)
         let greeting = EyePose(emotion: .greeting)

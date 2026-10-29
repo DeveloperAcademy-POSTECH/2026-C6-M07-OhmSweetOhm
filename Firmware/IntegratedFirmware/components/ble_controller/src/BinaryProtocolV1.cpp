@@ -46,4 +46,21 @@ bool decodeSetAction(
     return true;
 }
 
+bool decodePhoneAttachmentStateRequest(const uint8_t* data, size_t size) {
+    return
+        data != nullptr &&
+        size == phoneAttachmentStateRequestPacketSize &&
+        data[0] == version &&
+        data[1] == phoneAttachmentMessageType;
+}
+
+std::array<uint8_t, phoneAttachmentStatePacketSize>
+encodePhoneAttachmentState(bool attached) {
+    return {
+        version,
+        phoneAttachmentMessageType,
+        attached ? phoneAttached : phoneDetached,
+    };
+}
+
 }  // namespace BinaryProtocolV1
