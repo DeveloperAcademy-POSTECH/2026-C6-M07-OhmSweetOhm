@@ -251,6 +251,7 @@ struct EmotionControlView: View {
                 await greeting.start(
                     onGreeting: { presentationController.presentImmediateEmotion(.greeting) },
                     onAngry: { presentationController.presentImmediateEmotion(.angry) },
+                    onOfferhand: { presentationController.presentImmediateEmotion(.offerhand) },
                     onWink: {
                         guard scenePhase == .active else { return }
                         presentationController.start(reducesMotion: reducesMotion)
@@ -749,6 +750,7 @@ private extension Emotion {
     var title: String {
         switch self {
         case .idle: "Idle"
+        case .offerhand: "Offerhand"
         case .greeting: "Greeting"
         case .happy: "Happy"
         case .surprised: "Surprised"

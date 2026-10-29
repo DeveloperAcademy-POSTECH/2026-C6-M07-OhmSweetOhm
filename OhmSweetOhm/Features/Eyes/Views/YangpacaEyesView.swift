@@ -1397,6 +1397,7 @@ private extension Emotion {
     var accessibilityName: String {
         switch self {
         case .idle: "기본"
+        case .offerhand: "손 내밀기"
         case .greeting: "반가움"
         case .happy: "행복"
         case .surprised: "놀람"

@@ -349,11 +349,15 @@ nonisolated private final class PersonCapture: NSObject, AVCaptureVideoDataOutpu
             (.indexMCP, .indexPIP, .indexTip), (.middleMCP, .middlePIP, .middleTip),
             (.ringMCP, .ringPIP, .ringTip), (.littleMCP, .littlePIP, .littleTip)
         ]
-        let fingers: [FistGestureRule.Finger] = fingerJoints.compactMap { base, middle, tip in
-            guard let base = points[base], let middle = points[middle], let tip = points[tip],
-                  min(base.confidence, middle.confidence, tip.confidence) >= 0.2 else { return nil }
-            return .init(base: base.location, middle: middle.location, tip: tip.location)
+        func recognizedFingers(minimumConfidence: Float) -> [FistGestureRule.Finger] {
+            fingerJoints.compactMap { base, middle, tip in
+                guard let base = points[base], let middle = points[middle], let tip = points[tip],
+                      min(base.confidence, middle.confidence, tip.confidence) >= minimumConfidence else { return nil }
+                return .init(base: base.location, middle: middle.location, tip: tip.location)
+            }
         }
+        let fingers = recognizedFingers(minimumConfidence: 0.2)
+        let offerFingers = recognizedFingers(minimumConfidence: 0.15)
         let wrist = points[.wrist]
         let isFist = wrist.map { $0.confidence >= 0.2 && FistGestureRule.isClosedFist(wrist: $0.location, fingers: fingers) } ?? false
         // Wrist-to-middle-knuckle scale is less affected by fingers curling than
@@ -365,7 +369,9 @@ nonisolated private final class PersonCapture: NSObject, AVCaptureVideoDataOutpu
             palmArea = 0
         }
         return HandTrackingTarget.Candidate(center: center, area: area, wavePoint: wavePoint,
-                                              isFist: isFist, palmArea: palmArea)
+                                              isFist: isFist, isOfferhand: wrist.map {
+                                                  $0.confidence >= 0.2 && OfferhandGestureRule.isDownwardOpenHand(wrist: $0.location, fingers: offerFingers)
+                                              } ?? false, palmArea: palmArea)
     }
 
     func captureOutput(
