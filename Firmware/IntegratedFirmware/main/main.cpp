@@ -2,6 +2,7 @@
 #include "arm/ArmController.h"
 #include "ble/BLEController.h"
 #include "config/AppConfig.h"
+#include "core/CharacterAction.h"
 #include "core/Emotion.h"
 #include "core/SystemTime.h"
 #include "ear/EarController.h"
@@ -52,12 +53,16 @@ extern "C" void app_main() {
     }
 
     while (true) {
-        uint8_t rawEmotion = 0;
-        if (
-            bleController.pollEmotion(rawEmotion) &&
-            isValidEmotion(rawEmotion)
-        ) {
-            character.play(static_cast<Emotion>(rawEmotion));
+        CharacterCommand command{};
+        if (bleController.pollCommand(command)) {
+            if (command.type == CharacterCommandType::Emotion && isValidEmotion(command.value)) {
+                character.play(static_cast<Emotion>(command.value));
+            } else if (
+                command.type == CharacterCommandType::Action &&
+                isValidCharacterAction(command.value)
+            ) {
+                character.play(static_cast<CharacterAction>(command.value));
+            }
         }
 
         character.update(millis());

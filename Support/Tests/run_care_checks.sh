@@ -10,6 +10,7 @@ compiler_flags=(-D DEBUG -module-cache-path /tmp/oso-swift-module-cache -target 
 
 eye_sources=(
     OhmSweetOhm/Core/Domain/Emotion.swift
+    OhmSweetOhm/Core/Domain/CharacterAction.swift
     OhmSweetOhm/Core/Domain/ListeningReaction.swift
     OhmSweetOhm/Features/Eyes/Models/EmotionConversation.swift
     OhmSweetOhm/Features/Eyes/Models/ListeningCueScheduler.swift
@@ -31,3 +32,10 @@ xcrun swiftc "${compiler_flags[@]}" \
     OhmSweetOhm/Core/Bluetooth/BluetoothGATT.swift \
     Support/Tests/BluetoothServiceChecks.swift -o "$care_test_dir/bluetooth"
 "$care_test_dir/bluetooth"
+
+clang++ -std=c++17 \
+    -I Firmware/IntegratedFirmware/components/ble_controller/include \
+    Support/Tests/Firmware/CharacterCommandChecks.cpp \
+    Firmware/IntegratedFirmware/components/ble_controller/src/BinaryProtocolV1.cpp \
+    -o "$care_test_dir/character-command"
+"$care_test_dir/character-command"

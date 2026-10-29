@@ -970,7 +970,7 @@ No live API requests are made by these tests.
 ## Downward open hand → Offerhand
 
 At least three visible, mostly extended fingers pointing downward for 0.3 seconds of supported observations request
-`Emotion.offerhand` (wire code 10). Eyes remain Idle and silent during the
+`CharacterAction.offerHand` (wire code 10). Eyes remain Idle and silent during the
 2.7-second OfferHand firmware action. A held pose repeats after a three-second cooldown, without requiring release. `closedDownSlow` is now local
 code 12 to avoid colliding with the firmware action. The app sends code 10; the existing firmware decoder currently accepts only
 codes 0 through 6, so physical OfferHand playback requires firmware support

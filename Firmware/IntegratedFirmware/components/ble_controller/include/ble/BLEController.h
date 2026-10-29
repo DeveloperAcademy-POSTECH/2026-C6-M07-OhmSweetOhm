@@ -5,6 +5,7 @@
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
+#include "ble/CharacterCommand.h"
 
 struct ble_gap_event;
 struct ble_gatt_access_ctxt;
@@ -15,7 +16,7 @@ public:
     BLEController() = default;
 
     bool begin();
-    bool pollEmotion(uint8_t& emotion);
+    bool pollCommand(CharacterCommand& command);
 
     BLEController(const BLEController&) = delete;
     BLEController& operator=(const BLEController&) = delete;
@@ -40,12 +41,12 @@ private:
     bool registerGattService();
     void startAdvertising();
     void handleCommand(const uint8_t* data, size_t size);
-    void enqueueEmotion(uint8_t emotion);
+    void enqueueCommand(CharacterCommand command);
     void sendReadyIfSubscribed();
 
     static BLEController* activeController;
 
-    QueueHandle_t emotionQueue = nullptr;
+    QueueHandle_t commandQueue = nullptr;
     uint16_t connectionHandle = 0xffff;
     uint16_t deviceMessageValueHandle = 0;
     uint8_t ownAddressType = 0;

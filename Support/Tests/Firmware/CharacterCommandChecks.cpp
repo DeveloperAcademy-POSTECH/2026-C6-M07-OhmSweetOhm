@@ -1,0 +1,32 @@
+#include <array>
+#include <cassert>
+#include <cstdio>
+
+#include "ble/BinaryProtocolV1.h"
+#include "ble/CharacterCommand.h"
+
+int main() {
+    const std::array<uint8_t, 3> emotion = {0x01, 0x01, 0x06};
+    const std::array<uint8_t, 3> offerHand = {0x01, 0x02, 0x0A};
+    const std::array<uint8_t, 3> dizzy = {0x01, 0x02, 0x0B};
+    const std::array<uint8_t, 3> unknownAction = {0x01, 0x02, 0x0C};
+
+    uint8_t value = 0;
+    assert(BinaryProtocolV1::decodeSetEmotion(emotion.data(), emotion.size(), value));
+    assert(value == 6);
+    assert(!BinaryProtocolV1::decodeSetAction(emotion.data(), emotion.size(), value));
+
+    assert(BinaryProtocolV1::decodeSetAction(offerHand.data(), offerHand.size(), value));
+    assert(value == 10);
+    assert(!BinaryProtocolV1::decodeSetEmotion(offerHand.data(), offerHand.size(), value));
+
+    assert(BinaryProtocolV1::decodeSetAction(dizzy.data(), dizzy.size(), value));
+    assert(value == 11);
+    assert(!BinaryProtocolV1::decodeSetAction(unknownAction.data(), unknownAction.size(), value));
+
+    const CharacterCommand emotionCommand{CharacterCommandType::Emotion, 1};
+    const CharacterCommand actionCommand{CharacterCommandType::Action, 10};
+    assert(emotionCommand.type != actionCommand.type);
+
+    std::puts("PASS: firmware Emotion/CharacterAction packet decoding and typed commands");
+}
