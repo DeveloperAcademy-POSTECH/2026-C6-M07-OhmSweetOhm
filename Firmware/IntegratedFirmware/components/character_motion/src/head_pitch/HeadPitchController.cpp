@@ -55,8 +55,8 @@ void HeadPitchController::play(Emotion emotion, unsigned long startedAt) {
     ESP_LOGI(TAG, "Playing emotion: %u", static_cast<unsigned int>(emotion));
 }
 
-void HeadPitchController::play(ArmAction action, unsigned long startedAt) {
-    if (!isValidArmAction(static_cast<uint8_t>(action))) {
+void HeadPitchController::play(CharacterAction action, unsigned long startedAt) {
+    if (!isValidCharacterAction(static_cast<uint8_t>(action))) {
         return;
     }
 

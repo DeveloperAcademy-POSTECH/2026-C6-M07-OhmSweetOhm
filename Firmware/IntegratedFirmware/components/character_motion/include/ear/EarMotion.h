@@ -3,7 +3,7 @@
 #include <stdint.h>
 #include <cstddef>
 
-#include "arm/ArmAction.h"
+#include "core/CharacterAction.h"
 #include "core/Emotion.h"
 #include "ear/EarPose.h"
 
@@ -37,4 +37,4 @@ const EarMotion& getEarMotion(
     Emotion emotion
 );
 
-const EarMotion& getEarActionMotion(ArmAction action);
+const EarMotion& getEarActionMotion(CharacterAction action);

@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <stdint.h>
 
-#include "arm/ArmAction.h"
+#include "core/CharacterAction.h"
 #include "core/Emotion.h"
 #include "core/MotionEasing.h"
 #include "head_pitch/HeadPitchPose.h"
@@ -21,4 +21,4 @@ struct HeadPitchMotion {
 };
 
 const HeadPitchMotion& getHeadPitchMotion(Emotion emotion);
-const HeadPitchMotion& getHeadPitchActionMotion(ArmAction action);
+const HeadPitchMotion& getHeadPitchActionMotion(CharacterAction action);

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/Emotion.h"
-#include "arm/ArmAction.h"
+#include "core/CharacterAction.h"
 
 class EarController;
 class ArmController;
@@ -16,7 +16,7 @@ public:
     );
 
     void play(Emotion emotion);
-    void play(ArmAction action);
+    void play(CharacterAction action);
     void update(unsigned long now);
 
 private:

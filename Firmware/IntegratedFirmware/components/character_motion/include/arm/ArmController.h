@@ -4,7 +4,7 @@
 #include <stddef.h>
 
 #include "hardware/ServoOutput.h"
-#include "arm/ArmAction.h"
+#include "core/CharacterAction.h"
 #include "arm/ArmMotion.h"
 #include "arm/ArmPose.h"
 #include "core/Emotion.h"
@@ -28,8 +28,8 @@ public:
         unsigned long startedAt
     );
 
-    void play(ArmAction action);
-    void play(ArmAction action, unsigned long startedAt);
+    void play(CharacterAction action);
+    void play(CharacterAction action, unsigned long startedAt);
 
     void stop();
 

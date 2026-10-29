@@ -22,8 +22,8 @@ void CharacterController::play(Emotion emotion) {
     headPitch.play(emotion, startedAt);
 }
 
-void CharacterController::play(ArmAction action) {
-    if (!isValidArmAction(static_cast<uint8_t>(action))) {
+void CharacterController::play(CharacterAction action) {
+    if (!isValidCharacterAction(static_cast<uint8_t>(action))) {
         return;
     }
 

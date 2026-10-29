@@ -4,7 +4,7 @@
 #include <cstddef>
 
 #include "arm/ArmPose.h"
-#include "arm/ArmAction.h"
+#include "core/CharacterAction.h"
 #include "core/Emotion.h"
 #include "core/MotionEasing.h"
 
@@ -35,4 +35,4 @@ const ArmMotion& getArmMotion(
     Emotion emotion
 );
 
-const ArmMotion& getArmActionMotion(ArmAction action);
+const ArmMotion& getArmActionMotion(CharacterAction action);

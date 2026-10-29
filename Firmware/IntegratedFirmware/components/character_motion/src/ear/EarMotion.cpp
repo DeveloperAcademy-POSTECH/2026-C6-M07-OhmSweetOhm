@@ -68,13 +68,13 @@ constexpr EarKeyFrame angryFrames[] = {
     {{EarPose::Neutral, EarPose::Neutral}, timing::angry[5].moveMs, timing::angry[5].holdMs, EarEasing::EaseInOut},
 };
 
-constexpr EarKeyFrame offeredHand[] = {
-    {{EarPose::Neutral, EarPose::Neutral}, timing::offeredHand[0].moveMs, timing::offeredHand[0].holdMs, EarEasing::EaseInOut},
-    {{EarPose::Perked, EarPose::Perked}, timing::offeredHand[1].moveMs, timing::offeredHand[1].holdMs, EarEasing::EaseInOut},
-    {{EarPose::Neutral, EarPose::Neutral}, timing::offeredHand[2].moveMs, timing::offeredHand[2].holdMs, EarEasing::EaseInOut},
+constexpr EarKeyFrame offerHand[] = {
+    {{EarPose::Neutral, EarPose::Neutral}, timing::offerHand[0].moveMs, timing::offerHand[0].holdMs, EarEasing::EaseInOut},
+    {{EarPose::Perked, EarPose::Perked}, timing::offerHand[1].moveMs, timing::offerHand[1].holdMs, EarEasing::EaseInOut},
+    {{EarPose::Neutral, EarPose::Neutral}, timing::offerHand[2].moveMs, timing::offerHand[2].holdMs, EarEasing::EaseInOut},
 };
 
-static_assert(arraySize(offeredHand) == arraySize(timing::offeredHand), "Ear offeredHand frame count mismatch");
+static_assert(arraySize(offerHand) == arraySize(timing::offerHand), "Ear offerHand frame count mismatch");
 
 static_assert(arraySize(idleFrames) == arraySize(timing::idle), "Ear idle frame count mismatch");
 static_assert(arraySize(greetingFrames) == arraySize(timing::greeting), "Ear greeting frame count mismatch");
@@ -116,9 +116,9 @@ constexpr EarMotion angryMotion{
     arraySize(angryFrames)
 };
 
-constexpr EarMotion offeredHandMotion{
-    offeredHand,
-    arraySize(offeredHand)
+constexpr EarMotion offerHandMotion{
+    offerHand,
+    arraySize(offerHand)
 };
 
 }
@@ -151,10 +151,10 @@ const EarMotion& getEarMotion(
     }
 }
 
-const EarMotion& getEarActionMotion(ArmAction action) {
+const EarMotion& getEarActionMotion(CharacterAction action) {
     switch (action) {
-        case ArmAction::OfferHand:
-            return offeredHandMotion;
+        case CharacterAction::OfferHand:
+            return offerHandMotion;
     }
 
     return idleMotion;

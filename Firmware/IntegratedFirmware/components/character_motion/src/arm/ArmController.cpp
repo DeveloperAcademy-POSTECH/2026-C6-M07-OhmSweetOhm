@@ -141,12 +141,12 @@ void ArmController::play(
     ESP_LOGI(TAG, "play emotion=%u", static_cast<unsigned int>(emotion));
 }
 
-void ArmController::play(ArmAction action) {
+void ArmController::play(CharacterAction action) {
     play(action, millis());
 }
 
-void ArmController::play(ArmAction action, unsigned long startedAt) {
-    if (!isValidArmAction(static_cast<uint8_t>(action)) ||
+void ArmController::play(CharacterAction action, unsigned long startedAt) {
+    if (!isValidCharacterAction(static_cast<uint8_t>(action)) ||
         !playMotion(getArmActionMotion(action), startedAt)) {
         return;
     }

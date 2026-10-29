@@ -115,8 +115,8 @@ void EarController::play(
     ESP_LOGI(TAG, "Playing emotion: %u", static_cast<unsigned>(emotion));
 }
 
-void EarController::play(ArmAction action, unsigned long startedAt) {
-    if (!isValidArmAction(static_cast<uint8_t>(action))) {
+void EarController::play(CharacterAction action, unsigned long startedAt) {
+    if (!isValidCharacterAction(static_cast<uint8_t>(action))) {
         return;
     }
 
