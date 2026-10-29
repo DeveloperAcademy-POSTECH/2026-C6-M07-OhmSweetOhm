@@ -76,6 +76,17 @@ const ArmKeyFrame offerHandFrames[] = {
     {ArmPoses::Neutral, timing::offerHand[1].moveMs, timing::offerHand[1].holdMs, MotionEasing::EaseInOut},
 };
 
+// 양팔 버둥버둥 허우적거린다.
+const ArmKeyFrame dizzyFrames[] = {
+    {ArmPoses::leftArmRaised, timing::dizzy[0].moveMs, timing::dizzy[0].holdMs, MotionEasing::EaseInOut},
+    {ArmPoses::rightArmRaised, timing::dizzy[1].moveMs, timing::dizzy[1].holdMs, MotionEasing::EaseInOut},
+    {ArmPoses::leftArmRaised, timing::dizzy[2].moveMs, timing::dizzy[2].holdMs, MotionEasing::EaseInOut},
+    {ArmPoses::rightArmRaised, timing::dizzy[3].moveMs, timing::dizzy[3].holdMs, MotionEasing::EaseInOut},
+    {ArmPoses::leftArmRaised, timing::dizzy[4].moveMs, timing::dizzy[4].holdMs, MotionEasing::EaseInOut},
+    {ArmPoses::rightArmRaised, timing::dizzy[5].moveMs, timing::dizzy[5].holdMs, MotionEasing::EaseInOut},
+    {ArmPoses::Neutral, timing::dizzy[6].moveMs, timing::dizzy[6].holdMs, MotionEasing::EaseInOut},
+};
+
 static_assert(arraySize(idleFrames) == arraySize(timing::idle), "Arm idle frame count mismatch");
 static_assert(arraySize(greetingFrames) == arraySize(timing::greeting), "Arm greeting frame count mismatch");
 static_assert(arraySize(happyFrames) == arraySize(timing::happy), "Arm happy frame count mismatch");
@@ -84,6 +95,7 @@ static_assert(arraySize(questionedFrames) == arraySize(timing::questioned), "Arm
 static_assert(arraySize(disappointedFrames) == arraySize(timing::disappointed), "Arm disappointed frame count mismatch");
 static_assert(arraySize(angryFrames) == arraySize(timing::angry), "Arm angry frame count mismatch");
 static_assert(arraySize(offerHandFrames) == arraySize(timing::offerHand), "Arm offerHand frame count mismatch");
+static_assert(arraySize(dizzyFrames) == arraySize(timing::dizzy), "Arm dizzy frame count mismatch");
 
 const ArmMotion idleMotion {idleFrames, arraySize(idleFrames)};
 const ArmMotion greetingMotion {greetingFrames, arraySize(greetingFrames)};
@@ -93,6 +105,7 @@ const ArmMotion questionedMotion {questionedFrames, arraySize(questionedFrames)}
 const ArmMotion disappointedMotion {disappointedFrames, arraySize(disappointedFrames)};
 const ArmMotion angryMotion {angryFrames, arraySize(angryFrames)};
 const ArmMotion offerHandMotion {offerHandFrames, arraySize(offerHandFrames)};
+const ArmMotion dizzyMotion {dizzyFrames, arraySize(dizzyFrames)};
 
 }  // namespace
 
@@ -120,6 +133,8 @@ const ArmMotion& getArmActionMotion(CharacterAction action) {
     switch (action) {
         case CharacterAction::OfferHand:
             return offerHandMotion;
+        case CharacterAction::Dizzy:
+            return dizzyMotion;
     }
 
     return idleMotion;

@@ -27,6 +27,7 @@ constexpr Beat angry[] = {
     {300, 100}, {60, 0}, {60, 0}, {60, 0}, {60, 440}, {400, 0}
 };
 constexpr Beat offerHand[] = {{1000, 100}, {200, 1000}, {400, 0}};
+constexpr Beat dizzy[] = {{300, 1500}};
 
 }  // namespace Ear
 
@@ -44,6 +45,7 @@ constexpr Beat questioned[] = {{600, 1100}, {400, 0}};
 constexpr Beat disappointed[] = {{1800, 1000}, {500, 0}};
 constexpr Beat angry[] = {{300, 780}, {400, 0}};
 constexpr Beat offerHand[] = {{300, 2000}, {400, 0}};
+constexpr Beat dizzy[] = {{300,100}, {100, 100}, {100, 100}, {100, 100}, {100, 100}, {100, 100}, {400, 0}};
 
 }  // namespace Arm
 
@@ -58,6 +60,7 @@ inline constexpr auto& questioned = Ear::questioned;
 inline constexpr auto& disappointed = Ear::disappointed;
 inline constexpr auto& angry = Arm::angry;
 inline constexpr auto& offerHand = Ear::offerHand;
+inline constexpr auto& dizzy = Ear::dizzy;
 
 }  // namespace HeadPitch
 
@@ -75,6 +78,8 @@ static_assert(totalMs(Ear::questioned) == totalMs(Arm::questioned), "Questioned 
 static_assert(totalMs(Ear::disappointed) == totalMs(Arm::disappointed), "Disappointed timing mismatch");
 static_assert(totalMs(Ear::angry) == totalMs(Arm::angry), "Angry timing mismatch");
 static_assert(totalMs(Ear::offerHand) == totalMs(Arm::offerHand), "OfferHand timing mismatch");
+static_assert(totalMs(Ear::dizzy) == totalMs(Arm::dizzy), "Dizzy timing mismatch");
+
 
 static_assert(totalMs(Ear::idle) == totalMs(HeadPitch::idle), "Head pitch idle timing mismatch");
 static_assert(totalMs(Ear::greeting) == totalMs(HeadPitch::greeting), "Head pitch greeting timing mismatch");
@@ -84,5 +89,7 @@ static_assert(totalMs(Ear::questioned) == totalMs(HeadPitch::questioned), "Head 
 static_assert(totalMs(Ear::disappointed) == totalMs(HeadPitch::disappointed), "Head pitch disappointed timing mismatch");
 static_assert(totalMs(Ear::angry) == totalMs(HeadPitch::angry), "Head pitch angry timing mismatch");
 static_assert(totalMs(Ear::offerHand) == totalMs(HeadPitch::offerHand), "Head pitch offerHand timing mismatch");
+static_assert(totalMs(Ear::dizzy) == totalMs(HeadPitch::dizzy), "Head pitch dizzy timing mismatch");
+
 
 }  // namespace CharacterMotionTiming

@@ -74,7 +74,12 @@ constexpr EarKeyFrame offerHand[] = {
     {{EarPose::Neutral, EarPose::Neutral}, timing::offerHand[2].moveMs, timing::offerHand[2].holdMs, EarEasing::EaseInOut},
 };
 
+constexpr EarKeyFrame dizzy[] = {
+    tremble({EarPose::Perked, EarPose::Perked}, timing::dizzy[0], EarEasing::EaseInOut, 20, 100, 100),
+};
+
 static_assert(arraySize(offerHand) == arraySize(timing::offerHand), "Ear offerHand frame count mismatch");
+static_assert(arraySize(dizzy) == arraySize(timing::dizzy), "Ear dizzy frame count mismatch");
 
 static_assert(arraySize(idleFrames) == arraySize(timing::idle), "Ear idle frame count mismatch");
 static_assert(arraySize(greetingFrames) == arraySize(timing::greeting), "Ear greeting frame count mismatch");
@@ -121,6 +126,11 @@ constexpr EarMotion offerHandMotion{
     arraySize(offerHand)
 };
 
+constexpr EarMotion dizzyMotion{
+    dizzy,
+    arraySize(dizzy)
+};
+
 }
 
 const EarMotion& getEarMotion(
@@ -155,6 +165,8 @@ const EarMotion& getEarActionMotion(CharacterAction action) {
     switch (action) {
         case CharacterAction::OfferHand:
             return offerHandMotion;
+        case CharacterAction::Dizzy:
+            return dizzyMotion;
     }
 
     return idleMotion;

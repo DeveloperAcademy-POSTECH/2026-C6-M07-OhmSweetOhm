@@ -61,6 +61,10 @@ const HeadPitchKeyFrame offerHandFrames[] = {
     {Neutral, timing::offerHand[2].moveMs, timing::offerHand[2].holdMs, MotionEasing::EaseInOut},
 };
 
+const HeadPitchKeyFrame dizzyFrames[] = {
+    {Neutral, timing::dizzy[0].moveMs, timing::dizzy[0].holdMs, MotionEasing::EaseInOut},
+};
+
 static_assert(arraySize(idleFrames) == arraySize(timing::idle), "Head pitch idle frame count mismatch");
 static_assert(arraySize(greetingFrames) == arraySize(timing::greeting), "Head pitch greeting frame count mismatch");
 static_assert(arraySize(happyFrames) == arraySize(timing::happy), "Head pitch happy frame count mismatch");
@@ -69,6 +73,7 @@ static_assert(arraySize(questionedFrames) == arraySize(timing::questioned), "Hea
 static_assert(arraySize(disappointedFrames) == arraySize(timing::disappointed), "Head pitch disappointed frame count mismatch");
 static_assert(arraySize(angryFrames) == arraySize(timing::angry), "Head pitch angry frame count mismatch");
 static_assert(arraySize(offerHandFrames) == arraySize(timing::offerHand), "Head pitch offerHand frame count mismatch");
+static_assert(arraySize(dizzyFrames) == arraySize(timing::dizzy), "Head pitch dizzy frame count mismatch");
 
 const HeadPitchMotion idleMotion {idleFrames, arraySize(idleFrames)};
 const HeadPitchMotion greetingMotion {greetingFrames, arraySize(greetingFrames)};
@@ -78,6 +83,7 @@ const HeadPitchMotion questionedMotion {questionedFrames, arraySize(questionedFr
 const HeadPitchMotion disappointedMotion {disappointedFrames, arraySize(disappointedFrames)};
 const HeadPitchMotion angryMotion {angryFrames, arraySize(angryFrames)};
 const HeadPitchMotion offerHandMotion {offerHandFrames, arraySize(offerHandFrames)};
+const HeadPitchMotion dizzyMotion {dizzyFrames, arraySize(dizzyFrames)};
 
 }  // namespace
 
@@ -105,6 +111,8 @@ const HeadPitchMotion& getHeadPitchActionMotion(CharacterAction action) {
     switch (action) {
         case CharacterAction::OfferHand:
             return offerHandMotion;
+        case CharacterAction::Dizzy:
+            return dizzyMotion;
     }
 
     return idleMotion;

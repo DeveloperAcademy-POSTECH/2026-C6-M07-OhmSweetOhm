@@ -54,4 +54,14 @@ const ArmPose offerHand = {
     0, 0
 };
 
+const ArmPose leftArmRaised = {
+    0, 60,
+    0, 0
+};
+
+const ArmPose rightArmRaised = {
+    0, 0,
+    0, 60
+};
+
 }
