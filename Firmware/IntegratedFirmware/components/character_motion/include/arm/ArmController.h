@@ -4,6 +4,7 @@
 #include <stddef.h>
 
 #include "hardware/ServoOutput.h"
+#include "core/CharacterAction.h"
 #include "arm/ArmMotion.h"
 #include "arm/ArmPose.h"
 #include "core/Emotion.h"
@@ -26,6 +27,9 @@ public:
         Emotion emotion,
         unsigned long startedAt
     );
+
+    void play(CharacterAction action);
+    void play(CharacterAction action, unsigned long startedAt);
 
     void stop();
 
@@ -61,13 +65,16 @@ private:
 
     bool playing = false;
     bool holding = false;
+    bool trembleSettled = false;
 
     static constexpr unsigned long LOG_INTERVAL_MS = 50;
 
     bool ensureServosAttached();
+    bool playMotion(const ArmMotion& motion, unsigned long startedAt);
 
     void startFrame(unsigned long now);
     void updateMotion(unsigned long now);
+    void updateTremble(const ArmKeyFrame& frame, unsigned long elapsed, unsigned long now);
     void advanceFrame(unsigned long now);
     void finishMotion(unsigned long now);
 

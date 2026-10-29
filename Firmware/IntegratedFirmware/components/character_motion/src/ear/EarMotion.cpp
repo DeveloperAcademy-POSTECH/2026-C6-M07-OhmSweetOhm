@@ -12,6 +12,18 @@ constexpr size_t arraySize(
 
 namespace timing = CharacterMotionTiming::Ear;
 
+// 목표 자세에 도착한 뒤, 유지 시간 동안 작은 폭으로 반복해서 움직인다.
+constexpr EarKeyFrame tremble(
+    EarPosePair pose,
+    CharacterMotionTiming::Beat beat,
+    EarEasing easing,
+    uint8_t amplitude,
+    uint16_t intervalMs,
+    uint16_t delayMs = 0
+) {
+    return {pose, beat.moveMs, beat.holdMs, easing, {amplitude, intervalMs, delayMs}};
+}
+
 constexpr EarKeyFrame idleFrames[] = {
     {{EarPose::Neutral, EarPose::Neutral}, timing::idle[0].moveMs, timing::idle[0].holdMs, EarEasing::EaseInOut},
 };
@@ -32,13 +44,14 @@ constexpr EarKeyFrame happyFrames[] = {
 };
 
 constexpr EarKeyFrame surprisedFrames[] = {
-    {{EarPose::Perked, EarPose::Perked}, timing::surprised[0].moveMs, timing::surprised[0].holdMs, EarEasing::EaseInOut},
+    tremble({EarPose::Perked, EarPose::Perked}, timing::surprised[0], EarEasing::EaseInOut, 12, 80, 1000),
     {{EarPose::Neutral, EarPose::Neutral}, timing::surprised[1].moveMs, timing::surprised[1].holdMs, EarEasing::EaseInOut},
 };
 
 constexpr EarKeyFrame questionedFrames[] = {
     {{EarPose::Tilted, EarPose::Perked}, timing::questioned[0].moveMs, timing::questioned[0].holdMs, EarEasing::EaseInOut},
-    {{EarPose::Neutral, EarPose::Neutral}, timing::questioned[1].moveMs, timing::questioned[1].holdMs, EarEasing::EaseInOut},
+    {{EarPose::Perked, EarPose::Tilted}, timing::questioned[1].moveMs, timing::questioned[1].holdMs, EarEasing::EaseInOut},
+    {{EarPose::Neutral, EarPose::Neutral}, timing::questioned[2].moveMs, timing::questioned[2].holdMs, EarEasing::EaseInOut},
 };
 
 constexpr EarKeyFrame disappointedFrames[] = {
@@ -51,9 +64,22 @@ constexpr EarKeyFrame angryFrames[] = {
     {{EarPose::Drooped, EarPose::Drooped}, timing::angry[1].moveMs, timing::angry[1].holdMs, EarEasing::Linear},
     {{EarPose::Backward, EarPose::Backward}, timing::angry[2].moveMs, timing::angry[2].holdMs, EarEasing::Linear},
     {{EarPose::Drooped, EarPose::Drooped}, timing::angry[3].moveMs, timing::angry[3].holdMs, EarEasing::Linear},
-    {{EarPose::Backward, EarPose::Backward}, timing::angry[4].moveMs, timing::angry[4].holdMs, EarEasing::Linear},
+    tremble({EarPose::Backward, EarPose::Backward}, timing::angry[4], EarEasing::Linear, 10, 60),
     {{EarPose::Neutral, EarPose::Neutral}, timing::angry[5].moveMs, timing::angry[5].holdMs, EarEasing::EaseInOut},
 };
+
+constexpr EarKeyFrame offerHand[] = {
+    {{EarPose::Neutral, EarPose::Neutral}, timing::offerHand[0].moveMs, timing::offerHand[0].holdMs, EarEasing::EaseInOut},
+    {{EarPose::Perked, EarPose::Perked}, timing::offerHand[1].moveMs, timing::offerHand[1].holdMs, EarEasing::EaseInOut},
+    {{EarPose::Neutral, EarPose::Neutral}, timing::offerHand[2].moveMs, timing::offerHand[2].holdMs, EarEasing::EaseInOut},
+};
+
+constexpr EarKeyFrame dizzy[] = {
+    tremble({EarPose::Perked, EarPose::Perked}, timing::dizzy[0], EarEasing::EaseInOut, 20, 100, 100),
+};
+
+static_assert(arraySize(offerHand) == arraySize(timing::offerHand), "Ear offerHand frame count mismatch");
+static_assert(arraySize(dizzy) == arraySize(timing::dizzy), "Ear dizzy frame count mismatch");
 
 static_assert(arraySize(idleFrames) == arraySize(timing::idle), "Ear idle frame count mismatch");
 static_assert(arraySize(greetingFrames) == arraySize(timing::greeting), "Ear greeting frame count mismatch");
@@ -95,6 +121,16 @@ constexpr EarMotion angryMotion{
     arraySize(angryFrames)
 };
 
+constexpr EarMotion offerHandMotion{
+    offerHand,
+    arraySize(offerHand)
+};
+
+constexpr EarMotion dizzyMotion{
+    dizzy,
+    arraySize(dizzy)
+};
+
 }
 
 const EarMotion& getEarMotion(
@@ -123,4 +159,15 @@ const EarMotion& getEarMotion(
         default:
             return idleMotion;
     }
+}
+
+const EarMotion& getEarActionMotion(CharacterAction action) {
+    switch (action) {
+        case CharacterAction::OfferHand:
+            return offerHandMotion;
+        case CharacterAction::Dizzy:
+            return dizzyMotion;
+    }
+
+    return idleMotion;
 }

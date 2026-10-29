@@ -6,6 +6,7 @@
 #include "core/SystemTime.h"
 #include "ear/EarController.h"
 #include "hardware/ServoOutput.h"
+#include "head_pitch/HeadPitchController.h"
 
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
@@ -19,7 +20,8 @@ constexpr char TAG[] = "IntegratedFirmware";
 
 EarController ears;
 ArmController arms;
-CharacterController character(ears, arms);
+HeadPitchController headPitch;
+CharacterController character(ears, arms, headPitch);
 BLEController bleController;
 
 ServoOutput leftShoulder;
@@ -43,6 +45,7 @@ extern "C" void app_main() {
 
     ears.begin();
     arms.begin(leftShoulder, leftArm, rightShoulder, rightArm);
+    headPitch.begin();
 
     if (!bleController.begin()) {
         ESP_LOGE(TAG, "BLE initialization failed");

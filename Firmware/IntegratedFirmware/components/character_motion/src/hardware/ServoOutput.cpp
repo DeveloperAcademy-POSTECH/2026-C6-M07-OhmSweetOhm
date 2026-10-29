@@ -117,14 +117,15 @@ void ServoOutput::write(int angle) {
         return;
     }
 
-    const bool isArmJoint = attachedPin == AppConfig::LEFT_ARM_PIN ||
-        attachedPin == AppConfig::RIGHT_ARM_PIN;
-    const int minimumAngle = isArmJoint
-        ? AppConfig::ARM_SERVO_MIN_ANGLE
-        : 0;
-    const int maximumAngle = isArmJoint
-        ? AppConfig::ARM_SERVO_MAX_ANGLE
-        : AppConfig::SERVO_MAX_ANGLE;
+    int minimumAngle = 0;
+    int maximumAngle = AppConfig::SERVO_MAX_ANGLE;
+    if (attachedPin == AppConfig::LEFT_ARM_PIN) {
+        minimumAngle = AppConfig::LEFT_ARM_SERVO_MIN_ANGLE;
+        maximumAngle = AppConfig::LEFT_ARM_SERVO_MAX_ANGLE;
+    } else if (attachedPin == AppConfig::RIGHT_ARM_PIN) {
+        minimumAngle = AppConfig::RIGHT_ARM_SERVO_MIN_ANGLE;
+        maximumAngle = AppConfig::RIGHT_ARM_SERVO_MAX_ANGLE;
+    }
     const int safeAngle = std::clamp(
         angle,
         minimumAngle,

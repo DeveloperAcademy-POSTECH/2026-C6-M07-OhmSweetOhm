@@ -14,8 +14,14 @@ constexpr char TAG[] = "ArmController";
 
 // 모션 포즈의 논리 각도 범위. 실제 포즈는 ArmMotion의 키프레임에서 정한다.
 bool isWithinAutomaticRange(const ArmPose& pose) {
-    return pose.leftShoulder <= 180 && pose.leftArm <= 180 &&
-        pose.rightShoulder <= 180 && pose.rightArm <= 180;
+    return pose.leftShoulder <= 180 && pose.leftArm <= 60 &&
+        pose.rightShoulder <= 180 && pose.rightArm <= 60;
+}
+
+uint8_t offsetPosition(uint8_t position, int8_t offset) {
+    return static_cast<uint8_t>(
+        std::clamp(static_cast<int>(position) + offset, 0, 180)
+    );
 }
 
 }  // namespace
@@ -39,6 +45,7 @@ void ArmController::begin(
 
     playing = false;
     holding = false;
+    trembleSettled = false;
     motionStartedAt = 0;
     frameStartedAt = 0;
     lastLogAt = 0;
@@ -126,31 +133,52 @@ void ArmController::play(
     Emotion emotion,
     unsigned long startedAt
 ) {
-    if (!ArmCalibration::areLeftJointsConfirmed()) {
-        ESP_LOGW(TAG, "Arm motion skipped: confirm GPIO 6 and 7 limits first");
-        return;
-    }
-    if (!AppConfig::ARM_AUTO_MOTION_ENABLED) {
-        ESP_LOGW(TAG, "Arm motion skipped: combined paths need physical verification");
-        return;
-    }
-    const ArmMotion& motion = getArmMotion(emotion);
-    if (!isWithinAutomaticRange(currentPose)) {
-        ESP_LOGW(TAG, "Arm motion skipped: current pose exceeds allowed range");
-        return;
-    }
-    for (size_t index = 0; index < motion.frameCount; ++index) {
-        if (!isWithinAutomaticRange(motion.frames[index].pose)) {
-            ESP_LOGW(TAG, "Arm motion skipped: pose exceeds tested range");
-            return;
-        }
-    }
-    if (!ensureServosAttached()) {
-        ESP_LOGW(TAG, "Arm motion skipped: servo attach failed");
+    if (!playMotion(getArmMotion(emotion), startedAt)) {
         return;
     }
 
     currentEmotion = emotion;
+    ESP_LOGI(TAG, "play emotion=%u", static_cast<unsigned int>(emotion));
+}
+
+void ArmController::play(CharacterAction action) {
+    play(action, millis());
+}
+
+void ArmController::play(CharacterAction action, unsigned long startedAt) {
+    if (!isValidCharacterAction(static_cast<uint8_t>(action)) ||
+        !playMotion(getArmActionMotion(action), startedAt)) {
+        return;
+    }
+
+    currentEmotion = Emotion::Idle;
+    ESP_LOGI(TAG, "play arm action=%u", static_cast<unsigned int>(action));
+}
+
+bool ArmController::playMotion(const ArmMotion& motion, unsigned long startedAt) {
+    if (!ArmCalibration::areLeftJointsConfirmed()) {
+        ESP_LOGW(TAG, "Arm motion skipped: confirm GPIO 6 and 7 limits first");
+        return false;
+    }
+    if (!AppConfig::ARM_AUTO_MOTION_ENABLED) {
+        ESP_LOGW(TAG, "Arm motion skipped: combined paths need physical verification");
+        return false;
+    }
+    if (!isWithinAutomaticRange(currentPose)) {
+        ESP_LOGW(TAG, "Arm motion skipped: current pose exceeds allowed range");
+        return false;
+    }
+    for (size_t index = 0; index < motion.frameCount; ++index) {
+        if (!isWithinAutomaticRange(motion.frames[index].pose)) {
+            ESP_LOGW(TAG, "Arm motion skipped: pose exceeds tested range");
+            return false;
+        }
+    }
+    if (!ensureServosAttached()) {
+        ESP_LOGW(TAG, "Arm motion skipped: servo attach failed");
+        return false;
+    }
+
     currentMotion = &motion;
 
     motionStartedAt = startedAt;
@@ -164,18 +192,11 @@ void ArmController::play(
         currentMotion->frameCount == 0
     ) {
         finishMotion(startedAt);
-        return;
+        return false;
     }
 
-    ESP_LOGI(
-        TAG,
-        "play emotion=%u",
-        static_cast<unsigned int>(
-            emotion
-        )
-    );
-
     startFrame(startedAt);
+    return true;
 }
 
 void ArmController::stop() {
@@ -222,6 +243,7 @@ void ArmController::startFrame(
 
     frameStartedAt = now;
     holding = false;
+    trembleSettled = false;
 
     const ArmKeyFrame& frame =
         currentMotion->frames[
@@ -311,7 +333,47 @@ void ArmController::updateMotion(
         frame.holdDurationMs
     ) {
         advanceFrame(now);
+        return;
     }
+
+    updateTremble(frame, elapsed, now);
+}
+
+void ArmController::updateTremble(
+    const ArmKeyFrame& frame,
+    unsigned long elapsed,
+    unsigned long now
+) {
+    const ArmTremble& tremble = frame.tremble;
+    if (tremble.intervalMs == 0 || tremble.durationMs == 0 ||
+        elapsed < tremble.delayMs) {
+        return;
+    }
+
+    const unsigned long trembleElapsed = elapsed - tremble.delayMs;
+    if (trembleElapsed >= tremble.durationMs) {
+        if (!trembleSettled) {
+            writePose(frame.pose, now);
+            trembleSettled = true;
+        }
+        return;
+    }
+
+    const ArmPose offsetPose = {
+        offsetPosition(frame.pose.leftShoulder, tremble.shoulderOffset),
+        offsetPosition(frame.pose.leftArm, tremble.armOffset),
+        offsetPosition(frame.pose.rightShoulder, tremble.shoulderOffset),
+        offsetPosition(frame.pose.rightArm, tremble.armOffset)
+    };
+
+    const unsigned long segment = trembleElapsed / tremble.intervalMs;
+    const float segmentProgress =
+        static_cast<float>(trembleElapsed % tremble.intervalMs) /
+        static_cast<float>(tremble.intervalMs);
+    const float offsetProgress =
+        segment % 2 == 0 ? segmentProgress : 1.0f - segmentProgress;
+
+    writePose(interpolatePose(frame.pose, offsetPose, offsetProgress), now);
 }
 
 void ArmController::advanceFrame(

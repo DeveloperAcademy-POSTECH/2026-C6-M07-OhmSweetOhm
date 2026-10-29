@@ -17,6 +17,7 @@ public:
 
     void play(Emotion emotion);
     void play(Emotion emotion, unsigned long startedAt);
+    void play(CharacterAction action, unsigned long startedAt);
     void stop();
 
     bool isPlaying() const;
@@ -47,8 +48,11 @@ private:
     bool playing = false;
     bool holding = false;
 
+    void playMotion(const EarMotion& motion, unsigned long startedAt);
+
     void startFrame(unsigned long now);
     void updateMotion(unsigned long now);
+    void updateTremble(const EarKeyFrame& frame, unsigned long elapsed);
     void updateIdle(unsigned long now);
 
     // 실제 좌우 서보 각도를 출력

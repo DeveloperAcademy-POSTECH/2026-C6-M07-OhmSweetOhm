@@ -10,19 +10,35 @@ constexpr uint8_t RIGHT_EAR_PIN = 5;
 
 // 양쪽 팔: 어깨 관절과 그 아래 팔 관절
 constexpr bool ARM_SERVOS_ENABLED = true;
-// 자동 모션은 어깨 서보 0~180도, 팔 관절 서보 20~155도 범위를 사용합니다.
+// 자동 모션은 어깨 서보 0~180도를 사용합니다.
+// 팔 관절은 90도에서 아래를 향하며 좌우 거울 방향으로 각각 60도 움직입니다.
 constexpr bool ARM_AUTO_MOTION_ENABLED = true;
 constexpr uint8_t LEFT_SHOULDER_PIN = 6;
 constexpr uint8_t LEFT_ARM_PIN = 7;
 constexpr uint8_t RIGHT_SHOULDER_PIN = 15;
 constexpr uint8_t RIGHT_ARM_PIN = 16;
-// GPIO 7/16 팔 관절 서보의 출력 범위. 어깨 GPIO 6/15는 0~180도를 사용한다.
-constexpr uint8_t ARM_SERVO_MIN_ANGLE = 20;
-constexpr uint8_t ARM_SERVO_CENTER_ANGLE = 90;
-constexpr uint8_t ARM_SERVO_MAX_ANGLE = 155;
+// GPIO 7 왼팔: 90도(아래)에서 30도(최대) 방향으로 움직인다.
+constexpr uint8_t LEFT_ARM_SERVO_MIN_ANGLE = 30;
+constexpr uint8_t LEFT_ARM_SERVO_CENTER_ANGLE = 60;
+constexpr uint8_t LEFT_ARM_SERVO_MAX_ANGLE = 90;
+
+// GPIO 16 오른팔: 90도(아래)에서 150도(최대) 방향으로 움직인다.
+constexpr uint8_t RIGHT_ARM_SERVO_MIN_ANGLE = 90;
+constexpr uint8_t RIGHT_ARM_SERVO_CENTER_ANGLE = 120;
+constexpr uint8_t RIGHT_ARM_SERVO_MAX_ANGLE = 150;
+
+constexpr uint8_t SHOULDER_SERVO_CENTER_ANGLE = 90;
 constexpr uint8_t SERVO_MAX_ANGLE = 180;
 constexpr int SHOULDER_SERVO_MIN_US = 500;
 constexpr int SHOULDER_SERVO_MAX_US = 2400;
+
+// 목 피치 MG996R: 90도 정렬 기준으로 -5도 ~ +20도만 사용
+constexpr uint8_t HEAD_PITCH_PIN = 10;
+constexpr uint8_t HEAD_PITCH_CENTER_ANGLE = 90;
+constexpr int8_t HEAD_PITCH_MIN_OFFSET = -5;
+constexpr int8_t HEAD_PITCH_MAX_OFFSET = 20;
+constexpr int HEAD_PITCH_SERVO_MIN_US = 500;
+constexpr int HEAD_PITCH_SERVO_MAX_US = 2500;
 
 // 공통 서보 설정
 constexpr int SERVO_MIN_US = 500;
