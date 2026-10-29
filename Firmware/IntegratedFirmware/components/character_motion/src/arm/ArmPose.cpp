@@ -18,18 +18,18 @@ const ArmPose HalfRaised {
 };
 
 const ArmPose Opened {
-    90, 90,
-    90, 90
+    90, 30,
+    90, 30
 };
 
 const ArmPose Drooped {
-    0, 10,
-    0, 10
+    0, 3,
+    0, 3
 };
 
 const ArmPose Tucked {
-    45, 30,
-    45, 30
+    45, 10,
+    45, 10
 };
 
 const ArmPose LeftRaised {

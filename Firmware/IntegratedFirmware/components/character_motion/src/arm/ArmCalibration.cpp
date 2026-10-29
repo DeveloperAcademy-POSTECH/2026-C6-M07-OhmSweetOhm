@@ -30,8 +30,8 @@ const ArmJointCalibration LEFT_SHOULDER = {
 
 const ArmJointCalibration LEFT_ARM = {
     AppConfig::LEFT_ARM_SERVO_MAX_ANGLE,     // 논리 0도: 실제 90도(아래)
-    AppConfig::LEFT_ARM_SERVO_CENTER_ANGLE,  // 논리 90도: 실제 60도
-    AppConfig::LEFT_ARM_SERVO_MIN_ANGLE,     // 논리 180도: 실제 30도(최대)
+    AppConfig::LEFT_ARM_SERVO_CENTER_ANGLE,  // 기존 90도 기준 서보 캘리브레이션 값
+    AppConfig::LEFT_ARM_SERVO_MIN_ANGLE,     // 논리 60도: 실제 30도(제한 끝)
     true                                // 어깨 90도에서 옆으로 움직이는 방향 확인됨
 };
 
@@ -44,8 +44,8 @@ const ArmJointCalibration RIGHT_SHOULDER = {
 
 const ArmJointCalibration RIGHT_ARM = {
     AppConfig::RIGHT_ARM_SERVO_MIN_ANGLE,     // 논리 0도: 실제 90도(아래)
-    AppConfig::RIGHT_ARM_SERVO_CENTER_ANGLE,  // 논리 90도: 실제 120도
-    AppConfig::RIGHT_ARM_SERVO_MAX_ANGLE,     // 논리 180도: 실제 150도(최대)
+    AppConfig::RIGHT_ARM_SERVO_CENTER_ANGLE,  // 기존 90도 기준 서보 캘리브레이션 값
+    AppConfig::RIGHT_ARM_SERVO_MAX_ANGLE,     // 논리 60도: 실제 150도(제한 끝)
     true                                // 거울 매핑 후 팔 관절 서보 90~150도로 제한
 };
 
@@ -90,11 +90,13 @@ uint8_t toServoAngle(
     uint8_t appDegrees,
     ArmJoint joint
 ) {
-    const uint8_t servoAngle = toServoAngle(
-        appDegrees,
-        getCalibration(joint)
-    );
     if (joint == ArmJoint::LeftArm) {
+        const auto& calibration = LEFT_ARM;
+        const int angle = std::clamp(static_cast<int>(appDegrees), 0, 60);
+        const uint8_t servoAngle = clampServoAngle(
+            calibration.servoAngleAt0 + angle *
+            (static_cast<int>(calibration.servoAngleAt180) - calibration.servoAngleAt0) / 60
+        );
         return std::clamp<uint8_t>(
             servoAngle,
             AppConfig::LEFT_ARM_SERVO_MIN_ANGLE,
@@ -102,13 +104,19 @@ uint8_t toServoAngle(
         );
     }
     if (joint == ArmJoint::RightArm) {
+        const auto& calibration = RIGHT_ARM;
+        const int angle = std::clamp(static_cast<int>(appDegrees), 0, 60);
+        const uint8_t servoAngle = clampServoAngle(
+            calibration.servoAngleAt0 + angle *
+            (static_cast<int>(calibration.servoAngleAt180) - calibration.servoAngleAt0) / 60
+        );
         return std::clamp<uint8_t>(
             servoAngle,
             AppConfig::RIGHT_ARM_SERVO_MIN_ANGLE,
             AppConfig::RIGHT_ARM_SERVO_MAX_ANGLE
         );
     }
-    return servoAngle;
+    return toServoAngle(appDegrees, getCalibration(joint));
 }
 
 bool isConfirmed(

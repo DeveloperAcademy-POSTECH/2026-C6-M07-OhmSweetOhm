@@ -14,8 +14,8 @@ constexpr char TAG[] = "ArmController";
 
 // 모션 포즈의 논리 각도 범위. 실제 포즈는 ArmMotion의 키프레임에서 정한다.
 bool isWithinAutomaticRange(const ArmPose& pose) {
-    return pose.leftShoulder <= 180 && pose.leftArm <= 180 &&
-        pose.rightShoulder <= 180 && pose.rightArm <= 180;
+    return pose.leftShoulder <= 180 && pose.leftArm <= 60 &&
+        pose.rightShoulder <= 180 && pose.rightArm <= 60;
 }
 
 uint8_t offsetPosition(uint8_t position, int8_t offset) {

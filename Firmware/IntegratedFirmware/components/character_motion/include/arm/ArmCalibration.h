@@ -47,7 +47,7 @@ const ArmJointCalibration& getCalibration(
     ArmJoint joint
 );
 
-// 논리 관절 각도 0~180도를 실제 서보 각도로 변환
+// 어깨는 0~180도, 팔 관절은 0~60도 논리 각도를 실제 서보 각도로 변환
 uint8_t toServoAngle(
     uint8_t appDegrees,
     const ArmJointCalibration& calibration
