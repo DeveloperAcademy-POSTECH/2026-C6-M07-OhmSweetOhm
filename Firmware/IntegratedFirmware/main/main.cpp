@@ -1,4 +1,5 @@
 #include "CharacterController.h"
+#include "PhoneAttachmentSensor.h"
 #include "arm/ArmController.h"
 #include "ble/BLEController.h"
 #include "config/AppConfig.h"
@@ -23,6 +24,7 @@ ArmController arms;
 HeadPitchController headPitch;
 CharacterController character(ears, arms, headPitch);
 BLEController bleController;
+PhoneAttachmentSensor phoneAttachmentSensor;
 
 ServoOutput leftShoulder;
 ServoOutput leftArm;
@@ -47,11 +49,37 @@ extern "C" void app_main() {
     arms.begin(leftShoulder, leftArm, rightShoulder, rightArm);
     headPitch.begin();
 
+    const bool phoneAttachmentSensorReady = phoneAttachmentSensor.begin();
+    if (!phoneAttachmentSensorReady) {
+        ESP_LOGE(TAG, "Phone attachment sensor initialization failed; continuing without it");
+    }
+
+    PhoneAttachmentSensor::State lastPhoneAttachmentState =
+        phoneAttachmentSensor.getState();
+    if (phoneAttachmentSensorReady) {
+        bleController.updatePhoneAttachmentState(
+            lastPhoneAttachmentState == PhoneAttachmentSensor::State::ATTACHED
+        );
+    }
+
     if (!bleController.begin()) {
         ESP_LOGE(TAG, "BLE initialization failed");
     }
 
     while (true) {
+        phoneAttachmentSensor.update();
+        const PhoneAttachmentSensor::State phoneAttachmentState =
+            phoneAttachmentSensor.getState();
+        if (
+            phoneAttachmentSensorReady &&
+            phoneAttachmentState != lastPhoneAttachmentState
+        ) {
+            lastPhoneAttachmentState = phoneAttachmentState;
+            bleController.updatePhoneAttachmentState(
+                phoneAttachmentState == PhoneAttachmentSensor::State::ATTACHED
+            );
+        }
+
         uint8_t rawEmotion = 0;
         if (
             bleController.pollEmotion(rawEmotion) &&

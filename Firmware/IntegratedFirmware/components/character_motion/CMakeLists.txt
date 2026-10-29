@@ -24,6 +24,7 @@ idf_component_register(
     PRIV_REQUIRES
         esp_timer
         esp_driver_ledc
+        esp_driver_gpio
         log
         esp_hw_support
 )
