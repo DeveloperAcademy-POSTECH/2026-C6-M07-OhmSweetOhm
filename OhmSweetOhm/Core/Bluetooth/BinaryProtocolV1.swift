@@ -8,7 +8,7 @@ enum BinaryProtocolV1 {
     static let version: UInt8 = 0x01
 
     private static let setEmotionMessageType: UInt8 = 0x01
-    private static let phoneAttachmentMessageType: UInt8 = 0x02
+    private static let phoneAttachmentMessageType: UInt8 = 0x03
 
     static let requestPhoneAttachmentState = Data([
         version,

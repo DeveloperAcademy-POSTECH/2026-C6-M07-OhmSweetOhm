@@ -8,7 +8,7 @@ namespace BinaryProtocolV1 {
 
 constexpr uint8_t version = 0x01;
 constexpr uint8_t setEmotionMessageType = 0x01;
-constexpr uint8_t phoneAttachmentMessageType = 0x02;
+constexpr uint8_t phoneAttachmentMessageType = 0x03;
 constexpr size_t setEmotionPacketSize = 3;
 constexpr size_t phoneAttachmentStateRequestPacketSize = 2;
 constexpr size_t phoneAttachmentStatePacketSize = 3;
