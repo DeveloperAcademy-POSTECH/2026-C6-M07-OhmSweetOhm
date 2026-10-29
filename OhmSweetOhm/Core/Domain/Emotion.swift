@@ -7,7 +7,7 @@ import Foundation
 
 // Domain은 화면·통신 구현과 별개로 앱의 핵심 데이터와 규칙을 정의한다.
 // 이 파일은 눈 표현, 감정 판단, 하드웨어 연결에서 공유하는 감정 종류를 관리한다.
-/// 양파카의 감정 코드. 0~6은 펌웨어 통신에도 사용하므로 기존 값을 유지한다.
+/// 양파카의 감정 코드. 0~6과 10~11은 펌웨어 통신에도 사용한다.
 enum Emotion: UInt8, CaseIterable, Sendable {
     case idle = 0
     case greeting = 1
@@ -19,13 +19,14 @@ enum Emotion: UInt8, CaseIterable, Sendable {
     case closedUp = 7
     case expectation = 8
     case closedDownFast = 9
-    case closedDownSlow = 10
+    case offerhand = 10
     case dizzy = 11
+    case closedDownSlow = 12
 
     /// 감정 선택 UI의 표시 순서. 통신 코드 순서와는 별개다.
     nonisolated static var displayOrder: [Self] {
         [.idle, .greeting, .expectation, .happy, .questioned, .surprised,
-         .disappointed, .angry, .dizzy, .closedDownFast, .closedDownSlow, .closedUp]
+         .disappointed, .angry, .offerhand, .dizzy, .closedDownFast, .closedDownSlow, .closedUp]
     }
 
     /// 눈을 감은 상태로 표현하는 감정인지 구분한다.
@@ -33,9 +34,9 @@ enum Emotion: UInt8, CaseIterable, Sendable {
         self == .closedDownFast || self == .closedDownSlow || self == .closedUp
     }
 
-    /// 펌웨어 v1은 0~6만 지원한다. 추가 눈 표정은 전송할 코드가 없어 nil을 반환한다.
+    /// 감정 0~6, OfferHand 10, Dizzy 11을 전송한다. 눈 전용 표정은 전송하지 않는다.
     nonisolated var firmwareCode: UInt8? {
-        if rawValue <= 6 {
+        if rawValue <= 6 || self == .offerhand || self == .dizzy {
             return rawValue
         }
         return nil

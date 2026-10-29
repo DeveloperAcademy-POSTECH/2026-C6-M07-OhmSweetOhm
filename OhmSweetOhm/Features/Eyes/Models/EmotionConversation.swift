@@ -205,6 +205,14 @@ nonisolated enum SpeechPhrasePolicy {
         return text.precomposedStringWithCanonicalMapping.range(of: pattern, options: .regularExpression) != nil
     }
 
+    /// Whole-phrase local command; words such as 손님 or 손이 아파 are not requests.
+    static func isOfferhandRequest(_ text: String) -> Bool {
+        let compact = text.precomposedStringWithCanonicalMapping.filter {
+            !$0.isWhitespace && !$0.isPunctuation
+        }
+        return ["손", "손줘", "손줘요", "손주세요", "손내밀어", "손내밀어줘", "손내밀어주세요"].contains(compact)
+    }
+
     static func isWinkRequest(_ text: String) -> Bool {
         winkRequestCount(text) > 0
     }

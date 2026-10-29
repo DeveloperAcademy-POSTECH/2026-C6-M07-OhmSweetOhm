@@ -91,7 +91,7 @@ struct EyeMotionSpec: Sendable {
         // Total durations include entry. Firmware starts at the closed-pose
         // publication, with its remaining timeline matched to the eye sequence.
         switch emotion {
-        case .idle:
+        case .idle, .offerhand:
             EyeMotionSpec(
                 enterTransitionStyle: .blinkSwap(.explicitIdle),
                 enterDuration: BlinkSwapMotionSpec.explicitIdle.totalDuration,

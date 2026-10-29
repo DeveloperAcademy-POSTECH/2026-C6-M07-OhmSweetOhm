@@ -4,15 +4,18 @@ import Foundation
 @main
 struct EyeExpressionChecks {
     @MainActor static func main() async throws {
-        assert(Emotion.allCases.count == 12)
+        assert(Emotion.allCases.count == 13)
         for emotion in Emotion.allCases {
             let packet = BinaryProtocolV1.encodeSetEmotion(emotion)
-            if emotion.rawValue <= 6 {
+            if emotion.rawValue <= 6 || emotion == .offerhand || emotion == .dizzy {
                 assert(packet == Data([1, 1, emotion.rawValue]))
             } else {
                 assert(packet == nil, "Eye-only expressions must not reach v1 firmware")
             }
         }
+        assert(BinaryProtocolV1.encodeSetEmotion(.dizzy) == Data([0x01, 0x01, 0x0B]))
+        assert(Emotion.offerhand.rawValue == 10)
+        assert(Emotion.offerhand.eyeConfiguration == Emotion.idle.eyeConfiguration)
         let greeting = EyePose(emotion: .greeting)
         let happy = EyePose(emotion: .happy)
         let expectation = EyePose(emotion: .expectation)
@@ -41,6 +44,18 @@ struct EyeExpressionChecks {
         try await Task.sleep(for: .milliseconds(750))
         assert(eyes.displayedEmotion == .closedDownSlow)
         eyes.stop()
+
+        var offerPackets: [Emotion] = []
+        let offerEyes = EmotionPresentationController(onEmotionRequested: { offerPackets.append($0) })
+        offerEyes.start()
+        offerEyes.presentImmediateEmotion(.offerhand)
+        try await Task.sleep(for: .milliseconds(80))
+        assert(offerEyes.displayedEmotion == .offerhand && offerPackets == [.offerhand])
+        assert(offerEyes.sourcePose == EyePose(emotion: .idle) && offerEyes.blinkProgress == 0)
+        try await Task.sleep(for: .milliseconds(2750))
+        assert(offerEyes.displayedEmotion == .idle && offerPackets == [.offerhand],
+               "Completing Offerhand must not send Idle early or replay the action")
+        offerEyes.stop()
 
         // The four-second stare begins AFTER the second blink reopens.
         var closes: [TimeInterval] = []

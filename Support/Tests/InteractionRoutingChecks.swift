@@ -43,6 +43,7 @@ import CoreGraphics
         func start() async {
             await interaction.start(onGreeting: { expressions.append(.greeting) },
                                     onAngry: { expressions.append(.angry) },
+                                    onOfferhand: { expressions.append(.offerhand) },
                                     onEmotion: { expressions.append($0) })
         }
         await start()
@@ -91,7 +92,18 @@ import CoreGraphics
             assert(!SpeechPhrasePolicy.isImmediateGreeting(text))
         }
 
-        // A confirmed forceful fist swing is the sole hand-only exception.
+        await start()
+        let beforeOffer = expressions.count
+        let offerTime = ProcessInfo.processInfo.systemUptime
+        for frame in 0...50 {
+            interaction.receiveFist(.init(center: .init(x: 0.5, y: 0.5), area: 0.05, isOfferhand: true),
+                                    at: offerTime + Double(frame) / 10)
+        }
+        assert(expressions.count == beforeOffer + 2 && expressions.last == .offerhand,
+               "A held downward palm must repeat Offerhand after protection and cooldown")
+        interaction.stop()
+
+        // A confirmed forceful fist swing triggers Angry.
         await start()
         let before = expressions.count
         let strike = ProcessInfo.processInfo.systemUptime
@@ -114,6 +126,30 @@ import CoreGraphics
         interaction.resetHand()
         try await Task.sleep(for: .milliseconds(80))
         assert(expressions.last == .surprised)
+        interaction.stop()
+
+        // Offerhand speech follows the same local path as the camera gesture.
+        for command in ["손", "손!", "손 줘", "손 주세요", "손 내밀어 줘"] {
+            assert(SpeechPhrasePolicy.isOfferhandRequest(command))
+        }
+        for phrase in ["손님", "손이 아파", "손 하지 마", "손 줬어", "친구가 손 내밀었어"] {
+            assert(!SpeechPhrasePolicy.isOfferhandRequest(phrase))
+        }
+        await start()
+        let beforeHandSpeech = expressions.count
+        let promptsBeforeHandSpeech = prompts
+        interaction.speech.preview("손", id: 500)
+        interaction.speech.utter("손", id: 500, isFinal: false)
+        interaction.speech.utter("손", id: 500)
+        assert(expressions.count == beforeHandSpeech + 1 && expressions.last == .offerhand)
+        assert(prompts == promptsBeforeHandSpeech, "Hand command must run locally without inference")
+        try await Task.sleep(for: .milliseconds(2800))
+        interaction.speech.utter("손", id: 500)
+        assert(expressions.count == beforeHandSpeech + 1, "The same utterance must not replay")
+        interaction.speech.utter("손", id: 501)
+        assert(expressions.count == beforeHandSpeech + 2 && expressions.last == .offerhand,
+               "A new spoken hand command must work again after the reaction")
+        assert(prompts == promptsBeforeHandSpeech)
         interaction.stop()
 
         // Wink is a silent local gesture, deduplicated across partial/final speech.

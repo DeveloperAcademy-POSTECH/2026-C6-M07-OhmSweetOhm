@@ -355,7 +355,7 @@ final class GreetingSpeechController: ObservableObject {
                 let committed = self.deliverUtterance(force: restartAfterCommit)
                 if restartAfterCommit {
                     self.scheduleRestart(isFailure: false)
-                } else if let committed, SpeechPhrasePolicy.isWinkRequest(committed) {
+                } else if let committed, SpeechPhrasePolicy.isWinkRequest(committed) || SpeechPhrasePolicy.isOfferhandRequest(committed) {
                     // Renew recognition so repeated identical commands get a new ID.
                     LatencyAudit.record("wink_recognition_renew", utterance: self.utteranceID)
                     self.beginRecognition()

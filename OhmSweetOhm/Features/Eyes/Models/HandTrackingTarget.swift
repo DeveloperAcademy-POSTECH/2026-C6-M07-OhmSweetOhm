@@ -13,6 +13,7 @@ nonisolated struct HandTrackingTarget {
         let area: CGFloat
         var wavePoint: CGPoint? = nil
         var isFist = false
+        var isOfferhand = false
         var palmArea: CGFloat = 0
     }
 

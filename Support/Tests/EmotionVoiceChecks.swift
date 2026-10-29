@@ -24,7 +24,7 @@ struct EmotionVoiceChecks {
         for emotion in Emotion.allCases {
             for variant in 0 ..< EmotionVoiceCue.variantCount {
                 guard let cue = EmotionVoiceCue(emotion, variant: variant) else {
-                    precondition(emotion == .idle, "Every non-neutral expression needs a vocal cue")
+                    precondition(emotion == .idle || emotion == .offerhand, "Offerhand uses silent idle eyes")
                     continue
                 }
                 precondition(resources.insert(cue.resource).inserted, "Emotions/takes need distinct resources")

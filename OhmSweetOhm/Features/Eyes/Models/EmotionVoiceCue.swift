@@ -14,7 +14,7 @@ nonisolated struct EmotionVoiceCue {
 
     init?(_ emotion: Emotion, variant: Int, intensity: Float = 1) {
         // Returning to neutral is silent, rather than another searching cry.
-        guard emotion != .idle else { return nil }
+        guard emotion != .idle, emotion != .offerhand else { return nil }
         let take = abs(variant % Self.variantCount) + 1
         resource = "YampacaVoice_\(emotion.modelName)_\(take)"
         let base: Float

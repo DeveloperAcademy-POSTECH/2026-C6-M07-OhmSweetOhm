@@ -681,6 +681,19 @@ final class EmotionPresentationController: ObservableObject {
             if emotion == .questioned {
                 withAnimation(.easeOut(duration: reducesMotion ? 0 : 0.16)) { gazeLockWeight = 1 }
             }
+            if emotion == .offerhand {
+                // Keep neutral eyes for the complete 2.7-second firmware action.
+                sourcePose = EyePose(emotion: .idle)
+                transitionProgress = 1
+                blinkProgress = 0
+                publishDisplayedEmotion(.offerhand)
+                handleEmotionEvent(.offerhand, source: .explicitRequest)
+                try await sleep(2.7, token: token)
+                publishDisplayedEmotion(.idle)
+                resetTransientState()
+                beginIdleBlinkLoop(reusing: token)
+                return
+            }
             if emotion == .idle {
                 try await performExplicitIdleTransition(deadline: deadline, token: token)
                 resetTransientState()

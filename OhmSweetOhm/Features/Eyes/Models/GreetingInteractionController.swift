@@ -15,6 +15,8 @@ final class GreetingInteractionController: ObservableObject {
     @Published private(set) var status = "발화 반응 대기"
     @Published private(set) var fistStatus = "주먹 휘두르기 대기"
     private var fistRule = FistGestureRule()
+    private var offerhandRule = OfferhandGestureRule()
+    private var onOfferhand: (@MainActor () -> Void)?
     private var onSpeechEmotion: (@MainActor (Emotion) -> Void)?
     private var onSpeechAcknowledgement: (@MainActor (Emotion) -> Void)?
     private var onGreeting: (@MainActor () -> Void)?
@@ -22,6 +24,7 @@ final class GreetingInteractionController: ObservableObject {
     private var onWink: (@MainActor () -> Void)?
     private let petName: () -> String
     private var lastNameSpeechID: UInt64?
+    private var lastOfferhandSpeechID: UInt64?
     private var lastWinkSpeechID: UInt64?
     private var lastWinkRequestCount = 0
     private var motionProtectedUntil: TimeInterval = 0
@@ -39,6 +42,7 @@ final class GreetingInteractionController: ObservableObject {
     func start(
         onGreeting: @escaping @MainActor () -> Void,
         onAngry: @escaping @MainActor () -> Void = {},
+        onOfferhand: @escaping @MainActor () -> Void = {},
         onWink: @escaping @MainActor () -> Void = {},
         onEmotion: @escaping @MainActor (Emotion) -> Void = { _ in },
         onAcknowledgement: @escaping @MainActor (Emotion) -> Void = { _ in },
@@ -52,6 +56,7 @@ final class GreetingInteractionController: ObservableObject {
         guard !Task.isCancelled else { return }
         self.onGreeting = onGreeting
         self.onAngry = onAngry
+        self.onOfferhand = onOfferhand
         self.onWink = onWink
         onSpeechEmotion = onEmotion
         onSpeechAcknowledgement = onAcknowledgement
@@ -92,6 +97,9 @@ final class GreetingInteractionController: ObservableObject {
         if receiveNameCall(text, id: id, at: time) {
             return
         }
+        if receiveOfferhandRequest(text, id: id, at: time) {
+            return
+        }
         if receiveWinkRequest(text, id: id, at: time) {
             return
         }
@@ -104,7 +112,7 @@ final class GreetingInteractionController: ObservableObject {
         if receiveNameCall(text, id: id, at: ProcessInfo.processInfo.systemUptime) {
             return
         }
-        if SpeechPhrasePolicy.isWinkRequest(text) {
+        if SpeechPhrasePolicy.isOfferhandRequest(text) || SpeechPhrasePolicy.isWinkRequest(text) {
             return
         }
         if SpeechPhrasePolicy.isImmediateGreeting(text) {
@@ -118,6 +126,23 @@ final class GreetingInteractionController: ObservableObject {
         if invalidatesPreviousReaction {
             onInvalidated()
         }
+    }
+
+    private func receiveOfferhandRequest(_ text: String, id: UInt64, at time: TimeInterval) -> Bool {
+        guard SpeechPhrasePolicy.isOfferhandRequest(text) else { return false }
+        guard time >= motionProtectedUntil, lastOfferhandSpeechID != id else { return true }
+        lastOfferhandSpeechID = id
+        intelligence.invalidateSpeech(reason: "손 요청 · 이전 판단 취소")
+        triggerOfferhand(at: time)
+        return true
+    }
+
+    private func triggerOfferhand(at time: TimeInterval) {
+        motionProtectedUntil = time + 2.7
+        fistRule.resetHand()
+        intelligence.protectImmediateEmotion(.offerhand, at: time, duration: 2.7)
+        status = "로컬 반응 · Offerhand"
+        onOfferhand?()
     }
 
     // true는 이미 처리했거나 중복/보호 시간 때문에 소비한 요청이라는 뜻입니다.
@@ -159,9 +184,14 @@ final class GreetingInteractionController: ObservableObject {
     }
 
     func receiveFist(_ hand: HandTrackingTarget.Candidate?, at time: TimeInterval) {
+        // Keep observing the pose; the detector allows another local reaction every three seconds.
+        let offersHand = offerhandRule.receive(hand, at: time)
         guard onAngry != nil, time >= motionProtectedUntil else { return }
-        if fistRule.receive(hand, at: time) {
-            // The sole hand-only expression: a confirmed forceful fist movement.
+        if offersHand {
+            fistStatus = "아래로 펼친 손 감지 · Offerhand"
+            triggerOfferhand(at: time)
+        } else if fistRule.receive(hand, at: time) {
+            // A confirmed forceful fist movement.
             // Its cooldown and camera-noise rejection remain in the detector.
             motionProtectedUntil = time + 2
             intelligence.protectImmediateEmotion(.angry, at: time)
@@ -204,6 +234,7 @@ final class GreetingInteractionController: ObservableObject {
 
     func resetHand() {
         fistRule.resetHand()
+        offerhandRule.resetHand()
         intelligence.resetHand()
         fistStatus = "주먹 휘두르기 대기"
         status = "발화 반응 대기"
@@ -213,13 +244,16 @@ final class GreetingInteractionController: ObservableObject {
         speech.stop()
         intelligence.stop()
         fistRule.reset()
+        offerhandRule = OfferhandGestureRule()
         onSpeechEmotion = nil
         onSpeechAcknowledgement = nil
         motionProtectedUntil = 0
         onGreeting = nil
         onAngry = nil
+        onOfferhand = nil
         onWink = nil
         lastNameSpeechID = nil
+        lastOfferhandSpeechID = nil
         lastWinkSpeechID = nil
         lastWinkRequestCount = 0
         status = "발화 반응 대기"
