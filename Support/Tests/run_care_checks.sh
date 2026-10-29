@@ -32,3 +32,10 @@ xcrun swiftc "${compiler_flags[@]}" \
     OhmSweetOhm/Core/Bluetooth/BluetoothGATT.swift \
     Support/Tests/BluetoothServiceChecks.swift -o "$care_test_dir/bluetooth"
 "$care_test_dir/bluetooth"
+
+clang++ -std=c++17 \
+    -I Firmware/IntegratedFirmware/components/ble_controller/include \
+    Support/Tests/Firmware/CharacterCommandChecks.cpp \
+    Firmware/IntegratedFirmware/components/ble_controller/src/BinaryProtocolV1.cpp \
+    -o "$care_test_dir/character-command"
+"$care_test_dir/character-command"

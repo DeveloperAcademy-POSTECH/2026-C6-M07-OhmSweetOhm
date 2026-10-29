@@ -988,3 +988,15 @@ frames. `InteractionRoutingChecks` covers local triggers and repeat commands.
 BLE commit. On-device camera/BLE testing is still required. Vision landmarks
 estimate an open hand from geometry; palm versus back-of-hand texture is not
 classified.
+At least three visible, mostly extended fingers pointing downward for 0.3 seconds of supported observations request
+`CharacterAction.offerHand` (wire code 10). Eyes remain Idle and silent during the
+2.7-second OfferHand firmware action. A held pose repeats after a three-second cooldown, without requiring release. `closedDownSlow` is now local
+code 12 to avoid colliding with the firmware action. The app sends code 10; the existing firmware decoder currently accepts only
+codes 0 through 6, so physical OfferHand playback requires firmware support
+provided separately. Firmware sources are left unchanged.
+
+`OfferhandGestureChecks` covers tilted hands, a hidden or curved finger, upward/sideways/folded rejection, brief landmark dropouts, isolated noisy frames, stable
+holds, tracking gaps and release. `InteractionRoutingChecks` checks forwarding
+and suppression while held. On-device camera/BLE testing is still required.
+Vision landmarks estimate an open, front-facing hand from geometry; palm versus
+back-of-hand texture is not classified.
