@@ -140,7 +140,7 @@ final class GreetingInteractionController: ObservableObject {
     private func triggerOfferhand(at time: TimeInterval) {
         motionProtectedUntil = time + 2.7
         fistRule.resetHand()
-        intelligence.protectImmediateEmotion(.offerhand, at: time, duration: 2.7)
+        intelligence.protectImmediateExpression(.action(.offerHand), at: time, duration: 2.7)
         status = "로컬 반응 · Offerhand"
         onOfferhand?()
     }
@@ -229,7 +229,11 @@ final class GreetingInteractionController: ObservableObject {
     func receiveDeviceShake(at time: TimeInterval) {
         motionProtectedUntil = time + ShakeDetector.reactionProtection
         resetHand()
-        intelligence.protectImmediateEmotion(.dizzy, at: time, duration: ShakeDetector.reactionProtection)
+        intelligence.protectImmediateExpression(
+            .action(.dizzy),
+            at: time,
+            duration: ShakeDetector.reactionProtection
+        )
     }
 
     func resetHand() {

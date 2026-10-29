@@ -61,7 +61,7 @@ final class EmotionPresentationController: ObservableObject {
     @Published private(set) var lastPresentedListeningRequestID: UInt64?
     @Published private(set) var listeningFeedbackTiming = "아직 표시한 경청 반응이 없어요."
 
-    private var pendingExpression: Emotion?
+    private var pendingExpression: CharacterExpressionRequest?
     private var presenceTask: Task<Void, Never>?
     private var listeningCues = ListeningCueScheduler()
     private var listeningReactionTask: Task<Void, Never>?
@@ -84,7 +84,7 @@ final class EmotionPresentationController: ObservableObject {
 
     private let blinkSpec: BlinkMotionSpec
     private let tensionSpec: TensionMotionSpec
-    private let onEmotionRequested: @MainActor (Emotion) -> Void
+    private let onExpressionRequested: @MainActor (CharacterExpressionRequest) -> Void
     private let clock = ContinuousClock()
     private let optionalBlinkSchedulingMargin: TimeInterval = 0.03
     private var presentationTask: Task<Void, Never>?
@@ -115,21 +115,43 @@ final class EmotionPresentationController: ObservableObject {
     }
 
     init(
-        onEmotionRequested: @escaping @MainActor (Emotion) -> Void = { _ in }
+        onExpressionRequested: @escaping @MainActor (CharacterExpressionRequest) -> Void = { _ in }
     ) {
         blinkSpec = .standard
         tensionSpec = .angry
-        self.onEmotionRequested = onEmotionRequested
+        self.onExpressionRequested = onExpressionRequested
+    }
+
+    convenience init(
+        onEmotionRequested: @escaping @MainActor (Emotion) -> Void
+    ) {
+        self.init(onExpressionRequested: { request in
+            if case let .emotion(emotion) = request { onEmotionRequested(emotion) }
+        })
     }
 
     init(
         blinkSpec: BlinkMotionSpec,
         tensionSpec: TensionMotionSpec,
-        onEmotionRequested: @escaping @MainActor (Emotion) -> Void = { _ in }
+        onExpressionRequested: @escaping @MainActor (CharacterExpressionRequest) -> Void = { _ in }
     ) {
         self.blinkSpec = blinkSpec
         self.tensionSpec = tensionSpec
-        self.onEmotionRequested = onEmotionRequested
+        self.onExpressionRequested = onExpressionRequested
+    }
+
+    convenience init(
+        blinkSpec: BlinkMotionSpec,
+        tensionSpec: TensionMotionSpec,
+        onEmotionRequested: @escaping @MainActor (Emotion) -> Void
+    ) {
+        self.init(
+            blinkSpec: blinkSpec,
+            tensionSpec: tensionSpec,
+            onExpressionRequested: { request in
+                if case let .emotion(emotion) = request { onEmotionRequested(emotion) }
+            }
+        )
     }
 
     func start(reducesMotion: Bool = false, file: StaticString = #fileID, line: UInt = #line) {
@@ -290,7 +312,7 @@ final class EmotionPresentationController: ObservableObject {
         // Speech reactions use a separate eye layer, but must also reach BLE.
         // Send only after presentation guards accept the reaction. A previous
         // hardware-origin care action must not suppress this new speech event.
-        onEmotionRequested(emotion)
+        onExpressionRequested(.emotion(emotion))
         listeningReactionTask = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(self?.speechIsActive == true ? 1.2 : (intent == .surprise ? 1.0 : 1.6))) } catch { return }
             // Let a following clause finish while preserving visible empathy.
@@ -503,11 +525,18 @@ final class EmotionPresentationController: ObservableObject {
     }
 
     func presentImmediateEmotion(_ emotion: Emotion, fromHardware: Bool = false) {
+        presentImmediately(.emotion(emotion), fromHardware: fromHardware)
+    }
+
+    func presentImmediately(
+        _ request: CharacterExpressionRequest,
+        fromHardware: Bool = false
+    ) {
         guard ProcessInfo.processInfo.systemUptime >= careProtectedUntil else { return }
         attentionProtectedUntil = ProcessInfo.processInfo.systemUptime + 2
         immediateAttentionTask?.cancel()
         withAnimation(.easeOut(duration: reducesMotion ? 0 : 0.12)) { attentionWeight = 0 }
-        presentEmotion(emotion, fromHardware: fromHardware)
+        present(request, fromHardware: fromHardware)
         immediateAttentionTask = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(2)) } catch { return }
             guard let self, self.isActive else { return }
@@ -632,6 +661,15 @@ final class EmotionPresentationController: ObservableObject {
     }
 
     func presentEmotion(_ emotion: Emotion, fromHardware: Bool = false) {
+        present(.emotion(emotion), fromHardware: fromHardware)
+    }
+
+    /// 눈 표정과 BLE 명령을 한 세대의 표현 요청으로 커밋합니다.
+    func present(
+        _ request: CharacterExpressionRequest,
+        fromHardware: Bool = false
+    ) {
+        let emotion = request.eyeEmotion
         debugPresentation("직접 표정 수신 · emotion=\(emotion.modelName)")
         guard ProcessInfo.processInfo.systemUptime >= careProtectedUntil else {
             debugPresentation("표시 거부 · 돌봄 표정 보호 중 · remaining=\(careProtectedUntil - ProcessInfo.processInfo.systemUptime)")
@@ -655,7 +693,7 @@ final class EmotionPresentationController: ObservableObject {
         sourcePose = currentPose
         transitionProgress = 0
         cancelSocialCue(preservingBlink: true)
-        pendingExpression = emotion
+        pendingExpression = request
         let startedAt = clock.now
         logTimeline(event: "emotion_requested", emotion: emotion, source: .explicitRequest)
         // Preserve the current expression and eyelid position until closed,
@@ -669,7 +707,8 @@ final class EmotionPresentationController: ObservableObject {
                 emotion: emotion,
                 spec: spec,
                 token: token,
-                deadline: deadline
+                deadline: deadline,
+                idleDestination: request == .action(.offerHand) ? .idle : nil
             )
         }
     }
@@ -678,28 +717,20 @@ final class EmotionPresentationController: ObservableObject {
         emotion: Emotion,
         spec: EyeMotionSpec,
         token: UInt64,
-        deadline: ContinuousClock.Instant
+        deadline: ContinuousClock.Instant,
+        idleDestination: Emotion?
     ) async {
         do {
             try ensureCurrent(token)
             if emotion == .questioned {
                 withAnimation(.easeOut(duration: reducesMotion ? 0 : 0.16)) { gazeLockWeight = 1 }
             }
-            if emotion == .offerhand {
-                // Keep neutral eyes for the complete 2.7-second firmware action.
-                sourcePose = EyePose(emotion: .idle)
-                transitionProgress = 1
-                blinkProgress = 0
-                publishDisplayedEmotion(.offerhand)
-                handleEmotionEvent(.offerhand, source: .explicitRequest)
-                try await sleep(2.7, token: token)
-                publishDisplayedEmotion(.idle)
-                resetTransientState()
-                beginIdleBlinkLoop(reusing: token)
-                return
-            }
             if emotion == .idle {
-                try await performExplicitIdleTransition(deadline: deadline, token: token)
+                try await performExplicitIdleTransition(
+                    destination: idleDestination,
+                    deadline: deadline,
+                    token: token
+                )
                 resetTransientState()
                 beginIdleBlinkLoop(reusing: token)
                 return
@@ -779,6 +810,7 @@ final class EmotionPresentationController: ObservableObject {
     }
 
     private func performExplicitIdleTransition(
+        destination: Emotion?,
         deadline: ContinuousClock.Instant,
         token: UInt64
     ) async throws {
@@ -790,7 +822,8 @@ final class EmotionPresentationController: ObservableObject {
             spec: spec,
             startedAt: startedAt,
             deadline: deadline,
-            token: token
+            token: token,
+            destination: destination
         )
     }
 
@@ -814,7 +847,7 @@ final class EmotionPresentationController: ObservableObject {
         usesEatingSound = false
         publishClosedPose(restingEmotion)
         if restingEmotion == .idle { soundCueID &+= 1 }
-        else if !suppressesHardwareOutput { onEmotionRequested(restingEmotion) }
+        else if !suppressesHardwareOutput { onExpressionRequested(.emotion(restingEmotion)) }
         blinkPresentationPhase = .generalOpening
         animateBlink(to: 0, duration: remainingDuration(until: deadline, maximum: 0.42), curve: .easeOut)
         try await sleep(until: deadline, token: token)
@@ -827,7 +860,7 @@ final class EmotionPresentationController: ObservableObject {
     private func publishClosedPose(_ emotion: Emotion) {
         // The BLE motion and voice cue start on the same semantic beat as the
         // eye pose. A superseded decision never reaches the physical character.
-        let wasRequested = pendingExpression != nil
+        let requestedExpression = pendingExpression
         pendingExpression = nil
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
@@ -837,7 +870,9 @@ final class EmotionPresentationController: ObservableObject {
             transitionProgress = 1
             tensionOffsetX = 0
         }
-        if wasRequested { handleEmotionEvent(emotion, source: .explicitRequest) }
+        if let requestedExpression {
+            handleExpressionEvent(requestedExpression, emotion: emotion, source: .explicitRequest)
+        }
     }
 
     private func performTimedIdleBlinkSwap(
@@ -846,7 +881,8 @@ final class EmotionPresentationController: ObservableObject {
         spec: BlinkSwapMotionSpec,
         startedAt: ContinuousClock.Instant,
         deadline: ContinuousClock.Instant,
-        token: UInt64
+        token: UInt64,
+        destination: Emotion? = nil
     ) async throws {
         let closeEndedAt = startedAt.advanced(by: .seconds(spec.closeDuration))
         let idlePublishedAt = closeEndedAt.advanced(
@@ -874,9 +910,10 @@ final class EmotionPresentationController: ObservableObject {
         try ensureCurrent(token)
         blinkProgress = 1
         usesEatingSound = false
-        publishClosedPose(restingEmotion)
-        if restingEmotion == .idle { soundCueID &+= 1 }
-        else if !suppressesHardwareOutput { onEmotionRequested(restingEmotion) }
+        let publishedEmotion = destination ?? restingEmotion
+        publishClosedPose(publishedEmotion)
+        if publishedEmotion == .idle { soundCueID &+= 1 }
+        else if !suppressesHardwareOutput { onExpressionRequested(.emotion(publishedEmotion)) }
         logTimeline(
             event: "idle_configuration_published",
             emotion: .idle,
@@ -1216,13 +1253,14 @@ final class EmotionPresentationController: ObservableObject {
         displayedEmotion = emotion
     }
 
-    private func handleEmotionEvent(
-        _ emotion: Emotion,
+    private func handleExpressionEvent(
+        _ request: CharacterExpressionRequest,
+        emotion: Emotion,
         source: EmotionEventSource
     ) {
         switch source {
         case .explicitRequest:
-            if !suppressesHardwareOutput { onEmotionRequested(emotion) }
+            if !suppressesHardwareOutput { onExpressionRequested(request) }
         case .automaticCompletion:
             break
         }

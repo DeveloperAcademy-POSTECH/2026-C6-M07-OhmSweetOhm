@@ -270,7 +270,7 @@ struct EmotionControlView: View {
                 await greeting.start(
                     onGreeting: { presentationController.presentImmediateEmotion(.greeting) },
                     onAngry: { presentationController.presentImmediateEmotion(.angry) },
-                    onOfferhand: { presentationController.presentImmediateEmotion(.offerhand) },
+                    onOfferhand: { presentationController.presentImmediately(.action(.offerHand)) },
                     onWink: {
                         guard scenePhase == .active else { return }
                         presentationController.start(reducesMotion: reducesMotion)
@@ -288,7 +288,7 @@ struct EmotionControlView: View {
                 guard !Task.isCancelled, scenePhase == .active else { return }
                 deviceMotionController.start { time in
                     greeting.receiveDeviceShake(at: time)
-                    presentationController.presentImmediateEmotion(.dizzy)
+                    presentationController.presentImmediately(.action(.dizzy))
                 }
             } else {
                 deviceMotionController.stop()
@@ -769,7 +769,6 @@ private extension Emotion {
     var title: String {
         switch self {
         case .idle: "Idle"
-        case .offerhand: "Offerhand"
         case .greeting: "Greeting"
         case .happy: "Happy"
         case .surprised: "Surprised"

@@ -10,6 +10,7 @@ compiler_flags=(-D DEBUG -module-cache-path /tmp/oso-swift-module-cache -target 
 
 eye_sources=(
     OhmSweetOhm/Core/Domain/Emotion.swift
+    OhmSweetOhm/Core/Domain/CharacterAction.swift
     OhmSweetOhm/Core/Domain/ListeningReaction.swift
     OhmSweetOhm/Features/Eyes/Models/EmotionConversation.swift
     OhmSweetOhm/Features/Eyes/Models/ListeningCueScheduler.swift
