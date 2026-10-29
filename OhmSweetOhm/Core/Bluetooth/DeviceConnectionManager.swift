@@ -1,3 +1,9 @@
+// DeviceConnectionManager.swift
+// BLE 검색 → 기기 선택 → 연결 → 통신 채널 확인 → READY 확인을 관리합니다.
+// @MainActor는 화면에서 관찰하는 연결 상태를 메인 실행 영역에서 바꾸도록 합니다.
+// 연결을 끊거나 다시 시작하면 이전 비동기 작업을 취소합니다. 예전 기기의 콜백이 새 연결을 바꾸지 않도록 기기와 단계도 검사합니다.
+// 전송 데이터·재연결 대상·타임아웃은 실제 ESP32 동작에 영향을 주는 조건입니다.
+
 import Combine
 @preconcurrency import CoreBluetooth
 import Foundation
@@ -99,7 +105,17 @@ final class DeviceConnectionManager: NSObject, ObservableObject {
     @Published private(set) var isLegacyNFCConnection = false
     private var isTerminalSetupFailure = false
     private var messageUUID: CBUUID {
-        isLegacyNFCConnection ? BluetoothGATT.legacySnackCharacteristicUUID : BluetoothGATT.deviceMessageCharacteristicUUID
+        if isLegacyNFCConnection {
+            return BluetoothGATT.legacySnackCharacteristicUUID
+        }
+        return BluetoothGATT.deviceMessageCharacteristicUUID
+    }
+
+    private var expectedServiceUUID: CBUUID {
+        if isLegacyNFCConnection {
+            return BluetoothGATT.legacySnackServiceUUID
+        }
+        return BluetoothGATT.serviceUUID
     }
 
     private var centralManager: CBCentralManager?
@@ -596,9 +612,28 @@ final class DeviceConnectionManager: NSObject, ObservableObject {
         }
     }
 
+    private static func sortableSignalStrength(_ rssi: Int) -> Int {
+        if rssi == 127 {
+            return Int.min
+        }
+        return rssi
+    }
+
     private func displayName(for peripheral: CBPeripheral) -> String {
-        discoveredDevices.first { $0.id == peripheral.identifier }?.name
-            ?? peripheral.name ?? (peripheral.identifier == selectedPeripheralIdentifier ? selectedPeripheralName : nil) ?? "ESP32"
+        for device in discoveredDevices {
+            if device.id == peripheral.identifier {
+                return device.name
+            }
+        }
+        if let peripheralName = peripheral.name {
+            return peripheralName
+        }
+        if peripheral.identifier == selectedPeripheralIdentifier {
+            if let selectedPeripheralName {
+                return selectedPeripheralName
+            }
+        }
+        return "ESP32"
     }
 
     private var currentDeviceName: String {
@@ -639,15 +674,28 @@ extension DeviceConnectionManager: CBCentralManagerDelegate {
         } else {
             discoveredPeripherals[peripheral.identifier] = peripheral
             let names = [advertisementData[CBAdvertisementDataLocalNameKey] as? String, peripheral.name]
-            let name = names.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .first { !$0.isEmpty } ?? "이름 없는 BLE 기기"
+            var name = "이름 없는 BLE 기기"
+            // 광고 이름 → 기기 이름 순서로 처음 발견한 빈 문자열이 아닌 이름을 사용합니다.
+            for candidate in names {
+                if let candidate {
+                    let trimmedName = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !trimmedName.isEmpty {
+                        name = trimmedName
+                        break
+                    }
+                }
+            }
             let device = DiscoveredDevice(id: peripheral.identifier, name: name, rssi: RSSI.intValue)
             discoveredDevices.removeAll { $0.id == device.id }
             discoveredDevices.append(device)
-            discoveredDevices.sort {
-                let a = $0.rssi == 127 ? Int.min : $0.rssi
-                let b = $1.rssi == 127 ? Int.min : $1.rssi
-                return a == b ? $0.id.uuidString < $1.id.uuidString : a > b
+            discoveredDevices.sort { first, second in
+                // RSSI 127은 신호 세기를 알 수 없다는 값이므로 목록 뒤로 보냅니다.
+                let firstSignal = Self.sortableSignalStrength(first.rssi)
+                let secondSignal = Self.sortableSignalStrength(second.rssi)
+                if firstSignal == secondSignal {
+                    return first.id.uuidString < second.id.uuidString
+                }
+                return firstSignal > secondSignal
             }
         }
     }
@@ -783,13 +831,16 @@ extension DeviceConnectionManager: CBPeripheralDelegate {
             peripheral: peripheral,
             expectedPhase: .discoveringCharacteristics
         )
-        peripheral.discoverCharacteristics(
-            isLegacyNFCConnection ? [BluetoothGATT.legacySnackCharacteristicUUID] : [
+        let characteristicUUIDs: [CBUUID]
+        if isLegacyNFCConnection {
+            characteristicUUIDs = [BluetoothGATT.legacySnackCharacteristicUUID]
+        } else {
+            characteristicUUIDs = [
                 BluetoothGATT.commandCharacteristicUUID,
                 BluetoothGATT.deviceMessageCharacteristicUUID
-            ],
-            for: service
-        )
+            ]
+        }
+        peripheral.discoverCharacteristics(characteristicUUIDs, for: service)
     }
 
     func peripheral(
@@ -799,7 +850,7 @@ extension DeviceConnectionManager: CBPeripheralDelegate {
     ) {
         guard isCurrentTarget(peripheral),
               isInSetupPhase(.discoveringCharacteristics),
-              service.uuid == (isLegacyNFCConnection ? BluetoothGATT.legacySnackServiceUUID : BluetoothGATT.serviceUUID) else {
+              service.uuid == expectedServiceUUID else {
             return
         }
         setupTimeoutTask?.cancel()

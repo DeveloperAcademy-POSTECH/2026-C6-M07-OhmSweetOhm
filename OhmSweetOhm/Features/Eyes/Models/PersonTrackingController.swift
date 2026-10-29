@@ -1,3 +1,9 @@
+// PersonTrackingController.swift
+// 하나의 전면 카메라 스트림에서 얼굴 위치와 손동작을 감지합니다.
+// 얼굴은 시선 목표에, 손은 제스처 콜백에 사용하며 화면 주사율에 맞춰 눈동자 위치를 갱신합니다.
+// 카메라 처리는 별도 실행 큐에서 하고 화면 상태는 @MainActor에서 바꿉니다. generation 검사로 종료한 촬영의 결과를 무시합니다.
+// 중앙 보정값은 UserDefaults에 저장됩니다.
+
 import AVFoundation
 import Combine
 import SwiftUI

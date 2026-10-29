@@ -1,3 +1,8 @@
+// EmotionAgreementRule.swift
+// 말과 손동작이 같은 감정으로 판정됐는지 짝을 맞추는 이전 방식의 규칙입니다.
+// 현재 화면의 말 중심 반응 경로에서는 사용하지 않으며, 기존 동작 회귀 검사를 위해 남겨 둡니다.
+// 4초 안의 같은 감정만 한 번 반환하고 소비한 기록은 지웁니다.
+
 import Foundation
 
 /// Pair independently classified speech and gestures once, in either order.

@@ -1,3 +1,8 @@
+// BluetoothGATT.swift
+// 앱과 ESP32가 공유하는 BLE 서비스·통신 채널 UUID와 연결 제한 시간을 모읍니다.
+// 현재 서비스와 예전 NFC 전용 서비스를 구분하며, 둘 다 있으면 현재 서비스를 우선합니다.
+// UUID와 PING/READY 바이트는 펌웨어와 맞아야 하므로 이름 정리 때문에 값을 바꾸지 않습니다.
+
 @preconcurrency import CoreBluetooth
 import Foundation
 

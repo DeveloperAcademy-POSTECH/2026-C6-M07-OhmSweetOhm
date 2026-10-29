@@ -1,12 +1,23 @@
+// InterfaceOrientationCoordinator.swift
+// 앱에서 허용하는 화면 방향을 UIKit에 알려줍니다.
+// 스플래시는 세로로 시작하고, 이후 iPhone은 가로, iPad는 모든 방향을 허용합니다.
+// 화면 방향 요청은 현재 활성화된 창에만 보냅니다.
+
 import UIKit
 import OSLog
 
 @MainActor
 final class InterfaceOrientationCoordinator {
     static let shared = InterfaceOrientationCoordinator()
-    // Keep iPad rotation available for Split View; iPhone starts in landscape.
-    private(set) var supportedOrientations: UIInterfaceOrientationMask =
-        UIDevice.current.userInterfaceIdiom == .pad ? .all : .landscape
+    // Start in portrait before the splash view's first layout.
+    private(set) var supportedOrientations: UIInterfaceOrientationMask = .portrait
+
+    private static var allowedOrientations: UIInterfaceOrientationMask {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            return .all
+        }
+        return .landscape
+    }
 
     private let logger = Logger(
         subsystem: Bundle.main.bundleIdentifier ?? "OhmSweetOhm",
@@ -16,18 +27,28 @@ final class InterfaceOrientationCoordinator {
     private init() {}
 
     func enableRotation() {
-        updateSupportedOrientations(UIDevice.current.userInterfaceIdiom == .pad ? .all : .landscape)
+        updateSupportedOrientations(Self.allowedOrientations)
+    }
+
+    func lockPortrait() {
+        updateSupportedOrientations(.portrait)
     }
 
     private func updateSupportedOrientations(_ orientations: UIInterfaceOrientationMask) {
         supportedOrientations = orientations
-        guard let windowScene = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .first(where: { $0.activationState == .foregroundActive })
-        else { return }
+        var activeWindowScene: UIWindowScene?
+        for scene in UIApplication.shared.connectedScenes {
+            if let windowScene = scene as? UIWindowScene {
+                if windowScene.activationState == .foregroundActive {
+                    activeWindowScene = windowScene
+                    break
+                }
+            }
+        }
+        guard let windowScene = activeWindowScene else { return }
 
-        windowScene.windows.forEach {
-            $0.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+        for window in windowScene.windows {
+            window.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
         }
         windowScene.requestGeometryUpdate(
             .iOS(interfaceOrientations: supportedOrientations)

@@ -1,3 +1,9 @@
+// YangpacaEyesView.swift
+// 표정 관리자가 공개한 값으로 눈·눈동자·눈꺼풀·하이라이트를 그립니다.
+// 이 파일은 렌더링을 담당하며 마이크나 카메라의 시작/중단을 소유하지 않습니다.
+// 표정 전환·시선·경청 가중치가 함께 적용됩니다. 디자인 좌표·레이어 순서·보간 수식을 바꾸면 모양이 달라집니다.
+// OSO_LEGACY_PORTRAIT_EYES 조건부 코드는 현재 기본 빌드에서 제외됩니다.
+
 import SwiftUI
 
 struct YangpacaEyesView: View, Animatable {

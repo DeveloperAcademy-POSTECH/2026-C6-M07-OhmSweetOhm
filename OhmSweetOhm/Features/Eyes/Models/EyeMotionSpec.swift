@@ -1,3 +1,8 @@
+// EyeMotionSpec.swift
+// 감정별 진입·유지·종료 시간과 눈 깜빡임 곡선을 정의합니다.
+// 표정 관리자는 이 설정을 읽어 같은 재생 규칙을 적용합니다.
+// 보간 곡선과 시간은 눈이 닫히고 열리는 순서를 결정하므로 함께 확인해야 합니다.
+
 import CoreGraphics
 import Foundation
 

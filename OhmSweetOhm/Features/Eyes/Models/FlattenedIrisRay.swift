@@ -1,3 +1,7 @@
+// FlattenedIrisRay.swift
+// 눈동자 안의 광선 질감을 Path로 그릴 수 있는 좌표 데이터와 도형을 정의합니다.
+// 좌표를 화면 크기에 맞춰 변환하므로 경로 순서와 배율이 질감 모양을 결정합니다.
+
 import CoreGraphics
 
 struct FlattenedIrisRay: Sendable {

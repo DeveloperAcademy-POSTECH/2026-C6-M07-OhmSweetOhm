@@ -1,3 +1,8 @@
+// LandscapeAudioSession.swift
+// 마이크 입력과 캐릭터 소리 재생에 사용할 공통 오디오 세션을 설정합니다.
+// 카메라·음성 인식·재생기가 서로 다른 세션 설정을 덮어쓰지 않도록 같은 준비 함수를 사용합니다.
+// 스피커 출력 복구는 실제 출력 경로가 바뀌었을 때 호출합니다.
+
 import AVFoundation
 
 /// Shared by landscape speech recognition and pet playback so neither restores

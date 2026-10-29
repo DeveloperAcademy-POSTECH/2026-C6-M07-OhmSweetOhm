@@ -1,3 +1,8 @@
+// Emotion.swift
+// 앱에서 사용하는 감정 종류와 공통 반응 시간을 정의합니다.
+// rawValue는 일부 감정의 ESP32 전송 코드이기도 하므로 순서나 숫자를 임의로 바꾸지 않습니다.
+// modelName은 음성 리소스와 감정 데이터가 사용하는 문자열 이름입니다.
+
 import Foundation
 
 // Domain은 화면·통신 구현과 별개로 앱의 핵심 데이터와 규칙을 정의한다.
@@ -11,11 +16,11 @@ enum Emotion: UInt8, CaseIterable, Sendable {
     case questioned = 4
     case disappointed = 5
     case angry = 6
-    case dizzy = 7
+    case closedUp = 7
     case expectation = 8
     case closedDownFast = 9
     case closedDownSlow = 10
-    case closedUp = 11
+    case dizzy = 11
 
     /// 감정 선택 UI의 표시 순서. 통신 코드 순서와는 별개다.
     nonisolated static var displayOrder: [Self] {
@@ -29,7 +34,12 @@ enum Emotion: UInt8, CaseIterable, Sendable {
     }
 
     /// 펌웨어 v1은 0~6만 지원한다. 추가 눈 표정은 전송할 코드가 없어 nil을 반환한다.
-    nonisolated var firmwareCode: UInt8? { rawValue <= 6 ? rawValue : nil }
+    nonisolated var firmwareCode: UInt8? {
+        if rawValue <= 6 {
+            return rawValue
+        }
+        return nil
+    }
 
     /// 감정 처리와 리소스에서 사용하는 이름. Swift case 이름과 다른 표기는 여기서 맞춘다.
     nonisolated var modelName: String {

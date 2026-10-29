@@ -1,3 +1,8 @@
+// OhmSweetOhmApp.swift
+// 앱이 시작될 때 BLE 연결 관리자와 표정 관리자를 한 번 만들고 화면에 전달합니다.
+// @StateObject는 객체를 화면 갱신마다 새로 만들지 않도록 유지하고, environmentObject는 하위 화면에 공유합니다.
+// 표정 요청은 BLE 연결이 준비됐을 때 전송하며, 화면 회전과 과거 돌봄 알림 정리도 여기서 시작합니다.
+
 //
 //  OhmSweetOhmApp.swift
 //  OhmSweetOhm
@@ -14,6 +19,7 @@ struct OhmSweetOhmApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var deviceConnectionManager: DeviceConnectionManager
     @StateObject private var emotionPresentationController: EmotionPresentationController
+    @State private var isShowingSplash = true
 
     init() {
         let deviceConnectionManager = DeviceConnectionManager()
@@ -30,7 +36,13 @@ struct OhmSweetOhmApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            Group {
+                if isShowingSplash {
+                    SplashView { isShowingSplash = false }
+                } else {
+                    ContentView()
+                }
+            }
                 .environmentObject(deviceConnectionManager)
                 .environmentObject(emotionPresentationController)
                 .task {
@@ -44,10 +56,17 @@ struct OhmSweetOhmApp: App {
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active { updateOrientation() }
                 }
+                .onChange(of: isShowingSplash) { _, _ in
+                    updateOrientation()
+                }
         }
     }
 
     private func updateOrientation() {
-        InterfaceOrientationCoordinator.shared.enableRotation()
+        if isShowingSplash {
+            InterfaceOrientationCoordinator.shared.lockPortrait()
+        } else {
+            InterfaceOrientationCoordinator.shared.enableRotation()
+        }
     }
 }

@@ -1,3 +1,8 @@
+// PersonTrackingTarget.swift
+// 여러 얼굴 중 위치가 이어지는 얼굴을 골라 시선 목표로 만듭니다.
+// 사람의 신원을 인식하거나 기억하지 않고, 위치·크기·신뢰도만 사용합니다.
+// 급격한 목표 변경을 제한하고 정규화 좌표를 눈동자 이동량으로 변환합니다.
+
 import CoreGraphics
 import Foundation
 
@@ -44,7 +49,13 @@ nonisolated struct PersonTrackingTarget {
         let x = (center.x - neutralCenter.x) * 2.4
         let y = (neutralCenter.y - center.y) * 2.4
         let radius = hypot(x, y)
-        let scale = radius > 0 ? tanh(radius) / radius : 1
+        // 중심에서는 0으로 나누지 않고, 가장자리에서는 이동량을 부드럽게 줄입니다.
+        let scale: CGFloat
+        if radius > 0 {
+            scale = tanh(radius) / radius
+        } else {
+            scale = 1
+        }
         return CGSize(width: x * scale * 160, height: y * scale * 100)
     }
 

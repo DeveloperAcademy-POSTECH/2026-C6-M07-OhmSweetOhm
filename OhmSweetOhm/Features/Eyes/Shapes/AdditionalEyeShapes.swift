@@ -1,3 +1,7 @@
+// AdditionalEyeShapes.swift
+// 하트·어지러움 등 기본 눈 위에 겹치는 추가 도형을 그립니다.
+// Reduce Motion 설정에 따라 움직임을 줄이며, Path 좌표와 회전 수식이 모양을 결정합니다.
+
 import SwiftUI
 
 /// White spiral laid over the existing brown iris, without rasterizing the eye.

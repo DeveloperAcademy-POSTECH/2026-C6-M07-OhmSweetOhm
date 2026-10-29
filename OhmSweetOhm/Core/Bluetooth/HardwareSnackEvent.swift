@@ -1,3 +1,8 @@
+// HardwareSnackEvent.swift
+// ESP32의 당근 알림을 해석하고 중복 이벤트를 걸러냅니다.
+// 현재 형식은 13바이트 번호 패킷이며, 예전 CARROT 문자열도 지원합니다.
+// 번호 패킷은 최근 256개 번호를 기억하고, 예전 형식은 1초 안의 반복을 무시합니다. 연결이 바뀌면 기록을 초기화합니다.
+
 import Foundation
 
 /// Restores the previous PN532 event payload. GATT and PING/READY stay unchanged.
@@ -8,10 +13,19 @@ nonisolated enum SnackPacket: Equatable {
         if data == Data("CARROT".utf8) { return .carrot(sequence: nil) }
         guard data.count == 13, let text = String(data: data, encoding: .utf8) else { return nil }
         let fields = text.split(separator: ":", omittingEmptySubsequences: false)
-        guard fields.count == 3, fields[0] == "01", (fields[1] == "H" || fields[1] == "C"),
-              fields[2].count == 8,
-              fields[2].allSatisfy({ $0.isASCII && $0.isHexDigit }),
-              let sequence = UInt32(fields[2], radix: 16) else { return nil }
+        // 개수를 먼저 확인해야 아래에서 fields[0], fields[1], fields[2]에 안전하게 접근합니다.
+        guard fields.count == 3 else { return nil }
+        guard fields[0] == "01" else { return nil }
+        guard fields[1] == "H" || fields[1] == "C" else { return nil }
+
+        let sequenceText = fields[2]
+        guard sequenceText.count == 8 else { return nil }
+        for character in sequenceText {
+            if !character.isASCII || !character.isHexDigit {
+                return nil
+            }
+        }
+        guard let sequence = UInt32(sequenceText, radix: 16) else { return nil }
         return .carrot(sequence: sequence)
     }
 }

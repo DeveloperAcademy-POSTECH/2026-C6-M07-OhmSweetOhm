@@ -1,3 +1,9 @@
+// EmotionPresentationController.swift
+// 현재 감정, 눈 깜빡임, 윙크와 경청 표정의 재생 순서를 관리합니다.
+// 직접 반응과 경청 표정을 구분하며 눈을 감은 순간에 표정을 바꿔 전환이 튀지 않도록 합니다.
+// @Published 값은 눈 화면이 읽는 애니메이션 상태입니다. Task 취소와 회차 검사는 화면 종료 뒤의 오래된 애니메이션을 막습니다.
+// 하드웨어에서 시작된 반응은 BLE로 다시 보내지 않습니다. 시간·보간 수식·실행 순서는 표정 모양과 타이밍에 영향을 줍니다.
+
 import Combine
 import CoreGraphics
 import SwiftUI
@@ -52,6 +58,7 @@ final class EmotionPresentationController: ObservableObject {
         print("[EmotionPresentation] \(message) uptime=\(ProcessInfo.processInfo.systemUptime)")
 #endif
     }
+    @Published private(set) var lastPresentedListeningRequestID: UInt64?
     @Published private(set) var listeningFeedbackTiming = "아직 표시한 경청 반응이 없어요."
 
     private var pendingExpression: Emotion?
@@ -182,6 +189,7 @@ final class EmotionPresentationController: ObservableObject {
     }
 
     func invalidateListeningTranscript() {
+        lastPresentedListeningRequestID = nil
         listeningCues.invalidateTranscript()
         // A recognition correction invalidates emotion, not receipt of speech.
         cancelPendingListeningReaction()
@@ -204,11 +212,24 @@ final class EmotionPresentationController: ObservableObject {
             return
         }
         guard decision.isValid, let intent = decision.expressiveIntent, let emotion = decision.storyEmotion else {
+            listeningReactionStatus = decision.nonExpressiveStatus
+            // A newer deferred result must not replay a pending neutral nod.
+            if decision.isValid, listeningIntent == nil {
+                listeningReactionTask?.cancel()
+                listeningReactionTask = nil
+            }
             if decision.isValid, decision.scope == .story { cancelPendingListeningReaction() }
             if decision.isValid, decision.scope == .story, decision.meaning == .clear,
                decision.confidence >= 0.7, decision.intent == .listen {
                 cancelListeningReaction(duration: 0.35)
                 listeningIntent = nil
+                updateAttention()
+                updateListeningGaze()
+                listeningReactionStatus = "중립 경청 · 시선 반응"
+                if let timing = decision.timing {
+                    lastPresentedListeningRequestID = timing.requestID
+                    listeningFeedbackTiming = timing.summary(displayedAt: now)
+                }
                 // Keep the pose available while its weight fades to neutral.
                 listeningReactionTask = Task { [weak self] in
                     do { try await Task.sleep(for: .milliseconds(self?.reducesMotion == true ? 0 : 350)) } catch { return }
@@ -216,9 +237,12 @@ final class EmotionPresentationController: ObservableObject {
                     self.listeningEmotion = nil
                     self.listeningSourcePose = nil
                     self.updateAttention()
+                    let cueAt = ProcessInfo.processInfo.systemUptime
+                    if cueAt <= (decision.validUntil ?? .infinity), self.requestListeningNod(at: cueAt) {
+                        self.listeningReactionStatus = "중립 경청 · 시선·끄덕임 반응"
+                    }
                 }
             }
-            listeningReactionStatus = "표시 보류 · 의미/확신/강도 불충분 또는 중립 경청"
             return
         }
         guard !isReacting, displayedEmotion == .idle, !isTransitioning,
@@ -254,6 +278,7 @@ final class EmotionPresentationController: ObservableObject {
         listeningEmotion = emotion
         listeningReactionStatus = "표시 중 · \(emotion.modelName)"
         if let timing = decision.timing {
+            lastPresentedListeningRequestID = timing.requestID
             listeningFeedbackTiming = timing.summary(displayedAt: now)
         }
         attentionReleaseTask?.cancel()
@@ -326,11 +351,12 @@ final class EmotionPresentationController: ObservableObject {
         }
     }
 
-    private func requestListeningNod(at now: TimeInterval) {
+    @discardableResult
+    private func requestListeningNod(at now: TimeInterval) -> Bool {
         guard isActive, winkTask == nil, !reducesMotion, !socialCueIsRunning, !ordinaryBlinkIsRunning,
               !isTransitioning, !isReacting, listeningReactionWeight == 0,
               gazeLockWeight < 0.5, now >= attentionProtectedUntil,
-              now - lastBlinkAt >= 0.5, now - lastAcknowledgementAt >= 3 else { return }
+              now - lastBlinkAt >= 0.5, now - lastAcknowledgementAt >= 3 else { return false }
         socialTask?.cancel()
         socialGeneration &+= 1
         let token = socialGeneration
@@ -348,6 +374,7 @@ final class EmotionPresentationController: ObservableObject {
                 try await Task.sleep(for: .milliseconds(260))
             } catch { }
         }
+        return true
     }
 
     /// Cancel only the unpublished decision; retain the currently visible pose.
@@ -574,6 +601,7 @@ final class EmotionPresentationController: ObservableObject {
         listeningTransitionProgress = 1
         listeningTransitionStartedAt = -.infinity
         listeningCues = ListeningCueScheduler()
+        lastPresentedListeningRequestID = nil
         listeningFeedbackTiming = "아직 표시한 경청 반응이 없어요."
         lastListeningReactionAt = -.infinity
         pendingExpression = nil
