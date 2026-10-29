@@ -563,6 +563,15 @@ final class EmotionIntelligenceController: ObservableObject {
     }
 
     func protectImmediateEmotion(_ emotion: Emotion, at time: TimeInterval, duration: TimeInterval = 2) {
+        protectImmediateExpression(.emotion(emotion), at: time, duration: duration)
+    }
+
+    func protectImmediateExpression(
+        _ request: CharacterExpressionRequest,
+        at time: TimeInterval,
+        duration: TimeInterval = 2
+    ) {
+        let emotion = request.eyeEmotion
         inference?.cancel()
         isAwaitingReaction = false
         finishOpenTraces("로컬 즉시 반응 우선: \(emotion.modelName)")
@@ -571,7 +580,7 @@ final class EmotionIntelligenceController: ObservableObject {
         deferredReaction?.cancel()
         deferredReaction = nil
         heldDecision = nil
-        status = "즉시 반응 · \(emotion)"
+        status = "즉시 반응 · \(request)"
     }
 
     func resetHand() {

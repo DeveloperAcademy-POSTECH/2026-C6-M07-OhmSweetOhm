@@ -4,18 +4,29 @@ import Foundation
 @main
 struct EyeExpressionChecks {
     @MainActor static func main() async throws {
-        assert(Emotion.allCases.count == 13)
+        assert(Emotion.allCases.count == 12)
         for emotion in Emotion.allCases {
             let packet = BinaryProtocolV1.encodeSetEmotion(emotion)
-            if emotion.rawValue <= 6 || emotion == .offerhand || emotion == .dizzy {
+            if emotion.rawValue <= 6 {
                 assert(packet == Data([1, 1, emotion.rawValue]))
             } else {
                 assert(packet == nil, "Eye-only expressions must not reach v1 firmware")
             }
         }
-        assert(BinaryProtocolV1.encodeSetEmotion(.dizzy) == Data([0x01, 0x01, 0x0B]))
-        assert(Emotion.offerhand.rawValue == 10)
-        assert(Emotion.offerhand.eyeConfiguration == Emotion.idle.eyeConfiguration)
+        assert(BinaryProtocolV1.encodeSetEmotion(.dizzy) == nil)
+        assert(CharacterAction.offerHand.rawValue == 10)
+        assert(CharacterAction.dizzy.rawValue == 11)
+        assert(BinaryProtocolV1.encodeSetAction(.offerHand) == Data([0x01, 0x02, 0x0A]))
+        assert(BinaryProtocolV1.encodeSetAction(.dizzy) == Data([0x01, 0x02, 0x0B]))
+        assert(BinaryProtocolV1.requestPhoneAttachmentState == Data([0x01, 0x03]))
+        assert(BinaryProtocolV1.decodeDeviceMessage(Data([0x01, 0x03, 0x00])) ==
+            .phoneAttachment(isAttached: false))
+        assert(BinaryProtocolV1.decodeDeviceMessage(Data([0x01, 0x03, 0x01])) ==
+            .phoneAttachment(isAttached: true))
+        assert(BinaryProtocolV1.decodeDeviceMessage(Data([0x01, 0x03, 0x02])) == nil)
+        assert(BinaryProtocolV1.decodeDeviceMessage(Data([0x01, 0x02, 0x0B])) == nil)
+        assert(CharacterAction.offerHand.eyeEmotion == .idle)
+        assert(CharacterAction.dizzy.eyeEmotion == .dizzy)
         let greeting = EyePose(emotion: .greeting)
         let happy = EyePose(emotion: .happy)
         let expectation = EyePose(emotion: .expectation)
@@ -45,16 +56,20 @@ struct EyeExpressionChecks {
         assert(eyes.displayedEmotion == .closedDownSlow)
         eyes.stop()
 
-        var offerPackets: [Emotion] = []
-        let offerEyes = EmotionPresentationController(onEmotionRequested: { offerPackets.append($0) })
+        var offerPackets: [CharacterExpressionRequest] = []
+        let offerEyes = EmotionPresentationController(onExpressionRequested: { offerPackets.append($0) })
         offerEyes.start()
-        offerEyes.presentImmediateEmotion(.offerhand)
-        try await Task.sleep(for: .milliseconds(80))
-        assert(offerEyes.displayedEmotion == .offerhand && offerPackets == [.offerhand])
-        assert(offerEyes.sourcePose == EyePose(emotion: .idle) && offerEyes.blinkProgress == 0)
-        try await Task.sleep(for: .milliseconds(2750))
-        assert(offerEyes.displayedEmotion == .idle && offerPackets == [.offerhand],
-               "Completing Offerhand must not send Idle early or replay the action")
+        offerEyes.presentImmediately(.action(.offerHand))
+        try await Task.sleep(for: .milliseconds(250))
+        assert(offerEyes.displayedEmotion == .idle && offerPackets == [.action(.offerHand)])
+        assert(offerEyes.sourcePose == EyePose(emotion: .idle))
+
+        offerPackets.removeAll()
+        offerEyes.presentImmediately(.action(.offerHand))
+        offerEyes.presentImmediately(.action(.dizzy))
+        try await Task.sleep(for: .milliseconds(350))
+        assert(offerEyes.displayedEmotion == .dizzy && offerPackets == [.action(.dizzy)],
+               "A superseded action must not reach BLE after a newer generation starts")
         offerEyes.stop()
 
         // The four-second stare begins AFTER the second blink reopens.
@@ -96,6 +111,6 @@ struct EyeExpressionChecks {
         try await Task.sleep(for: .milliseconds(350))
         assert(eyes.displayedEmotion == .closedUp && eyes.gazeLockWeight == 0)
         eyes.stop()
-        print("PASS: twelve expressions, distinct greeting/happy/expectation, closure speed, interrupted poses, exactly two blinks plus four-second stare, and firmware v1 compatibility")
+        print("PASS: twelve eye expressions, typed actions, semantic commit cancellation, closure speed, interrupted poses, and firmware v1 compatibility")
     }
 }

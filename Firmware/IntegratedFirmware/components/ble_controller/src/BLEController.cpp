@@ -47,23 +47,23 @@ bool BLEController::begin() {
         return true;
     }
 
-    emotionQueue = xQueueCreate(1, sizeof(uint8_t));
-    if (emotionQueue == nullptr) {
-        ESP_LOGE(tag, "Failed to create emotion queue");
+    commandQueue = xQueueCreate(1, sizeof(CharacterCommand));
+    if (commandQueue == nullptr) {
+        ESP_LOGE(tag, "Failed to create character command queue");
         return false;
     }
 
     if (!initializeNvs()) {
-        vQueueDelete(emotionQueue);
-        emotionQueue = nullptr;
+        vQueueDelete(commandQueue);
+        commandQueue = nullptr;
         return false;
     }
 
     const esp_err_t initResult = nimble_port_init();
     if (initResult != ESP_OK) {
         ESP_LOGE(tag, "Failed to initialize NimBLE: %s", esp_err_to_name(initResult));
-        vQueueDelete(emotionQueue);
-        emotionQueue = nullptr;
+        vQueueDelete(commandQueue);
+        commandQueue = nullptr;
         return false;
     }
 
@@ -75,8 +75,8 @@ bool BLEController::begin() {
     if (!registerGattService()) {
         activeController = nullptr;
         nimble_port_deinit();
-        vQueueDelete(emotionQueue);
-        emotionQueue = nullptr;
+        vQueueDelete(commandQueue);
+        commandQueue = nullptr;
         return false;
     }
 
@@ -85,8 +85,8 @@ bool BLEController::begin() {
         ESP_LOGE(tag, "Failed to set BLE device name: %d", nameResult);
         activeController = nullptr;
         nimble_port_deinit();
-        vQueueDelete(emotionQueue);
-        emotionQueue = nullptr;
+        vQueueDelete(commandQueue);
+        commandQueue = nullptr;
         return false;
     }
 
@@ -100,12 +100,12 @@ bool BLEController::begin() {
     return true;
 }
 
-bool BLEController::pollEmotion(uint8_t& emotion) {
-    if (emotionQueue == nullptr) {
+bool BLEController::pollCommand(CharacterCommand& command) {
+    if (commandQueue == nullptr) {
         return false;
     }
 
-    return xQueueReceive(emotionQueue, &emotion, 0) == pdTRUE;
+    return xQueueReceive(commandQueue, &command, 0) == pdTRUE;
 }
 
 void BLEController::updatePhoneAttachmentState(bool attached) {
@@ -530,18 +530,25 @@ void BLEController::handleCommand(const uint8_t* data, size_t size) {
     }
 
     uint8_t emotion = 0;
-    if (!BinaryProtocolV1::decodeSetEmotion(data, size, emotion)) {
-        ESP_LOGW(tag, "Invalid command packet (%u bytes)", static_cast<unsigned>(size));
+    if (BinaryProtocolV1::decodeSetEmotion(data, size, emotion)) {
+        enqueueCommand({CharacterCommandType::Emotion, emotion});
+        ESP_LOGI(tag, "Emotion command queued: %u", static_cast<unsigned>(emotion));
         return;
     }
 
-    enqueueEmotion(emotion);
-    ESP_LOGI(tag, "Emotion command queued: %u", static_cast<unsigned>(emotion));
+    uint8_t action = 0;
+    if (BinaryProtocolV1::decodeSetAction(data, size, action)) {
+        enqueueCommand({CharacterCommandType::Action, action});
+        ESP_LOGI(tag, "Character action queued: %u", static_cast<unsigned>(action));
+        return;
+    }
+
+    ESP_LOGW(tag, "Invalid command packet (%u bytes)", static_cast<unsigned>(size));
 }
 
-void BLEController::enqueueEmotion(uint8_t emotion) {
-    if (emotionQueue != nullptr) {
-        xQueueOverwrite(emotionQueue, &emotion);
+void BLEController::enqueueCommand(CharacterCommand command) {
+    if (commandQueue != nullptr) {
+        xQueueOverwrite(commandQueue, &command);
     }
 }
 

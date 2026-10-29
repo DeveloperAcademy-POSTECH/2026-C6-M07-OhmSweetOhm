@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "ble/CharacterCommand.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "nimble/nimble_npl.h"
@@ -17,7 +18,7 @@ public:
     BLEController() = default;
 
     bool begin();
-    bool pollEmotion(uint8_t& emotion);
+    bool pollCommand(CharacterCommand& command);
     void updatePhoneAttachmentState(bool attached);
 
     BLEController(const BLEController&) = delete;
@@ -44,14 +45,14 @@ private:
     bool registerGattService();
     void startAdvertising();
     void handleCommand(const uint8_t* data, size_t size);
-    void enqueueEmotion(uint8_t emotion);
+    void enqueueCommand(CharacterCommand command);
     void sendReadyIfSubscribed();
     void processPhoneAttachmentState();
     bool notifyPhoneAttachmentState(bool force);
 
     static BLEController* activeController;
 
-    QueueHandle_t emotionQueue = nullptr;
+    QueueHandle_t commandQueue = nullptr;
     ble_npl_event phoneAttachmentEvent = {};
     uint16_t connectionHandle = 0xffff;
     uint16_t deviceMessageValueHandle = 0;

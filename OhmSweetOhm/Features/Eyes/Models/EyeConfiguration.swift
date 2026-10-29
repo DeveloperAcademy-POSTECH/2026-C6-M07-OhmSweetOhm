@@ -72,7 +72,7 @@ nonisolated enum EyeGeometry {
 extension Emotion {
     nonisolated var eyeConfiguration: EyeConfiguration {
         switch self {
-        case .idle, .offerhand:
+        case .idle:
             .idle
         case .greeting:
             .greeting
