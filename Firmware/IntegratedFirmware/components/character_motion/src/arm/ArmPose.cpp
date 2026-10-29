@@ -42,4 +42,16 @@ const ArmPose RightRaised {
     150, 0
 };
 
+// 왼팔을 든 채 팔 관절을 움직여 흔드는 자세
+const ArmPose leftWaveIn = {
+    150, 12,
+    0, 0
+};
+
+// 왼쪽 어깨를 전방 90도까지 돌리고 팔 관절은 아래 방향으로 둔다.
+const ArmPose offerHand = {
+    90, 0,
+    0, 0
+};
+
 }

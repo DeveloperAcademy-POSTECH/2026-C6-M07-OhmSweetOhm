@@ -23,5 +23,7 @@ extern const ArmPose Drooped;
 extern const ArmPose Tucked;
 extern const ArmPose LeftRaised;
 extern const ArmPose RightRaised;
+extern const ArmPose leftWaveIn;
+extern const ArmPose offerHand;
 
 }

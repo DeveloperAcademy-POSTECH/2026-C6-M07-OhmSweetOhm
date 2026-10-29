@@ -10,18 +10,6 @@ constexpr size_t arraySize(const T (&)[N]) {
     return N;
 }
 
-// 왼팔을 든 채 팔 관절을 움직여 흔드는 자세
-const ArmPose leftWaveIn = {
-    150, 12,
-    0, 0
-};
-
-// 왼쪽 어깨를 전방 90도까지 돌리고 팔 관절은 아래 방향으로 둔다.
-const ArmPose offerHand = {
-    90, 0,
-    0, 0
-};
-
 // 기준 자세에서 양쪽 팔의 같은 관절을 움직여 떨림을 만든다.
 ArmKeyFrame tremble(
     const ArmPose& pose,
@@ -44,9 +32,9 @@ const ArmKeyFrame idleFrames[] = {
 // 왼팔을 들고 팔 관절을 두 번 흔든다.
 const ArmKeyFrame greetingFrames[] = {
     {ArmPoses::LeftRaised, timing::greeting[0].moveMs, timing::greeting[0].holdMs, MotionEasing::EaseInOut},
-    {leftWaveIn, timing::greeting[1].moveMs, timing::greeting[1].holdMs, MotionEasing::EaseInOut},
+    {ArmPoses::leftWaveIn, timing::greeting[1].moveMs, timing::greeting[1].holdMs, MotionEasing::EaseInOut},
     {ArmPoses::LeftRaised, timing::greeting[2].moveMs, timing::greeting[2].holdMs, MotionEasing::EaseInOut},
-    {leftWaveIn, timing::greeting[3].moveMs, timing::greeting[3].holdMs, MotionEasing::EaseInOut},
+    {ArmPoses::leftWaveIn, timing::greeting[3].moveMs, timing::greeting[3].holdMs, MotionEasing::EaseInOut},
     {ArmPoses::Neutral, timing::greeting[4].moveMs, timing::greeting[4].holdMs, MotionEasing::EaseInOut},
 };
 
@@ -84,7 +72,7 @@ const ArmKeyFrame angryFrames[] = {
 
 // 손을 내밀고 기다린 뒤 부드럽게 원래 자세로 돌아온다.
 const ArmKeyFrame offerHandFrames[] = {
-    {offerHand, timing::offerHand[0].moveMs, timing::offerHand[0].holdMs, MotionEasing::EaseInOut},
+    {ArmPoses::offerHand, timing::offerHand[0].moveMs, timing::offerHand[0].holdMs, MotionEasing::EaseInOut},
     {ArmPoses::Neutral, timing::offerHand[1].moveMs, timing::offerHand[1].holdMs, MotionEasing::EaseInOut},
 };
 
