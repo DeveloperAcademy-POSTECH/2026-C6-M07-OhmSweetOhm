@@ -309,6 +309,10 @@ final class EmotionPresentationController: ObservableObject {
             listeningReactionWeight = 1
             listeningTransitionProgress = 1
         }
+        // Speech reactions use a separate eye layer, but must also reach BLE.
+        // Send only after presentation guards accept the reaction. A previous
+        // hardware-origin care action must not suppress this new speech event.
+        onExpressionRequested(.emotion(emotion))
         listeningReactionTask = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(self?.speechIsActive == true ? 1.2 : (intent == .surprise ? 1.0 : 1.6))) } catch { return }
             // Let a following clause finish while preserving visible empathy.

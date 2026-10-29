@@ -969,6 +969,25 @@ No live API requests are made by these tests.
 
 ## Downward open hand → Offerhand
 
+At least three visible, mostly extended fingers pointing downward for 0.3 seconds
+of supported observations request `CharacterAction.offerHand`. The hand pose
+repeats after a three-second cooldown, without requiring release. “손”, “손 줘”
+and “손 내밀어 줘” use the same local action path. OfferHand maps to Idle eyes;
+a device shake requests `CharacterAction.dizzy`, mapped to Dizzy eyes.
+
+BLE follows PR #67: emotions 0 through 6 use message type 0x01, while actions
+use 0x02. OfferHand is `[0x01, 0x02, 0x0A]`; Dizzy is `[0x01, 0x02, 0x0B]`.
+Eye-only emotions do not send emotion packets. `closedDownSlow` returns to its
+local value 10, in a separate namespace from CharacterAction. Firmware sources
+are unchanged; physical action playback requires firmware supporting PR #67.
+
+`OfferhandGestureChecks` covers tilted hands, a hidden or curved finger,
+upward/sideways/folded rejection, brief landmark dropouts and isolated noisy
+frames. `InteractionRoutingChecks` covers local triggers and repeat commands.
+`EyeExpressionChecks` checks typed packets, eye mapping and cancellation before
+BLE commit. On-device camera/BLE testing is still required. Vision landmarks
+estimate an open hand from geometry; palm versus back-of-hand texture is not
+classified.
 At least three visible, mostly extended fingers pointing downward for 0.3 seconds of supported observations request
 `CharacterAction.offerHand` (wire code 10). Eyes remain Idle and silent during the
 2.7-second OfferHand firmware action. A held pose repeats after a three-second cooldown, without requiring release. `closedDownSlow` is now local
