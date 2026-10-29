@@ -1,3 +1,9 @@
+// EmotionPresentationController.swift
+// 현재 감정, 눈 깜빡임, 윙크와 경청 표정의 재생 순서를 관리합니다.
+// 직접 반응과 경청 표정을 구분하며 눈을 감은 순간에 표정을 바꿔 전환이 튀지 않도록 합니다.
+// @Published 값은 눈 화면이 읽는 애니메이션 상태입니다. Task 취소와 회차 검사는 화면 종료 뒤의 오래된 애니메이션을 막습니다.
+// 하드웨어에서 시작된 반응은 BLE로 다시 보내지 않습니다. 시간·보간 수식·실행 순서는 표정 모양과 타이밍에 영향을 줍니다.
+
 import Combine
 import CoreGraphics
 import SwiftUI

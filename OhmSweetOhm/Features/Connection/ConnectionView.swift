@@ -1,3 +1,7 @@
+// ConnectionView.swift
+// BLE 기기 목록과 연결 진행 상태를 보여주는 화면입니다.
+// 실제 연결·해제·재검색은 DeviceConnectionManager에 요청하고 화면은 그 상태를 관찰합니다.
+
 import SwiftUI
 
 struct ConnectionView: View {

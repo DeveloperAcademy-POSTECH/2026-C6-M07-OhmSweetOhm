@@ -1,3 +1,8 @@
+// ShakeDetector.swift
+// 센서 샘플의 가속도·방향 전환·회전 속도를 비교해 기기 흔들기를 판정합니다.
+// 한 번의 충격과 중력 변화만으로 반응하지 않도록 시간 범위와 연속 샘플을 검사합니다.
+// 임계값·대기 시간과 상태 초기화 조건은 감지 민감도를 결정합니다.
+
 import Foundation
 
 /// Device axes: +x right, +y toward the top, +z out of the screen.

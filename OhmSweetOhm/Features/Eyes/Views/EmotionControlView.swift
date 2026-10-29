@@ -1,3 +1,9 @@
+// EmotionControlView.swift
+// 눈 화면과 이름 변경·전사문·소리 설정·BLE 연결 UI를 구성합니다.
+// @State는 화면의 임시 상태, @StateObject는 화면이 소유하는 관리자, @EnvironmentObject는 앱에서 공유한 관리자입니다.
+// 화면 활성화 때 카메라·듣기·센서를 시작하고 비활성화 또는 화면 종료 때 중단합니다.
+// 기본 표정·경청 표정·소리 재생은 각 관리자에 요청하고 화면은 그 결과를 관찰합니다.
+
 import AVFoundation
 import SwiftUI
 

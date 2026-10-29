@@ -1,3 +1,9 @@
+// GreetingSpeechController.swift
+// 마이크 입력을 Apple Speech에 전달하고 실시간 문자·발화 결과·말하는 상태를 알립니다.
+// 권한 요청 → 오디오 준비 → 인식 시작 순서로 동작하며, 이름 변경 시 새 이름을 인식 보조 목록에 반영합니다.
+// generation은 인식 회차입니다. 취소된 인식 결과가 뒤늦게 도착해도 현재 상태를 바꾸지 못하도록 검사합니다.
+// Task와 weak self는 인식 재시작·권한 창·화면 종료가 겹칠 때 작업을 안전하게 정리하기 위해 필요합니다.
+
 import AVFoundation
 import Combine
 import Foundation
@@ -177,7 +183,14 @@ final class GreetingSpeechController: ObservableObject {
             message = nil
             recognitionTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
                 let text = result?.bestTranscription.formattedString ?? ""
-                let count = result?.transcriptions.map { GreetingRule.keywordCount(in: $0.formattedString) }.max() ?? 0
+                var maximumGreetingCount = 0
+                if let result {
+                    for transcription in result.transcriptions {
+                        let greetingCount = GreetingRule.keywordCount(in: transcription.formattedString)
+                        maximumGreetingCount = max(maximumGreetingCount, greetingCount)
+                    }
+                }
+                let count = maximumGreetingCount
                 let greetingSegment = result?.bestTranscription.segments.last {
                     GreetingRule.keywordCount(in: $0.substring) > 0
                 }
@@ -246,7 +259,12 @@ final class GreetingSpeechController: ObservableObject {
             retryCount += 1
             message = "인사말 듣기를 다시 연결하는 중이에요"
         }
-        let delay = isFailure ? min(Double(retryCount), 5) : 0.2
+        let delay: TimeInterval
+        if isFailure {
+            delay = min(Double(retryCount), 5)
+        } else {
+            delay = 0.2
+        }
         restartTask = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(delay)) } catch { return }
             guard let self, self.isActive, !self.isInterrupted, self.generation == token else { return }

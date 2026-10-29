@@ -1,3 +1,8 @@
+// EmotionDecisionGate.swift
+// 받아온 감정 판단을 지금 화면에 적용해도 되는지 확인합니다.
+// Ticket은 판단 회차와 만료 시간을 담습니다. 더 최근 입력이 생기면 예전 회차를 적용하지 않습니다.
+// 직접 반응 보호 시간과 같은 감정의 반복 간격도 여기서 검사합니다.
+
 import Foundation
 
 /// Only a recent decision for the latest situation may change the expression.
@@ -32,7 +37,10 @@ nonisolated struct EmotionDecisionGate {
     func delayForDistinctReaction(_ emotion: Emotion, ticket: Ticket, at time: TimeInterval) -> TimeInterval? {
         guard isCurrent(ticket, at: time), emotion != .idle, emotion != lastEmotion else { return nil }
         let delay = lastApplied + 1 - time
-        return delay > 0 && time + delay <= ticket.deadline ? delay : nil
+        if delay > 0 && time + delay <= ticket.deadline {
+            return delay
+        }
+        return nil
     }
 
     mutating func accept(_ emotion: Emotion, ticket: Ticket, at time: TimeInterval) -> Bool {

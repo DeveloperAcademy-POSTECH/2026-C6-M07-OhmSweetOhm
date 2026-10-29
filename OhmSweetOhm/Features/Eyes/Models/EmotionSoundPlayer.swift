@@ -1,3 +1,8 @@
+// EmotionSoundPlayer.swift
+// 감정 소리와 경청 확인음을 재생하고 기기별 음량 보정을 저장합니다.
+// 말을 듣거나 다른 소리를 재생하는 상태에 맞춰 중복 재생을 제어합니다.
+// PCM 이득은 디지털 증폭값입니다. 실제 dBA는 기기 볼륨·출력 장치에 따라 달라 별도 측정이 필요합니다.
+
 import AVFoundation
 import Combine
 

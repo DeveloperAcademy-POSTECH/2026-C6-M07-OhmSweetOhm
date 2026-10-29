@@ -1,3 +1,8 @@
+// EyeShapes.swift
+// 흰자·눈꺼풀·눈동자 질감 등 눈을 구성하는 SwiftUI 도형을 정의합니다.
+// 입력 사각형에 맞춰 디자인 좌표를 변환하며 애니메이션 값으로 경로를 바꿉니다.
+// Path와 보간 수식은 시각적 결과를 결정하므로 숫자 변경은 실제 렌더링과 함께 확인합니다.
+
 import SwiftUI
 
 struct ScleraShape: Shape {

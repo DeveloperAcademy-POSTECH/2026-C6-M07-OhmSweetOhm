@@ -1,3 +1,9 @@
+// EmotionIntelligenceController.swift
+// 음성 인식 내용과 로컬 감정 규칙을 표정 요청으로 연결합니다.
+// 실제 앱은 로컬 규칙만 사용합니다. infer/inferListening 콜백은 외부 API 없이 판단 순서를 검증하는 테스트용으로 주입할 수 있습니다.
+// 이름·손동작 등 직접 반응이 우선하며, 취소·발화 수정·회차 번호 검사를 지켜야 과거 판단이 새 표정을 덮어쓰지 않습니다.
+// @Published는 화면이 관찰하는 상태이고, Task는 취소할 수 있는 비동기 작업입니다.
+
 import Combine
 import Foundation
 
@@ -103,7 +109,13 @@ final class EmotionIntelligenceController: ObservableObject {
     @Published private(set) var interpretedEmotion: Emotion?
     @Published private(set) var isAwaitingReaction = false {
         didSet {
-            conversationState = userIsSpeaking ? .listening : (isAwaitingReaction ? .awaitingReaction : .quiet)
+            if userIsSpeaking {
+                conversationState = .listening
+            } else if isAwaitingReaction {
+                conversationState = .awaitingReaction
+            } else {
+                conversationState = .quiet
+            }
         }
     }
     @Published private(set) var diagnosticTraces: [EmotionDiagnosticTrace] = []
@@ -305,7 +317,10 @@ final class EmotionIntelligenceController: ObservableObject {
             // sending it again and to identify only the newly added clause.
             if listeningFlow.invalidatesPresentedReaction { lastStorySubmission = nil }
         }
-        let final = recentSpeech.map { $0.id == utteranceID && $0.text == text && $0.isFinal } ?? false
+        var final = false
+        if let recentSpeech {
+            final = recentSpeech.id == utteranceID && recentSpeech.text == text && recentSpeech.isFinal
+        }
         recentSpeech = Speech(text: String(text.suffix(800)), time: time, id: utteranceID, isFinal: final)
         heardUtterance = String(text.suffix(800))
         // A continuation cancels obsolete inference, not the visible empathy.
@@ -376,8 +391,15 @@ final class EmotionIntelligenceController: ObservableObject {
            let feeling = ImmediateFeelingRule.feeling(in: text) {
             let emotion = feeling.emotion
             immediateFeeling = (latest.id, text, emotion)
-            let intent: ListeningIntent = emotion == .happy || emotion == .expectation
-                ? .celebrate : emotion == .surprised ? .surprise : .concern
+            let intent: ListeningIntent
+            switch emotion {
+            case .happy, .expectation:
+                intent = .celebrate
+            case .surprised:
+                intent = .surprise
+            default:
+                intent = .concern
+            }
             var decision = ListeningDecision(scope: .story, intent: intent, intensity: 1,
                 confidence: 0.95, petEmotion: emotion.modelName, summary: "",
                 evidence: feeling.evidence)
@@ -411,7 +433,12 @@ final class EmotionIntelligenceController: ObservableObject {
         }
         // Keep the complete recognized prefix for grounding/corrections, but
         // identify newly added words separately from earlier emotional events.
-        let previous = lastStorySubmission.flatMap { $0.id == latest.id ? $0.text : nil }
+        var previous: String?
+        if let lastStorySubmission {
+            if lastStorySubmission.id == latest.id {
+                previous = lastStorySubmission.text
+            }
+        }
         let latestSegment = listeningFlow.latestSegment(in: text, after: previous)
         listeningFlow.anchorSubmitted(text)
         lastStorySubmission = (latest.id, text, time)
@@ -574,6 +601,20 @@ final class EmotionIntelligenceController: ObservableObject {
         gate = EmotionDecisionGate(lifetime: gate.lifetime)
     }
 
+    // 최근 손동작 → 최근 손 관측 → 정보 없음 순서로 선택합니다.
+    private func handDescription(at time: TimeInterval) -> String {
+        if !usesHandContext {
+            return "speech-only classification; ignore hand gestures"
+        }
+        if let recentGesture, time - recentGesture.time <= 4 {
+            return recentGesture.description
+        }
+        if let observedHand, time - observedHand.time <= 0.5 {
+            return observedHand.description
+        }
+        return "no recent hand gesture"
+    }
+
     private func submit(at time: TimeInterval, source: String, speechOverride: Speech? = nil, latestSegment: String? = nil) {
         guard hasInjectedInference else { return }
         if let reason = unavailableReason() {
@@ -585,18 +626,30 @@ final class EmotionIntelligenceController: ObservableObject {
         interpretedEmotion = nil
         latestListeningSegment = latestSegment ?? ""
         if usesListeningReactions { listeningTimingStatus = "의미 구간 인식 · 판단 요청 대기" }
-        let speech = speechOverride ?? recentSpeech.flatMap { time - $0.time <= 4 ? $0 : nil }
+        let speech: Speech?
+        if let speechOverride {
+            speech = speechOverride
+        } else if let recentSpeech, time - recentSpeech.time <= 4 {
+            speech = recentSpeech
+        } else {
+            speech = nil
+        }
         isAwaitingReaction = speech != nil
+
+        let storyContext: StoryConversation.Snapshot?
+        if usesListeningReactions {
+            storyContext = storyConversation.snapshot(excluding: speech?.id, at: time)
+        } else {
+            storyContext = nil
+        }
         let situation = Situation(
             utterance: speech?.text ?? "",
             latestSegment: latestSegment,
-            hand: usesHandContext ? (recentGesture.flatMap { time - $0.time <= 4 ? $0.description : nil }
-                ?? observedHand.flatMap { time - $0.time <= 0.5 ? $0.description : nil }
-                ?? "no recent hand gesture") : "speech-only classification; ignore hand gestures",
+            hand: handDescription(at: time),
             speechFinal: speech?.isFinal ?? true,
             previousTurns: conversation.previousTurns(excluding: speech?.id, at: time),
             currentPetEmotion: displayedEmotion.modelName,
-            storyContext: usesListeningReactions ? storyConversation.snapshot(excluding: speech?.id, at: time) : nil
+            storyContext: storyContext
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]

@@ -1,3 +1,8 @@
+// EmotionVoiceCue.swift
+// 감정별 음성 파일 선택, 반복 재생 간격과 오디오 샘플 계산을 정의합니다.
+// 같은 감정의 소리를 너무 자주 반복하지 않으며 두 가지 음성 파일을 번갈아 사용합니다.
+// 증폭 수식과 Float PCM 형식은 출력 크기에 영향을 주므로 문법 정리 과정에서 수치를 바꾸지 않습니다.
+
 import Foundation
 
 /// Original short vocal performances; WAVs are generated offline, never stretched
@@ -32,9 +37,14 @@ nonisolated struct VocalizationPolicy {
         guard time.isFinite, !speechIsActive, emotion != .idle else { return nil }
         if let lastPlayedAt, time - lastPlayedAt < 1.5 { return nil }
         if let last = lastEmotionAt[emotion], time - last < 8 { return nil }
-        let repeated = lastEmotionAt[emotion].map { time - $0 < 25 } ?? false
-        return EmotionVoiceCue(emotion, variant: nextTake[emotion, default: 0],
-                                  intensity: repeated ? 0.72 : 1)
+        var intensity: Float = 1
+        if let lastPlayed = lastEmotionAt[emotion] {
+            if time - lastPlayed < 25 {
+                intensity = 0.72
+            }
+        }
+        let variant = nextTake[emotion, default: 0]
+        return EmotionVoiceCue(emotion, variant: variant, intensity: intensity)
     }
 
     mutating func didPlay(_ emotion: Emotion, at time: TimeInterval) {

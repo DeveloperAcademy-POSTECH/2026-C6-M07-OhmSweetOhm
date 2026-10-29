@@ -1,3 +1,8 @@
+// VoiceActivityDetector.swift
+// 마이크 소리 크기로 사용자가 말하기 시작하거나 멈춘 시점을 추정합니다.
+// 단어의 의미를 인식하는 기능은 아니며, 주변 소음 수준을 천천히 보정합니다.
+// 시작·종료 기준을 다르게 두어 짧은 잡음과 단어 사이의 침묵에 상태가 흔들리지 않도록 합니다.
+
 import Foundation
 
 /// Local energy-based activity detection, not speech recognition. Hysteresis
@@ -6,7 +11,12 @@ nonisolated struct VoiceActivityDetector {
     private(set) var isSpeaking = false
     private var noiseFloor: Double = -60
     private var candidateSince: TimeInterval?
-    var detectedSpeechStart: TimeInterval? { isSpeaking ? candidateSince : nil }
+    var detectedSpeechStart: TimeInterval? {
+        if isSpeaking {
+            return candidateSince
+        }
+        return nil
+    }
     var detectedSpeechEnd: TimeInterval? { lastVoiceAt }
     private var lastVoiceAt: TimeInterval?
     private var lastSampleAt: TimeInterval?
@@ -20,7 +30,13 @@ nonisolated struct VoiceActivityDetector {
         if !isSpeaking, decibels < startThreshold {
             noiseFloor += (max(-80, decibels) - noiseFloor) * (1 - exp(-dt / 2))
         }
-        if decibels >= (isSpeaking ? endThreshold : startThreshold) {
+        let threshold: Double
+        if isSpeaking {
+            threshold = endThreshold
+        } else {
+            threshold = startThreshold
+        }
+        if decibels >= threshold {
             lastVoiceAt = time
             if !isSpeaking {
                 if candidateSince == nil { candidateSince = time }

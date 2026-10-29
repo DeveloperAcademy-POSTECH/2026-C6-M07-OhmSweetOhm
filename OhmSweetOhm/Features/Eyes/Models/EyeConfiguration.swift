@@ -1,3 +1,8 @@
+// EyeConfiguration.swift
+// 각 감정의 눈 크기·색상·눈꺼풀·하이라이트 배치를 데이터로 정의합니다.
+// 화면을 직접 그리는 대신 렌더러가 읽을 설정값을 제공합니다.
+// 숫자는 디자인 좌표와 비율이므로 바꾸면 표정 모양도 달라집니다.
+
 import CoreGraphics
 
 nonisolated struct PupilVisualOverride: Equatable, Sendable {

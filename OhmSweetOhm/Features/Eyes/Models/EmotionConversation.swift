@@ -1,3 +1,8 @@
+// EmotionConversation.swift
+// 바뀌는 음성 인식 문장에서 안정된 구간을 찾고 짧은 대화 기록을 관리합니다.
+// 인식 결과가 수정되거나 정정 표현이 나오면 예전 문장에 대한 판단을 무효화합니다.
+// 인사·윙크 같은 로컬 표현 규칙도 포함합니다. 대화 기록은 메모리에만 유지하며 시간과 개수를 제한합니다.
+
 import Foundation
 
 /// Tracks an unchanged prefix across evolving recognition hypotheses. This is a
@@ -24,7 +29,10 @@ nonisolated struct ListeningSpeechFlow {
         invalidatesPresentedReaction = false
         guard value != text else { return false }
         let common = zip(text, value).prefix { $0 == $1 }.count
-        let rewroteAnchor = anchor.map { !value.hasPrefix($0) } ?? false
+        var rewroteAnchor = false
+        if let anchor {
+            rewroteAnchor = !value.hasPrefix(anchor)
+        }
         // Recompute positions when recognition moves or removes a boundary.
         meaningBoundary = 0
         firstSeen = Array(firstSeen.prefix(common)) + Array(repeating: time, count: value.count - common)
@@ -56,7 +64,12 @@ nonisolated struct ListeningSpeechFlow {
     }
 
     func latestSegment(in candidate: String, after previous: String?) -> String {
-        let submitted = previous.flatMap { candidate.hasPrefix($0) ? $0.count : nil } ?? 0
+        var submitted = 0
+        if let previous {
+            if candidate.hasPrefix(previous) {
+                submitted = previous.count
+            }
+        }
         let offset = min(candidate.count, max(meaningBoundary, submitted))
         return String(candidate.dropFirst(offset)).trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -68,7 +81,11 @@ nonisolated struct ListeningSpeechFlow {
             let next = text[text.index(text.startIndex, offsetBy: count)]
             if !next.isWhitespace && !next.isPunctuation,
                stable.last?.isWhitespace == false {
-                stable = stable.lastIndex(where: \.isWhitespace).map { String(stable[..<$0]) } ?? ""
+                if let lastSpace = stable.lastIndex(where: \.isWhitespace) {
+                    stable = String(stable[..<lastSpace])
+                } else {
+                    stable = ""
+                }
             }
         }
         // Consider complete words with predicate/boundary cues, including clauses
@@ -129,7 +146,13 @@ nonisolated struct StoryConversation {
 
     func snapshot(excluding id: UInt64?, at time: TimeInterval) -> Snapshot {
         guard let updatedAt, time - updatedAt <= 600 else { return Snapshot(summary: "", recentTurns: []) }
-        return Snapshot(summary: summary, recentTurns: entries.filter { $0.id != id && time - $0.time <= 600 }.map(\.text))
+        var recentTurns: [String] = []
+        for entry in entries {
+            if entry.id != id && time - entry.time <= 600 {
+                recentTurns.append(entry.text)
+            }
+        }
+        return Snapshot(summary: summary, recentTurns: recentTurns)
     }
 }
 
@@ -163,7 +186,13 @@ nonisolated struct EmotionConversation {
     }
 
     func previousTurns(excluding id: UInt64?, at time: TimeInterval) -> [Turn] {
-        Array(entries.filter { $0.id != id && time - $0.time <= 30 }.suffix(3).map(\.turn))
+        var turns: [Turn] = []
+        for entry in entries {
+            if entry.id != id && time - entry.time <= 30 {
+                turns.append(entry.turn)
+            }
+        }
+        return Array(turns.suffix(3))
     }
 
     mutating func reset() { entries.removeAll() }

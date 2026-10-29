@@ -1,3 +1,8 @@
+// ListeningCueScheduler.swift
+// 문장 경계와 말이 멈추는 순간에 경청 동작·확인음을 허용할지 판단합니다.
+// 반복 타이머로 반응하지 않고 새 발화의 기회를 한 번 소비합니다.
+// 기회가 오래됐으면 버립니다. 만료 시간과 재생 간격은 늦거나 반복적인 반응을 막습니다.
+
 import Foundation
 
 /// Opportunities expire rather than waiting in a periodic animation queue.

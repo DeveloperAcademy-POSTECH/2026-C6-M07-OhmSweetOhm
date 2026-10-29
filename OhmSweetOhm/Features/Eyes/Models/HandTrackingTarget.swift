@@ -1,3 +1,8 @@
+// HandTrackingTarget.swift
+// 카메라에서 감지된 여러 손 중 이어서 추적할 손을 고릅니다.
+// 직전 손과 가까운 대상을 우선하고, 추적이 끊겼다면 가장 큰 손을 선택합니다.
+// 좌표는 방향 보정과 좌우 반전이 적용된 이미지의 0~1 범위이며, gazeOffset은 이를 눈동자 이동량으로 바꿉니다.
+
 import Foundation
 import CoreGraphics
 
@@ -36,7 +41,13 @@ nonisolated struct HandTrackingTarget {
         let x = (center.x - neutralCenter.x) * 2.4
         let y = (neutralCenter.y - center.y) * 2.4
         let radius = hypot(x, y)
-        let scale = radius > 0 ? tanh(radius) / radius : 1
+        // 중심에서는 0으로 나누지 않고, 가장자리에서는 이동량을 부드럽게 줄입니다.
+        let scale: CGFloat
+        if radius > 0 {
+            scale = tanh(radius) / radius
+        } else {
+            scale = 1
+        }
         return CGSize(width: x * scale * 160, height: y * scale * 100)
     }
 

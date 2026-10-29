@@ -1,3 +1,8 @@
+// EyePose.swift
+// 한 시점의 눈 표정을 표현하고 두 표정 사이를 보간합니다.
+// 기본 감정에 경청·하이라이트·눈꺼풀 가중치를 합쳐 렌더러 설정을 만듭니다.
+// 가중치와 좌표 수식은 최종 눈 모양을 결정합니다.
+
 import CoreGraphics
 
 /// A snapshot of geometry and eyelid weights, including an interrupted morph.

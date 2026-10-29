@@ -1,3 +1,9 @@
+// GreetingInteractionController.swift
+// 음성·주먹·흔들기 입력을 실제 표정 요청으로 연결하는 조정자입니다.
+// 발화는 이름 호출 → 윙크 → 일반 감정 순서로 처리하며, 같은 발화 ID의 중간/최종 결과는 중복 반응시키지 않습니다.
+// @MainActor는 상태 변경을 메인 실행 영역에 모으고, weak self는 저장된 콜백이 이 객체를 계속 붙잡지 않도록 합니다.
+// 화면 종료 시 stop()으로 듣기·판단과 중복 방지 기록을 함께 정리합니다.
+
 import Combine
 import CoreGraphics
 import Foundation
@@ -64,52 +70,14 @@ final class GreetingInteractionController: ObservableObject {
                 guard let self else { return }
                 let now = ProcessInfo.processInfo.systemUptime
                 onListeningTranscript(text, isFinal)
-                if self.receiveNameCall(text, id: id, at: now) { return }
-                let winkCount = SpeechPhrasePolicy.winkRequestCount(text)
-                if winkCount > 0 {
-                    guard now >= self.motionProtectedUntil else { return }
-                    if self.lastWinkSpeechID != id {
-                        self.lastWinkSpeechID = id
-                        self.lastWinkRequestCount = 0
-                    }
-                    let newRequests = winkCount - self.lastWinkRequestCount
-                    guard newRequests > 0 else {
-                        LatencyAudit.record("wink_duplicate", utterance: id)
-                        return
-                    }
-                    self.lastWinkRequestCount = winkCount
-                    self.intelligence.invalidateSpeech(reason: "윙크 요청 · 이전 판단 취소")
-                    self.status = "발화 반응 · 윙크"
-                    for _ in 0..<newRequests {
-                        LatencyAudit.record("wink_forwarded", utterance: id)
-                        self.onWink?()
-                    }
-                    return
-                }
-                self.intelligence.receiveSpeech(text, at: now,
-                                                isFinal: isFinal, utteranceID: id)
+                self.handleUtterance(text, isFinal: isFinal, id: id, at: now)
             },
             onTranscriptChanged: { [weak self] text, id in
                 guard let self else { return }
                 // Pending eye feedback must see revisions before the debounced
                 // utterance callback, so an obsolete queued reaction cannot leak.
                 onListeningTranscript(text, false)
-                if self.receiveNameCall(text, id: id, at: ProcessInfo.processInfo.systemUptime) { return }
-                // This local command does not need a semantic model request.
-                guard !SpeechPhrasePolicy.isWinkRequest(text) else { return }
-                // Greetings use raw partial recognition, without the 250-ms
-                // utterance debounce or an external request. Intelligence consumes
-                // each utterance once and cancels older pending judgments.
-                if SpeechPhrasePolicy.isImmediateGreeting(text) {
-                    guard ProcessInfo.processInfo.systemUptime >= self.motionProtectedUntil else { return }
-                    self.intelligence.receiveSpeech(text, at: ProcessInfo.processInfo.systemUptime,
-                                                    isFinal: false, utteranceID: id)
-                    return
-                }
-                if self.intelligence.observeListeningTranscript(text, utteranceID: id,
-                                                                at: ProcessInfo.processInfo.systemUptime) {
-                    onListeningInvalidated()
-                }
+                self.handleTranscriptChange(text, id: id, onInvalidated: onListeningInvalidated)
             },
             onVoiceActivity: { [weak self] active in
                 guard let self else { return }
@@ -119,9 +87,70 @@ final class GreetingInteractionController: ObservableObject {
         )
     }
 
+    // 발화 결과는 이름 → 윙크 → 일반 감정 순서로 처리합니다.
+    private func handleUtterance(_ text: String, isFinal: Bool, id: UInt64, at time: TimeInterval) {
+        if receiveNameCall(text, id: id, at: time) {
+            return
+        }
+        if receiveWinkRequest(text, id: id, at: time) {
+            return
+        }
+        intelligence.receiveSpeech(text, at: time, isFinal: isFinal, utteranceID: id)
+    }
+
+    // 실시간 결과에서는 이름과 인사를 먼저 처리합니다. 윙크는 발화 결과에서 처리합니다.
+    private func handleTranscriptChange(_ text: String, id: UInt64, onInvalidated: () -> Void) {
+        if receiveNameCall(text, id: id, at: ProcessInfo.processInfo.systemUptime) {
+            return
+        }
+        if SpeechPhrasePolicy.isWinkRequest(text) {
+            return
+        }
+        if SpeechPhrasePolicy.isImmediateGreeting(text) {
+            guard ProcessInfo.processInfo.systemUptime >= motionProtectedUntil else { return }
+            intelligence.receiveSpeech(text, at: ProcessInfo.processInfo.systemUptime,
+                                       isFinal: false, utteranceID: id)
+            return
+        }
+        let invalidatesPreviousReaction = intelligence.observeListeningTranscript(
+            text, utteranceID: id, at: ProcessInfo.processInfo.systemUptime)
+        if invalidatesPreviousReaction {
+            onInvalidated()
+        }
+    }
+
+    // true는 이미 처리했거나 중복/보호 시간 때문에 소비한 요청이라는 뜻입니다.
+    private func receiveWinkRequest(_ text: String, id: UInt64, at time: TimeInterval) -> Bool {
+        let requestCount = SpeechPhrasePolicy.winkRequestCount(text)
+        guard requestCount > 0 else { return false }
+        guard time >= motionProtectedUntil else { return true }
+
+        if lastWinkSpeechID != id {
+            lastWinkSpeechID = id
+            lastWinkRequestCount = 0
+        }
+        let newRequests = requestCount - lastWinkRequestCount
+        guard newRequests > 0 else {
+            LatencyAudit.record("wink_duplicate", utterance: id)
+            return true
+        }
+        lastWinkRequestCount = requestCount
+        intelligence.invalidateSpeech(reason: "윙크 요청 · 이전 판단 취소")
+        status = "발화 반응 · 윙크"
+        for _ in 0..<newRequests {
+            LatencyAudit.record("wink_forwarded", utterance: id)
+            onWink?()
+        }
+        return true
+    }
+
     private func receiveNameCall(_ text: String, id: UInt64, at time: TimeInterval) -> Bool {
         guard PetNameRule.isCall(text, name: petName()) else { return false }
-        guard time >= motionProtectedUntil, lastNameSpeechID != id else { return true }
+        // 주먹/흔들기 반응 보호 중이거나 같은 발화에서 이미 반응했다면 다시 출력하지 않습니다.
+        guard time >= motionProtectedUntil else { return true }
+        if lastNameSpeechID == id {
+            return true
+        }
         lastNameSpeechID = id
         intelligence.protectImmediateEmotion(.happy, at: time)
         receiveSpeechEmotion(.happy)
@@ -139,8 +168,15 @@ final class GreetingInteractionController: ObservableObject {
             status = "손동작 반응 · angry"
             onAngry?()
         } else {
-            let status = hand?.isFist == true ? "주먹 감지 · 움직임 확인 중" : "주먹 휘두르기 대기"
-            if fistStatus != status { fistStatus = status }
+            let nextStatus: String
+            if hand?.isFist == true {
+                nextStatus = "주먹 감지 · 움직임 확인 중"
+            } else {
+                nextStatus = "주먹 휘두르기 대기"
+            }
+            if fistStatus != nextStatus {
+                fistStatus = nextStatus
+            }
         }
     }
 
