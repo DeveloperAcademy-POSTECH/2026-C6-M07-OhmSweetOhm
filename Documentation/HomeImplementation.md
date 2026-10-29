@@ -1,13 +1,15 @@
+> 이 문서는 제거된 세로 농장 기능의 과거 구현 기록입니다. 현재 앱 동작은 [README](../README.md)를 참고하세요.
+
 # 농장 홈 구현
 
 ## 화면과 기존 기능
 
-- `ContentView`: 세로는 새 홈, 가로는 기존 `OSOEmotionControlView`. 방향 기반 진입을 유지한다.
+- `ContentView`: 세로는 새 홈, 가로는 기존 `EmotionControlView`. 방향 기반 진입을 유지한다.
 - `Features/Detached`: 농장 홈, 밭 상태, 건초 보관함, 양파카 포만감, 설정·알림·하드웨어·앱 정보.
 - `OSOSheepModelView`와 `Resources/Yangpaka.usdz`: 기존 커밋 `a7958a9`의 모델과 RealityKit 애니메이션을 복원. 이후 농장 이동·물주기 팔 동작·머리 리그의 목 늘리기를 연결했다. USDZ 원본은 변경하지 않았다.
 - 주황 하늘·초록 농장 배경 위에 실제 모델, 버튼, 수량, 진행률을 각각 표시한다. 첨부 스크린샷 자체를 화면으로 띄우지 않는다.
 - 밭과 보관함을 열면 해당 대상에 맞춘 장면을 표시한다. 작은 화면이나 큰 글씨에서는 패널 내부가 스크롤된다.
-- 하드웨어 연결에서 기존 `OSOConnectionView`를 sheet로 연다. Bluetooth 전송·핸드셰이크·재연결 코드는 변경하지 않았다.
+- 하드웨어 연결에서 기존 `ConnectionView`를 sheet로 연다. Bluetooth 전송·핸드셰이크·재연결 코드는 변경하지 않았다.
 - 기존 마이크·카메라·손동작·흔들림·Gemini 로직을 유지하고, `onVoiceActivity` 콜백에 교감 측정만 연결했다.
 
 ## 적용한 규칙
@@ -149,7 +151,7 @@ Use case: stylized-concept. Production transparent game icon: ONE EMPTY miniatur
 - `OSOFarmMeal`: 3초 이동 → 5초 씹기 → 기존 돌봄 명령으로 1개 차감 → 3초 복귀. 배고픔 상태에서 건초가 있으면 자동으로 시작하고, 식사 공간/상태 패널에서도 식사를 시작할 수 있다. 씹기 완료 때만 수량을 차감하며 UUID로 중복 차감을 막는다. 비활성 상태에서는 식사 시간을 진행하지 않는다. 쓰다듬기와 식사는 동시에 시작하지 않는다.
 - 고개 숙이기·머리의 짧은 씹기·팔 동작과 작은 건초 조각으로 식사를 표현한다. 움직임 줄이기에서는 위치 이동·조각 효과를 제한하고 정적인 표정을 표시한다.
 - 모달 여부로 밭/양파카/먹이대의 위치·크기·표시를 바꾸던 분기를 모두 제거했다. 설정을 포함한 모든 패널이 동일한 농장 장면 위에 올라온다. 밭 산책과 식사 동작은 자연스럽게 계속된다.
-- 부착 화면의 `OSOEmotionPresentationController.displayedEmotion`을 홈에서도 공유한다. 원본 Yangpaka의 Happy/Sad/Sulky/Angry/Wide/Blink morph 및 귀·팔·머리 리그를 사용한다. 기쁨·인사·기대·실망·화남·놀람·갸우뚱·어지러움·감은 눈을 홈에 맞게 연결했다. 쓰다듬기와 식사 중에는 기쁜 표정을 우선한다.
+- 부착 화면의 `EmotionPresentationController.displayedEmotion`을 홈에서도 공유한다. 원본 Yangpaka의 Happy/Sad/Sulky/Angry/Wide/Blink morph 및 귀·팔·머리 리그를 사용한다. 기쁨·인사·기대·실망·화남·놀람·갸우뚱·어지러움·감은 눈을 홈에 맞게 연결했다. 쓰다듬기와 식사 중에는 기쁜 표정을 우선한다.
 - 먹이대 Meshy용 참조 이미지는 `Documentation/Assets/feeding-trough-reference.png`. 새 유료 생성에 필요한 모델·비용 승인을 요청했으며, 아직 생성하지 않았다. USDZ 이름은 `Resources/FeedingTrough.usdz`로 연결해 두었다. 승인 전 또는 USDZ 로드 실패 시에는 RealityKit으로 만든 임시 3D 먹이대를 표시한다. 이전 건초 생성의 30크레딧 승인을 이번 생성에 재사용하지 않았다.
 
 검증:
@@ -161,7 +163,7 @@ Use case: stylized-concept. Production transparent game icon: ONE EMPTY miniatur
 ## NFC 당근 수신 복원 (2026-10-25)
 
 - 이전 `feat/NFC` 커밋 `2e1696c`에서 PN532/I²C, UID `04:DD:95:82:49:24:90`, 이벤트 형식을 확인했다. 현재 BLE GATT/PING/READY/감정 이진 명령은 유지한다. 이전 NFC 전용 별도 서비스 UUID는 이번 패키지에서 사용하지 않는다.
-- `OSOHardwareSnackEvent.swift`: 엄격한 13바이트 번호 이벤트 및 레거시 CARROT 파싱, 연결별 최근 256개 번호 중복 억제, 레거시 1초 반복 억제. `OSODeviceConnectionManager`가 READY 이후 Notify를 받으면 재생되지 않는 Combine 이벤트로 전달한다. 연결 초기화 때 gate를 초기화한다.
+- `HardwareSnackEvent.swift`: 엄격한 13바이트 번호 이벤트 및 레거시 CARROT 파싱, 연결별 최근 256개 번호 중복 억제, 레거시 1초 반복 억제. `DeviceConnectionManager`가 READY 이후 Notify를 받으면 재생되지 않는 Combine 이벤트로 전달한다. 연결 초기화 때 gate를 초기화한다.
 - `ContentView`에서 활성·연결됨·현재 부착(가로 눈 화면) 조건을 검사한 뒤 `OSOHardwareSnackReaction` → `store.send(.carrotProvided, id:)` → 기존 `careReactionID` → `presentCareEmotion(.happy)` 경로로 연결한다. 농장/백그라운드 이벤트는 버리고 이후 모드 전환 시 재생하지 않는다. 별도 부착 감지 패킷은 만들지 않았다.
 - Happy는 기존 명령 `01 01 02`로 ESP32에도 전달된다. 당근은 농장 영양 수치/건초 재고를 바꾸지 않는다.
 - `Firmware/Arduino`에 Arduino IDE 스케치, 독립적인 UID/중복/패킷 Reporter, BLE 링크, PN532 판독 태스크/큐, 기존 BLE·서보에 합치는 설명서를 추가했다. 기본 SDA/SCL 8/9는 예제이며 실제 배선 확인이 필요하다. 과거 D4/D5와 현재 서보 GPIO의 충돌 여부를 설명서에 적었다.

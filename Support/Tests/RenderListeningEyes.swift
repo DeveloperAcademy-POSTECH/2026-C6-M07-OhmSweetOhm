@@ -3,7 +3,7 @@ import SwiftUI
 
 @main struct RenderListeningEyes {
     @MainActor static func main() throws {
-        let intents: [OSOListeningIntent] = [.listen, .celebrate, .concern, .surprise]
+        let intents: [ListeningIntent] = [.listen, .celebrate, .concern, .surprise]
         let content = VStack(spacing: 18) {
             ForEach(0 ..< 2) { row in
                 HStack(spacing: 18) {

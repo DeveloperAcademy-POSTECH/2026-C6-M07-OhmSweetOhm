@@ -4,7 +4,7 @@ import AppKit
 /// Compile on macOS with the production eye renderer, without DEBUG previews.
 @main
 struct RenderEyeExpressions {
-    private static let rows: [[OSOEmotion]] = [
+    private static let rows: [[Emotion]] = [
         [.idle, .greeting, .expectation, .happy, .questioned, .surprised],
         [.disappointed, .angry, .dizzy, .closedDownFast, .closedDownSlow, .closedUp]
     ]

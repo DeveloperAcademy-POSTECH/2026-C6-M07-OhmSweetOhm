@@ -13,7 +13,7 @@ struct LivingInteractionChecks {
     }
 
     static func checkAutonomousGaze() {
-        var gaze = OSOGazeMotion(idleInterval: 4 ... 4, fixationInterval: 9 ... 9)
+        var gaze = GazeMotion(idleInterval: 4 ... 4, fixationInterval: 9 ... 9)
         assert(gaze.advance(to: 0) == .zero)
         assert(gaze.advance(to: 3.9) == .zero, "Idle behavior must leave quiet pauses")
         _ = gaze.advance(to: 4)
@@ -54,7 +54,7 @@ struct LivingInteractionChecks {
     }
 
     static func checkVocalizationPolicy() {
-        var voice = OSOVocalizationPolicy()
+        var voice = VocalizationPolicy()
         let first = voice.cue(for: .happy, at: 0, speechIsActive: false)!
         assert(voice.cue(for: .happy, at: 0, speechIsActive: true) == nil)
         assert(voice.cue(for: .idle, at: 0, speechIsActive: false) == nil)
@@ -70,7 +70,7 @@ struct LivingInteractionChecks {
     }
 
     static func checkBlinkProfiles() {
-        let base = OSOBlinkMotionSpec.standard
+        let base = BlinkMotionSpec.standard
         let focused = base.adjusted(for: .attentive)
         let sleepy = base.adjusted(for: .sleepy)
         assert(base.closeDuration < base.openDuration)
@@ -80,8 +80,8 @@ struct LivingInteractionChecks {
     }
 
     @MainActor static func checkPresentationPriority() async throws {
-        var commands: [OSOEmotion] = []
-        let eyes = OSOEmotionPresentationController(onEmotionRequested: { commands.append($0) })
+        var commands: [Emotion] = []
+        let eyes = EmotionPresentationController(onEmotionRequested: { commands.append($0) })
         eyes.start()
         eyes.presentEmotion(.disappointed)
         try await Task.sleep(for: .milliseconds(30))

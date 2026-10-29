@@ -12,7 +12,7 @@ struct ConversationEyeChecks {
     }
 
     static func checkVoiceActivity() {
-        var activity = OSOVoiceActivityDetector()
+        var activity = VoiceActivityDetector()
         // A click must not become speech; steady background noise stays quiet.
         assert(activity.receive(decibels: -20, at: 0) == nil)
         assert(activity.receive(decibels: -65, at: 0.03) == nil)
@@ -28,7 +28,7 @@ struct ConversationEyeChecks {
         assert(activity.receive(decibels: -65, at: 3.01) == false)
         assert(activity.receive(decibels: .nan, at: 3.1) == nil)
 
-        var blink = OSOIdleBlinkScheduler()
+        var blink = IdleBlinkScheduler()
         blink.scheduleIfNeeded(at: 0, interval: 2)
         blink.observeSpeech(true, at: 1.9)
         assert(!blink.shouldBlink(at: 2.1, phase: .fixating))
@@ -38,9 +38,9 @@ struct ConversationEyeChecks {
     }
 
     static func checkPoseContinuity() {
-        let idle = OSOEyePose(emotion: .idle)
-        let happy = OSOEyePose(emotion: .happy)
-        let angry = OSOEyePose(emotion: .angry)
+        let idle = EyePose(emotion: .idle)
+        let happy = EyePose(emotion: .happy)
+        let angry = EyePose(emotion: .angry)
         let halfway = happy.interpolated(to: angry, progress: 0.5)
         assert(halfway.positive == 0.5 && halfway.angry == 0.5)
         assert(halfway.hearts == 0.5)
@@ -49,16 +49,16 @@ struct ConversationEyeChecks {
         assert(halfway.interpolated(to: idle, progress: 0) == halfway,
                "Interruptions must begin at the currently rendered pose")
         assert(halfway.interpolated(to: idle, progress: 1) == idle)
-        assert(OSOEyeMotionCurve.easeInOut.progress(at: 0) == 0)
-        assert(OSOEyeMotionCurve.easeInOut.progress(at: 1) == 1)
-        assert(abs(OSOEyeMotionCurve.easeInOut.progress(at: 0.5) - 0.5) < 0.001)
+        assert(EyeMotionCurve.easeInOut.progress(at: 0) == 0)
+        assert(EyeMotionCurve.easeInOut.progress(at: 1) == 1)
+        assert(abs(EyeMotionCurve.easeInOut.progress(at: 0.5) - 0.5) < 0.001)
     }
 
     @MainActor
     static func checkPresentation() async throws {
-        var commands: [OSOEmotion] = []
-        let eyes = OSOEmotionPresentationController(
-            blinkSpec: OSOBlinkMotionSpec(idleInterval: 100 ... 100, closeDuration: 0.1,
+        var commands: [Emotion] = []
+        let eyes = EmotionPresentationController(
+            blinkSpec: BlinkMotionSpec(idleInterval: 100 ... 100, closeDuration: 0.1,
                                          closedHoldDuration: 0.015, openDuration: 0.2,
                                          emotionBlinkInterval: 10 ... 10),
             tensionSpec: .angry,

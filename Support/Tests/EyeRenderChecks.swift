@@ -17,7 +17,7 @@ struct EyeRenderChecks {
 
         let left = render(.greeting, gaze: CGSize(width: -35, height: 0))
         let right = render(.greeting, gaze: CGSize(width: 35, height: 0))
-        let expectedMovement = 70 * 874.0 / OSOEyeGeometry.stageSize.width
+        let expectedMovement = 70 * 874.0 / EyeGeometry.stageSize.width
         for eye in 0 ..< 2 {
             let delta = heartCenter(right, eye: eye) - heartCenter(left, eye: eye)
             assert(abs(delta - expectedMovement) < 2,
@@ -40,7 +40,7 @@ struct EyeRenderChecks {
         print("PASS: no full-blink rim, iris-attached highlights, and wink closes exactly one rendered eye")
     }
 
-    @MainActor static func render(_ emotion: OSOEmotion, blink: CGFloat = 0, gaze: CGSize = .zero,
+    @MainActor static func render(_ emotion: Emotion, blink: CGFloat = 0, gaze: CGSize = .zero,
                                   wink: CGFloat = 0) -> NSBitmapImageRep {
         let content = YangpacaEyesView(emotion: emotion, winkProgress: wink, blinkProgress: blink, gazeOffset: gaze)
             .frame(width: 874, height: 402).background(.black)

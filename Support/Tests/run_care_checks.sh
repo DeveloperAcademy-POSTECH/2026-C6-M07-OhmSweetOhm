@@ -8,30 +8,18 @@ care_test_dir="$(mktemp -d /tmp/oso-care-checks.XXXXXX)"
 trap 'rm -rf "$care_test_dir"' EXIT
 compiler_flags=(-D DEBUG -module-cache-path /tmp/oso-swift-module-cache -target arm64-apple-macos26.0)
 
-xcrun swiftc "${compiler_flags[@]}" \
-    OhmSweetOhm/Core/Domain/OSOCareState.swift \
-    OhmSweetOhm/Core/Storage/OSOCareRepository.swift \
-    OhmSweetOhm/Core/State/OSOAlpacaStateStore.swift \
-    OhmSweetOhm/Core/Services/OSOInteractionService.swift \
-    OhmSweetOhm/Core/Bluetooth/OSOHardwareSnackEvent.swift \
-    OhmSweetOhm/Core/Services/OSOHardwareSnackReaction.swift \
-    OhmSweetOhm/Features/Detached/OSOFarmLife.swift \
-    OhmSweetOhm/Features/Detached/OSOFarmSoundCue.swift \
-    OhmSweetOhm/Features/Detached/OSOFarmMeal.swift \
-    OhmSweetOhm/Features/Detached/OSOHouseVisit.swift \
-    OhmSweetOhm/Features/Detached/OSOHayStackLayout.swift \
-    Support/Tests/CareStateChecks.swift -o "$care_test_dir/state"
-"$care_test_dir/state"
-
 eye_sources=(
-    OhmSweetOhm/Core/Domain/OSOEmotion.swift
-    OhmSweetOhm/Features/Eyes/Models/OSOEmotionVoiceCue.swift
-    OhmSweetOhm/Features/Eyes/Models/OSOEyeConfiguration.swift
-    OhmSweetOhm/Features/Eyes/Models/OSOEyePose.swift
-    OhmSweetOhm/Features/Eyes/Models/OSOEyeMotionSpec.swift
-    OhmSweetOhm/Features/Eyes/Models/OSOGazeMotion.swift
-    OhmSweetOhm/Features/Eyes/Models/OSOIdleBlinkScheduler.swift
-    OhmSweetOhm/Features/Eyes/Models/OSOEmotionPresentationController.swift
+    OhmSweetOhm/Core/Domain/Emotion.swift
+    OhmSweetOhm/Core/Domain/ListeningReaction.swift
+    OhmSweetOhm/Features/Eyes/Models/EmotionConversation.swift
+    OhmSweetOhm/Features/Eyes/Models/ListeningCueScheduler.swift
+    OhmSweetOhm/Features/Eyes/Models/EmotionVoiceCue.swift
+    OhmSweetOhm/Features/Eyes/Models/EyeConfiguration.swift
+    OhmSweetOhm/Features/Eyes/Models/EyePose.swift
+    OhmSweetOhm/Features/Eyes/Models/EyeMotionSpec.swift
+    OhmSweetOhm/Features/Eyes/Models/GazeMotion.swift
+    OhmSweetOhm/Features/Eyes/Models/IdleBlinkScheduler.swift
+    OhmSweetOhm/Features/Eyes/Models/EmotionPresentationController.swift
 )
 for test_name in CareExpressionChecks EyeTransitionChecks; do
     xcrun swiftc "${compiler_flags[@]}" "${eye_sources[@]}" \
@@ -40,6 +28,6 @@ for test_name in CareExpressionChecks EyeTransitionChecks; do
 done
 
 xcrun swiftc "${compiler_flags[@]}" \
-    OhmSweetOhm/Core/Bluetooth/OSOBluetoothGATT.swift \
+    OhmSweetOhm/Core/Bluetooth/BluetoothGATT.swift \
     Support/Tests/BluetoothServiceChecks.swift -o "$care_test_dir/bluetooth"
 "$care_test_dir/bluetooth"

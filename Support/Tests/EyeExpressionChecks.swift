@@ -4,33 +4,33 @@ import Foundation
 @main
 struct EyeExpressionChecks {
     @MainActor static func main() async throws {
-        assert(OSOEmotion.allCases.count == 12)
-        for emotion in OSOEmotion.allCases {
-            let packet = OSOBinaryProtocolV1.encodeSetEmotion(emotion)
+        assert(Emotion.allCases.count == 12)
+        for emotion in Emotion.allCases {
+            let packet = BinaryProtocolV1.encodeSetEmotion(emotion)
             if emotion.rawValue <= 6 {
                 assert(packet == Data([1, 1, emotion.rawValue]))
             } else {
                 assert(packet == nil, "Eye-only expressions must not reach v1 firmware")
             }
         }
-        let greeting = OSOEyePose(emotion: .greeting)
-        let happy = OSOEyePose(emotion: .happy)
-        let expectation = OSOEyePose(emotion: .expectation)
+        let greeting = EyePose(emotion: .greeting)
+        let happy = EyePose(emotion: .happy)
+        let expectation = EyePose(emotion: .expectation)
         assert(greeting.positive == 1 && greeting.positiveUpper == 0 && greeting.hearts == 1)
         assert(happy.positive == 1 && happy.positiveUpper == 1 && happy.hearts == 1)
         assert(expectation.positive == 1 && expectation.positiveUpper == 0 && expectation.hearts == 0)
         assert(expectation.configuration.starHighlightOpacity == 1 && expectation.largeHighlight == 0)
-        assert(OSOEyePose(emotion: .dizzy).configuration.dizzyOpacity == 1)
-        for emotion in [OSOEmotion.closedDownFast, .closedDownSlow, .closedUp] {
-            let closed = OSOEyePose(emotion: emotion)
+        assert(EyePose(emotion: .dizzy).configuration.dizzyOpacity == 1)
+        for emotion in [Emotion.closedDownFast, .closedDownSlow, .closedUp] {
+            let closed = EyePose(emotion: emotion)
             assert(closed.closed == 1 && closed.closedUp == (emotion == .closedUp ? 1 : 0))
             let interrupted = happy.interpolated(to: closed, progress: 0.4)
             assert(interrupted.closed == 0.4)
             assert(interrupted.interpolated(to: expectation, progress: 0) == interrupted)
         }
-        assert(OSOEyeMotionSpec.spec(for: .closedDownFast).enterDuration < OSOEyeMotionSpec.spec(for: .closedDownSlow).enterDuration)
+        assert(EyeMotionSpec.spec(for: .closedDownFast).enterDuration < EyeMotionSpec.spec(for: .closedDownSlow).enterDuration)
 
-        let eyes = OSOEmotionPresentationController()
+        let eyes = EmotionPresentationController()
         eyes.start()
         eyes.presentEmotion(.closedDownFast)
         try await Task.sleep(for: .milliseconds(200))

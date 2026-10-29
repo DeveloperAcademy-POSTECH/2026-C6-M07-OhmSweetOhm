@@ -3,20 +3,20 @@ import SwiftUI
 struct YangpacaEyesView: View, Animatable {
     private enum Layout {
         static let landscapeDesignSize = CGSize(width: 874, height: 402)
-        static let finalStageSize = OSOEyeGeometry.stageSize
+        static let finalStageSize = EyeGeometry.stageSize
     }
 
-    let emotion: OSOEmotion
-    var sourcePose: OSOEyePose? = nil
+    let emotion: Emotion
+    var sourcePose: EyePose? = nil
     var attentionWeight: CGFloat = 0
     var acknowledgementProgress: CGFloat = 0
     var gazeLockWeight: CGFloat = 0
     var listeningGazeWeight: CGFloat = 0
     var listeningGazeTime: TimeInterval = 0
     var tracksPerson = false
-    var listeningIntent: OSOListeningIntent? = nil
-    var listeningEmotion: OSOEmotion? = nil
-    var listeningSourcePose: OSOEyePose? = nil
+    var listeningIntent: ListeningIntent? = nil
+    var listeningEmotion: Emotion? = nil
+    var listeningSourcePose: EyePose? = nil
     var listeningTransitionProgress: CGFloat = 1
     var listeningWeight: CGFloat = 0
     var winkProgress: CGFloat = 0
@@ -41,7 +41,7 @@ struct YangpacaEyesView: View, Animatable {
     }
     var transitionProgress: CGFloat = 1
     var blinkProgress: CGFloat = 0
-    var blinkPresentationPhase: OSOBlinkPresentationPhase = .transition
+    var blinkPresentationPhase: BlinkPresentationPhase = .transition
     var tensionOffsetX: CGFloat = 0
     var gazeOffset: CGSize = .zero
 
@@ -56,15 +56,15 @@ struct YangpacaEyesView: View, Animatable {
                 proxy.size.height / Layout.landscapeDesignSize.height
             )
             let progress = min(max(transitionProgress, 0), 1)
-            let pose = (sourcePose ?? OSOEyePose(emotion: .idle)).interpolated(
-                to: OSOEyePose(emotion: emotion), progress: progress
+            let pose = (sourcePose ?? EyePose(emotion: .idle)).interpolated(
+                to: EyePose(emotion: emotion), progress: progress
             )
             let configuration = pose.renderConfiguration(attention: attentionWeight, acknowledgement: acknowledgementProgress,
                                                          listeningIntent: listeningIntent, listeningWeight: listeningWeight,
                                                          listeningEmotion: listeningEmotion, listeningSourcePose: listeningSourcePose,
                                                          listeningTransitionProgress: listeningTransitionProgress)
             let gazeAttention = tracksPerson ? gazeLockWeight : max(attentionWeight, gazeLockWeight)
-            let attendedGaze = OSOListeningGaze.offset(
+            let attendedGaze = ListeningGaze.offset(
                 from: gazeOffset, attention: gazeAttention, listening: listeningGazeWeight,
                 at: listeningGazeTime, tracksPerson: tracksPerson
             )
@@ -74,7 +74,7 @@ struct YangpacaEyesView: View, Animatable {
 
             ZStack {
                 Group {
-                    OSOFinalEyesStage(
+                    FinalEyesStage(
                         configuration: configuration,
                         transitionProgress: progress,
                         blinkProgresses: [max(effectiveBlink, winkProgress), effectiveBlink],
@@ -92,18 +92,18 @@ struct YangpacaEyesView: View, Animatable {
                 }
                 .opacity(1 - pose.closed)
 
-                OSOClosedExpressionStage(upProgress: pose.closedUp)
+                ClosedExpressionStage(upProgress: pose.closedUp)
                     .frame(width: Layout.finalStageSize.width, height: Layout.finalStageSize.height)
                     .scaleEffect(stageScale)
                     .opacity(pose.closed)
 
-                OSOStageBlinkCoverView(progress: effectiveBlink, phase: blinkPresentationPhase, winkProgress: winkProgress)
+                StageBlinkCoverView(progress: effectiveBlink, phase: blinkPresentationPhase, winkProgress: winkProgress)
                     .frame(width: Layout.finalStageSize.width, height: Layout.finalStageSize.height)
                     .scaleEffect(stageScale)
 
             }
-            .offset(x: tensionOffsetX * canvasScale + OSOEyeGeometry.centeringOffset.width * stageScale,
-                    y: OSOEyeGeometry.centeringOffset.height * stageScale)
+            .offset(x: tensionOffsetX * canvasScale + EyeGeometry.centeringOffset.width * stageScale,
+                    y: EyeGeometry.centeringOffset.height * stageScale)
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
         .aspectRatio(
@@ -118,9 +118,9 @@ struct YangpacaEyesView: View, Animatable {
 
 }
 
-struct OSOAnimatedEyesView: View {
+struct AnimatedEyesView: View {
     @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
-    @ObservedObject var presentationController: OSOEmotionPresentationController
+    @ObservedObject var presentationController: EmotionPresentationController
     var gazeOffset: CGSize = .zero
     var tracksPerson = false
 
@@ -156,10 +156,10 @@ struct OSOAnimatedEyesView: View {
     }
 }
 
-private struct OSOFinalEyesStage: View {
+private struct FinalEyesStage: View {
     fileprivate enum Layout {
-        static let stageSize = OSOEyeGeometry.stageSize
-        static let finalScleraSize = OSOEyeGeometry.scleraSize
+        static let stageSize = EyeGeometry.stageSize
+        static let finalScleraSize = EyeGeometry.scleraSize
         static let finalIrisGroupSize = CGSize(width: 475.90381, height: 468.46753)
 
         // Group 28/27 are the placement anchors. The mirrored left sclera's raw
@@ -204,7 +204,7 @@ private struct OSOFinalEyesStage: View {
     }
 
     fileprivate struct FinalEyePlacement {
-        let eye: OSOEyeSide
+        let eye: EyeSide
         let irisGroupOrigin: CGPoint
         let scleraScaleX: CGFloat
         let irisAssemblyOrigin: CGPoint
@@ -217,17 +217,17 @@ private struct OSOFinalEyesStage: View {
         }
     }
 
-    let configuration: OSOEyeConfiguration
+    let configuration: EyeConfiguration
     let transitionProgress: CGFloat
     let blinkProgresses: [CGFloat]
-    let blinkPresentationPhase: OSOBlinkPresentationPhase
+    let blinkPresentationPhase: BlinkPresentationPhase
     let gazeOffset: CGSize
 
     init(
-        configuration: OSOEyeConfiguration,
+        configuration: EyeConfiguration,
         transitionProgress: CGFloat,
         blinkProgresses: [CGFloat],
-        blinkPresentationPhase: OSOBlinkPresentationPhase,
+        blinkPresentationPhase: BlinkPresentationPhase,
         gazeOffset: CGSize = .zero,
         renderScale: CGFloat
     ) {
@@ -253,7 +253,7 @@ private struct OSOFinalEyesStage: View {
                 let placement = Layout.placements[index]
                 let irisOffset = configuration.irisAssemblyOffsets[index]
 
-                OSOFinalEyeCompositionView(
+                FinalEyeCompositionView(
                     eye: placement.eye,
                     configuration: configuration,
                     transitionProgress: transitionProgress,
@@ -284,14 +284,14 @@ private struct OSOFinalEyesStage: View {
     }
 }
 
-private struct OSOFinalEyeCompositionView: View {
+private struct FinalEyeCompositionView: View {
     private static let scleraSize = CGSize(width: 578.203613, height: 564)
 
-    let eye: OSOEyeSide
-    let configuration: OSOEyeConfiguration
+    let eye: EyeSide
+    let configuration: EyeConfiguration
     let transitionProgress: CGFloat
     let blinkProgress: CGFloat
-    let blinkPresentationPhase: OSOBlinkPresentationPhase
+    let blinkPresentationPhase: BlinkPresentationPhase
     let scleraScaleX: CGFloat
     let pupilOffset: CGSize
     let pupilEllipseFrame: CGRect
@@ -301,12 +301,12 @@ private struct OSOFinalEyeCompositionView: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            OSOFinalScleraView(effectScale: 1)
+            FinalScleraView(effectScale: 1)
                 .frame(width: Self.scleraSize.width, height: Self.scleraSize.height)
                 .scaleEffect(x: scleraScaleX, y: 1, anchor: .center)
                 .position(x: Self.scleraSize.width / 2, y: Self.scleraSize.height / 2)
 
-            OSOCanonicalIrisAssemblyView(
+            CanonicalIrisAssemblyView(
                 configuration: configuration,
                 transitionProgress: transitionProgress,
                 pupilOffset: pupilOffset,
@@ -328,16 +328,16 @@ private struct OSOFinalEyeCompositionView: View {
         .frame(width: Self.scleraSize.width, height: Self.scleraSize.height)
         .compositingGroup()
         .mask {
-            OSOEyeApertureMask(eye: eye, configuration: configuration)
+            EyeApertureMask(eye: eye, configuration: configuration)
         }
     }
 }
 
-private struct OSOFinalScleraView: View {
+private struct FinalScleraView: View {
     let effectScale: CGFloat
 
     var body: some View {
-        OSOFinalScleraShape()
+        FinalScleraShape()
             .fill(
                 Color.white
                     .shadow(
@@ -360,7 +360,7 @@ private struct OSOFinalScleraView: View {
     }
 }
 
-private struct OSOFigmaGradientTransform {
+private struct FigmaGradientTransform {
     let m00: CGFloat
     let m01: CGFloat
     let m02: CGFloat
@@ -368,8 +368,8 @@ private struct OSOFigmaGradientTransform {
     let m11: CGFloat
     let m12: CGFloat
 
-    var vector: OSOGradientVector {
-        OSOGradientVector(
+    var vector: GradientVector {
+        GradientVector(
             start: inverseTransform(x: 0, y: 0.5),
             end: inverseTransform(x: 1, y: 0.5)
         )
@@ -387,12 +387,12 @@ private struct OSOFigmaGradientTransform {
     }
 }
 
-private struct OSOGradientVector {
+private struct GradientVector {
     let start: UnitPoint
     let end: UnitPoint
 }
 
-private struct OSOFigmaCircleInnerShadow: View {
+private struct FigmaCircleInnerShadow: View {
     let color: Color
     let radius: CGFloat
     let spread: CGFloat
@@ -416,7 +416,7 @@ private struct OSOFigmaCircleInnerShadow: View {
     }
 }
 
-private struct OSOCanonicalIrisAssemblyView: View {
+private struct CanonicalIrisAssemblyView: View {
     private enum Layout {
         static let assemblySize = CGSize(width: 475.9038, height: 468.4675)
         static let irisBase = CGRect(
@@ -467,17 +467,17 @@ private struct OSOCanonicalIrisAssemblyView: View {
     }
 
     private enum GradientTransform {
-        static let irisBase = OSOFigmaGradientTransform(
+        static let irisBase = FigmaGradientTransform(
             m00: 0, m01: 1, m02: 0,
             m10: -1, m11: 0, m12: 1
         )
-        static let goldenReflection = OSOFigmaGradientTransform(
+        static let goldenReflection = FigmaGradientTransform(
             m00: -0.921240, m01: 1.942501, m02: -0.594151,
             m10: -1.942501, m11: -0.921240, m12: 2.155762
         )
     }
 
-    let configuration: OSOEyeConfiguration
+    let configuration: EyeConfiguration
     let transitionProgress: CGFloat
     let pupilOffset: CGSize
     let pupilEllipseFrame: CGRect
@@ -501,7 +501,7 @@ private struct OSOCanonicalIrisAssemblyView: View {
                         )
                     )
 
-                OSOFigmaCircleInnerShadow(
+                FigmaCircleInnerShadow(
                     color: .black.opacity(0.25),
                     radius: 17.373546600341797,
                     spread: 22.85993003845215
@@ -510,12 +510,12 @@ private struct OSOCanonicalIrisAssemblyView: View {
                 .canonicalFrame(Layout.irisBase)
 
             // 1. Iris Texture
-            OSOFlattenedIrisTextureView()
+            FlattenedIrisTextureView()
                 .canonicalFrame(Layout.irisTexture)
                 .opacity(1 - 0.85 * configuration.dizzyOpacity)
 
             // 2. Pupil
-            OSOFinalPupilView(
+            FinalPupilView(
                 ellipseFrame: pupilEllipseFrame
             )
                 .canonicalFrame(Layout.pupil)
@@ -523,7 +523,7 @@ private struct OSOCanonicalIrisAssemblyView: View {
                 .opacity(1 - configuration.dizzyOpacity)
                 .offset(pupilOffset)
                 .blur(
-                    radius: OSOFigmaLayerBlur.radius(
+                    radius: FigmaLayerBlur.radius(
                         figmaRadius: configuration.pupil.figmaBlurRadius
                     )
                 )
@@ -559,44 +559,44 @@ private struct OSOCanonicalIrisAssemblyView: View {
             Circle()
                 .fill(Color(red: 1, green: 0.94523984, blue: 0.90074742))
                 .canonicalFrame(Layout.largeHighlight)
-                .blur(radius: OSOFigmaLayerBlur.radius(figmaRadius: 8.686773300170898))
+                .blur(radius: FigmaLayerBlur.radius(figmaRadius: 8.686773300170898))
                 .opacity((configuration.largeHighlightOpacity ?? (configuration.showsLargeHighlight ? 1 : 0))
                          * (1 - configuration.dizzyOpacity))
 
-            OSOSparkleShape()
+            SparkleShape()
                 .fill(.white)
                 .canonicalFrame(Layout.largeHighlight.insetBy(dx: -12, dy: -12))
                 .opacity(configuration.starHighlightOpacity * (1 - configuration.dizzyOpacity))
 
             // 6. Small Highlights
             if configuration.showsSmallHighlights {
-                OSOFinalSmallHighlightsView()
+                FinalSmallHighlightsView()
                     .canonicalFrame(Layout.smallHighlights)
                     .opacity(1 - configuration.dizzyOpacity)
             }
 
             // 7. Sparkles
             if configuration.showsSparkles || transitionProgress <= 0 {
-                OSOFinalSparklesView()
+                FinalSparklesView()
                     .canonicalFrame(Layout.sparkles)
                     .opacity(configuration.sparkleOpacity)
             } else if transitionProgress < 1 {
-                OSOFinalSparklesView()
+                FinalSparklesView()
                     .canonicalFrame(Layout.sparkles)
                     .opacity((1 - transitionProgress) * configuration.sparkleOpacity)
             }
 
             // Hearts share the iris' scale, gaze, perspective and aperture.
-            OSOHeartHighlightShape()
+            HeartHighlightShape()
                 .fill(Color(red: 1, green: 0.96499, blue: 0.93436))
                 .canonicalFrame(CGRect(x: 72, y: 100, width: 152, height: 143))
                 .opacity(configuration.heartHighlightOpacity * (1 - configuration.dizzyOpacity))
-            OSOHeartHighlightShape()
+            HeartHighlightShape()
                 .fill(Color(red: 1, green: 0.92222, blue: 0.85415))
                 .canonicalFrame(CGRect(x: 344, y: 380, width: 40, height: 36))
                 .opacity(configuration.heartHighlightOpacity * (1 - configuration.dizzyOpacity))
 
-            OSODizzySpiralView(visibility: configuration.dizzyOpacity)
+            DizzySpiralView(visibility: configuration.dizzyOpacity)
                 .canonicalFrame(Layout.irisBase.insetBy(dx: 35, dy: 35))
 
         }
@@ -607,14 +607,14 @@ private struct OSOCanonicalIrisAssemblyView: View {
 // Kept outside the production target while the old portrait renderer is being
 // removed from historical validation snapshots.
 #if DEBUG && OSO_LEGACY_PORTRAIT_EYES
-private struct OSOEyesCanvasView: View {
-    let configuration: OSOEyeConfiguration
+private struct EyesCanvasView: View {
+    let configuration: EyeConfiguration
     let blinkProgress: CGFloat
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             ForEach(configuration.eyes.indices, id: \.self) { index in
-                OSOSingleEyeView(
+                SingleEyeView(
                     eye: index == 0 ? .left : .right,
                     placement: configuration.eyes[index],
                     configuration: configuration,
@@ -622,7 +622,7 @@ private struct OSOEyesCanvasView: View {
                 )
             }
 
-            OSOEmotionEyelidView(
+            EmotionEyelidView(
                 placements: configuration.eyelids,
                 scleraFrames: configuration.eyes.map(\.sclera)
             )
@@ -630,22 +630,22 @@ private struct OSOEyesCanvasView: View {
     }
 }
 
-private struct OSOSingleEyeView: View {
-    let eye: OSOEyeSide
-    let placement: OSOEyePlacement
-    let configuration: OSOEyeConfiguration
+private struct SingleEyeView: View {
+    let eye: EyeSide
+    let placement: EyePlacement
+    let configuration: EyeConfiguration
     let blinkProgress: CGFloat
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            OSOScleraShape()
+            ScleraShape()
                 .fill(.white)
                 .figmaFrame(placement.sclera)
 
-            OSOIrisAssemblyView(configuration: configuration)
+            IrisAssemblyView(configuration: configuration)
                 .figmaFrame(placement.irisAssembly)
 
-            OSOBlinkOverlay(
+            BlinkOverlay(
                 eye: eye,
                 progress: blinkProgress,
                 phase: .generalClosing
@@ -653,14 +653,14 @@ private struct OSOSingleEyeView: View {
                 .figmaFrame(placement.sclera)
         }
         .mask {
-            OSOScleraShape()
+            ScleraShape()
                 .fill(.white)
                 .figmaFrame(placement.sclera)
         }
     }
 }
 
-private struct OSOIrisAssemblyView: View {
+private struct IrisAssemblyView: View {
     private enum ColorToken {
         static let irisTop = Color(red: 73 / 255, green: 38 / 255, blue: 18 / 255)
         static let irisBottom = Color(red: 210 / 255, green: 130 / 255, blue: 43 / 255)
@@ -673,7 +673,7 @@ private struct OSOIrisAssemblyView: View {
         static let sparkle = Color(red: 1, green: 232 / 255, blue: 198 / 255)
     }
 
-    let configuration: OSOEyeConfiguration
+    let configuration: EyeConfiguration
 
     var body: some View {
         GeometryReader { proxy in
@@ -695,11 +695,11 @@ private struct OSOIrisAssemblyView: View {
                     .frame(width: irisSize, height: irisSize)
                     .position(x: irisSize / 2, y: -0.94 + (irisSize / 2))
 
-                OSOIrisTextureView(irisDiameter: irisSize)
+                IrisTextureView(irisDiameter: irisSize)
                     .frame(width: irisSize, height: irisSize)
                     .position(x: 0.94 + (irisSize / 2), y: -4.24 + (irisSize / 2))
 
-                OSOPupilView(diameter: configuration.pupilDiameter)
+                PupilView(diameter: configuration.pupilDiameter)
                     .position(
                         x: (30.45 + (146.16 / 2)) * scale,
                         y: (-31.39 + (146.16 / 2)) * scale
@@ -745,7 +745,7 @@ private struct OSOIrisAssemblyView: View {
                 }
 
                 if configuration.showsSmallHighlights {
-                    OSOSmallHighlightsView(color: ColorToken.largeHighlight)
+                    SmallHighlightsView(color: ColorToken.largeHighlight)
                         .frame(width: 143.66, height: 162.40)
                         .scaleEffect(scale)
                         .position(
@@ -755,7 +755,7 @@ private struct OSOIrisAssemblyView: View {
                 }
 
                 if configuration.showsSparkles {
-                    OSOSparklesView(color: ColorToken.sparkle)
+                    SparklesView(color: ColorToken.sparkle)
                         .frame(width: 152.25, height: 115.71)
                         .scaleEffect(scale)
                         .position(
@@ -769,12 +769,12 @@ private struct OSOIrisAssemblyView: View {
 }
 #endif
 
-private struct OSOFlattenedIrisTextureView: View {
+private struct FlattenedIrisTextureView: View {
     // Both eyes share the same immutable texture. Rasterize its 64 blurred rays
     // once, rather than rebuilding the layers while the gaze moves.
     private static let cachedTexture: CGImage? = {
-        let size = OSOFinalIrisTextureGeometry.sourceSize
-        let renderer = ImageRenderer(content: OSOIrisRayCanvas()
+        let size = FinalIrisTextureGeometry.sourceSize
+        let renderer = ImageRenderer(content: IrisRayCanvas()
             .frame(width: size.width, height: size.height))
         renderer.scale = 2
         renderer.isOpaque = false
@@ -787,23 +787,23 @@ private struct OSOFlattenedIrisTextureView: View {
                 .resizable()
                 .interpolation(.high)
         } else {
-            OSOIrisRayCanvas()
+            IrisRayCanvas()
         }
     }
 }
 
-private struct OSOIrisRayCanvas: View {
-    private static let rayBlurRadius = OSOFigmaLayerBlur.radius(figmaRadius: 3.186851)
+private struct IrisRayCanvas: View {
+    private static let rayBlurRadius = FigmaLayerBlur.radius(figmaRadius: 3.186851)
     private let rayColor = Color(red: 1, green: 204 / 255, blue: 135 / 255)
 
     init() {
-        assert(OSOFinalIrisTextureGeometry.finalIrisRays.count == 64)
-        assert(OSOFinalIrisTextureGeometry.finalIrisRays.allSatisfy { $0.points.count == 4 })
+        assert(FinalIrisTextureGeometry.finalIrisRays.count == 64)
+        assert(FinalIrisTextureGeometry.finalIrisRays.allSatisfy { $0.points.count == 4 })
     }
 
     var body: some View {
         Canvas { context, size in
-            let sourceSize = OSOFinalIrisTextureGeometry.sourceSize
+            let sourceSize = FinalIrisTextureGeometry.sourceSize
             let scaleX = size.width / sourceSize.width
             let scaleY = size.height / sourceSize.height
             let gradient = Gradient(stops: [
@@ -812,7 +812,7 @@ private struct OSOIrisRayCanvas: View {
                 .init(color: rayColor.opacity(0), location: 1)
             ])
 
-            for ray in OSOFinalIrisTextureGeometry.finalIrisRays {
+            for ray in FinalIrisTextureGeometry.finalIrisRays {
                 var path = Path()
                 path.move(to: scaled(ray.points[0], x: scaleX, y: scaleY))
 
@@ -841,7 +841,7 @@ private struct OSOIrisRayCanvas: View {
     }
 }
 
-private struct OSOIrisTextureView: View {
+private struct IrisTextureView: View {
     private static let rayRotations: [Double] = [0, 45, 90, 135, -45, -90, -135, -180]
     private static let groupRotations: [Double] = [0, 21.61, 33.48, 55.99, -5.94, 15.67, 27.55, 50.05]
 
@@ -852,7 +852,7 @@ private struct OSOIrisTextureView: View {
             ForEach(Self.groupRotations, id: \.self) { groupRotation in
                 ZStack {
                     ForEach(Self.rayRotations, id: \.self) { rayRotation in
-                        OSOIrisRayShape()
+                        IrisRayShape()
                             .fill(
                                 LinearGradient(
                                     stops: [
@@ -881,8 +881,8 @@ private struct OSOIrisTextureView: View {
     }
 }
 
-private struct OSOFinalPupilView: View {
-    private static let gradientTransform = OSOFigmaGradientTransform(
+private struct FinalPupilView: View {
+    private static let gradientTransform = FigmaGradientTransform(
         m00: 0, m01: 1, m02: 0,
         m10: -1, m11: 0, m12: 1
     )
@@ -915,8 +915,8 @@ private struct OSOFinalPupilView: View {
     }
 }
 
-private struct OSOEmotionOverlayShape: Shape {
-    let commands: [OSOFlattenedPathCommand]
+private struct EmotionOverlayShape: Shape {
+    let commands: [FlattenedPathCommand]
 
     func path(in rect: CGRect) -> Path {
         var path = Path()
@@ -938,7 +938,7 @@ private struct OSOEmotionOverlayShape: Shape {
     }
 }
 
-private enum OSOEmotionScleraLayout {
+private enum EmotionScleraLayout {
     static let size = CGSize(
         width: 300.9827026575342,
         height: 293.5890410958904
@@ -952,21 +952,21 @@ private enum OSOEmotionScleraLayout {
         y: 50.561643835616444
     )
 
-    static func origin(for eye: OSOEyeSide) -> CGPoint {
+    static func origin(for eye: EyeSide) -> CGPoint {
         eye == .left ? leftOrigin : rightOrigin
     }
 }
 
 /// A single aperture clips the sclera, iris and highlights together. Rounding
 /// the aperture also softens the pointed junction of the lids and outer eye.
-private struct OSOEyeApertureMask: View {
-    let eye: OSOEyeSide
-    let configuration: OSOEyeConfiguration
+private struct EyeApertureMask: View {
+    let eye: EyeSide
+    let configuration: EyeConfiguration
 
     var body: some View {
         Canvas { context, size in
             let bounds = CGRect(origin: .zero, size: size)
-            var sclera = OSOFinalScleraShape().path(in: bounds)
+            var sclera = FinalScleraShape().path(in: bounds)
             if eye == .left {
                 sclera = sclera.applying(CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: size.width, ty: 0))
             }
@@ -976,11 +976,11 @@ private struct OSOEyeApertureMask: View {
             context.drawLayer { layer in
                 layer.fill(sclera, with: .color(.white))
                 layer.blendMode = .destinationOut
-                let sourceOrigin = OSOEmotionScleraLayout.origin(for: eye)
-                let scale = size.width / OSOEmotionScleraLayout.size.width
-                let overlays = OSOEmotion.happy.eyeConfiguration.overlays
-                    + OSOEmotion.disappointed.eyeConfiguration.overlays
-                    + OSOEmotion.angry.eyeConfiguration.overlays
+                let sourceOrigin = EmotionScleraLayout.origin(for: eye)
+                let scale = size.width / EmotionScleraLayout.size.width
+                let overlays = Emotion.happy.eyeConfiguration.overlays
+                    + Emotion.disappointed.eyeConfiguration.overlays
+                    + Emotion.angry.eyeConfiguration.overlays
                 for overlay in overlays where overlay.eye == eye {
                     let progress: CGFloat
                     switch overlay.role {
@@ -990,8 +990,8 @@ private struct OSOEyeApertureMask: View {
                     case .angry: progress = configuration.angryLidProgress
                     }
                     guard progress > 0 else { continue }
-                    let translation = OSOEyelidMotionSpec.spec(for: overlay.role).hiddenTranslationY * (1 - progress)
-                    let path = OSOEmotionOverlayShape(commands: overlay.commands).path(in: .zero)
+                    let translation = EyelidMotionSpec.spec(for: overlay.role).hiddenTranslationY * (1 - progress)
+                    let path = EmotionOverlayShape(commands: overlay.commands).path(in: .zero)
                         .applying(CGAffineTransform(a: scale, b: 0, c: 0, d: scale,
                                                   tx: -sourceOrigin.x * scale,
                                                   ty: (translation - sourceOrigin.y) * scale))
@@ -1003,17 +1003,17 @@ private struct OSOEyeApertureMask: View {
 }
 
 /// The blink covers all expression layers in the same coordinates as the eyes.
-private struct OSOStageBlinkCoverView: View {
+private struct StageBlinkCoverView: View {
     let progress: CGFloat
-    let phase: OSOBlinkPresentationPhase
+    let phase: BlinkPresentationPhase
     var winkProgress: CGFloat = 0
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            ForEach(OSOFinalEyesStage.Layout.placements.indices, id: \.self) { index in
-                let placement = OSOFinalEyesStage.Layout.placements[index]
-                let size = OSOFinalEyesStage.Layout.finalScleraSize
-                OSOBlinkOverlay(eye: placement.eye, progress: index == 0 ? max(progress, winkProgress) : progress, phase: phase)
+            ForEach(FinalEyesStage.Layout.placements.indices, id: \.self) { index in
+                let placement = FinalEyesStage.Layout.placements[index]
+                let size = FinalEyesStage.Layout.finalScleraSize
+                BlinkOverlay(eye: placement.eye, progress: index == 0 ? max(progress, winkProgress) : progress, phase: phase)
                     .frame(width: size.width, height: size.height)
                     // A rectangular cover also hides the aperture's antialiased
                     // outer edge. Re-masking to the sclera exposed a white rim.
@@ -1027,7 +1027,7 @@ private struct OSOStageBlinkCoverView: View {
     }
 }
 
-private struct OSOPupilView: View {
+private struct PupilView: View {
     let diameter: CGFloat
     var ellipseFrame: CGRect?
 
@@ -1071,7 +1071,7 @@ private struct OSOPupilView: View {
     }
 }
 
-private struct OSOFinalSmallHighlightsView: View {
+private struct FinalSmallHighlightsView: View {
     private enum Layout {
         static let firstSize = CGSize(
             width: 94.48770142,
@@ -1107,14 +1107,14 @@ private struct OSOFinalSmallHighlightsView: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            OSOFinalSmallHighlightShape(
+            FinalSmallHighlightShape(
                 nodeSize: Layout.firstSize,
                 relativeTransform: Layout.firstTransform
             )
                 .fill(Color(red: 254 / 255, green: 254 / 255, blue: 254 / 255))
                 .opacity(0.2)
 
-            OSOFinalSmallHighlightShape(
+            FinalSmallHighlightShape(
                 nodeSize: Layout.secondSize,
                 relativeTransform: Layout.secondTransform
             )
@@ -1135,7 +1135,7 @@ private struct OSOFinalSmallHighlightsView: View {
     }
 }
 
-private struct OSOFinalSparklesView: View {
+private struct FinalSparklesView: View {
     private enum ColorToken {
         static let star = Color(red: 1, green: 232 / 255, blue: 198 / 255)
         static let dot = Color(red: 1, green: 235 / 255, blue: 218 / 255)
@@ -1143,7 +1143,7 @@ private struct OSOFinalSparklesView: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            OSOSparkleShape()
+            SparkleShape()
                 .fill(ColorToken.star)
                 .canonicalFrame(
                     CGRect(
@@ -1154,7 +1154,7 @@ private struct OSOFinalSparklesView: View {
                     )
                 )
 
-            OSOSparkleShape()
+            SparkleShape()
                 .fill(ColorToken.star)
                 .canonicalFrame(
                     CGRect(
@@ -1165,7 +1165,7 @@ private struct OSOFinalSparklesView: View {
                     )
                 )
 
-            OSOSparkleShape()
+            SparkleShape()
                 .fill(ColorToken.star)
                 .canonicalFrame(
                     CGRect(
@@ -1186,7 +1186,7 @@ private struct OSOFinalSparklesView: View {
                         height: 27.432
                     )
                 )
-                .blur(radius: OSOFigmaLayerBlur.radius(figmaRadius: 4.5719862))
+                .blur(radius: FigmaLayerBlur.radius(figmaRadius: 4.5719862))
 
             Circle()
                 .fill(ColorToken.dot)
@@ -1198,7 +1198,7 @@ private struct OSOFinalSparklesView: View {
                         height: 27.432
                     )
                 )
-                .blur(radius: OSOFigmaLayerBlur.radius(figmaRadius: 4.5719862))
+                .blur(radius: FigmaLayerBlur.radius(figmaRadius: 4.5719862))
 
             Circle()
                 .fill(ColorToken.dot)
@@ -1210,23 +1210,23 @@ private struct OSOFinalSparklesView: View {
                         height: 18.288
                     )
                 )
-                .blur(radius: OSOFigmaLayerBlur.radius(figmaRadius: 4.5719862))
+                .blur(radius: FigmaLayerBlur.radius(figmaRadius: 4.5719862))
         }
     }
 }
 
-private struct OSOSmallHighlightsView: View {
+private struct SmallHighlightsView: View {
     let color: Color
 
     var body: some View {
         ZStack {
-            OSOSmallHighlightShape()
+            SmallHighlightShape()
                 .fill(color)
                 .frame(width: 41.9526, height: 50.3431)
                 .rotationEffect(.degrees(-111.25))
                 .offset(x: -54, y: 47)
 
-            OSOSmallHighlightShape()
+            SmallHighlightShape()
                 .fill(color)
                 .frame(width: 26.63, height: 27.87)
                 .rotationEffect(.degrees(-164.07))
@@ -1241,22 +1241,22 @@ private struct OSOSmallHighlightsView: View {
     }
 }
 
-private struct OSOSparklesView: View {
+private struct SparklesView: View {
     let color: Color
 
     var body: some View {
         ZStack {
-            OSOSparkleShape()
+            SparkleShape()
                 .fill(color)
                 .frame(width: 36.54, height: 42.63)
                 .offset(x: 48, y: -40)
 
-            OSOSparkleShape()
+            SparkleShape()
                 .fill(color)
                 .frame(width: 20.5, height: 23.91)
                 .offset(x: 72, y: -5)
 
-            OSOSparkleShape()
+            SparkleShape()
                 .fill(color)
                 .frame(width: 13.2, height: 15.4)
                 .offset(x: 43, y: 9)
@@ -1275,9 +1275,9 @@ private struct OSOSparklesView: View {
 }
 
 #if DEBUG && OSO_LEGACY_PORTRAIT_EYES
-private struct OSOEmotionEyelidView: View {
-    let placements: [OSOEyelidPlacement]
-    let scleraFrames: [OSORotatedFrame]
+private struct EmotionEyelidView: View {
+    let placements: [EyelidPlacement]
+    let scleraFrames: [RotatedFrame]
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -1289,7 +1289,7 @@ private struct OSOEmotionEyelidView: View {
         .mask {
             ZStack(alignment: .topLeading) {
                 ForEach(scleraFrames.indices, id: \.self) { index in
-                    OSOScleraShape()
+                    ScleraShape()
                         .fill(.white)
                         .figmaFrame(scleraFrames[index])
                 }
@@ -1298,16 +1298,16 @@ private struct OSOEmotionEyelidView: View {
     }
 
     @ViewBuilder
-    private func eyelidShape(for kind: OSOEyelidPlacement.Kind) -> some View {
+    private func eyelidShape(for kind: EyelidPlacement.Kind) -> some View {
         switch kind {
         case .smiling:
-            OSOSmilingEyelidShape()
+            SmilingEyelidShape()
                 .fill(.black)
         case .smilingOuter:
-            OSOSmilingOuterEyelidShape()
+            SmilingOuterEyelidShape()
                 .fill(.black)
         case .disappointed:
-            OSODisappointedEyelidShape()
+            DisappointedEyelidShape()
                 .fill(.black)
         case .angry:
             Rectangle()
@@ -1317,31 +1317,31 @@ private struct OSOEmotionEyelidView: View {
 }
 #endif
 
-private struct OSOClosedExpressionStage: View {
+private struct ClosedExpressionStage: View {
     let upProgress: CGFloat
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            ForEach(OSOFinalEyesStage.Layout.placements.indices, id: \.self) { index in
-                let placement = OSOFinalEyesStage.Layout.placements[index]
-                let size = OSOFinalEyesStage.Layout.finalScleraSize
-                OSOClosedExpressionLine(upProgress: upProgress)
+            ForEach(FinalEyesStage.Layout.placements.indices, id: \.self) { index in
+                let placement = FinalEyesStage.Layout.placements[index]
+                let size = FinalEyesStage.Layout.finalScleraSize
+                ClosedExpressionLine(upProgress: upProgress)
                     .stroke(.white, style: StrokeStyle(lineWidth: size.height * 0.080, lineCap: .round))
                     .frame(width: size.width, height: size.height)
                     .position(x: placement.scleraOrigin.x + size.width / 2,
                               y: placement.scleraOrigin.y + size.height / 2)
             }
         }
-        .frame(width: OSOFinalEyesStage.Layout.stageSize.width,
-               height: OSOFinalEyesStage.Layout.stageSize.height)
+        .frame(width: FinalEyesStage.Layout.stageSize.width,
+               height: FinalEyesStage.Layout.stageSize.height)
         .allowsHitTesting(false)
     }
 }
 
-private struct OSOBlinkOverlay: View, Animatable {
-    let eye: OSOEyeSide
+private struct BlinkOverlay: View, Animatable {
+    let eye: EyeSide
     var progress: CGFloat
-    let phase: OSOBlinkPresentationPhase
+    let phase: BlinkPresentationPhase
 
     var animatableData: CGFloat {
         get { progress }
@@ -1351,12 +1351,12 @@ private struct OSOBlinkOverlay: View, Animatable {
     var body: some View {
         GeometryReader { proxy in
             ZStack {
-                OSOCurvedBlinkEyelidShape(layer: .upper, progress: progress)
+                CurvedBlinkEyelidShape(layer: .upper, progress: progress)
                     .fill(.black)
-                OSOCurvedBlinkEyelidShape(layer: .lower, progress: progress)
+                CurvedBlinkEyelidShape(layer: .lower, progress: progress)
                     .fill(.black)
                 // A closed eyelid stays visible against the black pet background.
-                OSOClosedEyeLine()
+                ClosedEyeLine()
                     .stroke(.white.opacity(0.85), style: StrokeStyle(
                         lineWidth: proxy.size.height * 0.055, lineCap: .round
                     ))
@@ -1367,7 +1367,7 @@ private struct OSOBlinkOverlay: View, Animatable {
     }
 }
 
-private struct OSOClosedEyeLine: Shape {
+private struct ClosedEyeLine: Shape {
     func path(in rect: CGRect) -> Path {
         var path = Path()
         path.move(to: CGPoint(x: rect.minX + rect.width * 0.14, y: rect.minY + rect.height * 0.54))
@@ -1387,7 +1387,7 @@ private extension View {
 
 }
 
-private extension OSOEmotion {
+private extension Emotion {
     var accessibilityName: String {
         switch self {
         case .idle: "기본"
@@ -1407,8 +1407,8 @@ private extension OSOEmotion {
 }
 
 #if DEBUG
-private struct OSOEyesPreviewCanvas: View {
-    let emotion: OSOEmotion
+private struct EyesPreviewCanvas: View {
+    let emotion: Emotion
 
     var body: some View {
         ZStack {
@@ -1420,30 +1420,30 @@ private struct OSOEyesPreviewCanvas: View {
 }
 
 #Preview("Idle Landscape Validation · 874×402") {
-    OSOEyesPreviewCanvas(emotion: .idle)
+    EyesPreviewCanvas(emotion: .idle)
 }
 
 #Preview("Greeting Landscape Validation · 874×402") {
-    OSOEyesPreviewCanvas(emotion: .greeting)
+    EyesPreviewCanvas(emotion: .greeting)
 }
 
 #Preview("Happy Landscape Validation · 874×402") {
-    OSOEyesPreviewCanvas(emotion: .happy)
+    EyesPreviewCanvas(emotion: .happy)
 }
 
 #Preview("Surprised Landscape Validation · 874×402") {
-    OSOEyesPreviewCanvas(emotion: .surprised)
+    EyesPreviewCanvas(emotion: .surprised)
 }
 
 #Preview("Questioned Landscape Validation · 874×402") {
-    OSOEyesPreviewCanvas(emotion: .questioned)
+    EyesPreviewCanvas(emotion: .questioned)
 }
 
 #Preview("Disappointed Landscape Validation · 874×402") {
-    OSOEyesPreviewCanvas(emotion: .disappointed)
+    EyesPreviewCanvas(emotion: .disappointed)
 }
 
 #Preview("Angry Landscape Validation · 874×402") {
-    OSOEyesPreviewCanvas(emotion: .angry)
+    EyesPreviewCanvas(emotion: .angry)
 }
 #endif

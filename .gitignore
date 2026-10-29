@@ -63,5 +63,5 @@ fastlane/Preview.html
 fastlane/screenshots/**/*.png
 fastlane/test_output
 
-# Local Gemini development credentials (copied into the app bundle for device testing)
+# Legacy local credentials (the integration has been removed)
 /OhmSweetOhm/GeminiConfig.local.json

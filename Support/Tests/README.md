@@ -1,3 +1,13 @@
+## Current runtime
+
+The app uses local speech rules, eye presentation, camera gestures and device motion.
+The external emotion API, configuration and API diagnostics screen have been removed.
+`LocalEmotionChecks` exercises the production controller without injected inference:
+greeting, affection, local story feelings and ordinary speech with no queued inference.
+Run `python3 Support/Tests/run_listening_checks.py` for offline regression checks.
+The injected-decision tests below retain coverage of coordinator and presentation behavior.
+The historical API descriptions below no longer describe the production app.
+
 # Emotion interpretation checks
 
 ## Everyday story listening
@@ -164,7 +174,7 @@ decision therefore cannot dispatch a command. Firmware remains unchanged from
 claim eye/servo timeline synchronization.
 
 Compile the conversational-eye command below with
-`OSOEmotionVoiceCue.swift` added and `LivingInteractionChecks.swift` replacing
+`EmotionVoiceCue.swift` added and `LivingInteractionChecks.swift` replacing
 `ConversationEyeChecks.swift`. Run from the repository root. This checks idle
 gaze, input priority, vocal cooldown/intensity, blink profiles, waiting cues and
 cancellation before BLE command dispatch. It does not read or compile firmware.
@@ -179,101 +189,13 @@ Device comparison checklist — still requires an iPhone:
 
 ## Existing emotion checks
 
-Run from the repository root on an Apple Silicon Mac with macOS 26 or later and Xcode. Scripted checks need neither a key nor network access:
+Run `python3 Support/Tests/run_listening_checks.py` from the repository root on an
+Apple Silicon Mac with macOS 26 or later and Xcode. These checks use local rules
+or injected decisions; no API configuration or network access is required.
 
-```sh
-swiftc -module-cache-path /tmp/oso-swift-module-cache -target arm64-apple-macos26.0 \
-  OhmSweetOhm/Core/Domain/OSOEmotion.swift \
-  OhmSweetOhm/Core/Domain/OSOListeningReaction.swift \
-  OhmSweetOhm/Features/Eyes/Models/OSOEmotionDecisionGate.swift \
-  OhmSweetOhm/Features/Eyes/Models/OSOEmotionConversation.swift \
-  OhmSweetOhm/Features/Eyes/Models/OSOGeminiEmotionReasoner.swift \
-  OhmSweetOhm/Features/Eyes/Models/OSOEmotionIntelligenceController.swift \
-  OhmSweetOhm/Features/Eyes/Models/OSOSpeechUtteranceBuffer.swift \
-  Support/Tests/EmotionIntelligenceChecks.swift \
-  -o /tmp/oso-emotion-intelligence-checks
-/tmp/oso-emotion-intelligence-checks
-```
-
-These checks use a scripted model to verify orchestration and also print Gemini configuration status. They cover short conversation memory, phrase completion, preview reuse, stale-result rejection, cancellation, and fallback. They do not validate model interpretation quality or camera/microphone accuracy.
-
-After configuring Gemini on an internet-connected iPhone, rotate the phone to landscape to open the eyes, allow camera/microphone/speech access, and check the debug status. Try praise (happy), a question (questioned), canceled play (disappointed), a greeting with a wave (greeting), an abrupt large open-hand movement (surprised), and a fast fist swing (angry). Neutral input should leave the eyes idle after the current reaction finishes. Repeat with the Gemini key removed and then with the phone offline to check the existing wave-plus-greeting and fist rules. Confirm rotating back to portrait stops listening and prevents pending AI results from changing the expression.
-
-## Gemini configuration
-
-1. Copy `Support/Configuration/GeminiConfig.example.json` to
-   `OhmSweetOhm/GeminiConfig.local.json` if the local file does not exist.
-2. Replace `PASTE_API_KEY_HERE` with your Google AI Studio API key, preserving the quotes.
-   The default model is `gemini-3.5-flash-lite`; choose a model with free-tier access
-   in your project. The request uses Gemini 3 thinking level `MINIMAL`.
-3. Build and run again in Xcode. The synchronized app folder automatically copies
-   the JSON resource into the app bundle. On the DEBUG landscape eyes screen,
-   configuration success appears as `Gemini · 상황 대기`. Try “너 정말 귀엽다”.
-
-The local file is ignored by Git. This direct-key setup is for development devices:
-**the key can be extracted from a built app**. Do not distribute an IPA/TestFlight/
-App Store build containing it. A shipped app should call a backend that stores the key.
-For command-line checks, `GEMINI_API_KEY` and optional `GEMINI_MODEL` environment
-variables take precedence over the bundle resource. No secrets or API response bodies
-are logged by the integration.
-
-Gemini receives recognized speech, textual descriptions of hand gestures, the current
-pet expression and up to three earlier confirmed turns from the last 30 seconds.
-Camera frames and microphone recordings are not sent by this integration. Gemini's
-free tier may use submitted content to improve Google's products; review the
-[official pricing/data-use information](https://ai.google.dev/gemini-api/docs/pricing).
-
-Requests are serialized and start at least 1.5 seconds apart. This is a local throttle,
-not a guarantee of remaining within your project's free quota. HTTP 429 pauses requests
-for at least 60 seconds (or longer with a numeric `Retry-After`). There are no automatic
-retries. Network, quota, key, invalid response and model errors preserve the existing
-rule-based reactions. Responses must arrive within the current 8-second decision
-window; stale results never change the expression. Actual latency and free-tier quota
-must be checked on the intended device/project.
-
-## Gemini transport checks
-
-```sh
-swiftc -module-cache-path /tmp/oso-swift-module-cache -target arm64-apple-macos26.0 \
-  OhmSweetOhm/Core/Domain/OSOEmotion.swift \
-  OhmSweetOhm/Core/Domain/OSOListeningReaction.swift \
-  OhmSweetOhm/Features/Eyes/Models/OSOGeminiEmotionReasoner.swift \
-  Support/Tests/GeminiEmotionChecks.swift -o /tmp/oso-gemini-checks
-/tmp/oso-gemini-checks
-```
-
-Uses a stub URLProtocol, with no live API traffic. Checks all twelve expression mappings,
-authentication and request contents, malformed/blocked/truncated output, HTTP/network
-errors, missing keys and quota cooldown. Semantic examples below **do** use API quota.
-
-In the eyes screen, open **AI 진단** to see failed requests highlighted with the
-HTTP code, Gemini's symbolic status (for example `429 / RESOURCE_EXHAUSTED` or
-`503 / UNAVAILABLE`), and a suggested check. **진단 복사** includes these details
-and the request time. An empty or malformed error body still shows the HTTP code;
-network failures retain their URLSession code. Only a bounded uppercase symbolic
-status is extracted from error JSON; error messages, bodies and API keys are not
-retained. The transport checks cover 429/503 statuses, missing/malformed error
-bodies, and exclusion of free-form error text. These checks make no live API calls.
-
-## Real Gemini API examples
-
-With `GEMINI_API_KEY` set in the terminal environment, use the orchestration
-compile command at the top of this document with `Support/Tests/EmotionInterpretationExamples.swift` instead of
-`Support/Tests/EmotionIntelligenceChecks.swift` (the utterance buffer is optional).
-Run the resulting executable to print 24 expected/actual interpretations, including
-negation, reassurance, incomplete speech, and corrections to previous turns.
-The final count measures this small curated set using Gemini; it is not
-a measure of iPhone speech recognition accuracy. Failures print the input and status
-for diagnosis. Interpretations can vary across model releases.
-
-The DEBUG eyes screen shows recognized speech, the latest AI input, and the AI
-interpretation/request status separately. Memory lasts only for this screen session:
-at most three earlier confirmed turns within 30 seconds are sent with each input.
-Speech partials reach local listening/keyword handling after 250 ms of stability.
-Production Gemini requests wait for a final result or an 800 ms pause with a
-complete phrase. Evolving previews are not sent to the API. The explicit local
-keyword “궁디팡팡” can still react early. These are transcription stability
-windows, not guarantees of total response latency. Rotating back to portrait clears memory.
+The former API configuration, transport checks and live semantic examples were
+removed with the integration. The remaining historical sections describe earlier
+coordination and presentation behavior.
 
 ## Attached-mode integration checks
 
@@ -306,9 +228,9 @@ phone and ESP32; compilation and scripted-model checks do not verify them.
 
 ```sh
 swiftc \
-  OhmSweetOhm/Features/Eyes/Models/OSOGazeMotion.swift \
-  OhmSweetOhm/Features/Eyes/Models/OSOIdleBlinkScheduler.swift \
-  OhmSweetOhm/Features/Eyes/Models/OSOListeningCueScheduler.swift \
+  OhmSweetOhm/Features/Eyes/Models/GazeMotion.swift \
+  OhmSweetOhm/Features/Eyes/Models/IdleBlinkScheduler.swift \
+  OhmSweetOhm/Features/Eyes/Models/ListeningCueScheduler.swift \
   Support/Tests/EyeMotionChecks.swift -o /tmp/oso-eye-motion-checks
 /tmp/oso-eye-motion-checks
 ```
@@ -363,16 +285,16 @@ decision window, emotion codes and firmware commands are unchanged.
 
 ```sh
 swiftc -module-cache-path /tmp/oso-swift-module-cache -target arm64-apple-macos26.0 \
-  OhmSweetOhm/Core/Domain/OSOEmotion.swift \
-  OhmSweetOhm/Core/Domain/OSOListeningReaction.swift \
-  OhmSweetOhm/Features/Eyes/Models/OSOEyeConfiguration.swift \
-  OhmSweetOhm/Features/Eyes/Models/OSOEyePose.swift \
-  OhmSweetOhm/Features/Eyes/Models/OSOEyeMotionSpec.swift \
-  OhmSweetOhm/Features/Eyes/Models/OSOGazeMotion.swift \
-  OhmSweetOhm/Features/Eyes/Models/OSOIdleBlinkScheduler.swift \
-  OhmSweetOhm/Features/Eyes/Models/OSOListeningCueScheduler.swift \
-  OhmSweetOhm/Features/Eyes/Models/OSOEmotionPresentationController.swift \
-  OhmSweetOhm/Features/Eyes/Models/OSOVoiceActivityDetector.swift \
+  OhmSweetOhm/Core/Domain/Emotion.swift \
+  OhmSweetOhm/Core/Domain/ListeningReaction.swift \
+  OhmSweetOhm/Features/Eyes/Models/EyeConfiguration.swift \
+  OhmSweetOhm/Features/Eyes/Models/EyePose.swift \
+  OhmSweetOhm/Features/Eyes/Models/EyeMotionSpec.swift \
+  OhmSweetOhm/Features/Eyes/Models/GazeMotion.swift \
+  OhmSweetOhm/Features/Eyes/Models/IdleBlinkScheduler.swift \
+  OhmSweetOhm/Features/Eyes/Models/ListeningCueScheduler.swift \
+  OhmSweetOhm/Features/Eyes/Models/EmotionPresentationController.swift \
+  OhmSweetOhm/Features/Eyes/Models/VoiceActivityDetector.swift \
   Support/Tests/ConversationEyeChecks.swift -o /tmp/oso-conversation-eye-checks
 /tmp/oso-conversation-eye-checks
 ```
@@ -452,16 +374,16 @@ now have original vocal cues; see the character voice notes below.
 
 Compile the conversational-eye command above with
 `Support/Tests/EyeExpressionChecks.swift` instead of `ConversationEyeChecks.swift`,
-and add `OhmSweetOhm/Core/Bluetooth/OSOBinaryProtocolV1.swift` to its sources.
+and add `OhmSweetOhm/Core/Bluetooth/BinaryProtocolV1.swift` to its sources.
 This exercises distinct eye configurations, fast/slow closure, interruption,
 firmware compatibility and the actual two-blink/four-second timeline. It takes
 about eight seconds and uses neither the microphone nor Gemini.
 
 `Support/Tests/RenderEyeExpressions.swift` renders a two-row contact sheet using
 the production view on macOS. Compile it with the conversational-eye sources
-(excluding the other test main), plus `OSOFigmaLayerBlur.swift`,
-`OSOFlattenedIrisRay.swift`, `Shapes/OSOEyeShapes.swift`,
-`Shapes/OSOAdditionalEyeShapes.swift`, and `Views/YangpacaEyesView.swift` under
+(excluding the other test main), plus `FigmaLayerBlur.swift`,
+`FlattenedIrisRay.swift`, `Shapes/EyeShapes.swift`,
+`Shapes/AdditionalEyeShapes.swift`, and `Views/YangpacaEyesView.swift` under
 `OhmSweetOhm/Features/Eyes/`. Run without DEBUG preview macros and pass an output
 PNG path, or use the default `/tmp/oso-eye-expressions.png`.
 
@@ -549,14 +471,14 @@ review. Explicit closed-eye expressions keep their fast/slow closure behavior.
 The active landscape eyes screen samples Core Motion device motion at 50 Hz.
 [Apple's device-motion API](https://developer.apple.com/documentation/coremotion/cmdevicemotion)
 fuses accelerometer and gyroscope measurements and separates gravity from user
-acceleration. `OSOPhysicalMotionSample` converts acceleration to m/s² and keeps the
+acceleration. `PhysicalMotionSample` converts acceleration to m/s² and keeps the
 device coordinates (+x right, +y top, +z out of screen). Gravity defines physical
 up: projecting acceleration against gravity gives the vertical component; the
 remaining magnitude gives horizontal acceleration. Shake detection uses total
 magnitude so either landscape orientation and all three device axes work without
 screen-coordinate remapping. This is acceleration sensing, not position tracking.
 
-`OSOShakeDetector` requires three separate pulses at or above 1.35 g within
+`ShakeDetector` requires three separate pulses at or above 1.35 g within
 700 ms, with at least 80 ms of consecutive strong-sample time accumulated across
 those pulses. A pulse must fall below 0.55 g before counting another; pulse starts
 are at least 60 ms apart. A single impact, constant acceleration, low motion,
@@ -576,10 +498,10 @@ or sent to Gemini. Firmware v1 remains unchanged; Dizzy is displayed in the app.
 
 ```sh
 swiftc -module-cache-path /tmp/oso-swift-module-cache -target arm64-apple-macos26.0 \
-  OhmSweetOhm/Core/Domain/OSOEmotion.swift \
-  OhmSweetOhm/Core/Domain/OSOListeningReaction.swift \
-  OhmSweetOhm/Features/Eyes/Models/OSOEmotionDecisionGate.swift \
-  OhmSweetOhm/Features/Eyes/Models/OSOShakeDetector.swift \
+  OhmSweetOhm/Core/Domain/Emotion.swift \
+  OhmSweetOhm/Core/Domain/ListeningReaction.swift \
+  OhmSweetOhm/Features/Eyes/Models/EmotionDecisionGate.swift \
+  OhmSweetOhm/Features/Eyes/Models/ShakeDetector.swift \
   Support/Tests/ShakeMotionChecks.swift -o /tmp/oso-shake-checks
 /tmp/oso-shake-checks
 ```
@@ -733,7 +655,7 @@ locates the observed wait after upload; it does not prove a model outage or that
 a response would arrive at any specific later time. The additional zero-duration
 HTTP 200 transaction is not proof of overall inference completion.
 
-`OSOEmotionTiming` now centralizes an **8-second decision lifetime**, **8-second
+`EmotionTiming` now centralizes an **8-second decision lifetime**, **8-second
 URLRequest timeout**, and the unchanged **1.5-second minimum request interval**.
 Diagnostic headings and per-request expiry labels use the configured budget.
 The application deadline still includes queueing/throttle time, so actual network
@@ -926,8 +848,8 @@ Camera measurements approximate a forceful gesture; they cannot confirm contact.
 
 ```sh
 swiftc -module-cache-path /tmp/oso-swift-module-cache -target arm64-apple-macos26.0 \
-  OhmSweetOhm/Features/Eyes/Models/OSOHandTrackingTarget.swift \
-  OhmSweetOhm/Features/Eyes/Models/OSOFistGestureRule.swift \
+  OhmSweetOhm/Features/Eyes/Models/HandTrackingTarget.swift \
+  OhmSweetOhm/Features/Eyes/Models/FistGestureRule.swift \
   Support/Tests/FistGestureChecks.swift -o /tmp/oso-fist-checks
 /tmp/oso-fist-checks
 ```
@@ -940,7 +862,16 @@ orientations and different lighting. Physical sensitivity still needs device rev
 
 ## Speech-led expressions and fist-only Angry (production policy)
 
-`OSOGreetingInteractionController` routes speech judgments directly to expression
+The greeting words `안녕`, `안녕하세요`, `하이`, and `바이바이` (also `바이 바이`)
+select Greeting locally from raw partial transcription, before the 250-ms utterance
+debounce. They require neither Gemini nor a hand gesture. Partial/final callbacks
+for the same utterance do not replay the reaction or submit an inference request.
+Complete-word matching excludes words such as `하이킹` and `안녕히`.
+Recognition latency and the existing expression animation still apply; microphone
+to visible-expression latency needs device verification. InteractionRoutingChecks
+covers this path with both legacy and production listening intelligence offline.
+
+`GreetingInteractionController` routes speech judgments directly to expression
 or acknowledgement callbacks, without requiring a matching gesture. Greeting,
 Happy and other direct speech reactions therefore work with no visible hand.
 The local Happy keyword also reaches presentation on speech alone. Speech
@@ -948,7 +879,7 @@ classification remains independent of hands (`usesHandContext: false`).
 
 Open-hand motion and waves cannot trigger Greeting or Surprised. The production
 coordinator no longer runs those gesture classifiers or uses the former
-`OSOEmotionAgreementRule`. That rule remains only for isolated legacy checks.
+`EmotionAgreementRule`. That rule remains only for isolated legacy checks.
 Hand tracking for gaze is unchanged. A confirmed forceful fist swing/thrust can
 trigger Angry without speech; ordinary approach, holding a fist and landmark noise
 still fail the existing detector. Its three-second cooldown remains, with two
@@ -994,7 +925,7 @@ state, not physical screen refresh. Logs are compiled out of Release builds.
 The production listening API now returns four fields: `state` (`story`,
 `petInteraction`, `unfinished`, `uncertain`), `emotion`, `confidence`, and a short
 verbatim `evidence` (at most 24 characters). The adapter constructs the existing
-local `OSOListeningDecision`: state supplies scope/meaning, emotion supplies
+local `ListeningDecision`: state supplies scope/meaning, emotion supplies
 intent, expressive clear responses use a fixed mild intensity of 0.5, and summary
 is empty. Unfinished/uncertain states always become neutral deferred decisions,
 even if an expressive emotion is returned. Confidence >= 0.7, exact evidence

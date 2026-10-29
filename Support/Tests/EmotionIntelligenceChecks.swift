@@ -2,23 +2,23 @@ import Foundation
 
 @MainActor
 private final class ScriptedReasoner {
-    var requests: [(String, CheckedContinuation<OSOEmotion, Error>)] = []
+    var requests: [(String, CheckedContinuation<Emotion, Error>)] = []
 
-    func infer(_ prompt: String) async throws -> OSOEmotion {
+    func infer(_ prompt: String) async throws -> Emotion {
         try await withCheckedThrowingContinuation { requests.append((prompt, $0)) }
     }
 
-    func reply(_ emotion: OSOEmotion) { requests.removeFirst().1.resume(returning: emotion) }
+    func reply(_ emotion: Emotion) { requests.removeFirst().1.resume(returning: emotion) }
 }
 
 @main
 struct EmotionIntelligenceChecks {
     @MainActor
     static func main() async throws {
-        var buffer = OSOSpeechUtteranceBuffer()
+        var buffer = SpeechUtteranceBuffer()
         assert(buffer.take("안녕") == "안녕")
 
-        var evolving = OSOSpeechUtteranceBuffer()
+        var evolving = SpeechUtteranceBuffer()
         assert(evolving.preview("너 정말 귀엽다") == "너 정말 귀엽다")
         assert(evolving.preview("너 정말 귀엽다고는 못 하겠어") == "너 정말 귀엽다고는 못 하겠어")
         assert(evolving.take("너 정말 귀엽다고는 못 하겠어") == "너 정말 귀엽다고는 못 하겠어")
@@ -30,20 +30,20 @@ struct EmotionIntelligenceChecks {
         assert(buffer.take("안녕하세요 오늘은 같이 못 놀아") == "안녕하세요 오늘은 같이 못 놀아")
         buffer.reset()
         assert(buffer.take("안녕") == "안녕")
-        assert(!OSOSpeechPhrasePolicy.canCommit("나는 너를 좋아한다고"))
-        assert(!OSOSpeechPhrasePolicy.canCommit("그런데"))
-        assert(OSOSpeechPhrasePolicy.canCommit("미안"))
-        assert(OSOSpeechPhrasePolicy.canCommit("그거 하지 마"))
-        assert(!OSOSpeechPhrasePolicy.canReactEarly("너 정말 귀엽다"))
-        assert(OSOSpeechPhrasePolicy.canReactEarly("고마워!"))
+        assert(!SpeechPhrasePolicy.canCommit("나는 너를 좋아한다고"))
+        assert(!SpeechPhrasePolicy.canCommit("그런데"))
+        assert(SpeechPhrasePolicy.canCommit("미안"))
+        assert(SpeechPhrasePolicy.canCommit("그거 하지 마"))
+        assert(!SpeechPhrasePolicy.canReactEarly("너 정말 귀엽다"))
+        assert(SpeechPhrasePolicy.canReactEarly("고마워!"))
 
         // Explicit affection reacts locally, even when Gemini is unavailable.
-        assert(OSOSpeechPhrasePolicy.immediateEmotion("궁디팡팡") == .happy)
-        assert(OSOSpeechPhrasePolicy.immediateEmotion("궁디 팡 팡!") == .happy)
-        assert(OSOSpeechPhrasePolicy.immediateEmotion("자, 궁디팡팡 해줄게") == .happy)
-        assert(OSOSpeechPhrasePolicy.immediateEmotion("궁디팡") == nil)
-        var keywordOutputs: [OSOEmotion] = []
-        let keyword = OSOEmotionIntelligenceController(
+        assert(SpeechPhrasePolicy.immediateEmotion("궁디팡팡") == .happy)
+        assert(SpeechPhrasePolicy.immediateEmotion("궁디 팡 팡!") == .happy)
+        assert(SpeechPhrasePolicy.immediateEmotion("자, 궁디팡팡 해줄게") == .happy)
+        assert(SpeechPhrasePolicy.immediateEmotion("궁디팡") == nil)
+        var keywordOutputs: [Emotion] = []
+        let keyword = EmotionIntelligenceController(
             infer: { _ in fatalError("Local keyword must not call Gemini") },
             unavailableReason: { "offline" }
         )
@@ -64,7 +64,7 @@ struct EmotionIntelligenceChecks {
         assert(keywordOutputs.count == 3, "Restart must clear keyword deduplication")
         keyword.stop()
 
-        var memory = OSOEmotionConversation()
+        var memory = EmotionConversation()
         for id in UInt64(1)...5 { memory.record(id: id, text: "발화 \(id)", at: Double(id)) }
         memory.noteReaction(.happy, for: 4)
         let previous = memory.previousTurns(excluding: 5, at: 6)
@@ -76,8 +76,8 @@ struct EmotionIntelligenceChecks {
 
         // Production must not burn requests on evolving recognizer partials.
         let confirmedReasoner = ScriptedReasoner()
-        var confirmedOutputs: [OSOEmotion] = []
-        let confirmed = OSOEmotionIntelligenceController(infer: confirmedReasoner.infer, unavailableReason: { nil })
+        var confirmedOutputs: [Emotion] = []
+        let confirmed = EmotionIntelligenceController(infer: confirmedReasoner.infer, unavailableReason: { nil })
         confirmed.start { confirmedOutputs.append($0) }
         for text in ["너", "너 정말", "너 정말 귀엽", "너 정말 귀엽다"] {
             confirmed.invalidateSpeech()
@@ -119,8 +119,8 @@ struct EmotionIntelligenceChecks {
 
         // Acoustic onset cancels the previous answer before a new transcript exists.
         let interruptedReasoner = ScriptedReasoner()
-        var interruptedOutputs: [OSOEmotion] = []
-        let interrupted = OSOEmotionIntelligenceController(infer: interruptedReasoner.infer, unavailableReason: { nil })
+        var interruptedOutputs: [Emotion] = []
+        let interrupted = EmotionIntelligenceController(infer: interruptedReasoner.infer, unavailableReason: { nil })
         interrupted.start { interruptedOutputs.append($0) }
         interrupted.receiveSpeech("지난 말", at: uptime, utteranceID: 1)
         try await settle()
@@ -147,9 +147,9 @@ struct EmotionIntelligenceChecks {
         interrupted.stop()
 
         // New speech also cancels an answer held by the expression rate limit.
-        var deferredOutputs: [OSOEmotion] = []
+        var deferredOutputs: [Emotion] = []
         var deferredCalls = 0
-        let deferred = OSOEmotionIntelligenceController(infer: { _ in
+        let deferred = EmotionIntelligenceController(infer: { _ in
             deferredCalls += 1
             return deferredCalls == 1 ? .happy : .disappointed
         }, unavailableReason: { nil })
@@ -164,15 +164,15 @@ struct EmotionIntelligenceChecks {
         assert(deferredOutputs == [.happy], "A deferred emotion must not interrupt the next utterance")
         deferred.stop()
 
-        var productionGate = OSOEmotionDecisionGate()
+        var productionGate = EmotionDecisionGate()
         let productionTicket = productionGate.begin(at: 0)!
         assert(productionTicket.deadline == 8)
         assert(productionGate.isCurrent(productionTicket, at: 3.5))
         assert(!productionGate.isCurrent(productionTicket, at: 8.01))
         productionGate.invalidate()
         assert(!productionGate.isCurrent(productionTicket, at: 3.6))
-        var slowOutputs: [OSOEmotion] = []
-        let slow = OSOEmotionIntelligenceController(infer: { _ in
+        var slowOutputs: [Emotion] = []
+        let slow = EmotionIntelligenceController(infer: { _ in
             try await Task.sleep(for: .milliseconds(3250))
             return .happy
         }, unavailableReason: { nil })
@@ -184,7 +184,7 @@ struct EmotionIntelligenceChecks {
         assert(slow.diagnosticTraces.first?.outcome?.contains("표정 전환 요청") == true)
         slow.stop()
 
-        var gate = OSOEmotionDecisionGate(lifetime: 3)
+        var gate = EmotionDecisionGate(lifetime: 3)
         let old = gate.begin(at: 10)!
         let latest = gate.begin(at: 10.2)!
         assert(!gate.accept(.happy, ticket: old, at: 10.3))
@@ -206,8 +206,8 @@ struct EmotionIntelligenceChecks {
 
         // The serial worker must discard an old answer and use the latest context.
         let reasoner = ScriptedReasoner()
-        var outputs: [OSOEmotion] = []
-        let controller = OSOEmotionIntelligenceController(infer: reasoner.infer, unavailableReason: { nil }, decisionLifetime: 3, allowsSpeechPreviews: true)
+        var outputs: [Emotion] = []
+        let controller = EmotionIntelligenceController(infer: reasoner.infer, unavailableReason: { nil }, decisionLifetime: 3, allowsSpeechPreviews: true)
         controller.start { outputs.append($0) }
         controller.receiveSpeech("완성된 인사", at: uptime, isFinal: false, utteranceID: 89)
         try await settle()
@@ -309,19 +309,19 @@ struct EmotionIntelligenceChecks {
         assert(outputs == [.disappointed])
         controller.stop()
 
-        let unavailable = OSOEmotionIntelligenceController(
+        let unavailable = EmotionIntelligenceController(
             infer: { _ in fatalError("Unavailable model must not be invoked") },
             unavailableReason: { "모델 미지원 · 기존 규칙 사용" }
         )
         unavailable.start { _ in fatalError("Unavailable model emitted an emotion") }
-        unavailable.receiveSpeech("안녕", at: uptime)
+        unavailable.receiveSpeech("오늘 뭐 해", at: uptime)
         assert(unavailable.status.contains("미지원"))
         unavailable.stop()
 
         // Distinct utterances with the same visible emotion use the small cue;
         // confirming an early result must not repeat it or emit another command.
-        var acknowledgements: [OSOEmotion] = []
-        let repeating = OSOEmotionIntelligenceController(infer: { _ in .happy }, unavailableReason: { nil }, allowsSpeechPreviews: true)
+        var acknowledgements: [Emotion] = []
+        let repeating = EmotionIntelligenceController(infer: { _ in .happy }, unavailableReason: { nil }, allowsSpeechPreviews: true)
         repeating.start(onEmotion: { _ in fatalError("Visible happy must not replay") },
                         currentEmotion: .happy, onAcknowledgement: { acknowledgements.append($0) })
         repeating.receiveSpeech("고마워", at: uptime, isFinal: false, utteranceID: 101)
@@ -341,15 +341,15 @@ struct EmotionIntelligenceChecks {
         repeating.stop()
 
         enum Failure: Error { case expected }
-        let failing = OSOEmotionIntelligenceController(infer: { _ in throw Failure.expected }, unavailableReason: { nil })
+        let failing = EmotionIntelligenceController(infer: { _ in throw Failure.expected }, unavailableReason: { nil })
         failing.start { _ in fatalError("Failed model emitted an emotion") }
-        failing.receiveSpeech("안녕", at: uptime)
+        failing.receiveSpeech("오늘 뭐 해", at: uptime)
         try await settle()
         assert(failing.status.contains("기존 규칙"))
         failing.stop()
 
         // A received answer waiting for speech completion is not network latency.
-        let held = OSOEmotionIntelligenceController(infer: { _ in .happy }, unavailableReason: { nil }, decisionLifetime: 3, allowsSpeechPreviews: true)
+        let held = EmotionIntelligenceController(infer: { _ in .happy }, unavailableReason: { nil }, decisionLifetime: 3, allowsSpeechPreviews: true)
         held.start { _ in fatalError("Unconfirmed phrase must not emit an emotion") }
         held.receiveSpeech("진단에 포함하면 안 되는 원문", at: uptime, isFinal: false, utteranceID: 1)
         try await settle()
@@ -378,7 +378,7 @@ struct EmotionIntelligenceChecks {
 
         // Pending work accumulates queue time rather than being called server delay.
         let queuedReasoner = ScriptedReasoner()
-        let queued = OSOEmotionIntelligenceController(infer: queuedReasoner.infer, unavailableReason: { nil })
+        let queued = EmotionIntelligenceController(infer: queuedReasoner.infer, unavailableReason: { nil })
         queued.start { _ in }
         queued.receiveSpeech("첫 입력", at: uptime)
         try await settle()
@@ -394,7 +394,7 @@ struct EmotionIntelligenceChecks {
         assert(queued.diagnosticTraces.first?.outcome?.contains("idle 판단") == true)
         queued.stop()
 
-        let offline = OSOEmotionIntelligenceController(infer: { _ in throw URLError(.notConnectedToInternet) }, unavailableReason: { nil })
+        let offline = EmotionIntelligenceController(infer: { _ in throw URLError(.notConnectedToInternet) }, unavailableReason: { nil })
         offline.start { _ in }
         offline.receiveSpeech("연결 점검", at: uptime)
         try await settle()
@@ -410,7 +410,7 @@ struct EmotionIntelligenceChecks {
         assert(!offline.diagnosticReport.contains("이 원문은"))
         offline.stop()
 
-        var timing = OSOEmotionDiagnosticTrace(id: 1, input: "발화 확정", at: 10)
+        var timing = EmotionDiagnosticTrace(id: 1, input: "발화 확정", at: 10)
         timing.record("시작", phase: .throttle, at: 10.2)
         timing.record("전송", phase: .transport, at: 11.0)
         timing.record("수신", phase: .speech, at: 11.5)
@@ -422,18 +422,18 @@ struct EmotionIntelligenceChecks {
         timing.record("늦은 이벤트", phase: .transport, at: 20)
         assert(timing.outcome == "확정" && timing.events.count == 5)
 
-        var canceledSpeech = OSOEmotionDiagnosticTrace(id: 20, input: "발화 미리보기", at: 0)
+        var canceledSpeech = EmotionDiagnosticTrace(id: 20, input: "발화 미리보기", at: 0)
         canceledSpeech.transportError = -999
         canceledSpeech.finish("음성 인식 내용 변경 · 이전 판단 취소", at: 0.03)
         assert(canceledSpeech.terminalTransportDescription!.contains("음성 인식 수정"))
-        var canceledDeadline = OSOEmotionDiagnosticTrace(id: 21, input: "발화 미리보기", at: 0)
+        var canceledDeadline = EmotionDiagnosticTrace(id: 21, input: "발화 미리보기", at: 0)
         canceledDeadline.transportError = -999
         canceledDeadline.finish("판단 기한 8초 만료", at: 8)
         assert(canceledDeadline.terminalTransportDescription!.contains("판단 기한 만료"))
         canceledDeadline.transportError = -1001
         assert(canceledDeadline.terminalTransportDescription!.contains("통신 시간 초과"))
 
-        let actual = OSOEmotionIntelligenceController()
+        let actual = EmotionIntelligenceController()
         actual.start { _ in }
         print("Gemini configuration: \(actual.status)")
         actual.stop()

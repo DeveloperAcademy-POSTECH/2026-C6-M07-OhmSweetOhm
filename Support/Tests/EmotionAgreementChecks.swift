@@ -4,8 +4,8 @@ import Foundation
 struct EmotionAgreementChecks {
     @MainActor
     static func main() async throws {
-        for emotion in [OSOEmotion.greeting, .angry, .surprised] {
-            var rule = OSOEmotionAgreementRule()
+        for emotion in [Emotion.greeting, .angry, .surprised] {
+            var rule = EmotionAgreementRule()
             assert(rule.receiveGesture(emotion, at: 10) == nil)
             assert(rule.receiveSpeech(emotion, spokenAt: 12) == emotion)
             assert(rule.receiveGesture(emotion, at: 12.1) == nil, "Speech must be consumed once")
@@ -14,7 +14,7 @@ struct EmotionAgreementChecks {
             assert(rule.receiveGesture(emotion, at: 12) == emotion)
             assert(rule.receiveSpeech(emotion, spokenAt: 12.1) == nil, "Gesture must be consumed once")
         }
-        var rule = OSOEmotionAgreementRule()
+        var rule = EmotionAgreementRule()
         assert(rule.receiveGesture(.angry, at: 10) == nil)
         assert(rule.receiveSpeech(.happy, spokenAt: 10) == nil, "Conflicting emotions must hold the pose")
         rule.reset()
@@ -36,8 +36,8 @@ struct EmotionAgreementChecks {
         assert(rule.receiveSpeech(.angry, spokenAt: 10) == nil, "Lifecycle reset must clear gestures")
 
         var prompts: [String] = []
-        var outputs: [OSOEmotion] = []
-        let controller = OSOEmotionIntelligenceController(infer: { prompt in
+        var outputs: [Emotion] = []
+        let controller = EmotionIntelligenceController(infer: { prompt in
             prompts.append(prompt)
             return .angry
         }, unavailableReason: { nil }, usesHandContext: false)

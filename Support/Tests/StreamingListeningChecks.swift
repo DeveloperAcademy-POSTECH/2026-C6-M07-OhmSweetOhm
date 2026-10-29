@@ -1,15 +1,15 @@
 import Foundation
 
 @MainActor private final class StreamingReasoner {
-    var requests: [(String, CheckedContinuation<OSOListeningDecision, Error>)] = []
+    var requests: [(String, CheckedContinuation<ListeningDecision, Error>)] = []
     var canceledResponses = 0
-    func infer(_ prompt: String) async throws -> OSOListeningDecision {
-        let decision: OSOListeningDecision = try await withCheckedThrowingContinuation { requests.append((prompt, $0)) }
+    func infer(_ prompt: String) async throws -> ListeningDecision {
+        let decision: ListeningDecision = try await withCheckedThrowingContinuation { requests.append((prompt, $0)) }
         if Task.isCancelled { canceledResponses += 1 }
         return decision
     }
-    func reply(intent: OSOListeningIntent = .concern, meaning: OSOListeningDecision.Meaning = .clear,
-               evidence: String, scope: OSOListeningDecision.Scope = .story, petEmotion: String = "idle") {
+    func reply(intent: ListeningIntent = .concern, meaning: ListeningDecision.Meaning = .clear,
+               evidence: String, scope: ListeningDecision.Scope = .story, petEmotion: String = "idle") {
         requests.removeFirst().1.resume(returning: .init(scope: scope, intent: intent,
             intensity: 0.9, confidence: 0.99, petEmotion: petEmotion, summary: "발표 중 말을 잊어 창피했음",
             meaning: meaning, evidence: evidence))
@@ -42,7 +42,7 @@ import Foundation
     }
 
     static func checkStableMeaning() {
-        var flow = OSOListeningSpeechFlow()
+        var flow = ListeningSpeechFlow()
         let prefix = "오늘 발표하다가 말을 까먹었어"
         assert(!flow.observe(prefix, id: 1, at: 0))
         assert(flow.stableCandidate(at: 0.11) == nil)
@@ -57,26 +57,26 @@ import Foundation
         assert(flow.observe("근데 지금은 괜찮아졌어", id: 2, at: 1))
 
         for phrase in ["기뻐", "너무 좋았어", "정말 행복했어", "걱정돼", "화나", "설레"] {
-            var short = OSOListeningSpeechFlow()
+            var short = ListeningSpeechFlow()
             _ = short.observe(phrase, id: 1, at: 0)
             assert(short.stableCandidate(at: 0.46) == phrase,
                    "Short feelings must reach semantic inference, not be classified locally")
         }
 
-        var setup = OSOListeningSpeechFlow()
+        var setup = ListeningSpeechFlow()
         _ = setup.observe("오늘 발표를 잘 마쳐서", id: 1, at: 0)
         assert(setup.stableCandidate(at: 0.2) == nil,
                "An unfinished setup must not occupy the network ahead of the feeling clause")
         _ = setup.observe("오늘 발표를 잘 마쳐서 기분이 정말 좋았어", id: 1, at: 0.3)
         assert(setup.stableCandidate(at: 0.5) == "오늘 발표를 잘 마쳐서 기분이 정말 좋았어")
-        var continuation = OSOListeningSpeechFlow()
+        var continuation = ListeningSpeechFlow()
         _ = continuation.observe("오늘 친구를 만나서 정말 좋았어 같이 밥을 먹어서", id: 1, at: 0)
         assert(continuation.stableCandidate(at: 0.2) == "오늘 친구를 만나서 정말 좋았어",
                "Select the earlier completed meaning instead of appending an unfinished setup")
-        assert(OSOSpeechPhrasePolicy.canInterpretDuringSpeech("너무 행복해서"))
-        assert(!OSOSpeechPhrasePolicy.canInterpretDuringSpeech("오늘 발표를 마쳐서"))
+        assert(SpeechPhrasePolicy.canInterpretDuringSpeech("너무 행복해서"))
+        assert(!SpeechPhrasePolicy.canInterpretDuringSpeech("오늘 발표를 마쳐서"))
 
-        var suffix = OSOListeningSpeechFlow()
+        var suffix = ListeningSpeechFlow()
         _ = suffix.observe("오늘 너무 창피했어", id: 1, at: 0)
         _ = suffix.observe("오늘 너무 창피했어서", id: 1, at: 0.4)
         assert(suffix.stableCandidate(at: 0.5) == nil,
@@ -85,20 +85,20 @@ import Foundation
 
     static func checkRelevance() {
         let original = "오늘 친구를 만나서 정말 좋았어"
-        assert(OSOStoryResponseRelevance.allows(original: original, latest: original + " 같이 산책해서 좋았어", emotion: .happy))
-        assert(OSOStoryResponseRelevance.allows(original: original, latest: original + " 같이 집에 돌아왔어", emotion: .happy))
+        assert(StoryResponseRelevance.allows(original: original, latest: original + " 같이 산책해서 좋았어", emotion: .happy))
+        assert(StoryResponseRelevance.allows(original: original, latest: original + " 같이 집에 돌아왔어", emotion: .happy))
         for tail in [" 그런데 사실은 슬펐어", " 지금은 걱정돼", " 화가 났어", " 좋았던 게 아니야", " 안 행복해", " 힘들었어", " 친구는 슬프다고 했어"] {
-            assert(!OSOStoryResponseRelevance.allows(original: original, latest: original + tail, emotion: .happy),
+            assert(!StoryResponseRelevance.allows(original: original, latest: original + tail, emotion: .happy),
                    "A contradictory or revised clause must not receive an old happy expression")
         }
-        assert(!OSOStoryResponseRelevance.allows(original: original, latest: "다른 얘기를 할게", emotion: .happy))
-        assert(!OSOStoryResponseRelevance.allows(original: "속상했어", latest: "속상했어 이제 괜찮아졌어", emotion: .disappointed))
+        assert(!StoryResponseRelevance.allows(original: original, latest: "다른 얘기를 할게", emotion: .happy))
+        assert(!StoryResponseRelevance.allows(original: "속상했어", latest: "속상했어 이제 괜찮아졌어", emotion: .disappointed))
     }
 
     @MainActor static func checkCompatibleResponseDuringQueue() async throws {
         let model = StreamingReasoner()
-        var reactions: [OSOListeningIntent] = []
-        let brain = OSOEmotionIntelligenceController(unavailableReason: { nil }, usesHandContext: false,
+        var reactions: [ListeningIntent] = []
+        let brain = EmotionIntelligenceController(unavailableReason: { nil }, usesHandContext: false,
             minimumListeningInterval: 0, inferListening: model.infer)
         brain.start(onEmotion: { _ in fatalError() }, onListeningReaction: { reactions.append($0.intent) })
         brain.receiveVoiceActivity(true, utteranceID: 1)
@@ -118,21 +118,21 @@ import Foundation
     }
 
     @MainActor static func checkImmediateFeelings() async throws {
-        assert(OSOImmediateFeelingRule.emotion(in: "정말 행복해") == .happy)
-        assert(OSOImmediateFeelingRule.emotion(in: "나 지금 너무 화나") == .angry)
-        assert(OSOImmediateFeelingRule.emotion(in: "내일 기대돼") == nil,
+        assert(ImmediateFeelingRule.emotion(in: "정말 행복해") == .happy)
+        assert(ImmediateFeelingRule.emotion(in: "나 지금 너무 화나") == .angry)
+        assert(ImmediateFeelingRule.emotion(in: "내일 기대돼") == nil,
                "Longer/contextual phrases remain model decisions")
         for text in ["행복하지 않아", "안 행복해", "행복해?", "친구가 행복해", "행복해라고 했어", "행복해 보이지만 사실은 아니야",
                      "친구가 너무 창피했어", "친구가 지금은 괜찮아졌어", "너무 창피했어?",
                      "너무 창피하지 않았어", "지금은 괜찮아지지 않았어", "친구가 '괜찮아졌어'라고 했어"] {
-            assert(OSOImmediateFeelingRule.emotion(in: text) == nil)
+            assert(ImmediateFeelingRule.emotion(in: text) == nil)
         }
-        assert(OSOImmediateFeelingRule.feeling(in: "오늘 발표하다가 말을 까먹었어 너무 창피했어")?.evidence == "너무 창피했어")
-        assert(OSOImmediateFeelingRule.emotion(in: "근데 친구들이 잘했다고 해줘서 지금은 괜찮아졌어") == .happy)
+        assert(ImmediateFeelingRule.feeling(in: "오늘 발표하다가 말을 까먹었어 너무 창피했어")?.evidence == "너무 창피했어")
+        assert(ImmediateFeelingRule.emotion(in: "근데 친구들이 잘했다고 해줘서 지금은 괜찮아졌어") == .happy)
         let model = StreamingReasoner()
-        let eyes = OSOEmotionPresentationController()
+        let eyes = EmotionPresentationController()
         var reactions = 0
-        let brain = OSOEmotionIntelligenceController(unavailableReason: { nil }, usesHandContext: false,
+        let brain = EmotionIntelligenceController(unavailableReason: { nil }, usesHandContext: false,
             minimumListeningInterval: 0, inferListening: model.infer)
         eyes.start(); eyes.setSpeechActive(true)
         brain.start(onEmotion: { _ in fatalError() }, onListeningReaction: {
@@ -156,9 +156,9 @@ import Foundation
         for text in ["너무 창피했어요?", "너무 창피하지 않았어요", "친구가, 너무 창피했어요",
                      "친구는요 너무 창피했어요", "지금은 좀 괜찮아지지 않았어요",
                      "친구가 ‘지금은 좀 괜찮아졌어요’라고 했어요"] {
-            assert(OSOImmediateFeelingRule.feeling(in: text) == nil, "Do not relax subject/negation/quotation checks: \(text)")
+            assert(ImmediateFeelingRule.feeling(in: text) == nil, "Do not relax subject/negation/quotation checks: \(text)")
         }
-        let variants: [(String, OSOEmotion)] = [
+        let variants: [(String, Emotion)] = [
             ("오늘 발표하다가 말을 까먹었어, 너무 창피했어", .disappointed),
             ("오늘 발표하다가 말을 까먹었어요，너무 창피했어요", .disappointed),
             ("너무 창피했어요", .disappointed),
@@ -166,8 +166,8 @@ import Foundation
             ("지금은 좀 괜찮아졌어요", .happy)
         ]
         for (text, expected) in variants {
-            let eyes = OSOEmotionPresentationController()
-            let brain = OSOEmotionIntelligenceController(unavailableReason: { nil }, usesHandContext: false,
+            let eyes = EmotionPresentationController()
+            let brain = EmotionIntelligenceController(unavailableReason: { nil }, usesHandContext: false,
                 inferListening: { _ in throw URLError(.notConnectedToInternet) })
             eyes.start(reducesMotion: true)
             eyes.setSpeechActive(true)
@@ -182,8 +182,8 @@ import Foundation
 
     @MainActor static func checkFeelingDuringGreeting() async throws {
         let model = StreamingReasoner()
-        let eyes = OSOEmotionPresentationController()
-        let brain = OSOEmotionIntelligenceController(unavailableReason: { nil }, usesHandContext: false,
+        let eyes = EmotionPresentationController()
+        let brain = EmotionIntelligenceController(unavailableReason: { nil }, usesHandContext: false,
             inferListening: model.infer)
         eyes.start(reducesMotion: true)
         eyes.presentEmotion(.greeting)
@@ -206,10 +206,10 @@ import Foundation
 
     @MainActor static func checkContinuousEmotionHandoff() async throws {
         let model = StreamingReasoner()
-        let eyes = OSOEmotionPresentationController()
-        var reactions: [OSOListeningDecision] = []
+        let eyes = EmotionPresentationController()
+        var reactions: [ListeningDecision] = []
         // Use production call spacing and keep acoustic speech active throughout.
-        let brain = OSOEmotionIntelligenceController(unavailableReason: { nil }, usesHandContext: false,
+        let brain = EmotionIntelligenceController(unavailableReason: { nil }, usesHandContext: false,
             inferListening: model.infer)
         eyes.start(reducesMotion: true)
         eyes.setSpeechActive(true)
@@ -268,8 +268,8 @@ import Foundation
 
     @MainActor static func checkLatestOnlyQueue() async throws {
         let model = StreamingReasoner()
-        var reactions: [OSOListeningIntent] = []
-        let brain = OSOEmotionIntelligenceController(unavailableReason: { nil }, usesHandContext: false,
+        var reactions: [ListeningIntent] = []
+        let brain = EmotionIntelligenceController(unavailableReason: { nil }, usesHandContext: false,
             minimumListeningInterval: 0, inferListening: model.infer)
         brain.start(onEmotion: { _ in fatalError() }, onListeningReaction: { reactions.append($0.intent) })
         brain.receiveVoiceActivity(true, utteranceID: 1)
@@ -297,8 +297,8 @@ import Foundation
 
     @MainActor static func checkCurrentClauseSurvivesSlowQueue() async throws {
         let model = StreamingReasoner()
-        var intents: [OSOListeningIntent] = []
-        let brain = OSOEmotionIntelligenceController(unavailableReason: { nil }, usesHandContext: false,
+        var intents: [ListeningIntent] = []
+        let brain = EmotionIntelligenceController(unavailableReason: { nil }, usesHandContext: false,
             minimumListeningInterval: 0, inferListening: model.infer)
         brain.start(onEmotion: { _ in fatalError() }, onListeningReaction: { intents.append($0.intent) })
         let first = "오늘 발표가 너무 창피했어"
@@ -320,9 +320,9 @@ import Foundation
 
     @MainActor static func checkShortEmotionalChange() async throws {
         let model = StreamingReasoner()
-        var reactions: [OSOListeningIntent] = []
-        let eyes = OSOEmotionPresentationController()
-        let brain = OSOEmotionIntelligenceController(unavailableReason: { nil }, usesHandContext: false,
+        var reactions: [ListeningIntent] = []
+        let eyes = EmotionPresentationController()
+        let brain = EmotionIntelligenceController(unavailableReason: { nil }, usesHandContext: false,
             minimumListeningInterval: 0, inferListening: model.infer)
         eyes.start()
         eyes.setSpeechActive(true)
@@ -354,10 +354,10 @@ import Foundation
 
     @MainActor static func checkContinuousSpeech() async throws {
         let model = StreamingReasoner()
-        var reactions: [OSOListeningDecision] = []
-        var commands: [OSOEmotion] = []
-        let eyes = OSOEmotionPresentationController(onEmotionRequested: { commands.append($0) })
-        let brain = OSOEmotionIntelligenceController(unavailableReason: { nil }, usesHandContext: false,
+        var reactions: [ListeningDecision] = []
+        var commands: [Emotion] = []
+        let eyes = EmotionPresentationController(onEmotionRequested: { commands.append($0) })
+        let brain = EmotionIntelligenceController(unavailableReason: { nil }, usesHandContext: false,
             minimumListeningInterval: 0, inferListening: model.infer)
         eyes.start()
         eyes.setSpeechActive(true)
@@ -398,8 +398,8 @@ import Foundation
         for scenario in ["unfinished", "ungrounded", "slowCurrent", "expired"] {
             let model = StreamingReasoner()
             var reactions = 0
-            let brain = OSOEmotionIntelligenceController(unavailableReason: { nil },
-                decisionLifetime: scenario == "expired" ? 0.3 : OSOEmotionTiming.decisionLifetime, usesHandContext: false,
+            let brain = EmotionIntelligenceController(unavailableReason: { nil },
+                decisionLifetime: scenario == "expired" ? 0.3 : EmotionTiming.decisionLifetime, usesHandContext: false,
                 minimumListeningInterval: 0, inferListening: model.infer)
             brain.start(onEmotion: { _ in fatalError() }, onListeningReaction: { _ in reactions += 1 })
             brain.receiveVoiceActivity(true, utteranceID: 1)
@@ -416,9 +416,9 @@ import Foundation
             brain.stop()
         }
 
-        let eyes = OSOEmotionPresentationController()
+        let eyes = EmotionPresentationController()
         eyes.start()
-        let expired = OSOListeningDecision(scope: .story, intent: .concern, intensity: 0.5,
+        let expired = ListeningDecision(scope: .story, intent: .concern, intensity: 0.5,
             confidence: 0.99, petEmotion: "idle", summary: "", evidence: "창피했어")
         var stale = expired
         stale.validUntil = now - 0.01
@@ -427,7 +427,7 @@ import Foundation
         var current = expired
         current.validUntil = now + 2
         eyes.presentListeningReaction(current)
-        var oldNeutral = OSOListeningDecision(scope: .story, intent: .listen, intensity: 0,
+        var oldNeutral = ListeningDecision(scope: .story, intent: .listen, intensity: 0,
             confidence: 0.99, petEmotion: "idle", summary: "")
         oldNeutral.validUntil = now - 0.01
         eyes.presentListeningReaction(oldNeutral)
@@ -437,8 +437,8 @@ import Foundation
 
     @MainActor static func checkNewMeaningSupersedesOld() async throws {
         let model = StreamingReasoner()
-        var intents: [OSOListeningIntent] = []
-        let brain = OSOEmotionIntelligenceController(unavailableReason: { nil }, usesHandContext: false,
+        var intents: [ListeningIntent] = []
+        let brain = EmotionIntelligenceController(unavailableReason: { nil }, usesHandContext: false,
             minimumListeningInterval: 0, inferListening: model.infer)
         brain.start(onEmotion: { _ in fatalError() }, onListeningReaction: { intents.append($0.intent) })
         brain.receiveVoiceActivity(true, utteranceID: 1)
@@ -460,7 +460,7 @@ import Foundation
 
     @MainActor static func checkFinalConfirmsMemory() async throws {
         let model = StreamingReasoner()
-        let brain = OSOEmotionIntelligenceController(unavailableReason: { nil }, usesHandContext: false,
+        let brain = EmotionIntelligenceController(unavailableReason: { nil }, usesHandContext: false,
             minimumListeningInterval: 0, inferListening: model.infer)
         brain.start(onEmotion: { _ in fatalError() })
         let phrase = "오늘 발표가 너무 창피했어"
@@ -483,8 +483,8 @@ import Foundation
 
     @MainActor static func checkDirectInteractionDeferral() async throws {
         let model = StreamingReasoner()
-        var direct: [OSOEmotion] = []
-        let brain = OSOEmotionIntelligenceController(unavailableReason: { nil }, usesHandContext: false,
+        var direct: [Emotion] = []
+        let brain = EmotionIntelligenceController(unavailableReason: { nil }, usesHandContext: false,
             minimumListeningInterval: 0, inferListening: model.infer)
         brain.start(onEmotion: { direct.append($0) })
         brain.receiveVoiceActivity(true, utteranceID: 1)

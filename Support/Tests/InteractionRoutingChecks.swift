@@ -3,7 +3,7 @@ import CoreGraphics
 
 /// Host-only speech adapter: the production coordinator and intelligence run
 /// unchanged, with microphone recognition replaced by deterministic callbacks.
-@MainActor final class OSOGreetingSpeechController {
+@MainActor final class GreetingSpeechController {
     private(set) var utteranceID: UInt64 = 0
     private var onUtterance: ((String, Bool, UInt64) -> Void)?
     private var onTranscriptChanged: ((String, UInt64) -> Void)?
@@ -21,19 +21,24 @@ import CoreGraphics
         onTranscriptChanged?(text, id)
         onUtterance?(text, isFinal, id)
     }
+    func preview(_ text: String, id: UInt64) {
+        utteranceID = id
+        onTranscriptChanged?(text, id)
+    }
     func stop() { onUtterance = nil; onTranscriptChanged = nil; onVoiceActivity = nil }
 }
 
 @main struct InteractionRoutingChecks {
     @MainActor static func main() async throws {
+        try await checkNameCalls()
         var prompts = 0
-        var expressions: [OSOEmotion] = []
-        var speechEmotion: OSOEmotion = .happy
-        let brain = OSOEmotionIntelligenceController(infer: { _ in
+        var expressions: [Emotion] = []
+        var speechEmotion: Emotion = .happy
+        let brain = EmotionIntelligenceController(infer: { _ in
             prompts += 1
             return speechEmotion
         }, unavailableReason: { nil }, usesHandContext: false)
-        let interaction = OSOGreetingInteractionController(intelligence: brain)
+        let interaction = GreetingInteractionController(intelligence: brain)
         func start() async {
             await interaction.start(onGreeting: { expressions.append(.greeting) },
                                     onAngry: { expressions.append(.angry) },
@@ -55,10 +60,35 @@ import CoreGraphics
 
         speechEmotion = .greeting
         await start()
-        interaction.speech.utter("양파카야 안녕", id: 2)
+        interaction.speech.utter("안녕 반가워", id: 2)
         try await Task.sleep(for: .milliseconds(80))
         assert(expressions.last == .greeting, "Greeting speech must not require a wave")
         interaction.stop()
+
+        for listening in [false, true] {
+            let localBrain = EmotionIntelligenceController(infer: { _ in
+                prompts += 1
+                return .happy
+            }, unavailableReason: { "offline" }, usesHandContext: false, usesListeningReactions: listening)
+            let localInteraction = GreetingInteractionController(intelligence: localBrain)
+            for (index, word) in ["안녕", "안녕하세요", "하이", "바이바이", "바이 바이", "안녕 반가워!"].enumerated() {
+                var greetings = 0
+                await localInteraction.start(onGreeting: { greetings += 1 })
+                let beforeGreeting = prompts
+                let id = UInt64(100 + index)
+                localInteraction.speech.preview(word, id: id)
+                assert(greetings == 1, "Raw partial greeting must react synchronously before utterance debounce")
+                localInteraction.speech.utter(word, id: id, isFinal: false)
+                localInteraction.speech.utter(word, id: id)
+                try await Task.sleep(for: .milliseconds(80))
+                assert(greetings == 1 && prompts == beforeGreeting,
+                       "Partial/final callbacks must neither replay greeting nor call Gemini")
+                localInteraction.stop()
+            }
+        }
+        for text in ["하이킹 갔어", "안녕히 가세요", "바이올린", "안녕하세요라고 했어"] {
+            assert(!SpeechPhrasePolicy.isImmediateGreeting(text))
+        }
 
         // A confirmed forceful fist swing is the sole hand-only exception.
         await start()
@@ -86,15 +116,15 @@ import CoreGraphics
         interaction.stop()
 
         // Wink is a silent local gesture, deduplicated across partial/final speech.
-        assert(OSOSpeechPhrasePolicy.isWinkRequest("윙크!"))
-        assert(OSOSpeechPhrasePolicy.isWinkRequest("윙크 해 줘"))
-        assert(!OSOSpeechPhrasePolicy.isWinkRequest("윙크하지 마"))
-        assert(!OSOSpeechPhrasePolicy.isWinkRequest("친구가 윙크했어"))
-        assert(OSOSpeechPhrasePolicy.winkRequestCount("윙크 윙크 해 줘!") == 2)
-        assert(OSOSpeechPhrasePolicy.winkRequestCount("윙크 해줘요 윙크해봐") == 2)
-        assert(OSOSpeechPhrasePolicy.winkRequestCount("윙크 윙크하지 마") == 0)
-        assert(OSOSpeechPhrasePolicy.winkRequestCount("윙크했어 윙크") == 0)
-        let eyes = OSOEmotionPresentationController()
+        assert(SpeechPhrasePolicy.isWinkRequest("윙크!"))
+        assert(SpeechPhrasePolicy.isWinkRequest("윙크 해 줘"))
+        assert(!SpeechPhrasePolicy.isWinkRequest("윙크하지 마"))
+        assert(!SpeechPhrasePolicy.isWinkRequest("친구가 윙크했어"))
+        assert(SpeechPhrasePolicy.winkRequestCount("윙크 윙크 해 줘!") == 2)
+        assert(SpeechPhrasePolicy.winkRequestCount("윙크 해줘요 윙크해봐") == 2)
+        assert(SpeechPhrasePolicy.winkRequestCount("윙크 윙크하지 마") == 0)
+        assert(SpeechPhrasePolicy.winkRequestCount("윙크했어 윙크") == 0)
+        let eyes = EmotionPresentationController()
         eyes.start()
         eyes.setSpeechActive(true)
         var winks = 0
@@ -183,4 +213,48 @@ import CoreGraphics
         eyes.stop()
         print("PASS: speech-only routing, local silent wink with partial/final deduplication and lifecycle cancellation, fist protection, and camera resets")
     }
+
+    @MainActor private static func checkNameCalls() async throws {
+        let suite = "oso-name-checks-" + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        precondition(AppPreferences.petName(defaults: defaults) == "양파카")
+        defaults.set("  ", forKey: AppPreferences.yampacaNameKey)
+        precondition(AppPreferences.petName(defaults: defaults) == "양파카")
+        precondition(PetNameRule.isCall("양파카야!", name: "양파카"))
+        precondition(PetNameRule.isCall("콩아", name: "콩"))
+        precondition(PetNameRule.isCall("MOCHI!", name: "Mochi"))
+        precondition(!PetNameRule.isCall("초코우유", name: "초코"))
+        precondition(!PetNameRule.isCall("왕양파카", name: "양파카"))
+        precondition(!PetNameRule.isCall("아무 말", name: ".*"))
+
+        var output: [Emotion] = []
+        let interaction = GreetingInteractionController(
+            petName: { AppPreferences.petName(defaults: defaults) })
+        await interaction.start(onGreeting: { output.append(.greeting) },
+                                onEmotion: { output.append($0) })
+        interaction.speech.preview("양파카야 안녕", id: 1)
+        interaction.speech.utter("양파카야 안녕", id: 1, isFinal: false)
+        interaction.speech.utter("양파카야 안녕", id: 1)
+        precondition(output == [.happy], "name calls take priority and partial/final callbacks react once")
+        interaction.speech.utter("양파카", id: 2)
+        precondition(output == [.happy, .happy], "a new utterance can call the name again")
+
+        // A saved name is picked up by already-running callbacks, without restarting the coordinator.
+        defaults.set("초코", forKey: AppPreferences.yampacaNameKey)
+        precondition(AppPreferences.petName(defaults: UserDefaults(suiteName: suite)!) == "초코")
+        interaction.speech.utter("양파카", id: 3)
+        interaction.speech.utter("초코우유", id: 4)
+        precondition(output.count == 2, "old names and longer words must not trigger Happy")
+        interaction.speech.preview("초코야", id: 5)
+        interaction.speech.utter("초코야", id: 5)
+        precondition(output == [.happy, .happy, .happy], "renamed calls reach production Happy output")
+        interaction.stop()
+        await interaction.start(onGreeting: {}, onEmotion: { output.append($0) })
+        interaction.speech.utter("초코", id: 5)
+        precondition(output.count == 4, "restarting clears name deduplication")
+        interaction.stop()
+        print("PASS: default/saved/renamed name calls route to Happy once per utterance")
+    }
+
 }

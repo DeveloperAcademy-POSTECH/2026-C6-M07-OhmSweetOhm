@@ -3,12 +3,12 @@ import CoreGraphics
 
 @main
 struct FistGestureChecks {
-    static func hand(_ x: CGFloat = 0.5, _ area: CGFloat = 0.01, fist: Bool = true) -> OSOHandTrackingTarget.Candidate {
+    static func hand(_ x: CGFloat = 0.5, _ area: CGFloat = 0.01, fist: Bool = true) -> HandTrackingTarget.Candidate {
         .init(center: CGPoint(x: x, y: 0.5), area: area, isFist: fist, palmArea: area)
     }
 
-    static func replay(_ frames: [(Double, OSOHandTrackingTarget.Candidate?)]) -> Bool {
-        var rule = OSOFistGestureRule()
+    static func replay(_ frames: [(Double, HandTrackingTarget.Candidate?)]) -> Bool {
+        var rule = FistGestureRule()
         var triggered = false
         for (time, sample) in frames {
             if rule.receive(sample, at: time) { triggered = true }
@@ -52,7 +52,7 @@ struct FistGestureChecks {
                      "Stale samples must not combine")
         precondition(!replay([(0, hand(0.2)), (0.067, hand(.nan)), (0.134, hand(0.56))]),
                      "Invalid coordinates must break the gesture")
-        var rule = OSOFistGestureRule()
+        var rule = FistGestureRule()
         func strike(at start: Double) -> Bool {
             var fired = false
             for frame in 0...2 {

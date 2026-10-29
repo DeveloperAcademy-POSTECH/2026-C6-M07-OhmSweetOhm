@@ -2,14 +2,14 @@ import Combine
 import Foundation
 
 @MainActor private final class StoryReasoner {
-    var requests: [(String, CheckedContinuation<OSOListeningDecision, Error>)] = []
-    func infer(_ prompt: String) async throws -> OSOListeningDecision {
+    var requests: [(String, CheckedContinuation<ListeningDecision, Error>)] = []
+    func infer(_ prompt: String) async throws -> ListeningDecision {
         try await withCheckedThrowingContinuation { requests.append((prompt, $0)) }
     }
-    func reply(_ decision: OSOListeningDecision) {
+    func reply(_ decision: ListeningDecision) {
         let request = requests.removeFirst()
         let input = try! JSONSerialization.jsonObject(with: Data(request.0.utf8)) as! [String: Any]
-        let grounded = OSOListeningDecision(scope: decision.scope, intent: decision.intent,
+        let grounded = ListeningDecision(scope: decision.scope, intent: decision.intent,
                                            intensity: decision.intensity, confidence: decision.confidence,
                                            petEmotion: decision.petEmotion, summary: decision.summary,
                                            meaning: decision.meaning,
@@ -19,9 +19,9 @@ import Foundation
 }
 
 @main struct StoryListeningChecks {
-    static func decision(_ intent: OSOListeningIntent = .concern, confidence: Double = 0.9,
-                         scope: OSOListeningDecision.Scope = .story, petEmotion: String = "idle",
-                         summary: String = "발표 중 말을 잊어 창피했지만 친구들의 칭찬에 안도함") -> OSOListeningDecision {
+    static func decision(_ intent: ListeningIntent = .concern, confidence: Double = 0.9,
+                         scope: ListeningDecision.Scope = .story, petEmotion: String = "idle",
+                         summary: String = "발표 중 말을 잊어 창피했지만 친구들의 칭찬에 안도함") -> ListeningDecision {
         .init(scope: scope, intent: intent, intensity: 0.6, confidence: confidence,
               petEmotion: petEmotion, summary: summary)
     }
@@ -42,7 +42,7 @@ import Foundation
     }
 
     static func checkOpportunities() {
-        var cues = OSOListeningCueScheduler()
+        var cues = ListeningCueScheduler()
         cues.observeSpeech(true, at: 0)
         cues.observeTranscript("오늘 발표했는데", isFinal: false, at: 1)
         assert(!cues.takeOpportunity(at: 1.1))
@@ -61,14 +61,14 @@ import Foundation
         assert(!cues.takeOpportunity(at: 50), "Silence must not generate timer-based nods")
         cues.observeTranscript("괜찮아졌어", isFinal: true, at: 51)
         assert(!cues.takeOpportunity(at: 53), "Expired opportunities are discarded")
-        var longSpeech = OSOListeningCueScheduler()
+        var longSpeech = ListeningCueScheduler()
         longSpeech.observeSpeech(true, at: 0)
         longSpeech.observeTranscript("아주 오래 이어지는 이야기", isFinal: false, at: 9)
         assert(!longSpeech.takeOpportunity(at: 9.3), "Elapsed speech time alone must not trigger a nod")
     }
 
     static func checkListeningSounds() {
-        var policy = OSOListeningSoundPolicy()
+        var policy = ListeningSoundPolicy()
         policy.observeSpeech(true, at: 0)
         assert(!policy.takeOpportunity(at: 0.3), "Noise without a transcript must stay silent")
         policy.observeTranscript("오늘 발표했어", at: 1)
@@ -91,7 +91,7 @@ import Foundation
         policy.observeSpeech(false, at: 42)
         assert(!policy.takeOpportunity(at: 42.2), "12-second cooldown applies across conversations")
         assert(!policy.takeOpportunity(at: 44.3), "Cooldown cannot revive an expired cue")
-        var revised = OSOListeningSoundPolicy()
+        var revised = ListeningSoundPolicy()
         revised.observeTranscript("오늘", at: 0)
         assert(!revised.takeOpportunity(at: 0.3), "Transcript-only fallback must not talk over an undetected voice")
         revised.observeSpeech(true, at: 0.4)
@@ -101,7 +101,7 @@ import Foundation
     }
 
     @MainActor static func checkListeningReceiptPresentation() async throws {
-        let eyes = OSOEmotionPresentationController()
+        let eyes = EmotionPresentationController()
         eyes.start(reducesMotion: true)
         let initialSound = eyes.listeningSoundCueID
         eyes.setSpeechActive(true)
@@ -121,7 +121,7 @@ import Foundation
         let stoppedSound = eyes.listeningSoundCueID
         try await Task.sleep(for: .milliseconds(200))
         assert(eyes.listeningSoundCueID == stoppedSound, "No late cue after stop")
-        let happy = OSOListeningDecision(scope: .story, intent: .celebrate, intensity: 1,
+        let happy = ListeningDecision(scope: .story, intent: .celebrate, intensity: 1,
                                          confidence: 1, petEmotion: "happy", summary: "", evidence: "기분이 좋았어")
         eyes.presentListeningReaction(happy)
         assert(eyes.listeningReactionWeight == 0, "A stopped eye screen must not render an AI result")
@@ -133,7 +133,7 @@ import Foundation
     }
 
     static func checkStoryMemory() {
-        var memory = OSOStoryConversation()
+        var memory = StoryConversation()
         memory.record(id: 1, text: "발표 중 말을 까먹었어", at: 0)
         memory.updateSummary("발표가 힘들었음", at: 1)
         memory.record(id: 2, text: "친구들이 잘했다고 해줘서 괜찮아졌어", at: 50)
@@ -146,16 +146,16 @@ import Foundation
         assert(memory.snapshot(excluding: nil, at: 80).recentTurns.count == 8)
         assert(memory.snapshot(excluding: nil, at: 80).recentTurns.allSatisfy { $0.count == 800 })
         assert(memory.snapshot(excluding: nil, at: 800).recentTurns.isEmpty)
-        assert(!OSOSpeechPhrasePolicy.canCommit("오늘 발표했는데…"))
-        assert(!OSOSpeechPhrasePolicy.canCommit("친구들이 칭찬했고"))
-        assert(OSOSpeechPhrasePolicy.canCommit("근데 친구들이 잘했다고 해줘서 괜찮아졌어"))
+        assert(!SpeechPhrasePolicy.canCommit("오늘 발표했는데…"))
+        assert(!SpeechPhrasePolicy.canCommit("친구들이 칭찬했고"))
+        assert(SpeechPhrasePolicy.canCommit("근데 친구들이 잘했다고 해줘서 괜찮아졌어"))
     }
 
     @MainActor static func checkRapidEmotionChanges() {
-        let eyes = OSOEmotionPresentationController()
+        let eyes = EmotionPresentationController()
         eyes.start()
         eyes.setSpeechActive(true)
-        for intent in [OSOListeningIntent.concern, .celebrate, .surprise, .concern] {
+        for intent in [ListeningIntent.concern, .celebrate, .surprise, .concern] {
             eyes.presentListeningReaction(decision(intent))
             assert(eyes.listeningIntent == intent && eyes.listeningReactionWeight > 0)
         }
@@ -169,19 +169,19 @@ import Foundation
     }
 
     @MainActor static func checkFullStoryExpressions() {
-        let eyes = OSOEmotionPresentationController()
+        let eyes = EmotionPresentationController()
         eyes.start()
         eyes.setSpeechActive(true)
-        for emotion in [OSOEmotion.happy, .angry, .surprised, .questioned, .disappointed, .expectation] {
+        for emotion in [Emotion.happy, .angry, .surprised, .questioned, .disappointed, .expectation] {
             let reaction = decision(emotion == .happy || emotion == .expectation ? .celebrate
                 : emotion == .surprised ? .surprise : .concern, petEmotion: emotion.modelName)
             assert(reaction.storyEmotion == emotion)
             eyes.presentListeningReaction(reaction)
             assert(eyes.listeningEmotion == emotion && eyes.listeningReactionWeight == 1,
                    "Every story emotion must show its full existing eye expression during speech")
-            let rendered = OSOEyePose(emotion: .idle).renderConfiguration(
+            let rendered = EyePose(emotion: .idle).renderConfiguration(
                 listeningWeight: eyes.listeningReactionWeight, listeningEmotion: eyes.listeningEmotion)
-            assert(rendered == OSOEyePose(emotion: emotion).renderConfiguration(),
+            assert(rendered == EyePose(emotion: emotion).renderConfiguration(),
                    "Story eyes must match the existing emotion rendering, including hearts and angry lids")
         }
         assert(eyes.displayedEmotion == .idle && eyes.soundCueID == 0,
@@ -190,9 +190,9 @@ import Foundation
     }
 
     static func checkExpressionHandoffRendering() {
-        let neutral = OSOEyePose(emotion: .idle)
-        let worried = OSOEyePose(emotion: .disappointed)
-        let happy = OSOEyePose(emotion: .happy)
+        let neutral = EyePose(emotion: .idle)
+        let worried = EyePose(emotion: .disappointed)
+        let happy = EyePose(emotion: .happy)
         let start = neutral.renderConfiguration(listeningWeight: 1, listeningEmotion: .happy,
             listeningSourcePose: worried, listeningTransitionProgress: 0)
         let middle = neutral.renderConfiguration(listeningWeight: 1, listeningEmotion: .happy,
@@ -205,7 +205,7 @@ import Foundation
     }
 
     static func checkMildRendering() {
-        let pose = OSOEyePose(emotion: .idle)
+        let pose = EyePose(emotion: .idle)
         let neutral = pose.renderConfiguration(attention: 1)
         let happy = pose.renderConfiguration(attention: 1, listeningIntent: .celebrate, listeningWeight: 0.4)
         let worried = pose.renderConfiguration(attention: 1, listeningIntent: .concern, listeningWeight: 0.4)
@@ -223,9 +223,9 @@ import Foundation
 
     @MainActor static func checkLatestStoryOnly() async throws {
         let reasoner = StoryReasoner()
-        var reactions: [OSOListeningDecision] = []
-        var direct: [OSOEmotion] = []
-        let brain = OSOEmotionIntelligenceController(unavailableReason: { nil }, usesHandContext: false,
+        var reactions: [ListeningDecision] = []
+        var direct: [Emotion] = []
+        let brain = EmotionIntelligenceController(unavailableReason: { nil }, usesHandContext: false,
                                                      minimumListeningInterval: 0, inferListening: reasoner.infer)
         brain.start(onEmotion: { direct.append($0) }, onListeningReaction: { reactions.append($0) })
         brain.receiveSpeech("오늘 발표했는데…", at: now, utteranceID: 1)
@@ -265,7 +265,7 @@ import Foundation
         assert(reactions.count == beforeSpeechEnd + 1 && reactions.last?.intent == .celebrate)
         brain.stop()
         brain.start(onEmotion: { direct.append($0) }, onListeningReaction: { reactions.append($0) })
-        brain.receiveSpeech("양파카 안녕", at: now, utteranceID: 1)
+        brain.receiveSpeech("다시 만나서 반가워", at: now, utteranceID: 1)
         try await settle()
         let restart = try JSONSerialization.jsonObject(with: Data(reasoner.requests[0].0.utf8)) as! [String: Any]
         assert(((restart["storyContext"] as! [String: Any])["recentTurns"] as! [String]).isEmpty)
@@ -281,7 +281,7 @@ import Foundation
         assert(reactions.count == before)
 
         let expiringReasoner = StoryReasoner()
-        let expiring = OSOEmotionIntelligenceController(unavailableReason: { nil }, decisionLifetime: 0.1,
+        let expiring = EmotionIntelligenceController(unavailableReason: { nil }, decisionLifetime: 0.1,
                                                          usesHandContext: false, inferListening: expiringReasoner.infer)
         expiring.start(onEmotion: { _ in fatalError("Expired direct response") },
                        onListeningReaction: { _ in fatalError("Expired story response") })
@@ -293,7 +293,7 @@ import Foundation
         expiring.stop()
     }
 
-    @MainActor static func waitForNod(_ eyes: OSOEmotionPresentationController) async throws {
+    @MainActor static func waitForNod(_ eyes: EmotionPresentationController) async throws {
         let deadline = ProcessInfo.processInfo.systemUptime + 0.8
         while eyes.listeningNodOffset == 0 && ProcessInfo.processInfo.systemUptime < deadline {
             try await Task.sleep(for: .milliseconds(10))
@@ -302,12 +302,12 @@ import Foundation
 
     @MainActor static func checkPendingPresentation() async throws {
         for scenario in ["release", "latest", "correction", "question", "expired", "stop", "neutral"] {
-            let eyes = OSOEmotionPresentationController()
+            let eyes = EmotionPresentationController()
             eyes.start(reducesMotion: true)
             eyes.presentEmotion(.greeting)
             try await Task.sleep(for: .milliseconds(220))
             eyes.setSpeechActive(true)
-            var worried = OSOListeningDecision(scope: .story, intent: .concern, intensity: 0.6,
+            var worried = ListeningDecision(scope: .story, intent: .concern, intensity: 0.6,
                 confidence: 0.95, petEmotion: "disappointed", summary: "", evidence: "너무 창피했어")
             worried.validUntil = ProcessInfo.processInfo.systemUptime + (scenario == "expired" ? 0.1 : 4)
             eyes.presentListeningReaction(worried)
@@ -316,7 +316,7 @@ import Foundation
             case "latest":
                 eyes.observeListeningTranscript("너무 창피했어 근데", isFinal: false)
                 assert(eyes.listeningReactionStatus.contains("대기 반응 취소"))
-                var happy = OSOListeningDecision(scope: .story, intent: .celebrate, intensity: 0.6,
+                var happy = ListeningDecision(scope: .story, intent: .celebrate, intensity: 0.6,
                     confidence: 0.95, petEmotion: "happy", summary: "", evidence: "괜찮아졌어")
                 happy.validUntil = ProcessInfo.processInfo.systemUptime + 4
                 eyes.presentListeningReaction(happy)
@@ -338,8 +338,8 @@ import Foundation
     }
 
     @MainActor static func checkSilentPresentation() async throws {
-        var commands: [OSOEmotion] = []
-        let eyes = OSOEmotionPresentationController(onEmotionRequested: { commands.append($0) })
+        var commands: [Emotion] = []
+        let eyes = EmotionPresentationController(onEmotionRequested: { commands.append($0) })
         eyes.start()
         eyes.setSpeechActive(true)
         eyes.presentListeningReaction(decision(.deferReaction))

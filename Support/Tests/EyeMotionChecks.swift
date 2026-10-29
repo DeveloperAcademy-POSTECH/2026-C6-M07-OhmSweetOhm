@@ -18,21 +18,21 @@ struct EyeMotionChecks {
 
     static func checkListeningGaze() {
         let source = CGSize(width: 100, height: -40)
-        require(OSOListeningGaze.offset(from: source, attention: 0, listening: 0, at: 1) == source,
+        require(ListeningGaze.offset(from: source, attention: 0, listening: 0, at: 1) == source,
                 "Normal gaze must be unchanged outside listening")
         for step in 0...500 {
-            let gaze = OSOListeningGaze.offset(from: source, attention: 0, listening: 1, at: Double(step) / 10)
+            let gaze = ListeningGaze.offset(from: source, attention: 0, listening: 1, at: Double(step) / 10)
             require(abs(gaze.width) <= 2.50001 && abs(gaze.height) <= 1.00001,
                     "Listening fixes pupils near center with bounded micro motion")
         }
-        require(OSOListeningGaze.offset(from: source, attention: 0, listening: 1, at: 0) == .zero,
+        require(ListeningGaze.offset(from: source, attention: 0, listening: 1, at: 0) == .zero,
                 "Reduce Motion uses a still central gaze")
-        require(OSOListeningGaze.offset(from: source, attention: 1, listening: 0, at: 1) == .zero,
+        require(ListeningGaze.offset(from: source, attention: 1, listening: 0, at: 1) == .zero,
                 "Existing emotional gaze locks remain effective")
     }
 
     static func checkFixationAndPursuit() {
-        var motion = OSOGazeMotion()
+        var motion = GazeMotion()
         motion.receive(.zero, at: 0)
         _ = motion.advance(to: 0.11)
         // A resting hand jitters around the same point for several seconds.
@@ -66,7 +66,7 @@ struct EyeMotionChecks {
     }
 
     static func checkLossAndReacquisition() {
-        var motion = OSOGazeMotion()
+        var motion = GazeMotion()
         motion.receive(CGSize(width: 80, height: 20), at: 0)
         _ = motion.advance(to: 0.11)
         let held = motion.advance(to: 0.7)
@@ -87,7 +87,7 @@ struct EyeMotionChecks {
 
     static func checkFrameRateIndependence() {
         func replay(fps: Int) -> CGSize {
-            var motion = OSOGazeMotion()
+            var motion = GazeMotion()
             for frame in 0 ... fps * 2 {
                 let time = Double(frame) / Double(fps)
                 if frame % (fps / 15) == 0 {
@@ -104,7 +104,7 @@ struct EyeMotionChecks {
     }
 
     static func checkBlinkCoordination() {
-        var scheduler = OSOIdleBlinkScheduler()
+        var scheduler = IdleBlinkScheduler()
         scheduler.scheduleIfNeeded(at: 0, interval: 3)
         require(!scheduler.shouldBlink(at: 2.9, phase: .fixating), "Idle blink must wait for its deadline")
         require(!scheduler.shouldBlink(at: 3, phase: .acquiring), "A large gaze shift should briefly defer blinking")

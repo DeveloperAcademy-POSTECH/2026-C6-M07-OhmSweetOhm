@@ -33,7 +33,7 @@ struct RenderBlinkTransitions {
         print("Rendered \(path)")
     }
 
-    @MainActor static func panel(_ emotion: OSOEmotion, time: Double) -> some View {
+    @MainActor static func panel(_ emotion: Emotion, time: Double) -> some View {
         let state = state(emotion, time: time)
         return VStack(alignment: .leading, spacing: 8) {
             Text(emotion.modelName).font(.system(size: 15)).foregroundStyle(.white)
@@ -42,8 +42,8 @@ struct RenderBlinkTransitions {
         }
     }
 
-    static func state(_ emotion: OSOEmotion, time: Double) -> (OSOEmotion, CGFloat) {
-        guard case let .blinkSwap(entry) = OSOEyeMotionSpec.spec(for: emotion).enterTransitionStyle else {
+    static func state(_ emotion: Emotion, time: Double) -> (Emotion, CGFloat) {
+        guard case let .blinkSwap(entry) = EyeMotionSpec.spec(for: emotion).enterTransitionStyle else {
             return (emotion, 0)
         }
         if time < 0.4 { return (.idle, 0) }
@@ -51,14 +51,14 @@ struct RenderBlinkTransitions {
         return blink(from: emotion, to: .idle, time: time - 1.9, spec: .emotionToIdle)
     }
 
-    static func blink(from source: OSOEmotion, to target: OSOEmotion, time: Double,
-                      spec: OSOBlinkSwapMotionSpec) -> (OSOEmotion, CGFloat) {
+    static func blink(from source: Emotion, to target: Emotion, time: Double,
+                      spec: BlinkSwapMotionSpec) -> (Emotion, CGFloat) {
         if time < spec.closeDuration {
-            return (source, OSOEyeMotionCurve.easeIn.progress(at: time / spec.closeDuration))
+            return (source, EyeMotionCurve.easeIn.progress(at: time / spec.closeDuration))
         }
         let swapAt = spec.closeDuration + spec.closedHoldDuration
         if time < swapAt { return (source, 1) }
         let opening = min(max((time - swapAt) / spec.openDuration, 0), 1)
-        return (target, 1 - OSOEyeMotionCurve.easeOut.progress(at: opening))
+        return (target, 1 - EyeMotionCurve.easeOut.progress(at: opening))
     }
 }

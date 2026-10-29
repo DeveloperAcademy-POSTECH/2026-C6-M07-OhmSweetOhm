@@ -8,17 +8,18 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 MODELS = ROOT / "OhmSweetOhm/Features/Eyes/Models"
 SOURCES = list((ROOT / "OhmSweetOhm/Core/Domain").glob("*.swift")) + [
-    ROOT / "OhmSweetOhm/Core/Bluetooth/OSOBinaryProtocolV1.swift",
+    ROOT / "OhmSweetOhm/Core/Bluetooth/BinaryProtocolV1.swift",
+    ROOT / "OhmSweetOhm/Core/Storage/AppPreferences.swift",
 ] + [MODELS / f"{name}.swift" for name in (
-    "OSOEmotionDecisionGate", "OSOEmotionConversation", "OSOGeminiEmotionReasoner",
-    "OSOEmotionIntelligenceController", "OSOSpeechUtteranceBuffer", "OSOEmotionAgreementRule",
-    "OSOEyeConfiguration", "OSOEyePose", "OSOEyeMotionSpec", "OSOGazeMotion",
-    "OSOIdleBlinkScheduler", "OSOEmotionPresentationController", "OSOVoiceActivityDetector",
-    "OSOEmotionVoiceCue", "OSOListeningCueScheduler",
+    "EmotionDecisionGate", "EmotionConversation",
+    "EmotionIntelligenceController", "SpeechUtteranceBuffer", "EmotionAgreementRule",
+    "EyeConfiguration", "EyePose", "EyeMotionSpec", "GazeMotion",
+    "IdleBlinkScheduler", "EmotionPresentationController", "VoiceActivityDetector",
+    "EmotionVoiceCue", "ListeningCueScheduler",
 )]
 CHECKS = (
-    "InteractionRoutingChecks", "FistGestureChecks",
-    "StreamingListeningChecks", "StoryListeningChecks", "EmotionIntelligenceChecks", "GeminiEmotionChecks",
+    "LocalEmotionChecks", "InteractionRoutingChecks", "FistGestureChecks",
+    "StreamingListeningChecks", "StoryListeningChecks", "EmotionIntelligenceChecks",
     "EmotionAgreementChecks", "ConversationEyeChecks", "EyeMotionChecks",
     "EyeTransitionChecks", "EyeExpressionChecks", "LivingInteractionChecks", "EmotionVoiceChecks",
 )
@@ -28,10 +29,10 @@ def check(name):
     with tempfile.TemporaryDirectory(prefix=f"oso-{name}-") as directory:
         binary = Path(directory) / name
         extra_sources = [MODELS / f"{item}.swift" for item in (
-            "OSOGreetingInteractionController", "OSOHandTrackingTarget", "OSOFistGestureRule", "OSOShakeDetector"
+            "GreetingInteractionController", "HandTrackingTarget", "FistGestureRule", "ShakeDetector"
         )] if name == "InteractionRoutingChecks" else []
         if name == "FistGestureChecks":
-            extra_sources = [MODELS / "OSOHandTrackingTarget.swift", MODELS / "OSOFistGestureRule.swift"]
+            extra_sources = [MODELS / "HandTrackingTarget.swift", MODELS / "FistGestureRule.swift"]
         result = subprocess.run([
             "swiftc", "-module-cache-path", "/tmp/oso-swift-module-cache",
             "-target", "arm64-apple-macos26.0", *map(str, SOURCES + extra_sources),

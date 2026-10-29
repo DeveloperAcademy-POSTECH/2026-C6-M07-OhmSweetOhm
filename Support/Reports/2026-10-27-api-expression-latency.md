@@ -1,6 +1,6 @@
 # API 요청 → 감정 표정 시작 재측정 (2026-10-27, KST)
 
-현재 작업 디렉터리의 Swift 소스를 새로 컴파일하여 Mac에서 실제 Gemini API 요청과 OSOEmotionIntelligenceController → OSOEmotionPresentationController 경로를 실행했다. 합성 한국어 문장 3개를 사용했으며 음성 인식은 포함하지 않았다. 모델은 `gemini-3.5-flash-lite`, 현재 앱의 경량 4필드 응답 형식이다. 네트워크 지연은 모의 값이 아니다.
+현재 작업 디렉터리의 Swift 소스를 새로 컴파일하여 Mac에서 실제 Gemini API 요청과 EmotionIntelligenceController → EmotionPresentationController 경로를 실행했다. 합성 한국어 문장 3개를 사용했으며 음성 인식은 포함하지 않았다. 모델은 `gemini-3.5-flash-lite`, 현재 앱의 경량 4필드 응답 형식이다. 네트워크 지연은 모의 값이 아니다.
 
 | 감정 | API 전송 시작 → 응답 해석 완료 | 응답 해석 완료 → 표정 시작 | API 전송 시작 → 표정 시작 |
 |---|---:|---:|---:|

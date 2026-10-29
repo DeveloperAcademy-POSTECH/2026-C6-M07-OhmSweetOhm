@@ -12,7 +12,7 @@ of Usagi. Similarity and perceived naturalness require listening review.
 The old implementation repurposed four recordings using pitch/rate changes and
 truncated them. The new player uses complete, separate vocal WAVs, with no runtime
 time stretching. Old recordings remain in the repository but are no longer used
-by `OSOEmotionSoundPlayer`.
+by `EmotionSoundPlayer`.
 
 | Expression | Acting direction | First-take duration |
 | --- | --- | --- |
@@ -113,8 +113,8 @@ Validate from the repository root:
 
 ```sh
 swiftc -module-cache-path /tmp/oso-swift-module-cache -target arm64-apple-macos26.0 \
-  OhmSweetOhm/Core/Domain/OSOEmotion.swift \
-  OhmSweetOhm/Features/Eyes/Models/OSOEmotionVoiceCue.swift \
+  OhmSweetOhm/Core/Domain/Emotion.swift \
+  OhmSweetOhm/Features/Eyes/Models/EmotionVoiceCue.swift \
   Support/Tests/EmotionVoiceChecks.swift -o /tmp/oso-emotion-voice-checks
 /tmp/oso-emotion-voice-checks
 ```
