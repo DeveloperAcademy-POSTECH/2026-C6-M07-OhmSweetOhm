@@ -139,7 +139,7 @@ final class GreetingSpeechController: ObservableObject {
             request.taskHint = .dictation
             let petName = AppPreferences.petName()
             request.contextualStrings = [petName, "양파카", "오소", "궁디팡팡", "궁디 팡팡", "안녕", "안녕하세요", "하이", "바이바이", "헬로", "hello", "hi",
-                                         "같이 놀자", "잘했어", "귀엽다", "고마워", "이리 와", "오늘은 못 놀아", "윙크", "윙크해줘"]
+                                         "같이 놀자", "잘했어", "귀엽다", "고마워", "이리 와", "오늘은 못 놀아", "윙크", "윙크해줘", "워", "워어", "어흥"]
             request.requiresOnDeviceRecognition = prefersOnDeviceRecognition && recognizer.supportsOnDeviceRecognition
             self.request = request
             keywordCount = 0

@@ -19,6 +19,16 @@ enum BinaryProtocolV1 {
         phoneAttachmentMessageType
     ])
 
+    /// UI emotion selections and explicit actions share the firmware command path.
+    /// Dizzy has an eye emotion, but v1 firmware accepts it only as action 11.
+    static func encodeExpression(_ request: CharacterExpressionRequest) -> Data? {
+        switch request {
+        case .emotion(.dizzy): encodeSetAction(.dizzy)
+        case let .emotion(emotion): encodeSetEmotion(emotion)
+        case let .action(action): encodeSetAction(action)
+        }
+    }
+
     static func encodeSetEmotion(_ emotion: Emotion) -> Data? {
         guard let code = emotion.firmwareCode else { return nil }
         return Data([

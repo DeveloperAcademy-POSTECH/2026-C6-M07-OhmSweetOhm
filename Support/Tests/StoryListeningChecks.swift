@@ -37,6 +37,7 @@ import Foundation
         try await checkLatestStoryOnly()
         checkRapidEmotionChanges()
         checkListeningHardwareOutput()
+        try await checkStoryFirmwarePackets()
         try await checkSilentPresentation()
         try await checkPendingPresentation()
         print("PASS: flow-based local nods, bounded corrected story memory, incomplete/uncertain deferral, latest-only AI reactions, independent hand policy, silent mild expressions, and listening interruption")
@@ -410,5 +411,46 @@ import Foundation
         assert(commands == [.happy, .disappointed], "Visual cancellation must not replay a motor command")
         assert(eyes.soundCueID == 0, "Speech reactions must remain silent")
         eyes.stop()
+    }
+
+    @MainActor static func checkStoryFirmwarePackets() async throws {
+        var packets: [Data] = []
+        let eyes = EmotionPresentationController(onExpressionRequested: { request in
+            if case let .emotion(emotion) = request,
+               let packet = BinaryProtocolV1.encodeSetEmotion(emotion) {
+                packets.append(packet)
+            }
+        })
+        eyes.start(reducesMotion: true)
+        // This is the same entry point used by the fist callback.
+        eyes.presentImmediateEmotion(.angry)
+        for _ in 0..<100 {
+            if !packets.isEmpty { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let fistPacket = Data([0x01, 0x01, 0x06])
+        assert(packets == [fistPacket], "Fist Angry must send the v1 emotion packet")
+        eyes.stop()
+
+        let cases: [(Emotion, ListeningIntent, UInt8)] = [
+            (.angry, .concern, 0x06), (.happy, .celebrate, 0x02),
+            (.surprised, .surprise, 0x03), (.questioned, .surprise, 0x04),
+            (.disappointed, .concern, 0x05), (.expectation, .celebrate, 0x02),
+        ]
+        for (emotion, intent, code) in cases {
+            packets.removeAll()
+            eyes.start(reducesMotion: true)
+            // A preceding hardware care event must not suppress a new AI story.
+            eyes.presentEmotion(.happy, fromHardware: true)
+            eyes.stop()
+            eyes.start(reducesMotion: true)
+            eyes.presentListeningReaction(decision(intent, petEmotion: emotion.modelName))
+            assert(eyes.listeningEmotion == emotion, "Keep the AI eye expression, including Expectation")
+            assert(packets == [Data([0x01, 0x01, code])], "Each accepted story emotion must emit one firmware packet")
+            if emotion == .angry {
+                assert(packets == [fistPacket], "AI Angry and fist Angry must send identical packets")
+            }
+            eyes.stop()
+        }
     }
 }

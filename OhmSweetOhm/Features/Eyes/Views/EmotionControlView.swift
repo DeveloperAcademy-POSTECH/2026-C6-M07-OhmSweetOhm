@@ -261,6 +261,9 @@ struct EmotionControlView: View {
                     onFistSample: { [weak greeting] hand, time in
                         greeting?.receiveFist(hand, at: time)
                     },
+                    onRaisedHandsSample: { [weak greeting] hands, face, time in
+                        greeting?.receiveRaisedHands(hands, face: face, at: time)
+                    },
                     onTrackingReset: { [weak greeting] in
                         greeting?.resetHand()
                     }
@@ -271,6 +274,7 @@ struct EmotionControlView: View {
                     onGreeting: { presentationController.presentImmediateEmotion(.greeting) },
                     onAngry: { presentationController.presentImmediateEmotion(.angry) },
                     onOfferhand: { presentationController.presentImmediately(.action(.offerHand)) },
+                    onSurprised: { presentationController.presentImmediateEmotion(.surprised) },
                     onWink: {
                         guard scenePhase == .active else { return }
                         presentationController.start(reducesMotion: reducesMotion)
