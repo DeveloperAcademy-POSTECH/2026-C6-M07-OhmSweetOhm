@@ -44,8 +44,26 @@ import CoreGraphics
             await interaction.start(onGreeting: { expressions.append(.emotion(.greeting)) },
                                     onAngry: { expressions.append(.emotion(.angry)) },
                                     onOfferhand: { expressions.append(.action(.offerHand)) },
+                                    onSurprised: { expressions.append(.emotion(.surprised)) },
                                     onEmotion: { expressions.append(.emotion($0)) })
         }
+        await start()
+        let scareTime = ProcessInfo.processInfo.systemUptime
+        let raisedHands: [HandTrackingTarget.Candidate] = [0.2, 0.8].map {
+            .init(center: .init(x: $0, y: 0.8), area: 0.04, isRaisedHand: true)
+        }
+        interaction.receiveRaisedHands(raisedHands, face: .init(x: 0.5, y: 0.7), at: scareTime - 0.14)
+        interaction.receiveRaisedHands(raisedHands, face: .init(x: 0.5, y: 0.7), at: scareTime)
+        assert(expressions.isEmpty, "Raised hands alone must not startle")
+        interaction.speech.preview("워!", id: 900)
+        interaction.speech.utter("워!", id: 900, isFinal: false)
+        interaction.speech.utter("워!", id: 900)
+        assert(expressions == [.emotion(.surprised)] && prompts == 0,
+               "Two raised hands and scare speech must synchronously route Surprised once without inference")
+        interaction.speech.utter("안녕", id: 901)
+        assert(expressions.count == 1, "Scare reaction must retain expression protection")
+        interaction.stop()
+        expressions.removeAll()
         await start()
         // Open-hand movement never submits inference or changes expressions.
         let began = ProcessInfo.processInfo.systemUptime

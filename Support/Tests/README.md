@@ -1000,3 +1000,16 @@ holds, tracking gaps and release. `InteractionRoutingChecks` checks forwarding
 and suppression while held. On-device camera/BLE testing is still required.
 Vision landmarks estimate an open, front-facing hand from geometry; palm versus
 back-of-hand texture is not classified.
+
+
+### Two raised hands + scare speech
+
+`SurpriseGestureChecks` checks the local paired interaction: two open upright
+hands on either side of the face, with palms near face height or above for at
+least 0.12 seconds, plus a short scare phrase such as `워!` within 1.2 seconds.
+Speech and hands may arrive in either order. Single hands, lowered hands,
+fists, stale inputs, revised transcripts and duplicate utterances are rejected;
+reactions have a three-second cooldown. `InteractionRoutingChecks` verifies
+that the production coordinator emits Surprised once, without inference, and
+protects the reaction from competing speech. Actual camera visibility and
+recognition of a shouted `워!` still need device verification.

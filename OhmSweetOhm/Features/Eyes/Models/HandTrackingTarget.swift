@@ -15,6 +15,7 @@ nonisolated struct HandTrackingTarget {
         var isFist = false
         var isOfferhand = false
         var palmArea: CGFloat = 0
+        var isRaisedHand = false
     }
 
     private(set) var center: CGPoint?

@@ -33,9 +33,11 @@ enum Emotion: UInt8, CaseIterable, Sendable {
         self == .closedDownFast || self == .closedDownSlow || self == .closedUp
     }
 
-    /// 감정 0~6만 전송한다. 눈 전용 표정은 전송하지 않는다.
+    /// 기존 펌웨어의 감정 0~6으로 변환한다. 기대는 Happy 동작을 함께 사용한다.
+    /// 눈 감기와 어지러움은 감정 패킷으로 전송하지 않는다.
     nonisolated var firmwareCode: UInt8? {
-        rawValue <= 6 ? rawValue : nil
+        if self == .expectation { return Emotion.happy.rawValue }
+        return rawValue <= 6 ? rawValue : nil
     }
 
     /// 감정 처리와 리소스에서 사용하는 이름. Swift case 이름과 다른 표기는 여기서 맞춘다.

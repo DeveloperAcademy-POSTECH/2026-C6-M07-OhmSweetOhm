@@ -9,6 +9,8 @@ struct EyeExpressionChecks {
             let packet = BinaryProtocolV1.encodeSetEmotion(emotion)
             if emotion.rawValue <= 6 {
                 assert(packet == Data([1, 1, emotion.rawValue]))
+            } else if emotion == .expectation {
+                assert(packet == Data([0x01, 0x01, 0x02]), "Expectation uses Happy motion on v1 firmware")
             } else {
                 assert(packet == nil, "Eye-only expressions must not reach v1 firmware")
             }
@@ -18,6 +20,12 @@ struct EyeExpressionChecks {
         assert(CharacterAction.dizzy.rawValue == 11)
         assert(BinaryProtocolV1.encodeSetAction(.offerHand) == Data([0x01, 0x02, 0x0A]))
         assert(BinaryProtocolV1.encodeSetAction(.dizzy) == Data([0x01, 0x02, 0x0B]))
+        assert(BinaryProtocolV1.encodeExpression(.emotion(.dizzy)) == Data([0x01, 0x02, 0x0B]))
+        assert(BinaryProtocolV1.encodeExpression(.action(.dizzy)) == Data([0x01, 0x02, 0x0B]))
+        assert(BinaryProtocolV1.encodeExpression(.action(.offerHand)) == Data([0x01, 0x02, 0x0A]))
+        for emotion in Emotion.allCases where emotion != .dizzy {
+            assert(BinaryProtocolV1.encodeExpression(.emotion(emotion)) == BinaryProtocolV1.encodeSetEmotion(emotion))
+        }
         assert(BinaryProtocolV1.requestPhoneAttachmentState == Data([0x01, 0x03]))
         assert(BinaryProtocolV1.decodeDeviceMessage(Data([0x01, 0x03, 0x00])) ==
             .phoneAttachment(isAttached: false))
@@ -71,6 +79,21 @@ struct EyeExpressionChecks {
         assert(offerEyes.displayedEmotion == .dizzy && offerPackets == [.action(.dizzy)],
                "A superseded action must not reach BLE after a newer generation starts")
         offerEyes.stop()
+
+        // Exercise the same emotion-selection path used by the manual controls.
+        var dizzyPackets: [Data] = []
+        let dizzyEyes = EmotionPresentationController(onExpressionRequested: {
+            if let packet = BinaryProtocolV1.encodeExpression($0) { dizzyPackets.append(packet) }
+        })
+        dizzyEyes.start()
+        dizzyEyes.presentImmediateEmotion(.dizzy)
+        try await Task.sleep(for: .milliseconds(350))
+        assert(dizzyEyes.displayedEmotion == .dizzy && dizzyPackets == [Data([1, 2, 11])],
+               "Selecting Dizzy must send the action packet accepted by firmware")
+        dizzyEyes.presentImmediateEmotion(.dizzy, fromHardware: true)
+        try await Task.sleep(for: .milliseconds(350))
+        assert(dizzyPackets.count == 1, "Hardware-originated reactions must not echo back")
+        dizzyEyes.stop()
 
         // The four-second stare begins AFTER the second blink reopens.
         var closes: [TimeInterval] = []
