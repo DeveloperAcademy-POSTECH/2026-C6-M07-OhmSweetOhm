@@ -312,7 +312,8 @@ final class EmotionPresentationController: ObservableObject {
         // Speech reactions use a separate eye layer, but must also reach BLE.
         // Send only after presentation guards accept the reaction. A previous
         // hardware-origin care action must not suppress this new speech event.
-        onExpressionRequested(.emotion(emotion))
+        debugPresentation("BLE 요청 · source=story emotion=\(emotion.modelName) request=\(decision.timing?.requestID.description ?? "local")")
+        requestHardwareExpression(.emotion(emotion))
         listeningReactionTask = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(self?.speechIsActive == true ? 1.2 : (intent == .surprise ? 1.0 : 1.6))) } catch { return }
             // Let a following clause finish while preserving visible empathy.
@@ -847,7 +848,7 @@ final class EmotionPresentationController: ObservableObject {
         usesEatingSound = false
         publishClosedPose(restingEmotion)
         if restingEmotion == .idle { soundCueID &+= 1 }
-        else if !suppressesHardwareOutput { onExpressionRequested(.emotion(restingEmotion)) }
+        else { requestHardwareExpression(.emotion(restingEmotion), fromHardware: suppressesHardwareOutput) }
         blinkPresentationPhase = .generalOpening
         animateBlink(to: 0, duration: remainingDuration(until: deadline, maximum: 0.42), curve: .easeOut)
         try await sleep(until: deadline, token: token)
@@ -913,7 +914,7 @@ final class EmotionPresentationController: ObservableObject {
         let publishedEmotion = destination ?? restingEmotion
         publishClosedPose(publishedEmotion)
         if publishedEmotion == .idle { soundCueID &+= 1 }
-        else if !suppressesHardwareOutput { onExpressionRequested(.emotion(publishedEmotion)) }
+        else { requestHardwareExpression(.emotion(publishedEmotion), fromHardware: suppressesHardwareOutput) }
         logTimeline(
             event: "idle_configuration_published",
             emotion: .idle,
@@ -1260,12 +1261,23 @@ final class EmotionPresentationController: ObservableObject {
     ) {
         switch source {
         case .explicitRequest:
-            if !suppressesHardwareOutput { onExpressionRequested(request) }
+            debugPresentation("BLE 요청 · source=direct emotion=\(emotion.modelName) suppressed=\(suppressesHardwareOutput)")
+            requestHardwareExpression(request, fromHardware: suppressesHardwareOutput)
         case .automaticCompletion:
             break
         }
 
         logTimeline(event: "emotion_committed", emotion: emotion, source: source)
+    }
+
+    /// 주먹질과 AI 이야기 표정은 같은 전송 콜백을 사용한다.
+    /// 하드웨어에서 시작한 이벤트만 재전송을 막는다. 새 이야기 반응에는 적용하지 않는다.
+    private func requestHardwareExpression(
+        _ request: CharacterExpressionRequest,
+        fromHardware: Bool = false
+    ) {
+        guard !fromHardware else { return }
+        onExpressionRequested(request)
     }
 
     private func logTimeline(

@@ -28,6 +28,7 @@ final class PersonTrackingController: ObservableObject {
     private var neutralCenter = CGPoint(x: 0.5, y: 0.5)
     private var displayLink: CADisplayLink?
     private var onHandSample: (@MainActor (CGPoint?, TimeInterval) -> Void)?
+    private var onRaisedHandsSample: (@MainActor ([HandTrackingTarget.Candidate], CGPoint?, TimeInterval) -> Void)?
     private var onFistSample: (@MainActor (HandTrackingTarget.Candidate?, TimeInterval) -> Void)?
     private var onTrackingReset: (@MainActor () -> Void)?
 
@@ -55,11 +56,13 @@ final class PersonTrackingController: ObservableObject {
     func start(
         onHandSample: @escaping @MainActor (CGPoint?, TimeInterval) -> Void = { _, _ in },
         onFistSample: @escaping @MainActor (HandTrackingTarget.Candidate?, TimeInterval) -> Void = { _, _ in },
+        onRaisedHandsSample: @escaping @MainActor ([HandTrackingTarget.Candidate], CGPoint?, TimeInterval) -> Void = { _, _, _ in },
         onTrackingReset: @escaping @MainActor () -> Void = {}
     ) async {
         stop()
         self.onHandSample = onHandSample
         self.onFistSample = onFistSample
+        self.onRaisedHandsSample = onRaisedHandsSample
         self.onTrackingReset = onTrackingReset
         let token = generation
         cameraMessage = nil
@@ -95,11 +98,12 @@ final class PersonTrackingController: ObservableObject {
             Task { @MainActor [weak self] in
                 guard let self, self.generation == token else { return }
                 switch event {
-                case let .sample(faceCenter, hand):
+                case let .sample(faceCenter, hand, hands):
                     let now = ProcessInfo.processInfo.systemUptime
                     let center = faceCenter
                     // Closed-fist motion belongs to Angry, not greeting waves.
                     self.onHandSample?(hand?.isFist == true ? nil : (hand?.wavePoint ?? hand?.center), now)
+                    self.onRaisedHandsSample?(hands, faceCenter, now)
                     self.onFistSample?(hand, now)
                     guard let center else { return }
                     self.lastFaceTime = ProcessInfo.processInfo.systemUptime
@@ -160,6 +164,7 @@ final class PersonTrackingController: ObservableObject {
     func stop() {
         onHandSample = nil
         onFistSample = nil
+        onRaisedHandsSample = nil
         onTrackingReset = nil
         generation += 1
         displayLink?.invalidate()
@@ -195,7 +200,7 @@ private final class GazeDisplayLinkTarget: NSObject {
 /// Session configuration and Vision work stay on one serial queue, away from UI.
 nonisolated private final class PersonCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     enum Event: Sendable {
-        case sample(face: CGPoint?, hand: HandTrackingTarget.Candidate?)
+        case sample(face: CGPoint?, hand: HandTrackingTarget.Candidate?, hands: [HandTrackingTarget.Candidate])
         case orientationChanged
         case unavailable
     }
@@ -371,7 +376,11 @@ nonisolated private final class PersonCapture: NSObject, AVCaptureVideoDataOutpu
         return HandTrackingTarget.Candidate(center: center, area: area, wavePoint: wavePoint,
                                               isFist: isFist, isOfferhand: wrist.map {
                                                   $0.confidence >= 0.2 && OfferhandGestureRule.isDownwardOpenHand(wrist: $0.location, fingers: offerFingers)
-                                              } ?? false, palmArea: palmArea)
+                                              } ?? false, palmArea: palmArea, isRaisedHand: wrist.map { wrist in
+                                                  wrist.confidence >= 0.2 && !isFist && fingers.filter {
+                                                      $0.tip.y > $0.base.y && $0.tip.y > wrist.location.y + 0.04
+                                                  }.count >= 3
+                                              } ?? false)
     }
 
     func captureOutput(
@@ -407,6 +416,6 @@ nonisolated private final class PersonCapture: NSObject, AVCaptureVideoDataOutpu
         if faceCenter != nil || !hands.isEmpty { lastDetectedTargetTime = now }
         let handCenter = handTarget.selectHand(from: hands, at: now)
         let selectedHand = hands.first { $0.center == handCenter }
-        onEvent(.sample(face: faceCenter, hand: selectedHand))
+        onEvent(.sample(face: faceCenter, hand: selectedHand, hands: hands))
     }
 }

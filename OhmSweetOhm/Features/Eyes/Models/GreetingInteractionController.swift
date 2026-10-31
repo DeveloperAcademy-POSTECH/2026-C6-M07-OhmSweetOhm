@@ -1,6 +1,6 @@
 // GreetingInteractionController.swift
-// 음성·주먹·흔들기 입력을 실제 표정 요청으로 연결하는 조정자입니다.
-// 발화는 이름 호출 → 윙크 → 일반 감정 순서로 처리하며, 같은 발화 ID의 중간/최종 결과는 중복 반응시키지 않습니다.
+// 음성·손동작·흔들기 입력을 실제 표정 요청으로 연결하는 조정자입니다.
+// 두 손 + 놀래키기 발화, 이름 호출, 손/윙크 요청을 로컬 처리하고 나머지는 감정 판단에 전달합니다.
 // @MainActor는 상태 변경을 메인 실행 영역에 모으고, weak self는 저장된 콜백이 이 객체를 계속 붙잡지 않도록 합니다.
 // 화면 종료 시 stop()으로 듣기·판단과 중복 방지 기록을 함께 정리합니다.
 
@@ -14,6 +14,8 @@ final class GreetingInteractionController: ObservableObject {
     let intelligence: EmotionIntelligenceController
     @Published private(set) var status = "발화 반응 대기"
     @Published private(set) var fistStatus = "주먹 휘두르기 대기"
+    private var surpriseRule = SurpriseGestureRule()
+    private var onSurprised: (@MainActor () -> Void)?
     private var fistRule = FistGestureRule()
     private var offerhandRule = OfferhandGestureRule()
     private var onOfferhand: (@MainActor () -> Void)?
@@ -43,6 +45,7 @@ final class GreetingInteractionController: ObservableObject {
         onGreeting: @escaping @MainActor () -> Void,
         onAngry: @escaping @MainActor () -> Void = {},
         onOfferhand: @escaping @MainActor () -> Void = {},
+        onSurprised: @escaping @MainActor () -> Void = {},
         onWink: @escaping @MainActor () -> Void = {},
         onEmotion: @escaping @MainActor (Emotion) -> Void = { _ in },
         onAcknowledgement: @escaping @MainActor (Emotion) -> Void = { _ in },
@@ -58,6 +61,7 @@ final class GreetingInteractionController: ObservableObject {
         self.onAngry = onAngry
         self.onOfferhand = onOfferhand
         self.onWink = onWink
+        self.onSurprised = onSurprised
         onSpeechEmotion = onEmotion
         onSpeechAcknowledgement = onAcknowledgement
         intelligence.start(onEmotion: { [weak self] emotion in
@@ -92,8 +96,9 @@ final class GreetingInteractionController: ObservableObject {
         )
     }
 
-    // 발화 결과는 이름 → 윙크 → 일반 감정 순서로 처리합니다.
+    // 복합 놀래키기와 명시적인 요청을 일반 감정 판단보다 먼저 처리합니다.
     private func handleUtterance(_ text: String, isFinal: Bool, id: UInt64, at time: TimeInterval) {
+        if receiveScare(text, id: id, at: time) { return }
         if receiveNameCall(text, id: id, at: time) {
             return
         }
@@ -107,8 +112,9 @@ final class GreetingInteractionController: ObservableObject {
                                    captureTiming: speech.captureTiming)
     }
 
-    // 실시간 결과에서는 이름과 인사를 먼저 처리합니다. 윙크는 발화 결과에서 처리합니다.
+    // 실시간 결과에서는 놀래키기·이름·인사를 먼저 처리합니다.
     private func handleTranscriptChange(_ text: String, id: UInt64, onInvalidated: () -> Void) {
+        if receiveScare(text, id: id, at: ProcessInfo.processInfo.systemUptime) { return }
         if receiveNameCall(text, id: id, at: ProcessInfo.processInfo.systemUptime) {
             return
         }
@@ -126,6 +132,30 @@ final class GreetingInteractionController: ObservableObject {
         if invalidatesPreviousReaction {
             onInvalidated()
         }
+    }
+
+    private func receiveScare(_ text: String, id: UInt64, at time: TimeInterval) -> Bool {
+        guard SurpriseGestureRule.isScarePhrase(text) else {
+            surpriseRule.invalidateSpeech(id: id)
+            return false
+        }
+        guard time >= motionProtectedUntil else { return true }
+        if surpriseRule.receiveSpeech(text, id: id, at: time) { triggerSurprise(at: time) }
+        return true
+    }
+
+    func receiveRaisedHands(_ hands: [HandTrackingTarget.Candidate], face: CGPoint?, at time: TimeInterval) {
+        guard time >= motionProtectedUntil else { surpriseRule.resetHand(); return }
+        if surpriseRule.receiveHands(hands, face: face, at: time) { triggerSurprise(at: time) }
+    }
+
+    private func triggerSurprise(at time: TimeInterval) {
+        motionProtectedUntil = time + 2
+        fistRule.resetHand()
+        intelligence.invalidateSpeech(reason: "두 손과 놀래키는 발화 · 이전 판단 취소")
+        intelligence.protectImmediateEmotion(.surprised, at: time)
+        status = "두 손 + 워! · surprised"
+        onSurprised?()
     }
 
     private func receiveOfferhandRequest(_ text: String, id: UInt64, at time: TimeInterval) -> Bool {
@@ -237,6 +267,7 @@ final class GreetingInteractionController: ObservableObject {
     }
 
     func resetHand() {
+        surpriseRule.resetHand()
         fistRule.resetHand()
         offerhandRule.resetHand()
         intelligence.resetHand()
@@ -248,6 +279,8 @@ final class GreetingInteractionController: ObservableObject {
         speech.stop()
         intelligence.stop()
         fistRule.reset()
+        surpriseRule = SurpriseGestureRule()
+        onSurprised = nil
         offerhandRule = OfferhandGestureRule()
         onSpeechEmotion = nil
         onSpeechAcknowledgement = nil

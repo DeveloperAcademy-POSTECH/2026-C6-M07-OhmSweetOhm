@@ -27,6 +27,9 @@ struct OhmSweetOhmApp: App {
         _emotionPresentationController = StateObject(
             wrappedValue: EmotionPresentationController(
                 onExpressionRequested: { [weak deviceConnectionManager] request in
+#if DEBUG
+                    print("[ExpressionBLE] callback request=\(request) ready=\(deviceConnectionManager?.state.isReady == true)")
+#endif
                     guard deviceConnectionManager?.state.isReady == true else { return }
                     deviceConnectionManager?.send(request)
                 }

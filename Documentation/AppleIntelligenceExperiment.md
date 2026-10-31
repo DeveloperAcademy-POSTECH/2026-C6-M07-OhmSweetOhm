@@ -98,6 +98,15 @@ Apple AI 모드에서는 일반 이야기의 로컬 감정 키워드 반응을 �
 
 ## 검증
 
+### 이야기 감정과 펌웨어
+
+표시가 승인된 이야기 감정은 주먹질과 동일한 하드웨어 요청 함수와 BLE 감정 패킷을 사용합니다.
+`angry`는 `01 01 06`, `happy`는 `01 01 02`, `surprised`는 `01 01 03`,
+`questioned`는 `01 01 04`, `disappointed`는 `01 01 05`로 전송합니다.
+`expectation`은 눈 표정을 유지하면서 기존 펌웨어의 Happy 동작(`01 01 02`)으로 전송합니다.
+중립 경청과 보류 판단은 새 감정 동작을 요청하지 않습니다. BLE READY 연결이 필요합니다.
+`StoryListeningChecks`는 주먹질과 이야기 Angry의 패킷 일치 및 이야기 감정별 패킷을 검사합니다.
+
 `python3 Support/Tests/run_listening_checks.py`의 `AppleContextChecks`는 모델을 호출하지 않고 다음을 검사합니다.
 
 - 문맥 길이·개수 제한과 현재 발화에 없는 근거의 거부

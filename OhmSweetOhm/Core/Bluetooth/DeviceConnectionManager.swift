@@ -283,29 +283,35 @@ final class DeviceConnectionManager: NSObject, ObservableObject {
     func send(_ request: CharacterExpressionRequest) -> Bool {
         if state.isReady && isLegacyNFCConnection {
             // The old NFC-only firmware has no command characteristic.
+#if DEBUG
+            print("[ExpressionBLE] skipped request=\(request) reason=legacy_nfc")
+#endif
             recordRequestedExpression(request)
             return true
         }
         guard state.isReady,
               let targetPeripheral,
               let commandCharacteristic else {
+#if DEBUG
+            print("[ExpressionBLE] skipped request=\(request) reason=transport_not_ready")
+#endif
             reportError("ESP32가 READY 상태가 아닙니다.")
             return false
         }
 
         writeErrorMessage = nil
-        let payload: Data
-        switch request {
-        case let .emotion(emotion):
-            guard let emotionPayload = BinaryProtocolV1.encodeSetEmotion(emotion) else {
-                // Eye-only expressions must never send unknown v1 emotion bytes.
-                recordRequestedExpression(request)
-                return true
-            }
-            payload = emotionPayload
-        case let .action(action):
-            payload = BinaryProtocolV1.encodeSetAction(action)
+        guard let payload = BinaryProtocolV1.encodeExpression(request) else {
+            // Eye-only expressions must never send unknown v1 emotion bytes.
+#if DEBUG
+            print("[ExpressionBLE] skipped request=\(request) reason=unsupported_firmware_expression")
+#endif
+            recordRequestedExpression(request)
+            return true
         }
+#if DEBUG
+        let packet = payload.map { String(format: "%02X", $0) }.joined(separator: " ")
+        print("[ExpressionBLE] write request=\(request) packet=\(packet) generation=\(connectionGeneration)")
+#endif
         pendingCommandWrites.append(
             PendingCommandWrite(
                 generation: connectionGeneration,
@@ -1037,6 +1043,11 @@ extension DeviceConnectionManager: CBPeripheralDelegate {
 
         guard !pendingCommandWrites.isEmpty else { return }
         let pendingWrite = pendingCommandWrites.removeFirst()
+#if DEBUG
+        if case .expression = pendingWrite.purpose {
+            print("[ExpressionBLE] write_response generation=\(pendingWrite.generation) current=\(connectionGeneration) error=\(error?.localizedDescription ?? "none")")
+        }
+#endif
         guard pendingWrite.generation == connectionGeneration,
               let error else {
             return
