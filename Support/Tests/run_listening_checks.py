@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
-MODELS = ROOT / "OhmSweetOhm/Features/Eyes/Models"
+MODELS = ROOT / "OhmSweetOhm/attachedMode/Eyes/Models"
 SOURCES = list((ROOT / "OhmSweetOhm/Core/Domain").glob("*.swift")) + [
     ROOT / "OhmSweetOhm/Core/Bluetooth/BinaryProtocolV1.swift",
     ROOT / "OhmSweetOhm/Core/Storage/AppPreferences.swift",

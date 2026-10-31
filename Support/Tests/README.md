@@ -244,9 +244,9 @@ phone and ESP32; compilation and scripted-model checks do not verify them.
 
 ```sh
 swiftc \
-  OhmSweetOhm/Features/Eyes/Models/GazeMotion.swift \
-  OhmSweetOhm/Features/Eyes/Models/IdleBlinkScheduler.swift \
-  OhmSweetOhm/Features/Eyes/Models/ListeningCueScheduler.swift \
+  OhmSweetOhm/attachedMode/Eyes/Models/GazeMotion.swift \
+  OhmSweetOhm/attachedMode/Eyes/Models/IdleBlinkScheduler.swift \
+  OhmSweetOhm/attachedMode/Eyes/Models/ListeningCueScheduler.swift \
   Support/Tests/EyeMotionChecks.swift -o /tmp/oso-eye-motion-checks
 /tmp/oso-eye-motion-checks
 ```
@@ -303,14 +303,14 @@ decision window, emotion codes and firmware commands are unchanged.
 swiftc -module-cache-path /tmp/oso-swift-module-cache -target arm64-apple-macos26.0 \
   OhmSweetOhm/Core/Domain/Emotion.swift \
   OhmSweetOhm/Core/Domain/ListeningReaction.swift \
-  OhmSweetOhm/Features/Eyes/Models/EyeConfiguration.swift \
-  OhmSweetOhm/Features/Eyes/Models/EyePose.swift \
-  OhmSweetOhm/Features/Eyes/Models/EyeMotionSpec.swift \
-  OhmSweetOhm/Features/Eyes/Models/GazeMotion.swift \
-  OhmSweetOhm/Features/Eyes/Models/IdleBlinkScheduler.swift \
-  OhmSweetOhm/Features/Eyes/Models/ListeningCueScheduler.swift \
-  OhmSweetOhm/Features/Eyes/Models/EmotionPresentationController.swift \
-  OhmSweetOhm/Features/Eyes/Models/VoiceActivityDetector.swift \
+  OhmSweetOhm/attachedMode/Eyes/Models/EyeConfiguration.swift \
+  OhmSweetOhm/attachedMode/Eyes/Models/EyePose.swift \
+  OhmSweetOhm/attachedMode/Eyes/Models/EyeMotionSpec.swift \
+  OhmSweetOhm/attachedMode/Eyes/Models/GazeMotion.swift \
+  OhmSweetOhm/attachedMode/Eyes/Models/IdleBlinkScheduler.swift \
+  OhmSweetOhm/attachedMode/Eyes/Models/ListeningCueScheduler.swift \
+  OhmSweetOhm/attachedMode/Eyes/Models/EmotionPresentationController.swift \
+  OhmSweetOhm/attachedMode/Eyes/Models/VoiceActivityDetector.swift \
   Support/Tests/ConversationEyeChecks.swift -o /tmp/oso-conversation-eye-checks
 /tmp/oso-conversation-eye-checks
 ```
@@ -400,7 +400,7 @@ the production view on macOS. Compile it with the conversational-eye sources
 (excluding the other test main), plus `FigmaLayerBlur.swift`,
 `FlattenedIrisRay.swift`, `Shapes/EyeShapes.swift`,
 `Shapes/AdditionalEyeShapes.swift`, and `Views/YangpacaEyesView.swift` under
-`OhmSweetOhm/Features/Eyes/`. Run without DEBUG preview macros and pass an output
+`OhmSweetOhm/attachedMode/Eyes/`. Run without DEBUG preview macros and pass an output
 PNG path, or use the default `/tmp/oso-eye-expressions.png`.
 
 On an iPhone, tap every expression, compare the two closing speeds, and move a
@@ -516,8 +516,8 @@ or sent to Gemini. Firmware v1 remains unchanged; Dizzy is displayed in the app.
 swiftc -module-cache-path /tmp/oso-swift-module-cache -target arm64-apple-macos26.0 \
   OhmSweetOhm/Core/Domain/Emotion.swift \
   OhmSweetOhm/Core/Domain/ListeningReaction.swift \
-  OhmSweetOhm/Features/Eyes/Models/EmotionDecisionGate.swift \
-  OhmSweetOhm/Features/Eyes/Models/ShakeDetector.swift \
+  OhmSweetOhm/attachedMode/Eyes/Models/EmotionDecisionGate.swift \
+  OhmSweetOhm/attachedMode/Eyes/Models/ShakeDetector.swift \
   Support/Tests/ShakeMotionChecks.swift -o /tmp/oso-shake-checks
 /tmp/oso-shake-checks
 ```
@@ -864,8 +864,8 @@ Camera measurements approximate a forceful gesture; they cannot confirm contact.
 
 ```sh
 swiftc -module-cache-path /tmp/oso-swift-module-cache -target arm64-apple-macos26.0 \
-  OhmSweetOhm/Features/Eyes/Models/HandTrackingTarget.swift \
-  OhmSweetOhm/Features/Eyes/Models/FistGestureRule.swift \
+  OhmSweetOhm/attachedMode/Eyes/Models/HandTrackingTarget.swift \
+  OhmSweetOhm/attachedMode/Eyes/Models/FistGestureRule.swift \
   Support/Tests/FistGestureChecks.swift -o /tmp/oso-fist-checks
 /tmp/oso-fist-checks
 ```

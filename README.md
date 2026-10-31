@@ -188,17 +188,19 @@ OhmSweetOhm/
 ├── ContentView.swift          # 눈 화면 및 NFC 이벤트 연결
 ├── Core/
 │   ├── Bluetooth/             # ESP32 연결 및 통신 프로토콜
+│   ├── Connection/            # 공통 ESP32 연결 화면
+│   ├── Splash/                # 앱 시작 화면
 │   ├── DesignSystem/          # 공통 색상
 │   ├── Domain/                # 감정 종류 정의
 │   ├── Orientation/           # 화면 회전 관리
 │   ├── Permissions/           # 권한 관련 UI
 │   └── Storage/               # 앱 설정 저장
-├── Features/
-│   ├── Connection/            # ESP32 연결 화면
+├── attachedMode/             # 부착 모드: 눈 애니메이션 및 상호작용
 │   └── Eyes/
 │       ├── Models/            # 감정 판단, 손·음성·움직임 처리
 │       ├── Shapes/            # 눈 모양 정의
 │       └── Views/             # 눈 화면 및 상호작용 UI
+├── detachedMode/             # 분리 모드: 현재 빈 폴더
 └── Assets.xcassets/           # 이미지 및 색상 리소스
 
 Firmware/
