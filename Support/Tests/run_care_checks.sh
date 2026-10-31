@@ -12,15 +12,15 @@ eye_sources=(
     OhmSweetOhm/Core/Domain/Emotion.swift
     OhmSweetOhm/Core/Domain/CharacterAction.swift
     OhmSweetOhm/Core/Domain/ListeningReaction.swift
-    OhmSweetOhm/attachedMode/Eyes/Models/EmotionConversation.swift
-    OhmSweetOhm/attachedMode/Eyes/Models/ListeningCueScheduler.swift
-    OhmSweetOhm/attachedMode/Eyes/Models/EmotionVoiceCue.swift
-    OhmSweetOhm/attachedMode/Eyes/Models/EyeConfiguration.swift
-    OhmSweetOhm/attachedMode/Eyes/Models/EyePose.swift
-    OhmSweetOhm/attachedMode/Eyes/Models/EyeMotionSpec.swift
-    OhmSweetOhm/attachedMode/Eyes/Models/GazeMotion.swift
-    OhmSweetOhm/attachedMode/Eyes/Models/IdleBlinkScheduler.swift
-    OhmSweetOhm/attachedMode/Eyes/Models/EmotionPresentationController.swift
+    OhmSweetOhm/AttachedMode/Eyes/Models/Speech/EmotionConversation.swift
+    OhmSweetOhm/AttachedMode/Eyes/Models/Speech/ListeningCueScheduler.swift
+    OhmSweetOhm/AttachedMode/Eyes/Models/Audio/EmotionVoiceCue.swift
+    OhmSweetOhm/AttachedMode/Eyes/Models/Eyes/EyeConfiguration.swift
+    OhmSweetOhm/AttachedMode/Eyes/Models/Eyes/EyePose.swift
+    OhmSweetOhm/AttachedMode/Eyes/Models/Eyes/EyeMotionSpec.swift
+    OhmSweetOhm/AttachedMode/Eyes/Models/Eyes/GazeMotion.swift
+    OhmSweetOhm/AttachedMode/Eyes/Models/Eyes/IdleBlinkScheduler.swift
+    OhmSweetOhm/AttachedMode/Eyes/Models/Eyes/EmotionPresentationController.swift
 )
 for test_name in CareExpressionChecks EyeTransitionChecks; do
     xcrun swiftc "${compiler_flags[@]}" "${eye_sources[@]}" \
