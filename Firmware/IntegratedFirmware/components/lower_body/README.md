@@ -48,8 +48,18 @@ ESP-IDF 환경에서 해당 디렉토리로 이동해 idf.py build를 실행합�
 - tests/imu_test: IMU 읽기·필터 확인
 - tools/servo_calibration: 서보 영점·부호·관절 제한 캘리브레이션
 
+네 프로젝트는 이 컴포넌트 루트의 `sdkconfig.defaults`를 함께 사용합니다.
+공동 펌웨어와 동일한 ESP32-S3-N16R8 보드를 기준으로 16MB 플래시(QIO, 80MHz),
+Octal PSRAM(80MHz, malloc 사용)을 설정하고 native USB Serial/JTAG 콘솔을 사용합니다.
+BLE는 독립 테스트의 기본 설정에 포함하지 않습니다.
+
+이미 생성된 `sdkconfig`는 기본값보다 우선합니다. 기존 프로젝트를 재사용한다면
+`idf.py menuconfig`에서 플래시·PSRAM·콘솔 설정을 확인해야 합니다.
+다른 보드에서는 `idf.py -D SDKCONFIG_DEFAULTS=/absolute/path/to/board.defaults build`로
+기본 설정 파일을 지정할 수 있습니다. 이 경우에도 기존 `sdkconfig`가 우선합니다.
+
 각 프로젝트는 EXTRA_COMPONENT_DIRS로 공용 lower_body를 참조합니다.
-tools/servo_setup은 PC용 초기 서보 설정 도구이고, tools/dcm_log는 로그 분석 도구입니다.
+tools/servo_setup은 PC용 초기 서보 설정 도구입니다.
 
 ## 모델과 원본
 
@@ -58,12 +68,34 @@ RobotModel.h는 원본 URDF에서 생성된 실물 FK/IK·질량 모델의 현�
 이번 이관에서는 이 헤더의 수치를 변경하지 않으며 URDF·시뮬레이션·생성 도구는 포함하지 않습니다.
 최종 URDF가 확정되면 모델 갱신과 실물 검증을 별도 작업으로 진행합니다.
 
-통합 전에 STS3215 RX와 휴대폰 부착 감지가 함께 사용하는 GPIO18 배치를 정리해야 합니다.
-팔·귀·목 코드와의 명령 연결 및 실제 보드 구동 검증도 후속 작업입니다.
+## 통합 시 확인할 자원
 
-## 이번 구조 변경의 검증
+| 기능 | 현재 설정 | 확인 결과 |
+|---|---|---|
+| 다리 STS3215 | UART1, TX GPIO17 / RX GPIO18 | RX가 휴대폰 부착 감지와 중복 |
+| 휴대폰 부착 감지 | GPIO18 | 다리와 함께 초기화하기 전에 배선 확정 필요 |
+| 바퀴 TB6612 | MCPWM group 0, GPIO1/2/11/12/13/14/21 | 현재 상체 핀·LEDC와 직접 중복 없음 |
+| IMU MPU6050 | I2C0, SDA GPIO8 / SCL GPIO9 | 현재 상체 핀과 직접 중복 없음 |
+| 귀·팔·목 | LEDC timer 0, GPIO4/5/6/7/10/15/16 | 바퀴 MCPWM과 별도 주변장치 사용 |
+| USB 콘솔 | GPIO19/20 | 현재 모터·센서 핀과 직접 중복 없음 |
 
-- 기존 PC 테스트 7개 빌드 및 CTest 통과
-- ESP-IDF v6.0.1에서 tests/pose_test 빌드 통과
-- RobotModel.h와 제어 계산·캘리브레이션 값 유지 확인
-- 보드 플래시·실물 동작 및 나머지 독립 프로젝트 빌드는 아직 수행하지 않음
+위 결과는 현재 코드의 기본 설정을 비교한 것이며 실제 배선 검증은 별도입니다.
+GPIO18은 배선이 확정될 때까지 기존 값을 유지합니다. 이관 PR에도 이 충돌과
+통합 전 핀 배치 확정이 필요하다는 점을 명시해야 합니다.
+UART 설정은 `include/config/HardwareConfig.h`, `include/config/tilt_config.h`,
+`include/leg_actuator/Sts3215Bus.h`의 기본값에 있고, 휴대폰 센서는 형제 컴포넌트의
+`phone_attachment/include/PhoneAttachmentSensor.h`에 있습니다.
+배선을 바꿀 때는 이 경로들을 함께 확인해야 합니다.
+
+현재 통합 앱은 하체를 초기화하지 않습니다. 팔·귀·목 코드와의 명령 연결 및
+실제 보드 구동 검증도 후속 작업입니다.
+
+## 검증 결과
+
+- 기존 PC 테스트 7개 빌드 및 CTest 통과(헤더 구조 변경 시 확인)
+- ESP-IDF v6.0.1에서 네 독립 프로젝트 모두 새 설정으로 빌드 통과
+- 기존 IntegratedFirmware도 별도의 새 빌드 디렉토리에서 빌드 통과
+- 네 독립 프로젝트의 생성 설정에서 16MB 플래시·Octal PSRAM·USB 콘솔 적용 확인
+- PC 서보 설정 도구의 Python 문법 검사 통과
+- RobotModel.h와 제어 계산·캘리브레이션 값 유지
+- 보드 플래시·실물 동작·BLE 하체 명령 연결은 아직 수행하지 않음
