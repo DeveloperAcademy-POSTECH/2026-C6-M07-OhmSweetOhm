@@ -1,6 +1,6 @@
 // InterfaceOrientationCoordinator.swift
 // 앱에서 허용하는 화면 방향을 UIKit에 알려줍니다.
-// 스플래시는 세로로 시작하고, 이후 iPhone은 가로, iPad는 모든 방향을 허용합니다.
+// 스플래시와 이름 짓기는 세로로 표시하고, 이후 iPhone은 가로, iPad는 모든 방향을 허용합니다.
 // 화면 방향 요청은 현재 활성화된 창에만 보냅니다.
 
 import UIKit

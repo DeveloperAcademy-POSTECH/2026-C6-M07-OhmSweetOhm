@@ -20,6 +20,7 @@ struct OhmSweetOhmApp: App {
     @StateObject private var deviceConnectionManager: DeviceConnectionManager
     @StateObject private var emotionPresentationController: EmotionPresentationController
     @State private var isShowingSplash = true
+    @AppStorage(AppPreferences.hasCompletedNamingKey) private var hasCompletedNaming = false
 
     init() {
         let deviceConnectionManager = DeviceConnectionManager()
@@ -42,6 +43,10 @@ struct OhmSweetOhmApp: App {
             Group {
                 if isShowingSplash {
                     SplashView { isShowingSplash = false }
+                } else if !hasCompletedNaming {
+                    NamingOnboardingView {
+                        hasCompletedNaming = true
+                    }
                 } else {
                     ContentView()
                 }
@@ -62,11 +67,14 @@ struct OhmSweetOhmApp: App {
                 .onChange(of: isShowingSplash) { _, _ in
                     updateOrientation()
                 }
+                .onChange(of: hasCompletedNaming) { _, _ in
+                    updateOrientation()
+                }
         }
     }
 
     private func updateOrientation() {
-        if isShowingSplash {
+        if isShowingSplash || !hasCompletedNaming {
             InterfaceOrientationCoordinator.shared.lockPortrait()
         } else {
             InterfaceOrientationCoordinator.shared.enableRotation()
