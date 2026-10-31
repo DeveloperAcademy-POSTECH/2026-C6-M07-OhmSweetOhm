@@ -20,7 +20,9 @@ struct OhmSweetOhmApp: App {
     @StateObject private var deviceConnectionManager: DeviceConnectionManager
     @StateObject private var emotionPresentationController: EmotionPresentationController
     @State private var isShowingSplash = true
-    @AppStorage(AppPreferences.hasCompletedNamingKey) private var hasCompletedNaming = false
+    // Show naming after each launch's splash, while keeping the saved pet name.
+    @State private var hasCompletedNaming = false
+    @State private var requestsDebugLandscape = false
 
     init() {
         let deviceConnectionManager = DeviceConnectionManager()
@@ -44,9 +46,12 @@ struct OhmSweetOhmApp: App {
                 if isShowingSplash {
                     SplashView { isShowingSplash = false }
                 } else if !hasCompletedNaming {
-                    NamingOnboardingView {
+                    NamingOnboardingView(onFinished: {
                         hasCompletedNaming = true
-                    }
+                    }, onDebugAttachedMode: {
+                        requestsDebugLandscape = true
+                        hasCompletedNaming = true
+                    })
                 } else {
                     ContentView()
                 }
@@ -77,7 +82,10 @@ struct OhmSweetOhmApp: App {
         if isShowingSplash || !hasCompletedNaming {
             InterfaceOrientationCoordinator.shared.lockPortrait()
         } else {
-            InterfaceOrientationCoordinator.shared.enableRotation()
+            InterfaceOrientationCoordinator.shared.enableRotation(
+                preferredOrientation: requestsDebugLandscape ? .landscapeRight : nil
+            )
+            requestsDebugLandscape = false
         }
     }
 }

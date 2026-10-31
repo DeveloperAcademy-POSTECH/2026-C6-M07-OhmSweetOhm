@@ -1,6 +1,6 @@
 // InterfaceOrientationCoordinator.swift
 // 앱에서 허용하는 화면 방향을 UIKit에 알려줍니다.
-// 스플래시와 이름 짓기는 세로로 표시하고, 이후 iPhone은 가로, iPad는 모든 방향을 허용합니다.
+// 스플래시와 이름 짓기는 세로로 표시하고, 이후 기기 회전에 따라 모드를 전환합니다.
 // 화면 방향 요청은 현재 활성화된 창에만 보냅니다.
 
 import UIKit
@@ -16,7 +16,7 @@ final class InterfaceOrientationCoordinator {
         if UIDevice.current.userInterfaceIdiom == .pad {
             return .all
         }
-        return .landscape
+        return .allButUpsideDown
     }
 
     private let logger = Logger(
@@ -26,15 +26,18 @@ final class InterfaceOrientationCoordinator {
 
     private init() {}
 
-    func enableRotation() {
-        updateSupportedOrientations(Self.allowedOrientations)
+    func enableRotation(preferredOrientation: UIInterfaceOrientationMask? = nil) {
+        updateSupportedOrientations(Self.allowedOrientations, requestedOrientation: preferredOrientation)
     }
 
     func lockPortrait() {
         updateSupportedOrientations(.portrait)
     }
 
-    private func updateSupportedOrientations(_ orientations: UIInterfaceOrientationMask) {
+    private func updateSupportedOrientations(
+        _ orientations: UIInterfaceOrientationMask,
+        requestedOrientation: UIInterfaceOrientationMask? = nil
+    ) {
         supportedOrientations = orientations
         var activeWindowScene: UIWindowScene?
         for scene in UIApplication.shared.connectedScenes {
@@ -51,7 +54,7 @@ final class InterfaceOrientationCoordinator {
             window.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
         }
         windowScene.requestGeometryUpdate(
-            .iOS(interfaceOrientations: supportedOrientations)
+            .iOS(interfaceOrientations: requestedOrientation ?? supportedOrientations)
         ) { [logger] error in
             logger.error("Interface orientation request failed: \(error.localizedDescription, privacy: .public)")
         }

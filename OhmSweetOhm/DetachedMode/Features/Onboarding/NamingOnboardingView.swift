@@ -3,11 +3,15 @@ import SwiftUI
 /// Shares the saved name with the main screen and spoken-name recognition.
 struct NamingOnboardingView: View {
     var onFinished: () -> Void
+    var onDebugAttachedMode: (() -> Void)? = nil
 
     @AppStorage(AppPreferences.yampacaNameKey) private var petName = AppPreferences.defaultPetName
     @AppStorage(AppPreferences.firstMeetingDateKey) private var firstMeetingTimestamp = 0.0
-    @State private var showsNameEditor = false
     @State private var draftName = ""
+    @FocusState private var isNameFocused: Bool
+
+    // Adjust the character's position inside the fixed image viewport.
+    private let characterOffset = CGSize(width: 20, height: 200)
 
     private var displayedName: String {
         AppPreferences.normalizedPetName(petName)
@@ -29,7 +33,8 @@ struct NamingOnboardingView: View {
                 Image("OnboardingCharacter")
                     .resizable()
                     .scaledToFill()
-                    .frame(width: geometry.size.width, height: geometry.size.width * 1.12)
+                    .frame(width: geometry.size.width, height: geometry.size.width * 3)
+                    .offset(characterOffset)
                     .clipped()
                     .mask {
                         LinearGradient(
@@ -43,7 +48,7 @@ struct NamingOnboardingView: View {
 
             ScrollView {
                 VStack(spacing: 0) {
-                    Spacer(minLength: 40)
+                    Spacer().frame(height: 120)
 
                     VStack(spacing: 8) {
                         Text("양파카와 처음 만난 오늘")
@@ -53,30 +58,33 @@ struct NamingOnboardingView: View {
                     }
                     .foregroundStyle(.white)
 
-                    Spacer(minLength: 40)
+                    Spacer().frame(height: 80)
 
                     VStack(spacing: 10) {
-                        Button {
-                            draftName = displayedName
-                            showsNameEditor = true
-                        } label: {
-                            HStack(spacing: 6) {
-                                Text(displayedName)
-                                    .font(.title3.weight(.semibold))
-                                Image(systemName: "pencil")
-                                    .font(.subheadline)
-                            }
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 16)
-                            .frame(minWidth: 200, minHeight: 40)
-                            .background(.white.opacity(0.25), in: RoundedRectangle(cornerRadius: 8))
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 8)
-                                    .strokeBorder(.white.opacity(0.8), lineWidth: 1)
-                            }
+                        HStack(spacing: 6) {
+                            TextField(AppPreferences.defaultPetName, text: $draftName)
+                                .font(.title3.weight(.semibold))
+                                .multilineTextAlignment(.center)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .submitLabel(.done)
+                                .focused($isNameFocused)
+                                .accessibilityLabel("양파카 이름")
+                                .onSubmit { isNameFocused = false }
+                            Image(systemName: "pencil")
+                                .font(.subheadline)
+                                .accessibilityHidden(true)
                         }
-                        .accessibilityLabel("양파카 이름 변경")
-                        .accessibilityValue(displayedName)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 16)
+                        .frame(width: 200, height: 40)
+                        .background(.white.opacity(0.25), in: RoundedRectangle(cornerRadius: 8))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 8)
+                                .strokeBorder(.white.opacity(0.8), lineWidth: 1)
+                        }
+                        .contentShape(Rectangle())
+                        .onTapGesture { isNameFocused = true }
 
                         Text("나만의 양파카 이름을 지어주세요")
                             .font(.subheadline)
@@ -104,29 +112,47 @@ struct NamingOnboardingView: View {
                 .frame(maxWidth: .infinity)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .scrollDismissesKeyboard(.interactively)
         }
+        // Keep the full layout height while the keyboard overlays the bottom of the screen.
+        .ignoresSafeArea(.keyboard, edges: .bottom)
         .preferredColorScheme(.light)
+#if DEBUG
+        .overlay(alignment: .topTrailing) {
+            if let onDebugAttachedMode {
+                Button("가로 화면으로 돌리기", systemImage: "rotate.right") {
+                    saveName()
+                    isNameFocused = false
+                    onDebugAttachedMode()
+                }
+                .font(.caption.bold())
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("debug-open-attached-mode")
+                .padding(12)
+            }
+        }
+#endif
         .onAppear {
+            draftName = displayedName
             if firstMeetingTimestamp == 0 {
                 firstMeetingTimestamp = Date.now.timeIntervalSince1970
             }
         }
-        .alert("이름 변경", isPresented: $showsNameEditor) {
-            TextField("양파카", text: $draftName)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-            Button("취소", role: .cancel) {}
-            Button("저장") {
-                petName = AppPreferences.normalizedPetName(draftName)
+        .onChange(of: isNameFocused) { _, focused in
+            if !focused {
+                saveName()
             }
-            .disabled(draftName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        } message: {
-            Text("이 이름으로 부르면 Happy 표정으로 반응해요.")
         }
     }
 
+    private func saveName() {
+        petName = AppPreferences.normalizedPetName(draftName)
+        draftName = petName
+    }
+
     private func finishNaming() {
-        petName = displayedName
+        saveName()
+        isNameFocused = false
         onFinished()
     }
 }
