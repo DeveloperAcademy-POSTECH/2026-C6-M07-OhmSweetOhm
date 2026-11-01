@@ -26,7 +26,5 @@ inline constexpr gpio_num_t kWheelRightPwmPin = GPIO_NUM_2;
 inline constexpr gpio_num_t kWheelRightIn1Pin = GPIO_NUM_13;
 inline constexpr gpio_num_t kWheelRightIn2Pin = GPIO_NUM_14;
 inline constexpr gpio_num_t kWheelStandbyPin = GPIO_NUM_21;
-inline constexpr bool kWheelLeftInverted = false;
-inline constexpr bool kWheelRightInverted = false;
 
 }  // namespace tilt::config::hardware
