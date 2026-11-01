@@ -18,4 +18,5 @@ struct EarPosePair {
 
 EarPosePair bothEars(EarPose pose);
 
-int8_t getLogicalPosition(EarPose pose);
+// 논리 각도: Perked 0도, Neutral 58도, Drooped 115도
+uint8_t getLogicalAngle(EarPose pose);

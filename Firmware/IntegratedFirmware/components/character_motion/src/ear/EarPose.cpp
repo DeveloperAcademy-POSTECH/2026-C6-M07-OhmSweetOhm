@@ -1,32 +1,33 @@
 #include "ear/EarPose.h"
+#include "config/AppConfig.h"
 
 EarPosePair bothEars(EarPose pose) {
     return {pose, pose};
 }
 
-// 각 포즈를 -100 ~ 100 사이의 논리적인 위치로 변환 (서보 각도 값 아님 XXX)
-// -100 = 아래쪽 끝, 0 = 중립, 100 = 가장 앞으로 세운 상태
-int8_t getLogicalPosition(EarPose pose) {
+// 기존 모션의 서보 출력은 유지하고 0..115 논리 각도로 변환한다.
+// Perked=0, Neutral=58, Drooped=115.
+uint8_t getLogicalAngle(EarPose pose) {
     switch(pose) {
         case EarPose::Backward:
-            return -80;
+            return 104;
 
         case EarPose::Drooped:
-            return -100;
+            return AppConfig::EAR_LOGICAL_MAX_ANGLE;
 
         case EarPose::Tilted:
-            return -40;
+            return 81;
 
         case EarPose::Relaxed:
-            return -20;
+            return 70;
 
         case EarPose::Neutral:
-            return 0;
+            return AppConfig::EAR_LOGICAL_NEUTRAL_ANGLE;
 
         case EarPose::Perked:
-            return 100;
+            return AppConfig::EAR_LOGICAL_MIN_ANGLE;
 
         default:
-            return 0;
+            return AppConfig::EAR_LOGICAL_NEUTRAL_ANGLE;
     }
 }
