@@ -13,6 +13,7 @@
 #include "freertos/task.h"
 #include "sdkconfig.h"
 #include "config/HardwareConfig.h"
+#include "config/WheelConfig.h"
 #include "leg_actuator/Sts3215Bus.h"
 #include "motor_driver/Tb6612Driver.h"
 #include "config/tilt_config.h"
@@ -24,6 +25,7 @@
 namespace {
 
 using JointArray = tilt::wheel_base::JointArray;
+namespace wheel_config = tilt::config::wheel;
 
 constexpr std::size_t kJointCount = tilt::NUM_JOINTS;
 constexpr std::uint32_t kControlPeriodMs = 10;
@@ -32,8 +34,21 @@ constexpr std::int64_t kControlPeriodUs = kControlPeriodMs * 1000;
 constexpr std::uint32_t kPoseDurationMs = 2000;
 constexpr float kPositionStepMm = 2.0f;
 constexpr float kHipPitchStepRad = 0.5f * tilt::DEG2RAD;
-constexpr float kInitialDriveSpeed = 0.30f;
-constexpr float kDriveSpeedStep = 0.10f;
+constexpr int kMinimumDriveDutyPercent = 10;
+constexpr int kMaximumDriveDutyPercent = 100;
+constexpr int kDriveDutyStepPp = 10;
+constexpr int kFineTrimStepPp = 1;
+constexpr int kRoughTrimStepPp = 10;
+// A saved trim can require a different starting reference duty. Keep the
+// initial left/right targets in range without silently clipping the trim.
+constexpr int kInitialMinimumDutyPercent =
+    std::max(kMinimumDriveDutyPercent, -wheel_config::kLeftDutyTrimPp);
+constexpr int kInitialMaximumDutyPercent = std::min(
+    kMaximumDriveDutyPercent, 100 - wheel_config::kLeftDutyTrimPp);
+static_assert(kInitialMinimumDutyPercent <= kInitialMaximumDutyPercent,
+              "Left trim leaves no valid reference duty in 10..100 percent");
+constexpr int kInitialDriveDutyPercent = std::clamp(
+    30, kInitialMinimumDutyPercent, kInitialMaximumDutyPercent);
 
 enum class SystemState {
     kUnarmed,
@@ -72,11 +87,11 @@ tilt::tb6612::Config makeMotorConfig() {
     config.left.pwm = tilt::config::hardware::kWheelLeftPwmPin;
     config.left.in1 = tilt::config::hardware::kWheelLeftIn1Pin;
     config.left.in2 = tilt::config::hardware::kWheelLeftIn2Pin;
-    config.left.inverted = tilt::config::hardware::kWheelLeftInverted;
+    config.left.inverted = wheel_config::kLeftDirectionSign < 0;
     config.right.pwm = tilt::config::hardware::kWheelRightPwmPin;
     config.right.in1 = tilt::config::hardware::kWheelRightIn1Pin;
     config.right.in2 = tilt::config::hardware::kWheelRightIn2Pin;
-    config.right.inverted = tilt::config::hardware::kWheelRightInverted;
+    config.right.inverted = wheel_config::kRightDirectionSign < 0;
     config.standby = tilt::config::hardware::kWheelStandbyPin;
     config.pwm_frequency_hz = 20'000;
     config.timer_resolution_hz = 10'000'000;
@@ -92,7 +107,8 @@ tilt::wheel_base::BodyPoseController s_body;
 SystemState s_state = SystemState::kUnarmed;
 DriveIntent s_drive_intent = DriveIntent::kStop;
 InputState s_input_state = InputState::kNormal;
-float s_drive_speed = kInitialDriveSpeed;
+int s_drive_duty_percent = kInitialDriveDutyPercent;
+int s_left_duty_trim_pp = wheel_config::kLeftDutyTrimPp;
 JointArray s_command{};
 JointArray s_transition_start{};
 JointArray s_transition_target{};
@@ -195,14 +211,36 @@ void emergencyStop(const char* reason) {
                 esp_err_to_name(servo_result));
 }
 
+int selectedLeftDutyPercent() {
+    return std::clamp(s_drive_duty_percent + s_left_duty_trim_pp, 0, 100);
+}
+
+bool leftDutyInRange(int reference_percent, int trim_pp) {
+    const int left_percent = reference_percent + trim_pp;
+    return left_percent >= 0 && left_percent <= 100;
+}
+
+void printWheelCalibration() {
+    std::printf(
+        "wheel reference=%d%% left_trim=%+d pp selected duty L/R=%d/%d%% "
+        "direction sign L/R=%+d/%+d\n"
+        "config: kLeftDutyTrimPp = %d; (copy to WheelConfig.h to persist)\n",
+        s_drive_duty_percent, s_left_duty_trim_pp,
+        selectedLeftDutyPercent(), s_drive_duty_percent,
+        wheel_config::kLeftDirectionSign, wheel_config::kRightDirectionSign,
+        s_left_duty_trim_pp);
+}
+
 void applyDriveIntent() {
-    const float speed = s_drive_speed;
+    // STOP bypasses the trim, including when a positive offset is configured.
+    const float left = static_cast<float>(selectedLeftDutyPercent()) / 100.0f;
+    const float right = static_cast<float>(s_drive_duty_percent) / 100.0f;
     switch (s_drive_intent) {
         case DriveIntent::kStop: s_motor.stop(); break;
-        case DriveIntent::kForward: s_motor.setTarget(+speed, +speed); break;
-        case DriveIntent::kReverse: s_motor.setTarget(-speed, -speed); break;
-        case DriveIntent::kTurnLeft: s_motor.setTarget(-speed, +speed); break;
-        case DriveIntent::kTurnRight: s_motor.setTarget(+speed, -speed); break;
+        case DriveIntent::kForward: s_motor.setTarget(+left, +right); break;
+        case DriveIntent::kReverse: s_motor.setTarget(-left, -right); break;
+        case DriveIntent::kTurnLeft: s_motor.setTarget(-left, +right); break;
+        case DriveIntent::kTurnRight: s_motor.setTarget(+left, -right); break;
     }
 }
 
@@ -236,7 +274,9 @@ void printHelp() {
         "\nTILT mk.2 wheel_base\n"
         "  Arrow Up / Down    : wheel forward / reverse (latched)\n"
         "  Arrow Left / Right : spin left / right (latched)\n"
-        "  + / -              : wheel target speed +/- 10%%\n"
+        "  + / -              : reference duty +/- 10 pp (10..100%%)\n"
+        "  1 / 2              : left duty trim -/+ 1 pp (fine)\n"
+        "  3 / 4              : left duty trim -/+ 10 pp (rough)\n"
         "  x                  : ramp wheels to stop\n"
         "  o                  : arm at measured joint positions\n"
         "  h / s              : HOME / STAND, then capture IK reference\n"
@@ -244,7 +284,7 @@ void printHelp() {
         "  j / l              : torso back / forward by 2 mm\n"
         "  q / e              : hip pitch -/+ 0.5 deg (knee/ankle solve x/z)\n"
         "  r                  : return body target to captured pose\n"
-        "  p                  : print status\n"
+        "  p                  : print status and calibration config value\n"
         "  ?                  : print this help\n"
         "  SPACE              : immediate motor OFF + servo torque OFF\n"
         "\nArrow commands stay active until x, another arrow, or SPACE.\n"
@@ -255,11 +295,14 @@ void printStatus() {
     const auto& current = s_body.current();
     const auto& target = s_body.target();
     std::printf(
-        "\nstate=%s drive=%s selected=%.0f%% output L/R=%+.1f/%+.1f%% "
+        "\nstate=%s drive=%s target duty L/R=%+.1f/%+.1f%% "
+        "output duty L/R=%+.1f/%+.1f%% "
         "overruns=%lu\n",
-        stateName(s_state), driveName(s_drive_intent), s_drive_speed * 100.0f,
+        stateName(s_state), driveName(s_drive_intent),
+        s_motor.leftTarget() * 100.0f, s_motor.rightTarget() * 100.0f,
         s_motor.leftOutput() * 100.0f, s_motor.rightOutput() * 100.0f,
         static_cast<unsigned long>(s_overruns));
+    printWheelCalibration();
     if (s_body.initialized()) {
         std::printf(
             "body current x=%+.1f z=%+.1f mm hip_offset=%+.1f deg | "
@@ -349,10 +392,32 @@ void beginPose(const JointArray& target, const char* name) {
     std::printf("moving to %s\n", name);
 }
 
-void adjustDriveSpeed(float delta) {
-    s_drive_speed = std::clamp(s_drive_speed + delta, 0.10f, 1.0f);
+void adjustDriveDuty(int delta_pp) {
+    const int candidate = std::clamp(s_drive_duty_percent + delta_pp,
+                                     kMinimumDriveDutyPercent,
+                                     kMaximumDriveDutyPercent);
+    if (!leftDutyInRange(candidate, s_left_duty_trim_pp)) {
+        std::printf("reference duty rejected: %d%% + trim %+d pp "
+                    "would put left duty outside 0..100%%\n",
+                    candidate, s_left_duty_trim_pp);
+        return;
+    }
+    s_drive_duty_percent = candidate;
     if (s_drive_intent != DriveIntent::kStop) applyDriveIntent();
-    std::printf("wheel target speed=%.0f%%\n", s_drive_speed * 100.0f);
+    printWheelCalibration();
+}
+
+void adjustLeftDutyTrim(int delta_pp) {
+    const int candidate = s_left_duty_trim_pp + delta_pp;
+    if (!leftDutyInRange(s_drive_duty_percent, candidate)) {
+        std::printf("left trim rejected: reference %d%% + trim %+d pp "
+                    "would put left duty outside 0..100%%\n",
+                    s_drive_duty_percent, candidate);
+        return;
+    }
+    s_left_duty_trim_pp = candidate;
+    if (s_drive_intent != DriveIntent::kStop) applyDriveIntent();
+    printWheelCalibration();
 }
 
 void requireIkAndNudge(float x_mm, float z_mm) {
@@ -402,8 +467,12 @@ void handleKey(std::uint8_t raw) {
             else std::printf("reset rejected: IK control is not active\n");
             break;
         case 'x': stopWheels(); break;
-        case '+': case '=': adjustDriveSpeed(+kDriveSpeedStep); break;
-        case '-': case '_': adjustDriveSpeed(-kDriveSpeedStep); break;
+        case '+': case '=': adjustDriveDuty(+kDriveDutyStepPp); break;
+        case '-': case '_': adjustDriveDuty(-kDriveDutyStepPp); break;
+        case '1': adjustLeftDutyTrim(-kFineTrimStepPp); break;
+        case '2': adjustLeftDutyTrim(+kFineTrimStepPp); break;
+        case '3': adjustLeftDutyTrim(-kRoughTrimStepPp); break;
+        case '4': adjustLeftDutyTrim(+kRoughTrimStepPp); break;
         case 'p': printStatus(); break;
         case '?': printHelp(); break;
         case '\r': case '\n': break;
@@ -557,6 +626,7 @@ extern "C" void app_main() {
 
     probeServosAndDisableTorque();
     printHelp();
+    printWheelCalibration();
     std::printf(
         "TB6612 pins: PWMA=%d AIN1=%d AIN2=%d PWMB=%d BIN1=%d BIN2=%d STBY=%d\n",
         static_cast<int>(tilt::config::hardware::kWheelLeftPwmPin),
