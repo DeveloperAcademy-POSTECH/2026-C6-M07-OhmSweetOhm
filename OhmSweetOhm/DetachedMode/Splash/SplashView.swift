@@ -6,6 +6,8 @@ struct SplashView: View {
     var onFinished: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @EnvironmentObject private var characterAssets: CharacterAssetStore
+    @EnvironmentObject private var homeGarden: HomeGardenStore
     @State private var frame: CGImage?
 
     var body: some View {
@@ -20,14 +22,22 @@ struct SplashView: View {
         .ignoresSafeArea()
         .statusBarHidden()
         .accessibilityLabel("양파카 시작 화면")
-        .task { await playOnce() }
+        .task {
+            // Prepare both the character and the composed garden during playback.
+            // Hold the last splash frame until all preparation has finished.
+            async let playback: Void = playOnce()
+            async let preload: Void = characterAssets.preload()
+            async let gardenPreload: Void = homeGarden.load(characterAssets: characterAssets)
+            _ = await (playback, preload, gardenPreload)
+            guard !Task.isCancelled else { return }
+            onFinished()
+        }
     }
 
     @MainActor
     private func playOnce() async {
         guard let url = Bundle.main.url(forResource: "Splash", withExtension: "gif"),
               let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
-            onFinished()
             return
         }
 
@@ -56,6 +66,5 @@ struct SplashView: View {
         }
 
         guard !Task.isCancelled else { return }
-        onFinished()
     }
 }

@@ -12,6 +12,7 @@ struct EmotionControlView: View {
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @EnvironmentObject private var deviceConnectionManager: DeviceConnectionManager
     @EnvironmentObject private var presentationController: EmotionPresentationController
+    @EnvironmentObject private var seedStore: SeedStore
     @AppStorage(AppPreferences.yampacaNameKey) private var petName = AppPreferences.defaultPetName
     @State private var showsNameEditor = false
     @State private var draftName = ""
@@ -286,6 +287,7 @@ struct EmotionControlView: View {
                     onListeningTranscript: { presentationController.observeListeningTranscript($0, isFinal: $1) },
                     onListeningInvalidated: { presentationController.invalidateListeningTranscript() },
                     onListeningReaction: { presentationController.presentListeningReaction($0) },
+                    onSeed: { seedStore.record($0) },
                     currentEmotion: presentationController.displayedEmotion
                 )
                 traceLifecycle("speech_start_returned")

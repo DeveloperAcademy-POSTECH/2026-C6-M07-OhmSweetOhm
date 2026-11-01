@@ -20,8 +20,8 @@ nonisolated struct EyePose: Equatable {
 
     init(emotion: Emotion) {
         configuration = emotion.eyeConfiguration
-        positive = emotion == .greeting || emotion == .happy || emotion == .expectation ? 1 : 0
-        positiveUpper = emotion == .happy ? 1 : 0
+        positive = emotion == .happy ? 0.18 : (emotion == .greeting || emotion == .expectation ? 1 : 0)
+        positiveUpper = 0
         disappointed = emotion == .disappointed ? 1 : 0
         angry = emotion == .angry ? 1 : 0
         hearts = configuration.showsHeartHighlights ? 1 : 0

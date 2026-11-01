@@ -22,8 +22,10 @@ nonisolated struct EmotionDecisionGate {
     private var lastEmotion: Emotion?
     private var lastApplied: TimeInterval = -.infinity
 
+    func canBegin(at time: TimeInterval) -> Bool { time >= protectedUntil }
+
     mutating func begin(at time: TimeInterval) -> Ticket? {
-        guard time >= protectedUntil else { return nil }
+        guard canBegin(at: time) else { return nil }
         revision &+= 1
         return Ticket(revision: revision, deadline: time + lifetime)
     }

@@ -11,6 +11,7 @@ MODEL_SOURCES = {path.stem: path for path in MODELS.rglob("*.swift")}
 SOURCES = list((ROOT / "OhmSweetOhm/Core/Domain").glob("*.swift")) + [
     ROOT / "OhmSweetOhm/Core/Bluetooth/BinaryProtocolV1.swift",
     ROOT / "OhmSweetOhm/Core/Storage/AppPreferences.swift",
+    ROOT / "OhmSweetOhm/Core/Storage/SeedStore.swift",
 ] + [MODEL_SOURCES[name] for name in (
     "IdleVoiceSchedule", "EmotionContext", "EmotionDecisionGate", "EmotionConversation",
     "EmotionIntelligenceController", "SpeechUtteranceBuffer", "EmotionAgreementRule",
@@ -19,6 +20,8 @@ SOURCES = list((ROOT / "OhmSweetOhm/Core/Domain").glob("*.swift")) + [
     "EmotionVoiceCue", "ListeningCueScheduler",
 )]
 CHECKS = (
+    "InteractionRewardChecks",
+    "SeedStoreChecks",
     "IdleVoiceChecks", "AppleContextChecks", "SpeechCompletionChecks", "LocalEmotionChecks", "InteractionRoutingChecks", "FistGestureChecks", "OfferhandGestureChecks", "SurpriseGestureChecks",
     "StreamingListeningChecks", "StoryListeningChecks", "EmotionIntelligenceChecks",
     "EmotionAgreementChecks", "ConversationEyeChecks", "EyeMotionChecks",
@@ -34,6 +37,8 @@ def check(name):
         )] if name == "InteractionRoutingChecks" else []
         if name in ("FistGestureChecks", "OfferhandGestureChecks", "SurpriseGestureChecks"):
             extra_sources = [MODEL_SOURCES["HandTrackingTarget"], MODEL_SOURCES["FistGestureRule"], MODEL_SOURCES["OfferhandGestureRule"], MODEL_SOURCES["SurpriseGestureRule"]]
+        if name == "SeedStoreChecks":
+            extra_sources = [ROOT / "OhmSweetOhm/DetachedMode/Features/Refrigerator/FeedingMemoryContent.swift"]
         result = subprocess.run([
             "swiftc", "-module-cache-path", "/tmp/oso-swift-module-cache",
             "-target", "arm64-apple-macos26.0", *map(str, SOURCES + extra_sources),

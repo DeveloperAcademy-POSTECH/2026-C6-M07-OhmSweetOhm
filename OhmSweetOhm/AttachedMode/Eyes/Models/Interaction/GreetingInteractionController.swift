@@ -30,6 +30,10 @@ final class GreetingInteractionController: ObservableObject {
     private var lastWinkSpeechID: UInt64?
     private var lastWinkRequestCount = 0
     private var motionProtectedUntil: TimeInterval = 0
+    private var onSeed: (@MainActor (SeedEvent) -> Void)?
+    private var seedSessionID = UUID()
+    private var speechDates: [UInt64: Date] = [:]
+    private var speechTexts: [UInt64: String] = [:]
 
     init(intelligence: EmotionIntelligenceController? = nil,
          petName: @escaping () -> String = { AppPreferences.petName() }) {
@@ -53,10 +57,13 @@ final class GreetingInteractionController: ObservableObject {
         onListeningTranscript: @escaping @MainActor (String, Bool) -> Void = { _, _ in },
         onListeningInvalidated: @escaping @MainActor () -> Void = {},
         onListeningReaction: @escaping @MainActor (ListeningDecision) -> Void = { _ in },
+        onSeed: @escaping @MainActor (SeedEvent) -> Void = { _ in },
         currentEmotion: Emotion = .idle
     ) async {
         stop()
         guard !Task.isCancelled else { return }
+        self.onSeed = onSeed
+        seedSessionID = UUID()
         self.onGreeting = onGreeting
         self.onAngry = onAngry
         self.onOfferhand = onOfferhand
@@ -73,6 +80,12 @@ final class GreetingInteractionController: ObservableObject {
             self.status = "일상 이야기 경청 · \(decision.intent.rawValue)"
             onListeningReaction(decision)
         })
+        intelligence.onAcceptedStory = { [weak self] id, emotion, evidence in
+            guard let self, let date = self.speechDates[id] else { return }
+            self.onSeed?(SeedEvent(eventID: self.speechEventID(id), evidence: evidence,
+                                  emotion: emotion, occurredAt: date, source: .story,
+                                  utterance: self.speechTexts[id]))
+        }
         await speech.start(
             onWord: { _ in },
             onUtterance: { [weak self] text, isFinal, id in
@@ -98,6 +111,19 @@ final class GreetingInteractionController: ObservableObject {
 
     // 복합 놀래키기와 명시적인 요청을 일반 감정 판단보다 먼저 처리합니다.
     private func handleUtterance(_ text: String, isFinal: Bool, id: UInt64, at time: TimeInterval) {
+        if isFinal {
+            speechTexts[id] = text
+            if speechDates[id] == nil {
+                let capturedAt = speech.captureTiming.startedAt ?? time
+                speechDates[id] = Date().addingTimeInterval(capturedAt - ProcessInfo.processInfo.systemUptime)
+                for old in speechDates.keys.sorted().dropLast(32) {
+                    speechDates.removeValue(forKey: old)
+                    speechTexts.removeValue(forKey: old)
+                }
+            }
+            // Inventory counts finalized requests independently of expression cooldowns.
+            recordSpeechInteraction(text, id: id)
+        }
         if receiveScare(text, id: id, at: time) { return }
         if receiveNameCall(text, id: id, at: time) {
             return
@@ -218,9 +244,11 @@ final class GreetingInteractionController: ObservableObject {
         let offersHand = offerhandRule.receive(hand, at: time)
         guard onAngry != nil, time >= motionProtectedUntil else { return }
         if offersHand {
+            recordGesture(.offerHand, emotion: .happy)
             fistStatus = "아래로 펼친 손 감지 · Offerhand"
             triggerOfferhand(at: time)
         } else if fistRule.receive(hand, at: time) {
+            recordGesture(.fist, emotion: .angry)
             // A confirmed forceful fist movement.
             // Its cooldown and camera-noise rejection remain in the detector.
             motionProtectedUntil = time + 2
@@ -293,7 +321,36 @@ final class GreetingInteractionController: ObservableObject {
         lastOfferhandSpeechID = nil
         lastWinkSpeechID = nil
         lastWinkRequestCount = 0
+        onSeed = nil
+        intelligence.onAcceptedStory = nil
+        speechDates.removeAll()
+        speechTexts.removeAll()
         status = "발화 반응 대기"
         fistStatus = "주먹 휘두르기 대기"
+    }
+
+    private func speechEventID(_ id: UInt64) -> String {
+        "\(seedSessionID.uuidString)/speech/\(id)"
+    }
+
+    private func recordSpeechInteraction(_ text: String, id: UInt64) {
+        guard let date = speechDates[id] else { return }
+        let source: SeedSource
+        if PetNameRule.isCall(text, name: petName()) {
+            source = .nameCall
+        } else if SpeechPhrasePolicy.isOfferhandRequest(text) {
+            source = .offerHand
+        } else if SpeechPhrasePolicy.isWinkRequest(text) {
+            source = .wink
+        } else { return }
+
+        // The same final callback reuses its ID; separate "손" utterances don't.
+        onSeed?(SeedEvent(eventID: speechEventID(id), evidence: text, emotion: .happy,
+                          occurredAt: date, source: source, utterance: text))
+    }
+
+    private func recordGesture(_ source: SeedSource, emotion: Emotion) {
+        onSeed?(SeedEvent(eventID: UUID().uuidString, evidence: nil, emotion: emotion,
+                          occurredAt: .now, source: source))
     }
 }

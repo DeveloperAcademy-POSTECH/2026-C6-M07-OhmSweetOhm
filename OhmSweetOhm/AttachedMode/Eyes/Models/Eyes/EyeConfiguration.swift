@@ -77,7 +77,7 @@ extension Emotion {
         case .greeting:
             .greeting
         case .happy:
-            .positiveReaction
+            .happy
         case .expectation:
             .expectation
         case .dizzy:
@@ -97,6 +97,14 @@ extension Emotion {
 }
 
 private extension EyeConfiguration {
+    nonisolated static var happy: EyeConfiguration {
+        // Wide, round amber eyes with circular reflections and small sparkles.
+        // The shallow lower lid supplies the smile without narrowing the top.
+        var result = idle
+        result.irisAssemblyScale = 1.12
+        return result
+    }
+
     nonisolated static var greeting: EyeConfiguration {
         positiveReaction.removingUpperPositiveLids()
     }

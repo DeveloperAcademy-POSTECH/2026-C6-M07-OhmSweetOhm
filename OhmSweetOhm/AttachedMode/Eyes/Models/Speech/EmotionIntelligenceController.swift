@@ -95,6 +95,8 @@ nonisolated struct EmotionDiagnosticTrace: Identifiable {
 
 @MainActor
 final class EmotionIntelligenceController: ObservableObject {
+    /// Only finalized, current and grounded story judgments may award inventory.
+    var onAcceptedStory: (@MainActor (UInt64, Emotion, String) -> Void)?
     enum ConversationState: String {
         case quiet, listening, receiving, awaitingReaction
     }
@@ -363,6 +365,9 @@ final class EmotionIntelligenceController: ObservableObject {
         if isFinal {
             storyConversation.record(id: id, text: text, at: time)
             conversation.record(id: id, text: text, at: time)
+            if usesLocalFeelingRules(), let feeling = ImmediateFeelingRule.feeling(in: text) {
+                onAcceptedStory?(id, feeling.emotion, feeling.evidence)
+            }
             if let pendingStorySummary, pendingStorySummary.id == id, pendingStorySummary.text == text {
                 storyConversation.updateSummary(pendingStorySummary.summary, at: time)
             }
@@ -442,6 +447,9 @@ final class EmotionIntelligenceController: ObservableObject {
                 confirmedAt: latest.isFinal ? latest.time : nil)
             latestFeedbackTiming = decision.timing
             latestOutputDescription = "로컬 · \(emotion.modelName)"
+            if latest.isFinal {
+                onAcceptedStory?(latest.id, emotion, feeling.evidence)
+            }
             onListeningReaction?(decision)
             listeningTimingStatus = "로컬 즉시 반응 · \(emotion.modelName)"
         }
@@ -473,6 +481,9 @@ final class EmotionIntelligenceController: ObservableObject {
                 previous = lastStorySubmission.text
             }
         }
+        // A protected hand/name animation may delay submission. Do not mark the
+        // speech as submitted until the gate can actually issue a request.
+        guard gate.canBegin(at: time) else { return }
         let latestSegment = listeningFlow.latestSegment(in: text, after: previous)
         listeningFlow.anchorSubmitted(text)
         lastStorySubmission = (latest.id, text, time)
@@ -996,6 +1007,9 @@ final class EmotionIntelligenceController: ObservableObject {
             if decision.confidence >= 0.7, decision.scope == .story {
                 if request.speechFinal || (speech.isFinal && speech.id == request.speechID && speech.text == request.speechText) {
                     storyConversation.updateSummary(decision.summary, at: time)
+                    if let emotion = decision.storyEmotion {
+                        onAcceptedStory?(speech.id, emotion, evidence)
+                    }
                 } else if !speech.isFinal, let id = request.speechID, let text = request.speechText {
                     // A provisional recap becomes memory only after this exact
                     // phrase is finalized, without a duplicate inference request.

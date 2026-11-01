@@ -8,7 +8,7 @@ import Foundation
 // Domain은 화면·통신 구현과 별개로 앱의 핵심 데이터와 규칙을 정의한다.
 // 이 파일은 눈 표현, 감정 판단, 하드웨어 연결에서 공유하는 감정 종류를 관리한다.
 /// 양파카의 감정 코드. 0~6은 펌웨어 통신에도 사용한다.
-enum Emotion: UInt8, CaseIterable, Sendable {
+enum Emotion: UInt8, CaseIterable, Codable, Sendable {
     case idle = 0
     case greeting = 1
     case happy = 2

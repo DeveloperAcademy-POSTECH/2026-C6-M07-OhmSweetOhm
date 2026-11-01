@@ -1,3 +1,43 @@
+## Naming onboarding sequence
+
+`OnboardingSequenceChecks` checks the shared arrival, meeting/date, approach and
+naming boundaries, smooth bounded approach progress, and reduced-motion timing.
+The production scene uses that same clock, pausing while its scene is inactive.
+
+```sh
+swiftc -module-cache-path /tmp/oso-swift-module-cache OhmSweetOhm/DetachedMode/Features/Onboarding/OnboardingSequence.swift Support/Tests/OnboardingSequenceChecks.swift -o /tmp/oso-onboarding-sequence-checks
+/tmp/oso-onboarding-sequence-checks
+```
+
+## Character asset cache
+
+`CharacterAssetStoreChecks` injects a lightweight RealityKit entity loader and checks
+one decode across concurrent callers, independent recursive scene clones, retry
+after failure, and reuse after a waiting view is cancelled. It does not load the
+production USDZ or benchmark GPU rendering.
+
+```sh
+swiftc -module-cache-path /tmp/oso-swift-module-cache -target arm64-apple-macos26.0 OhmSweetOhm/Core/Services/CharacterAssetStore.swift Support/Tests/CharacterAssetStoreChecks.swift -o /tmp/oso-character-cache-checks
+/tmp/oso-character-cache-checks
+```
+
+## Seed inventory
+
+`SeedStoreChecks` checks the shared ten-per-local-day limit across all snack types,
+distinct repeated interactions, duplicate event rejection, persistence, midnight
+rollover, concurrent awards, and preservation of unreadable inventory files.
+It also verifies one-time snack consumption, persistence of eaten state, retained
+story evidence, rejection of duplicate/foreign drops, unchanged daily quotas after
+feeding, and no inventory change when consumption cannot be saved.
+`InteractionRoutingChecks` also replays hand → positive story → hand → negative
+story through the production coordinator with deterministic inference, expecting
+two carrots, one onion and one hay. It verifies that animation protection delays
+story submission without consuming the pending story.
+
+Run `python3 Support/Tests/run_listening_checks.py` for these checks together with
+the existing offline listening regressions. These checks do not invoke Apple AI
+or a live microphone.
+
 ## Apple Intelligence context experiment
 
 `SpeechCompletionChecks` replays sustained background energy after speech and verifies
@@ -1013,3 +1053,7 @@ reactions have a three-second cooldown. `InteractionRoutingChecks` verifies
 that the production coordinator emits Surprised once, without inference, and
 protects the reaction from competing speech. Actual camera visibility and
 recognition of a shouted `워!` still need device verification.
+
+`InteractionRewardChecks` verifies that the temporary AttachedMode → portrait reward card counts only records created during that AttachedMode visit, retains multiple interactions of the same snack kind, and excludes previously consumed snacks from the newly eaten count. It does not award or consume inventory when opened again.
+
+The temporary `debug-return-to-portrait` button is attached in ContentView. It presents InteractionRewardView after requesting portrait; closing the card returns Home, and the memory button sends a one-shot navigation request to RefrigeratorView. A session with no new records displays an empty-state message instead of mock rewards. The seed illustration is a local SwiftUI graphic and can be replaced by a final asset later.

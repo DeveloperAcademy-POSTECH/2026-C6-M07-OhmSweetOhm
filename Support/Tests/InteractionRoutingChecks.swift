@@ -31,6 +31,7 @@ import CoreGraphics
 
 @main struct InteractionRoutingChecks {
     @MainActor static func main() async throws {
+        try await checkSeedEvents()
         try await checkNameCalls()
         var prompts = 0
         var expressions: [CharacterExpressionRequest] = []
@@ -267,6 +268,51 @@ import CoreGraphics
         assert(eyes.winkProgress == 0)
         eyes.stop()
         print("PASS: speech-only routing, local silent wink with partial/final deduplication and lifecycle cancellation, fist protection, and camera resets")
+    }
+
+    @MainActor private static func checkSeedEvents() async throws {
+        var events: [SeedEvent] = []
+        let brain = EmotionIntelligenceController(unavailableReason: { nil },
+            usesHandContext: false, usesListeningReactions: true,
+            inferListening: { prompt in
+                let context = try EmotionContext.decode(prompt)
+                return ListeningDecision(scope: .story, intent: context.utterance.contains("슬펐") ? .concern : .celebrate,
+                    intensity: 0.8, confidence: 1,
+                    petEmotion: context.utterance.contains("슬펐") ? "disappointed" : "happy", summary: "",
+                    evidence: context.utterance)
+            }, usesLocalFeelingRules: { false }, requiresExactSpeechMatch: true)
+        let interaction = GreetingInteractionController(intelligence: brain)
+        await interaction.start(onGreeting: {}, onSeed: { events.append($0) })
+        interaction.speech.utter("손", id: 1, isFinal: false)
+        precondition(events.isEmpty, "partial speech must not award seeds")
+        interaction.speech.utter("손", id: 1)
+        interaction.speech.utter("나 오늘 커피 마셨는데 맛있었어", id: 2)
+        for _ in 0..<200 {
+            if events.contains(where: { $0.source == .story }) { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        interaction.speech.utter("손", id: 3)
+        interaction.speech.utter("나 오늘 슬펐어", id: 4)
+        for _ in 0..<200 {
+            if events.contains(where: { $0.emotion == .disappointed }) { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let unique = Dictionary(events.map { ($0.eventID, $0) }, uniquingKeysWith: { first, _ in first })
+        if unique.count != 4 {
+            let labels = events.map { $0.source.rawValue + "/" + $0.emotion.modelName }
+            let diagnostic = "Seed events: \(labels) · brain: \(brain.status)\n"
+            FileHandle.standardError.write(Data(diagnostic.utf8))
+        }
+        precondition(unique.count == 4, "two separate hand requests and two final story judgments must each award")
+        precondition(unique.values.filter { $0.snack == .carrot }.count == 2)
+        precondition(unique.values.filter { $0.snack == .onion }.count == 1)
+        precondition(unique.values.filter { $0.snack == .hay }.count == 1)
+        precondition(unique.values.first { $0.snack == .onion }?.utterance == "나 오늘 커피 마셨는데 맛있었어")
+        precondition(unique.values.first { $0.snack == .hay }?.utterance == "나 오늘 슬펐어")
+        interaction.speech.utter("손", id: 3)
+        precondition(Set(events.map(\.eventID)).count == 4, "repeated final callbacks must reuse event IDs")
+        interaction.stop()
+        print("PASS: production routing emits hand/positive/hand/negative seed events, independently of motion cooldown")
     }
 
     @MainActor private static func checkNameCalls() async throws {

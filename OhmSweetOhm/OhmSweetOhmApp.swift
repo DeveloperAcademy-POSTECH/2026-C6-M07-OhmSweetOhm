@@ -19,6 +19,9 @@ struct OhmSweetOhmApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var deviceConnectionManager: DeviceConnectionManager
     @StateObject private var emotionPresentationController: EmotionPresentationController
+    @StateObject private var seedStore = SeedStore()
+    @StateObject private var characterAssets = CharacterAssetStore()
+    @StateObject private var homeGarden = HomeGardenStore()
     @State private var isShowingSplash = true
     // Show naming after each launch's splash, while keeping the saved pet name.
     @State private var hasCompletedNaming = false
@@ -58,6 +61,9 @@ struct OhmSweetOhmApp: App {
             }
                 .environmentObject(deviceConnectionManager)
                 .environmentObject(emotionPresentationController)
+                .environmentObject(seedStore)
+                .environmentObject(characterAssets)
+                .environmentObject(homeGarden)
                 .task {
                     updateOrientation()
                     // Cancel reminders scheduled by the removed farm features.
