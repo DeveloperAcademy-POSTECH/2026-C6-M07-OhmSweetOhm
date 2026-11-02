@@ -32,10 +32,13 @@ final class HomeCharacterRunner {
         root.addChild(movingCharacter)
         collectRigs(in: model)
 
-        camera.camera.fieldOfViewInDegrees = 48
+        camera.camera.fieldOfViewInDegrees = SceneCameraStyle.fieldOfView
         camera.camera.near = 0.01
         camera.camera.far = 100
-        camera.look(at: [0, 0.55, 0], from: runsInCircle ? [0, 2.7, 4.8] : [0, 0.65, 1.65], relativeTo: nil)
+        let target = SIMD3<Float>(0, 0.55, 0)
+        let previousPosition = runsInCircle ? SIMD3<Float>(0, 2.7, 4.8) : SIMD3<Float>(0, 0.65, 1.65)
+        let position = target + (previousPosition - target) * SceneCameraStyle.distanceScale(from: 48)
+        camera.look(at: target, from: position, relativeTo: nil)
     }
 
     func start(in content: RealityViewCameraContent) {

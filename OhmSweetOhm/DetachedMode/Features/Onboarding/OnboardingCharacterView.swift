@@ -75,6 +75,7 @@ private final class OnboardingCharacterScene {
     private var stage = OnboardingStage.arrival
     private let reduceMotion: Bool
     private let onStageChanged: (OnboardingStage) -> Void
+    private let cameraDistanceScale = SceneCameraStyle.distanceScale(from: 45)
 
     init(model: Entity, reduceMotion: Bool, onStageChanged: @escaping (OnboardingStage) -> Void) {
         self.reduceMotion = reduceMotion
@@ -86,10 +87,10 @@ private final class OnboardingCharacterScene {
         model.position -= SIMD3(bounds.center.x, bounds.min.y, bounds.center.z) * scale
         actor.addChild(model)
         root.addChild(actor)
-        camera.camera.fieldOfViewInDegrees = 45
+        camera.camera.fieldOfViewInDegrees = SceneCameraStyle.fieldOfView
         camera.camera.near = 0.01
         camera.camera.far = 30
-        camera.look(at: [0, 1.1, 0], from: [0, 1.1, 3.9], relativeTo: nil)
+        camera.look(at: [0, 1.1, 0], from: [0, 1.1, 3.9 * cameraDistanceScale], relativeTo: nil)
         updatePose()
     }
 
@@ -126,7 +127,7 @@ private final class OnboardingCharacterScene {
         let walking = !reduceMotion && elapsed >= 4.5 && elapsed < 7.1
         let stride = Float(elapsed * 12)
         actor.position = [0, 0.16 * progress + (walking ? 0.025 * abs(sin(stride)) : 0),
-                          -0.25 + 2.5 * progress]
+                          (-0.25 + 2.5 * progress) * cameraDistanceScale]
         actor.orientation = simd_quatf(angle: walking ? 0.025 * sin(stride) : 0, axis: [0, 0, 1])
         for rig in rigs {
             var pose = rig.rest

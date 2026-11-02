@@ -8,7 +8,6 @@ struct HomeView: View {
     @State private var requestsDebugLandscape = false
     @State private var showsRefrigerator = false
 
-    private let background = Color(red: 246 / 255, green: 245 / 255, blue: 241 / 255)
     private let ink = Color(red: 91 / 255, green: 85 / 255, blue: 81 / 255)
 
     init(requestsRefrigerator: Binding<Bool> = .constant(false)) {
@@ -23,46 +22,61 @@ struct HomeView: View {
 
     private var homeContent: some View {
         GeometryReader { geometry in
-            VStack(spacing: 0) {
-                HStack(spacing: 12) {
-                    Spacer()
-                    roundButton("도움말", symbol: "questionmark") { showsHelp = true }
-                    roundButton("설정", symbol: "gearshape.fill") { showsSettings = true }
-                }
-                .padding(.horizontal, 14)
-                .padding(.top, 8)
-
-                Text("\(AppPreferences.normalizedPetName(petName))의 공간을 좌우로 돌려 구경해보세요")
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundStyle(ink)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 24)
-                    .padding(.top, 44)
-                    .accessibilityIdentifier("home-pet-name")
-
+            ZStack {
+                // Render behind the controls through the full screen. Zoomed
+                // geometry must not be cropped at the footer's previous boundary.
                 HomeGardenView(onOpenRefrigerator: { showsRefrigerator = true })
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .ignoresSafeArea(.container)
 
-                NavigationLink {
-                    RefrigeratorView()
-                } label: {
-                    Label("냉장고", systemImage: "refrigerator")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(Colors.Text.secondary)
+                VStack(spacing: 0) {
+                    HStack(spacing: 12) {
+                        Spacer()
+                        roundButton("도움말", symbol: "questionmark") { showsHelp = true }
+                        roundButton("설정", symbol: "gearshape.fill") { showsSettings = true }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.top, 8)
+
+                    Text("\(AppPreferences.normalizedPetName(petName))의 공간을 좌우로 돌려 구경해보세요")
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundStyle(ink)
+                        .multilineTextAlignment(.center)
                         .padding(.horizontal, 24)
-                        .padding(.vertical, 12)
-                        .background(Colors.hintBackground, in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("home-open-refrigerator")
-                .padding(.bottom, 20)
+                        .padding(.top, 44)
+                        .accessibilityIdentifier("home-pet-name")
 
-                GuidingMessageView("냉장고를 눌러 간식을 줄 수 있어요")
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, max(32, geometry.size.height * 0.09))
+                    Spacer(minLength: 0)
+
+                    NavigationLink {
+                        RefrigeratorView()
+                    } label: {
+                        Label("냉장고", systemImage: "refrigerator")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(Colors.Text.secondary)
+                            .padding(.horizontal, 24)
+                            .padding(.vertical, 12)
+                            .background(Colors.hintBackground, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("home-open-refrigerator")
+                    .padding(.bottom, 20)
+
+                    GuidingMessageView("냉장고를 눌러 간식을 줄 수 있어요")
+                        .padding(.horizontal, 24)
+                        .padding(.bottom, max(32, geometry.size.height * 0.09))
+                }
             }
         }
-        .background(background.ignoresSafeArea())
+        .background {
+            GeometryReader { geometry in
+                Image("Background")
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+                    .clipped()
+            }
+            .ignoresSafeArea()
+        }
         .navigationTitle("홈")
         .navigationDestination(isPresented: $showsRefrigerator) { RefrigeratorView() }
         .onAppear { openRequestedRefrigerator() }

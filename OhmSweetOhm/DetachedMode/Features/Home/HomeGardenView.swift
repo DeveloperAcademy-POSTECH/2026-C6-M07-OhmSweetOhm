@@ -229,7 +229,7 @@ final class HomeGardenScene {
         light.light.intensity = 1800
         light.look(at: [0, 0, 0], from: [-3, 7, 5], relativeTo: nil)
         root.addChild(light)
-        camera.camera.fieldOfViewInDegrees = 35
+        camera.camera.fieldOfViewInDegrees = SceneCameraStyle.fieldOfView
         camera.camera.near = 0.05
         camera.camera.far = 60
     }
@@ -280,8 +280,9 @@ final class HomeGardenScene {
         guard size.width > 0, size.height > 0 else { return }
         // Fit the island's width as well as its height on compact portrait screens.
         let aspect = Float(size.width / size.height)
-        let verticalHalfFOV = Float(35.0 * Double.pi / 360)
-        let distance = max(10.8, 3.55 / (tan(verticalHalfFOV) * aspect)) / zoomFactor
+        let verticalHalfFOV = SceneCameraStyle.fieldOfView * .pi / 360
+        let minimumDistance = 10.8 * SceneCameraStyle.distanceScale(from: 35)
+        let distance = max(minimumDistance, 3.55 / (tan(verticalHalfFOV) * aspect)) / zoomFactor
         let target = SIMD3<Float>(0, 0.5, 0)
         let initialDirection = simd_normalize(SIMD3<Float>(3.6, 7.6, 10))
         let direction = simd_quatf(angle: orbitYaw, axis: [0, 1, 0]).act(initialDirection)

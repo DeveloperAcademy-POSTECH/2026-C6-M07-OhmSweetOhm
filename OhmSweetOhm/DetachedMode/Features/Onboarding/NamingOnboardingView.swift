@@ -3,7 +3,6 @@ import SwiftUI
 /// Shares the saved name with the main screen and spoken-name recognition.
 struct NamingOnboardingView: View {
     var onFinished: () -> Void
-    var onDebugAttachedMode: (() -> Void)? = nil
 
     @AppStorage(AppPreferences.yampacaNameKey) private var petName = AppPreferences.defaultPetName
     @AppStorage(AppPreferences.firstMeetingDateKey) private var firstMeetingTimestamp = 0.0
@@ -113,21 +112,6 @@ struct NamingOnboardingView: View {
         // Keep the full layout height while the keyboard overlays the bottom of the screen.
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .preferredColorScheme(.light)
-#if DEBUG
-        .overlay(alignment: .topTrailing) {
-            if let onDebugAttachedMode {
-                Button("가로 화면으로 돌리기", systemImage: "rotate.right") {
-                    saveName()
-                    isNameFocused = false
-                    onDebugAttachedMode()
-                }
-                .font(.caption.bold())
-                .buttonStyle(.borderedProminent)
-                .accessibilityIdentifier("debug-open-attached-mode")
-                .padding(12)
-            }
-        }
-#endif
         .onAppear {
             draftName = displayedName
             if firstMeetingTimestamp == 0 {

@@ -44,7 +44,7 @@ struct RefrigeratorView: View {
         }
         .background {
             GeometryReader { geometry in
-                Image("RefrigeratorBackground")
+                Image("Background")
                     .resizable()
                     .scaledToFill()
                     .frame(width: geometry.size.width, height: geometry.size.height)
