@@ -139,13 +139,13 @@ struct JointLimit {
 inline constexpr JointLimit JOINT_LIMIT[2][NUM_LEG_JOINTS] = {
     {
         {   -18.8f * DEG2RAD,   +16.7f * DEG2RAD },  // L_HIP_ROLL (실측)
-        {   -92.0f * DEG2RAD,   +30.1f * DEG2RAD },  // L_HIP_PITCH (실측)
+        {   -92.0f * DEG2RAD,   +90.1f * DEG2RAD },  // L_HIP_PITCH (실측)
         {   -90.0f * DEG2RAD,   +90.0f * DEG2RAD },  // L_KNEE_PITCH (실측)
         {   -72.8f * DEG2RAD,   +72.7f * DEG2RAD },  // L_ANKLE_PITCH (실측)
     },
     {
         {   -15.6f * DEG2RAD,   +14.6f * DEG2RAD },  // R_HIP_ROLL (실측)
-        {   -90.1f * DEG2RAD,   +29.4f * DEG2RAD },  // R_HIP_PITCH (실측)
+        {   -90.1f * DEG2RAD,   +90.4f * DEG2RAD },  // R_HIP_PITCH (실측)
         {   -90.2f * DEG2RAD,   +89.8f * DEG2RAD },  // R_KNEE_PITCH (실측)
         {   -74.7f * DEG2RAD,   +75.5f * DEG2RAD },  // R_ANKLE_PITCH (실측)
     },

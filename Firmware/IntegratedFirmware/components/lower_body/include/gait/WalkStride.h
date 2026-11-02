@@ -17,6 +17,10 @@
 // swing sole ~16 mm forward at 15 deg (and back at touchdown while the servos
 // are still moving), which is the forward drift seen while "rocking in place".
 // A small negative stride cancels it.
+// kFootSpace is an opt-in alternative: lift in place, smooth swing/stance
+// sweep, hold x throughout lowering and landing dwell, then alternate. It
+// reconstructs the complete pose with applyFootSpace(), rather than adding
+// stand-relative IK deltas. The constructor's reverse_pitch selects the IK branch.
 // Platform-neutral: no ESP-IDF dependencies.
 
 #include <array>
@@ -26,6 +30,8 @@
 
 namespace tilt::dcm_gait {
 
+enum class WalkPath : std::uint8_t { kJointDelta, kFootSpace };
+
 struct WalkParams {
     // + forward, - backward. -2 mm = rocking in place on the 2026-10-09 floor
     // (cancels the forward drift of the lift fold).
@@ -33,6 +39,7 @@ struct WalkParams {
     float stride_in_place_mm = -2.0f;  // Target set at every run start.
     float stride_max_mm = 30.0f;
     float ramp_mm_s = 4.0f;  // Stride change rate (start / stop / changes).
+    WalkPath path = WalkPath::kJointDelta;
 };
 
 class WalkStride {
@@ -49,13 +56,23 @@ public:
     // Once per control cycle after DcmStepping::update().
     void update(const Command& gait, const Params& gait_params, std::uint32_t dt_ms);
 
-    // Adds the IK deltas for both legs (no-op at stride 0).
+    // Legacy kJointDelta only: adds the IK deltas (no-op at stride 0).
     void apply(JointArray& q) const;
+
+    // Foot-space mode replaces both legs only after both IK solutions pass.
+    // posture is stand + torso trim/damping, without the lift fold. This keeps
+    // posture feedback while removing the fold's accidental fore-aft motion.
+    bool applyFootSpace(JointArray& q, const JointArray& posture);
+    const char* footStage() const { return foot_stage_; }
+    const char* footError() const { return foot_error_; }
+    int failedLeg() const { return failed_leg_; }
 
     float stride_mm() const { return stride_mm_; }
     float foot_x_mm(int leg) const { return x_mm_[leg]; }
 
 private:
+    void updateFootSpace(const Command& gait, const Params& gait_params);
+
     WalkParams params_{};
     bool reverse_pitch_ = false;
     float stride_mm_ = 0.0f;
@@ -64,6 +81,14 @@ private:
     std::array<float, NUM_LEG_JOINTS> stand_theta_[2]{};
     std::array<float, 3> stand_sole_[2]{};
     std::array<float, 2> stand_sole_pitch_{};
+    bool foot_event_ready_ = false;
+    Side foot_swing_ = Side::kRight;
+    std::uint32_t foot_event_steps_ = 0;
+    std::array<float, 2> event_start_x_{};
+    std::array<float, 2> event_goal_x_{};
+    const char* foot_stage_ = "idle";
+    const char* foot_error_ = "none";
+    int failed_leg_ = -1;
 };
 
 }  // namespace tilt::dcm_gait

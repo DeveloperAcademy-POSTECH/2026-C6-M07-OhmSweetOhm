@@ -108,6 +108,7 @@ void checkReverseIkAndWalk() {
     }
     for (float stride : {-4.0f, 0.0f, 4.0f}) {
         auto wp = config::defaultWalkParams();
+        wp.path = gait::WalkPath::kJointDelta;
         wp.stride_target_mm = stride;
         gait::WalkStride walk(wp, true);
         gait::Command command;
@@ -136,9 +137,10 @@ void checkTuningLimits() {
     auto fb = config::defaultFeedbackParams();
     CHECK(config::liftSettingsFit(p, fb));
     CHECK(!fb.trim_enabled && !fb.amp_enabled && !fb.damp_enabled && !fb.phase_sync_enabled);
+    p.lift_deg = 4.0f;  // Feedback-envelope check also fits the original hip limits.
     fb.trim_enabled = fb.pitch_trim_enabled = fb.amp_enabled = fb.damp_enabled = true;
     CHECK(config::liftSettingsFit(p, fb));
-    p.lift_deg = 15.0f;
+    p.lift_deg = 90.0f;  // Outside the calibrated knee/hip envelope, regardless of old +30 hip cap.
     CHECK(!config::liftSettingsFit(p, fb));
     CHECK(close(config::phaseOmega(600), 10.4719755f));
     CHECK(close(config::phaseOmega(1000), 6.2831853f));

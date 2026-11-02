@@ -70,3 +70,13 @@ add_executable(test_reverse_rock
 )
 target_include_directories(test_reverse_rock PRIVATE "../../include")
 add_test(NAME test_reverse_rock COMMAND test_reverse_rock)
+
+add_executable(test_foot_space_walk
+    "test_foot_space_walk.cpp"
+    "../../src/gait/DcmStepping.cpp"
+    "../../src/gait/GaitFeedback.cpp"
+    "../../src/gait/WalkStride.cpp"
+    "../../src/kinematics/kinematics.cpp"
+)
+target_include_directories(test_foot_space_walk PRIVATE "../../include")
+add_test(NAME test_foot_space_walk COMMAND test_foot_space_walk)

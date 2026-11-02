@@ -37,7 +37,7 @@ cmake --build build/host_test
 ctest --test-dir build/host_test --output-on-failure
 ~~~
 
-기존 테스트 7개와 역방향 rocking 회귀 테스트 1개를 사용합니다.
+기존 테스트 7개와 역방향 rocking·발끝 궤적 회귀 테스트 2개를 사용합니다.
 시뮬레이션 비교용 두 테스트와 참조 데이터는 제외했습니다.
 
 ### 독립 ESP-IDF 프로젝트
@@ -47,7 +47,7 @@ ESP-IDF 환경에서 해당 디렉토리로 이동해 idf.py build를 실행합�
 - tests/pose_test: 하체 자세 확인과 튜닝
 - tests/wheel_base: 바퀴 주행과 하체 자세 제어
 - tests/imu_test: IMU 읽기·필터 확인
-- tests/tilt_rock: 역방향 stand와 rocking 타이밍 캘리브레이션 ([조작·절차](tests/tilt_rock/README.md))
+- tests/tilt_rock: 역방향 stand와 발끝 궤적 보행·타이밍 캘리브레이션 ([조작·절차](tests/tilt_rock/README.md))
 - tools/servo_calibration: 서보 영점·부호·관절 제한 캘리브레이션
 
 다섯 프로젝트는 이 컴포넌트 루트의 `sdkconfig.defaults`를 함께 사용합니다.
@@ -61,7 +61,7 @@ BLE는 독립 테스트의 기본 설정에 포함하지 않습니다.
 기본 설정 파일을 지정할 수 있습니다. 이 경우에도 기존 `sdkconfig`가 우선합니다.
 
 각 프로젝트는 EXTRA_COMPONENT_DIRS로 공용 lower_body를 참조합니다.
-`tilt_rock`은 `reverse_pitch` 옵션과 음의 무릎 IK branch를 선택하며, 기존 테스트의 기본 자세와
+`tilt_rock`은 foot-space 경로, `reverse_pitch` 옵션과 음의 무릎 IK branch를 선택하며, 기존 테스트의 기본 자세와
 캘리브레이션 값은 유지합니다. 타이밍·phase 기준·보정 설정은 해당 테스트의 TestConfig.h에서 관리합니다.
 tools/servo_setup은 PC용 초기 서보 설정 도구입니다.
 

@@ -70,6 +70,7 @@ struct Params {
     // command for applications that have not opted in yet.
     std::uint32_t lift_rise_ms = 0;
     std::uint32_t lift_fall_ms = 0;
+    std::uint32_t landing_settle_ms = 0;  // Both feet remain down after lowering.
     Side first_swing = Side::kRight;
     std::uint32_t max_steps = 0;  // 0 = unlimited.
 

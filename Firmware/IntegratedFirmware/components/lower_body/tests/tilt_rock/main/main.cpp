@@ -1,7 +1,8 @@
 // TILT mk.2 rocking with ankle pitch (tilt_rock).
 //
 // Standalone lower_body test with reversed pitch posture [0, +20, -40, +20].
-// Pitch folds and walk IK use the reversed knee branch; physical servo/IMU
+// Foot-space mode separates lift, advance, lower and settled contact; legacy
+// joint-delta mode is available with C. Walk IK uses the reversed knee branch; servo/IMU
 // signs and shared ZERO_POSE_RAD are unchanged. See README.md for calibration.
 
 #include <algorithm>
@@ -25,6 +26,7 @@
 #include "leg_actuator/Sts3215Bus.h"
 #include "config/tilt_config.h"
 #include "imu/tilt_mpu6050.h"
+#include "kinematics/tilt_kinematics.h"
 
 namespace {
 
@@ -300,6 +302,10 @@ void configureEstimator() {
 }
 
 // ---------------------------------------------------------------- printing
+const char* walkPathName() {
+    return s_walk.params().path == gait::WalkPath::kFootSpace ? "foot-space" : "joint-delta";
+}
+
 void printParams() {
     const gait::Params& p = s_params;
     std::printf(
@@ -318,6 +324,11 @@ void printParams() {
         static_cast<unsigned long>(p.max_double_fallbacks), p.auto_first_swing ? "on" : "off",
         static_cast<unsigned long>(p.open_hold_ms),
         static_cast<unsigned long>(p.open_period_ms));
+    std::printf("walk path=%s target=%+.0f mm | lift/advance=%lu/%lu ms lower/settle=%lu/%lu ms\n",
+        walkPathName(), static_cast<double>(s_walk.params().stride_target_mm),
+        static_cast<unsigned long>(p.lift_rise_ms),
+        static_cast<unsigned long>(p.open_hold_ms > p.lift_rise_ms ? p.open_hold_ms - p.lift_rise_ms : 0),
+        static_cast<unsigned long>(p.lift_fall_ms), static_cast<unsigned long>(p.landing_settle_ms));
 }
 
 void printFeedbackParams() {
@@ -359,6 +370,9 @@ void printFeedbackState(const char* prefix) {
         f.rhythm_stable ? " stable" : "",
         f.roll_trim_saturated ? " !ROLL TRIM SATURATED" : "",
         f.pitch_trim_saturated ? " !PITCH TRIM SATURATED" : "");
+    std::printf("PATH %s phase=%s foot_x L=%+.2f R=%+.2f mm\n", walkPathName(),
+                s_walk.footStage(), static_cast<double>(s_walk.foot_x_mm(0)),
+                static_cast<double>(s_walk.foot_x_mm(1)));
 }
 
 // Pushes the operator's feedback settings into the controller (the start ramp
@@ -391,7 +405,7 @@ void printImuMap() {
 }
 
 void printHelp() {
-    std::printf("\nlower_body tilt_rock: REVERSED stand [0,+20,-40,+20] deg; lift 4 deg, feedback OFF\n");
+    std::printf("\nlower_body tilt_rock: REVERSED stand [0,+20,-40,+20] deg; foot-space walking\n");
     std::printf("  o  arm at measured pose      s  move to stand (2 s)      SPACE  E-STOP\n");
     std::printf("  i  IMU monitor (10 Hz)       e  estimator monitor        c  CSV 100 Hz\n");
     std::printf("  X/Y/Z  flip IMU axis sign    W  swap IMU x/y             k  confirm IMU check\n");
@@ -410,7 +424,9 @@ void printHelp() {
     std::printf("  n / m  max_steps -+2 (0 = unlimited)\n");
     std::printf("  IMU feedback (live): 1 roll trim  5 pitch trim  2 amplitude  3 damping  4 start ramp  6 phase sync\n");
     std::printf("  w  phase sync window 20/30/40/60 ms (not while stepping)\n");
-    std::printf("  F / B  walk stride +-2 mm (live, ramps at 4 mm/s; x while walking = slow down, x again = stop)\n");
+    std::printf("  F / B  stride +-2 mm (kept between runs; slew 4 mm/s, next-step landing goal)\n");
+    std::printf("  C  foot-space / legacy joint-delta path (stop first)\n");
+    std::printf("  foot-space x: ramp stride to zero, centre and land; x again = immediate stop\n");
     std::printf("  g  feedback state   0  reset learned trim/lift (not while stepping)\n");
     std::printf("  u / j  pitch target +-0.5deg   t / y  amplitude target +-0.5deg\n");
     std::printf("  q / a  damping pitch gain +-0.01   Q / z  damping roll gain +-0.005\n");
@@ -443,7 +459,7 @@ void printCsvHeader() {
         "roll,pitch,gx,gy,gz,com_x,com_y,com_z,vel_y,dcm_x,dcm_y,"
         "inner_L,inner_R,outer_L,outer_R,inside_swing,cycle_us,readback_us,"
         "fb_roll_trim,fb_pitch_trim,fb_lift_L,fb_lift_R,fb_damp_roll,fb_damp_pitch,"
-        "walk_stride,foot_x_L,foot_x_R\n");
+        "walk_stride,foot_x_L,foot_x_R,walk_path,foot_stage,stride_target\n");
 }
 
 void printCsvRow() {
@@ -480,9 +496,23 @@ void printCsvRow() {
         ? s_feedback.extraLiftDeg(g, s_gait.params().lift_deg) : 0.0f;
     const float lift_r = g.phase == gait::Phase::kSwing && g.swing == gait::Side::kRight
         ? s_feedback.extraLiftDeg(g, s_gait.params().lift_deg) : 0.0f;
-    std::printf(",%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.1f,%.1f,%.1f\n", f.applied_roll_deg,
+    std::printf(",%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.1f,%.1f,%.1f,%s,%s,%.1f\n", f.applied_roll_deg,
                 f.applied_pitch_deg, lift_l, lift_r, f.damp_roll_deg, f.damp_pitch_deg,
-                s_walk.stride_mm(), s_walk.foot_x_mm(0), s_walk.foot_x_mm(1));
+                s_walk.stride_mm(), s_walk.foot_x_mm(0), s_walk.foot_x_mm(1),
+                walkPathName(), s_walk.footStage(), s_walk.params().stride_target_mm);
+}
+
+void printFootPlacement() {
+    std::printf("SOLE x/z in torso frame [mm], command vs encoder FK:\n");
+    for (int leg = 0; leg < 2; ++leg) {
+        const auto which = leg == 0 ? tilt::Leg::LEFT : tilt::Leg::RIGHT;
+        const int base = leg * tilt::NUM_LEG_JOINTS;
+        const auto cmd = tilt::fk_foot(which, s_output.data() + base);
+        const auto meas = tilt::fk_foot(which, s_measured.data() + base);
+        std::printf("  %c cmd x=%+.2f z=%+.2f meas x=%+.2f z=%+.2f readback=%s\n",
+                    leg == 0 ? 'L' : 'R', static_cast<double>(cmd.x), static_cast<double>(cmd.z),
+                    static_cast<double>(meas.x), static_cast<double>(meas.z), s_readback ? "on" : "off");
+    }
 }
 
 void printMonitor() {
@@ -643,9 +673,8 @@ void startStepping(gait::Mode mode, std::uint32_t max_steps_override,
     if (max_steps_override > 0) p.max_steps = max_steps_override;
     s_gait.setParams(p);
     s_single_lift = max_steps_override == 1;
-    // Every run starts in place: a stride left over from the last run made the
-    // start-up rocking fall over (2026-10-09). F / B change it once it rocks.
-    s_walk.params().stride_target_mm = s_walk.params().stride_in_place_mm;
+    // Keep the staged F/B target. The stride ramp and foot path restart at zero;
+    // each step latches its landing point after the ramp, so start-up is gradual.
     s_walk_stop_pending = false;
     s_walk.reset();
     applyFeedbackParams();
@@ -662,7 +691,7 @@ void startStepping(gait::Mode mode, std::uint32_t max_steps_override,
                 static_cast<unsigned long>(p.max_steps));
     printFeedbackParams();
     printFeedbackState("FB start:");
-    std::printf("walk: start in place at stride %+.0f mm, F / B to change\n",
+    std::printf("walk: ramp from zero toward saved target %+.0f mm, F / B to change\n",
                 static_cast<double>(s_walk.params().stride_target_mm));
     printEvent(s_gait.command());
 }
@@ -972,7 +1001,8 @@ void handleInput(std::uint8_t input) {
         case 's': beginStand(); break;
         case 'x':
             if (s_state != ControllerState::kStepping) break;
-            if (!s_walk_stop_pending && std::fabs(s_walk.stride_mm()) > 0.5f) {
+            if (!s_walk_stop_pending && (s_walk.params().path == gait::WalkPath::kFootSpace ||
+                                        std::fabs(s_walk.stride_mm()) > 0.5f)) {
                 // Walking: ramp the stride to 0 first (x again = stop now).
                 s_walk_saved_target = s_walk.params().stride_target_mm;
                 s_walk.params().stride_target_mm = 0.0f;
@@ -993,6 +1023,14 @@ void handleInput(std::uint8_t input) {
                         static_cast<double>(s_walk.params().ramp_mm_s));
             break;
         }
+        case 'C':
+            if (!idleForEdit()) break;
+            s_walk.params().path = s_walk.params().path == gait::WalkPath::kFootSpace
+                ? gait::WalkPath::kJointDelta : gait::WalkPath::kFootSpace;
+            s_walk.reset();
+            s_feedback.reset();
+            printParams();
+            break;
         case 'p': printStatus(); break;
         case 'v': printParams(); printImuMap(); break;
         case '?': case 'h': printHelp(); break;
@@ -1139,7 +1177,7 @@ void handleInput(std::uint8_t input) {
             s_feedback.reset();
             printFeedbackState("FB reset:");
             break;
-        case 'g': printFeedbackParams(); printFeedbackState("FB:"); break;
+        case 'g': printFeedbackParams(); printFeedbackState("FB:"); printFootPlacement(); break;
         case 'u': adjustFeedback(s_fb_params.pitch_target_deg, 0.5f, -8.0f, 12.0f); break;
         case 'j': adjustFeedback(s_fb_params.pitch_target_deg, -0.5f, -8.0f, 12.0f); break;
         case 't': adjustFeedback(s_fb_params.amp_target_deg, 0.5f, 2.0f, 12.0f); break;
@@ -1279,7 +1317,27 @@ void updateFeedbackAndOutput() {
             s_feedback.apply(s_output, g, gait::FeedbackContext::kStepping, lift, 1.0f,
                              s_gait.params().lift_mode, s_gait.params().reverse_pitch);
             s_walk.update(g, s_gait.params(), kControlPeriodMs);
-            s_walk.apply(s_output);
+            if (s_walk.params().path == gait::WalkPath::kFootSpace) {
+                // Reference torso posture contains the same physical trim and
+                // damping as the output, but none of the pitch lift fold.
+                JointArray posture = standPose();
+                const auto& fb = s_feedback.state();
+                for (int leg = 0; leg < 2; ++leg) {
+                    const int base = leg * tilt::NUM_LEG_JOINTS;
+                    posture[base] += (fb.applied_roll_deg + fb.damp_roll_deg) * tilt::DEG2RAD;
+                    posture[base + 1] += (fb.applied_pitch_deg + fb.damp_pitch_deg) * tilt::DEG2RAD;
+                }
+                if (!s_walk.applyFootSpace(s_output, posture)) {
+                    std::printf("foot-space rejected leg=%c: %s (x L=%+.2f R=%+.2f mm)\n",
+                                s_walk.failedLeg() == 0 ? 'L' : 'R', s_walk.footError(),
+                                static_cast<double>(s_walk.foot_x_mm(0)),
+                                static_cast<double>(s_walk.foot_x_mm(1)));
+                    emergencyStop("foot-space IK / limits");
+                    return;
+                }
+            } else {
+                s_walk.apply(s_output);
+            }
             break;
         case ControllerState::kStanding:
             s_feedback.apply(s_output, g, gait::FeedbackContext::kStand, lift);
@@ -1297,9 +1355,13 @@ void updateFeedbackAndOutput() {
         }
     }
     if (stepping && s_feedback.state().cycle_done) printFeedbackState("FB");
-    // Graceful stop after walking: stride back to ~0, then stop in double support.
+    // Once centred and lowered, hold stand indefinitely instead of starting the next
+    // lift. The standing hold also supplies the landing dwell on a stopped run.
     if (stepping && s_walk_stop_pending && std::fabs(s_walk.stride_mm()) < 0.3f &&
-        g.phase == gait::Phase::kDouble) {
+        g.phase == gait::Phase::kDouble &&
+        (s_walk.params().path != gait::WalkPath::kFootSpace ||
+         (g.phase_ms >= s_gait.params().lift_fall_ms &&
+          std::fabs(s_walk.foot_x_mm(0)) < 0.1f && std::fabs(s_walk.foot_x_mm(1)) < 0.1f))) {
         stopSteppingNow();
     }
 }
