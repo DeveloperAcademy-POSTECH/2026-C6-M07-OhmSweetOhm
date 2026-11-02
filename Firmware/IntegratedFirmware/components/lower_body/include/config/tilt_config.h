@@ -31,7 +31,7 @@ inline constexpr float YAW_SINGULARITY_EPS_MM = 1.0f; // 얜 뭐지?
 
 inline constexpr int IMU_I2C_PORT = 0;
 inline constexpr int IMU_SDA_PIN = 8;
-inline constexpr int IMU_SCL_PIN = 9;
+inline constexpr int IMU_SCL_PIN = 10;
 inline constexpr std::uint8_t IMU_I2C_ADDR = 0x68;
 inline constexpr float IMU_FILTER_ALPHA = 0.98f;
 inline constexpr std::uint32_t IMU_SAMPLE_PERIOD_MS = 10;
