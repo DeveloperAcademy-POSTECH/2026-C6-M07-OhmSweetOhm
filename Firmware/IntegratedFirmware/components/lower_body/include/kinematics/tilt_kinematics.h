@@ -80,10 +80,13 @@ Vec3 fk_foot(Leg leg, const float theta[NUM_LEG_JOINTS]);
 float sole_pitch_rad(const float theta[NUM_LEG_JOINTS]);
 
 // Closed-form inverse kinematics for the sole point with a given sole pitch
-// (default 0 = sole parallel to the torso). Uses the knee-flexed branch
-// (knee_pitch > ~2 deg). Out-of-reach targets are projected onto the
+// (default 0 = sole parallel to the torso). Defaults to the positive-knee
+// branch; kNegative explicitly selects the opposite bend for reversed poses.
+// Out-of-reach targets are projected onto the
 // workspace boundary, the angles stay finite and reachable is false.
-IkResult ik_foot(Leg leg, const Vec3& sole_target, float sole_pitch = 0.0f);
+enum class KneeBranch { kPositive, kNegative };
+IkResult ik_foot(Leg leg, const Vec3& sole_target, float sole_pitch = 0.0f,
+                 KneeBranch branch = KneeBranch::kPositive);
 
 // Sagittal IK with hip roll and hip pitch held at caller-selected values.
 // Knee and ankle pitch are solved so the sole contact point reaches x/z;

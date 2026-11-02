@@ -12,8 +12,9 @@ Leg toLeg(int i) { return i == 0 ? Leg::LEFT : Leg::RIGHT; }
 
 }  // namespace
 
-WalkStride::WalkStride(const WalkParams& params) : params_(params) {
-    const JointArray stand = standPose();
+WalkStride::WalkStride(const WalkParams& params, bool reverse_pitch)
+    : params_(params), reverse_pitch_(reverse_pitch) {
+    const JointArray stand = standPose(reverse_pitch_);
     for (int i = 0; i < 2; ++i) {
         float theta[NUM_LEG_JOINTS];
         for (int j = 0; j < NUM_LEG_JOINTS; ++j) theta[j] = stand[i * NUM_LEG_JOINTS + j];
@@ -21,7 +22,8 @@ WalkStride::WalkStride(const WalkParams& params) : params_(params) {
         stand_sole_[i] = {p.x, p.y, p.z};
         stand_sole_pitch_[i] = sole_pitch_rad(theta);
         // Same branch as the deltas below.
-        const IkResult r = ik_foot(toLeg(i), p, stand_sole_pitch_[i]);
+        const IkResult r = ik_foot(toLeg(i), p, stand_sole_pitch_[i],
+                                   reverse_pitch_ ? KneeBranch::kNegative : KneeBranch::kPositive);
         for (int j = 0; j < NUM_LEG_JOINTS; ++j) stand_theta_[i][j] = r.theta[j];
     }
 }
@@ -63,7 +65,8 @@ void WalkStride::apply(JointArray& q) const {
     for (int i = 0; i < 2; ++i) {
         if (std::fabs(x_mm_[i]) < 1e-3f) continue;
         const Vec3 target{stand_sole_[i][0] + x_mm_[i], stand_sole_[i][1], stand_sole_[i][2]};
-        const IkResult r = ik_foot(toLeg(i), target, stand_sole_pitch_[i]);
+        const IkResult r = ik_foot(toLeg(i), target, stand_sole_pitch_[i],
+                                   reverse_pitch_ ? KneeBranch::kNegative : KneeBranch::kPositive);
         if (!r.reachable) continue;
         for (int j = 0; j < NUM_LEG_JOINTS; ++j) {
             q[i * NUM_LEG_JOINTS + j] += r.theta[j] - stand_theta_[i][j];

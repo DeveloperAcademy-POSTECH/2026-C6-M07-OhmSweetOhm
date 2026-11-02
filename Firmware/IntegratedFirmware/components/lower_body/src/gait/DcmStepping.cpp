@@ -17,13 +17,17 @@ int legIndex(Side side) { return side == Side::kLeft ? 0 : 1; }
 
 }  // namespace
 
-JointArray standPose() {
+JointArray standPose(bool reverse_pitch) {
     JointArray q{};
-    for (int j = 0; j < NUM_JOINTS; ++j) q[j] = ZERO_POSE_RAD[j];
+    for (int j = 0; j < NUM_JOINTS; ++j) {
+        const bool pitch = jointIndexInLeg(j) != 0;
+        q[j] = ZERO_POSE_RAD[j] * (reverse_pitch && pitch ? -1.0f : 1.0f);
+    }
     return q;
 }
 
-void addLift(JointArray& q, Side swing, float lift_rad, LiftMode mode) {
+void addLift(JointArray& q, Side swing, float lift_rad, LiftMode mode, bool reverse_pitch) {
+    if (reverse_pitch) lift_rad = -lift_rad;
     const int base = legIndex(swing) * NUM_LEG_JOINTS;
     if (mode == LiftMode::kVertical) {
         q[base + 1] -= lift_rad;         // Thigh forward.
@@ -91,7 +95,7 @@ float dcmInsideSwingFoot(const DcmState& state, Side swing) {
 }
 
 DcmStepping::DcmStepping(const Params& params) : params_(params) {
-    command_.position_rad = standPose();
+    command_.position_rad = standPose(params_.reverse_pitch);
 }
 
 void DcmStepping::start(const DcmState* state) {
@@ -164,7 +168,7 @@ void DcmStepping::enterOpenLoopSwing(Side swing, Trigger trigger) {
 }
 
 void DcmStepping::writePose() {
-    JointArray q = standPose();
+    JointArray q = standPose(params_.reverse_pitch);
     std::array<float, 2> scale{};
     if (command_.phase == Phase::kSwing) {
         scale[legIndex(command_.swing)] =
@@ -181,7 +185,8 @@ void DcmStepping::writePose() {
     for (const Side side : {Side::kLeft, Side::kRight}) {
         const float leg_scale = scale[legIndex(side)];
         if (leg_scale > 0.0f) {
-            addLift(q, side, params_.lift_deg * DEG2RAD * leg_scale, params_.lift_mode);
+            addLift(q, side, params_.lift_deg * DEG2RAD * leg_scale, params_.lift_mode,
+                    params_.reverse_pitch);
         }
     }
     command_.lift_scale_by_leg = scale;

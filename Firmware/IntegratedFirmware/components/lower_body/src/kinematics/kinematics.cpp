@@ -173,7 +173,7 @@ float sole_pitch_rad(const float theta[NUM_LEG_JOINTS]) {
     return ANKLE_FIXED_RAD + theta[1] + theta[2] + theta[3];
 }
 
-IkResult ik_foot(Leg leg, const Vec3& sole_target, float sole_pitch) {
+IkResult ik_foot(Leg leg, const Vec3& sole_target, float sole_pitch, KneeBranch branch) {
     const int i = static_cast<int>(leg);
     if (!std::isfinite(sole_target.x) || !std::isfinite(sole_target.y) ||
         !std::isfinite(sole_target.z) || !std::isfinite(sole_pitch)) {
@@ -242,7 +242,9 @@ IkResult ik_foot(Leg leg, const Vec3& sole_target, float sole_pitch) {
     if (cosine < -1.0f) cosine = -1.0f;
     const float angle_thigh = std::atan2(tz, tx);
     const float angle_shank = std::atan2(sz, sx);
-    const float knee = angle_shank - angle_thigh + std::acos(cosine);
+    const float bend = std::acos(cosine);
+    const float knee = angle_shank - angle_thigh +
+                       (branch == KneeBranch::kNegative ? -bend : bend);
 
     // w = thigh + Ry(knee) * shank ; Ry(hip) * w must point at (px, pz).
     const float ck = std::cos(knee);

@@ -62,6 +62,7 @@ enum class StopReason : std::uint8_t {
 };
 
 struct Params {
+    bool reverse_pitch = false;
     Mode mode = Mode::kDcm;
     float lift_deg = 15.0f;
     LiftMode lift_mode = LiftMode::kFlash;
@@ -128,10 +129,12 @@ struct Command {
     bool phase_changed = false;  // True on the cycle a phase starts.
 };
 
-// tilt_config ZERO_POSE_RAD: [0, -20, +40, -20] deg per leg, sole flat.
-JointArray standPose();
+// reverse_pitch selects the mirrored pitch posture without changing shared calibration.
+JointArray standPose(bool reverse_pitch = false);
 // Adds a lift of lift_rad (may be negative) to the swing leg of q.
-void addLift(JointArray& q, Side swing, float lift_rad, LiftMode mode);
+// reverse_pitch mirrors only pitch folds; roll and physical sensor axes retain their signs.
+void addLift(JointArray& q, Side swing, float lift_rad, LiftMode mode,
+             bool reverse_pitch = false);
 // Quintic 0..1 progress. A zero duration means an immediate completed motion.
 float smoothLiftProgress(std::uint32_t elapsed_ms, std::uint32_t duration_ms);
 const char* liftModeName(LiftMode mode);

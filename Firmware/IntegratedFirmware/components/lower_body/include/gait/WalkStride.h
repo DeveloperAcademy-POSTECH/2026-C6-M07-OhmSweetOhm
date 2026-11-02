@@ -37,7 +37,8 @@ struct WalkParams {
 
 class WalkStride {
 public:
-    explicit WalkStride(const WalkParams& params = WalkParams{});
+    // reverse_pitch must match DcmStepping::Params; selects stand and knee IK branch.
+    explicit WalkStride(const WalkParams& params = WalkParams{}, bool reverse_pitch = false);
 
     WalkParams& params() { return params_; }
     const WalkParams& params() const { return params_; }
@@ -56,6 +57,7 @@ public:
 
 private:
     WalkParams params_{};
+    bool reverse_pitch_ = false;
     float stride_mm_ = 0.0f;
     std::array<float, 2> x_mm_{};
     std::array<std::uint32_t, 2> stance_ms_{};
