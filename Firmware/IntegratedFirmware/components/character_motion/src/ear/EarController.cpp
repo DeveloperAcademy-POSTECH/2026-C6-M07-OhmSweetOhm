@@ -113,12 +113,6 @@ void EarController::update(
 }
 
 void EarController::play(
-    Emotion emotion
-) {
-    play(emotion, millis());
-}
-
-void EarController::play(
     Emotion emotion,
     unsigned long startedAt
 ) {
@@ -168,10 +162,6 @@ void EarController::stop() {
     nextIdleMoveAt = millis() + randomIdleInterval();
 
     ESP_LOGI(TAG, "Ear motion stopped");
-}
-
-bool EarController::isPlaying() const {
-    return playing;
 }
 
 void EarController::startFrame(

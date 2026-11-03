@@ -13,12 +13,8 @@ public:
     void begin();
     void update(unsigned long now);
 
-    void play(Emotion emotion);
     void play(Emotion emotion, unsigned long startedAt);
     void play(CharacterAction action, unsigned long startedAt);
-    void stop();
-
-    bool isPlaying() const;
 
 private:
     ServoOutput servo;

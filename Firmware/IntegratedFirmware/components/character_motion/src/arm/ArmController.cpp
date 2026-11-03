@@ -2,11 +2,8 @@
 #include "config/AppConfig.h"
 #include "arm/ArmCalibration.h"
 #include "core/MotionEasing.h"
-#include "core/SystemTime.h"
 #include "esp_log.h"
 #include <algorithm>
-
-using SystemTime::millis;
 
 namespace {
 
@@ -105,15 +102,6 @@ void ArmController::update(
 }
 
 void ArmController::play(
-    Emotion emotion
-) {
-    play(
-        emotion,
-        millis()
-    );
-}
-
-void ArmController::play(
     Emotion emotion,
     unsigned long startedAt
 ) {
@@ -123,10 +111,6 @@ void ArmController::play(
 
     currentEmotion = emotion;
     ESP_LOGI(TAG, "play emotion=%u", static_cast<unsigned int>(emotion));
-}
-
-void ArmController::play(CharacterAction action) {
-    play(action, millis());
 }
 
 void ArmController::play(CharacterAction action, unsigned long startedAt) {
@@ -177,33 +161,6 @@ bool ArmController::playMotion(const ArmMotion& motion, unsigned long startedAt)
 
     startFrame(startedAt);
     return true;
-}
-
-void ArmController::stop() {
-    const unsigned long now = millis();
-
-    playing = false;
-    holding = false;
-
-    currentEmotion = Emotion::Idle;
-    currentMotion = nullptr;
-    currentFrameIndex = 0;
-
-    writePose(
-        ArmPoses::Neutral,
-        now,
-        true
-    );
-
-    ESP_LOGI(TAG, "motion stopped");
-}
-
-bool ArmController::isPlaying() const {
-    return playing;
-}
-
-Emotion ArmController::getCurrentEmotion() const {
-    return currentEmotion;
 }
 
 void ArmController::startFrame(
