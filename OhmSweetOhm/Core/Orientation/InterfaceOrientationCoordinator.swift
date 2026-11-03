@@ -1,6 +1,6 @@
 // InterfaceOrientationCoordinator.swift
 // 앱에서 허용하는 화면 방향을 UIKit에 알려줍니다.
-// 스플래시와 이름 짓기는 세로로 표시하고, 이후 기기 회전에 따라 모드를 전환합니다.
+// 스플래시와 이름 짓기는 세로로 표시하고, 이후 모드 전환 요청에 맞춰 방향을 변경합니다.
 // 화면 방향 요청은 현재 활성화된 창에만 보냅니다.
 
 import UIKit
@@ -9,6 +9,15 @@ import OSLog
 @MainActor
 final class InterfaceOrientationCoordinator {
     static let shared = InterfaceOrientationCoordinator()
+
+    private enum OrientationRequestError: LocalizedError {
+        case noActiveWindowScene
+
+        var errorDescription: String? {
+            "활성화된 앱 화면을 찾지 못했습니다."
+        }
+    }
+
     // Start in portrait before the splash view's first layout.
     private(set) var supportedOrientations: UIInterfaceOrientationMask = .portrait
 
@@ -26,8 +35,26 @@ final class InterfaceOrientationCoordinator {
 
     private init() {}
 
-    func enableRotation(preferredOrientation: UIInterfaceOrientationMask? = nil) {
-        updateSupportedOrientations(Self.allowedOrientations, requestedOrientation: preferredOrientation)
+    func enableRotation(
+        preferredOrientation: UIInterfaceOrientationMask? = nil,
+        onFailure: (@MainActor (Error) -> Void)? = nil
+    ) {
+        updateSupportedOrientations(
+            Self.allowedOrientations,
+            requestedOrientation: preferredOrientation,
+            onFailure: onFailure
+        )
+    }
+
+    func lockLandscape(
+        preferredOrientation: UIInterfaceOrientationMask = .landscapeRight,
+        onFailure: (@MainActor (Error) -> Void)? = nil
+    ) {
+        updateSupportedOrientations(
+            .landscape,
+            requestedOrientation: preferredOrientation,
+            onFailure: onFailure
+        )
     }
 
     func lockPortrait() {
@@ -36,7 +63,8 @@ final class InterfaceOrientationCoordinator {
 
     private func updateSupportedOrientations(
         _ orientations: UIInterfaceOrientationMask,
-        requestedOrientation: UIInterfaceOrientationMask? = nil
+        requestedOrientation: UIInterfaceOrientationMask? = nil,
+        onFailure: (@MainActor (Error) -> Void)? = nil
     ) {
         supportedOrientations = orientations
         var activeWindowScene: UIWindowScene?
@@ -48,7 +76,10 @@ final class InterfaceOrientationCoordinator {
                 }
             }
         }
-        guard let windowScene = activeWindowScene else { return }
+        guard let windowScene = activeWindowScene else {
+            onFailure?(OrientationRequestError.noActiveWindowScene)
+            return
+        }
 
         for window in windowScene.windows {
             window.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
@@ -57,6 +88,8 @@ final class InterfaceOrientationCoordinator {
             .iOS(interfaceOrientations: requestedOrientation ?? supportedOrientations)
         ) { [logger] error in
             logger.error("Interface orientation request failed: \(error.localizedDescription, privacy: .public)")
+            guard let onFailure else { return }
+            Task { @MainActor in onFailure(error) }
         }
     }
 }
