@@ -1,9 +1,18 @@
 // ContentView.swift
-// 가로에서는 AttachedMode, 세로에서는 DetachedMode의 홈을 표시합니다.
+// 아이폰 부착 상태 또는 사용자의 명시적인 요청에 따라 AttachedMode를 표시합니다.
 // NFC 당근 이벤트는 앱이 활성 상태이고 BLE 연결이 준비됐을 때만 Happy로 전달합니다.
 // 하드웨어가 이미 동작한 이벤트는 다시 ESP32로 보내지 않아 중복 움직임을 막습니다.
 
+import Combine
 import SwiftUI
+
+private enum EyeDisplayMode: Equatable {
+    case normal
+    case sensorTriggered
+    case manualPreview
+
+    var showsEyes: Bool { self != .normal }
+}
 
 struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
@@ -13,30 +22,53 @@ struct ContentView: View {
     @State private var sessionSnapshot: InteractionSessionSnapshot?
     @State private var rewardSummary: InteractionRewardSummary?
     @State private var requestsRefrigerator = false
-    @State private var forcesPortrait = false
+    @State private var eyeDisplayMode = EyeDisplayMode.normal
+    @State private var orientationErrorMessage: String?
 
     var body: some View {
-        GeometryReader { geometry in
-            ZStack {
-                if geometry.size.width > geometry.size.height && !forcesPortrait && rewardSummary == nil {
-                    attachedMode
-                        .onAppear { sessionSnapshot = InteractionSessionSnapshot(seeds: seedStore.seeds) }
-                } else {
-                    HomeView(requestsRefrigerator: $requestsRefrigerator)
-                        .accessibilityHidden(rewardSummary != nil)
-                }
-                if let rewardSummary {
-                    InteractionRewardView(summary: rewardSummary, onClose: {
-                        self.rewardSummary = nil
-                    }, onOpenRefrigerator: {
-                        self.rewardSummary = nil
-                        requestsRefrigerator = true
-                    })
-                }
+        ZStack {
+            if eyeDisplayMode.showsEyes {
+                attachedMode
+            } else {
+                HomeView(
+                    requestsRefrigerator: $requestsRefrigerator,
+                    onShowEyes: enterManualPreview
+                )
+                .accessibilityHidden(rewardSummary != nil)
             }
-            .onChange(of: geometry.size.width > geometry.size.height) { _, landscape in
-                if !landscape { forcesPortrait = false }
+
+            if let rewardSummary {
+                InteractionRewardView(summary: rewardSummary, onClose: {
+                    self.rewardSummary = nil
+                }, onOpenRefrigerator: {
+                    self.rewardSummary = nil
+                    requestsRefrigerator = true
+                })
             }
+        }
+        // @Published immediately sends the manager's current value when this
+        // view appears, then every decoded BLE attachment notification.
+        .onReceive(deviceConnectionManager.$isPhoneAttached) { isAttached in
+            handlePhoneAttachmentChange(isAttached)
+        }
+        .onAppear {
+            applyCurrentOrientation()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                applyCurrentOrientation()
+            }
+        }
+        .alert(
+            "화면 방향을 전환하지 못했어요",
+            isPresented: Binding(
+                get: { orientationErrorMessage != nil },
+                set: { if !$0 { orientationErrorMessage = nil } }
+            )
+        ) {
+            Button("확인", role: .cancel) { orientationErrorMessage = nil }
+        } message: {
+            Text(orientationErrorMessage ?? "기기를 직접 회전해 주세요.")
         }
         // Keyboard presentation must not change the mode by shrinking the content height.
         .ignoresSafeArea(.keyboard)
@@ -44,19 +76,30 @@ struct ContentView: View {
 
     private var attachedMode: some View {
         EmotionControlView()
-            // Temporary control for testing the attached-to-portrait reward flow.
             .overlay(alignment: .topTrailing) {
-                Button("세로모드로 돌리기", systemImage: "rotate.left") {
-                    let snapshot = sessionSnapshot ?? InteractionSessionSnapshot(seeds: seedStore.seeds)
-                    rewardSummary = snapshot.summary(current: seedStore.seeds)
-                    forcesPortrait = true
-                    InterfaceOrientationCoordinator.shared.enableRotation(preferredOrientation: .portrait)
+                if eyeDisplayMode == .manualPreview {
+                    Button("눈 화면 닫기", systemImage: "xmark") {
+                        exitManualPreview()
+                    }
+                    .font(.callout.bold())
+                    .foregroundStyle(Colors.Text.onColor)
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 44)
+                    .background(.black.opacity(0.56), in: Capsule())
+                    .padding(12)
+                    .accessibilityIdentifier("close-manual-eye-preview")
+                } else if eyeDisplayMode == .sensorTriggered {
+                    // Keep the original recovery route available when the
+                    // attachment sensor cannot end the session on its own.
+                    Button("세로모드로 돌리기", systemImage: "rotate.left") {
+                        finishInteractionSession()
+                    }
+                    .font(.caption.bold())
+                    .buttonStyle(.borderedProminent)
+                    .tint(Colors.Orange.main)
+                    .padding(12)
+                    .accessibilityIdentifier("debug-return-to-portrait")
                 }
-                .font(.caption.bold())
-                .buttonStyle(.borderedProminent)
-                .tint(Colors.Orange.main)
-                .padding(12)
-                .accessibilityIdentifier("debug-return-to-portrait")
             }
             .onReceive(deviceConnectionManager.carrotEvents) { _ in
                 guard scenePhase == .active, deviceConnectionManager.state.isReady else { return }
@@ -68,6 +111,77 @@ struct ContentView: View {
                     deviceConnectionManager.sendEmotion(presentationController.displayedEmotion)
                 }
             }
+    }
+
+    private func handlePhoneAttachmentChange(_ isAttached: Bool?) {
+        guard let isAttached else { return }
+
+        if isAttached {
+            guard eyeDisplayMode == .normal else { return }
+            enterEyes(mode: .sensorTriggered)
+        } else if eyeDisplayMode == .sensorTriggered {
+            finishInteractionSession()
+        }
+    }
+
+    private func enterManualPreview() {
+        guard eyeDisplayMode == .normal else { return }
+        enterEyes(mode: .manualPreview)
+    }
+
+    private func enterEyes(mode: EyeDisplayMode) {
+        guard mode.showsEyes else { return }
+        sessionSnapshot = InteractionSessionSnapshot(seeds: seedStore.seeds)
+        rewardSummary = nil
+        eyeDisplayMode = mode
+        requestLandscapeOrientation()
+    }
+
+    private func exitManualPreview() {
+        guard eyeDisplayMode == .manualPreview else { return }
+
+        if deviceConnectionManager.isPhoneAttached == true {
+            eyeDisplayMode = .sensorTriggered
+        } else {
+            finishInteractionSession()
+        }
+    }
+
+    private func finishInteractionSession() {
+        guard eyeDisplayMode.showsEyes, let snapshot = sessionSnapshot else { return }
+
+        // Consume the snapshot before publishing the summary so duplicate
+        // DETACHED notifications cannot finish the same session twice.
+        sessionSnapshot = nil
+        eyeDisplayMode = .normal
+        rewardSummary = snapshot.summary(current: seedStore.seeds)
+        requestPortraitOrientation()
+    }
+
+    private func applyCurrentOrientation() {
+        if eyeDisplayMode.showsEyes {
+            requestLandscapeOrientation()
+        } else {
+            InterfaceOrientationCoordinator.shared.enableRotation()
+        }
+    }
+
+    private func requestLandscapeOrientation() {
+        InterfaceOrientationCoordinator.shared.lockLandscape(
+            preferredOrientation: .landscapeRight,
+            onFailure: handleOrientationFailure
+        )
+    }
+
+    private func requestPortraitOrientation() {
+        InterfaceOrientationCoordinator.shared.enableRotation(
+            preferredOrientation: .portrait,
+            onFailure: handleOrientationFailure
+        )
+    }
+
+    private func handleOrientationFailure(_ error: Error) {
+        orientationErrorMessage = "기기를 직접 회전해 주세요.\n\(error.localizedDescription)"
     }
 }
 

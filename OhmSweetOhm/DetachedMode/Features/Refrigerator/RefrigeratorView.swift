@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct RefrigeratorView: View {
+    var onShowEyes: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var seedStore: SeedStore
     @State private var selectedSeedID: UUID?
@@ -160,7 +161,7 @@ struct RefrigeratorView: View {
 
     private func playTogether() {
         dismiss()
-        InterfaceOrientationCoordinator.shared.enableRotation(preferredOrientation: .landscapeRight)
+        onShowEyes()
     }
 
     private var header: some View {
