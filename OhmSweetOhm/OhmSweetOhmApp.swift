@@ -19,7 +19,12 @@ struct OhmSweetOhmApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var deviceConnectionManager: DeviceConnectionManager
     @StateObject private var emotionPresentationController: EmotionPresentationController
+    @StateObject private var seedStore = SeedStore()
+    @StateObject private var characterAssets = CharacterAssetStore()
+    @StateObject private var homeGarden = HomeGardenStore()
     @State private var isShowingSplash = true
+    // Show naming after each launch's splash, while keeping the saved pet name.
+    @State private var hasCompletedNaming = false
 
     init() {
         let deviceConnectionManager = DeviceConnectionManager()
@@ -42,12 +47,19 @@ struct OhmSweetOhmApp: App {
             Group {
                 if isShowingSplash {
                     SplashView { isShowingSplash = false }
+                } else if !hasCompletedNaming {
+                    NamingOnboardingView(onFinished: {
+                        hasCompletedNaming = true
+                    })
                 } else {
                     ContentView()
                 }
             }
                 .environmentObject(deviceConnectionManager)
                 .environmentObject(emotionPresentationController)
+                .environmentObject(seedStore)
+                .environmentObject(characterAssets)
+                .environmentObject(homeGarden)
                 .task {
                     updateOrientation()
                     // Cancel reminders scheduled by the removed farm features.
@@ -62,11 +74,14 @@ struct OhmSweetOhmApp: App {
                 .onChange(of: isShowingSplash) { _, _ in
                     updateOrientation()
                 }
+                .onChange(of: hasCompletedNaming) { _, _ in
+                    updateOrientation()
+                }
         }
     }
 
     private func updateOrientation() {
-        if isShowingSplash {
+        if isShowingSplash || !hasCompletedNaming {
             InterfaceOrientationCoordinator.shared.lockPortrait()
         } else {
             InterfaceOrientationCoordinator.shared.enableRotation()

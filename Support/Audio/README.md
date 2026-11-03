@@ -142,7 +142,7 @@ Validate from the repository root:
 ```sh
 swiftc -module-cache-path /tmp/oso-swift-module-cache -target arm64-apple-macos26.0 \
   OhmSweetOhm/Core/Domain/Emotion.swift \
-  OhmSweetOhm/Features/Eyes/Models/EmotionVoiceCue.swift \
+  OhmSweetOhm/AttachedMode/Eyes/Models/Audio/EmotionVoiceCue.swift \
   Support/Tests/EmotionVoiceChecks.swift -o /tmp/oso-emotion-voice-checks
 /tmp/oso-emotion-voice-checks
 ```

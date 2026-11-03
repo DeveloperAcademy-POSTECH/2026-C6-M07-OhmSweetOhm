@@ -1,3 +1,56 @@
+## Naming onboarding sequence
+
+`OnboardingSequenceChecks` checks the five-step introduction → empathy → seed/garden → memory → naming journey. It verifies that each scene waits for a tap, the memory step requires one demo feeding, repeated feeds do not restart it, skipping reaches naming, and reduced-motion timing remains usable. The production clock pauses while the scene is inactive. Demonstration data never accesses SeedStore.
+
+```sh
+swiftc -module-cache-path /tmp/oso-swift-module-cache OhmSweetOhm/DetachedMode/Features/Onboarding/OnboardingSequence.swift Support/Tests/OnboardingSequenceChecks.swift -o /tmp/oso-onboarding-sequence-checks
+/tmp/oso-onboarding-sequence-checks
+```
+
+## Character asset cache
+
+`CharacterAssetStoreChecks` injects a lightweight RealityKit entity loader and checks
+one decode across concurrent callers, independent recursive scene clones, retry
+after failure, and reuse after a waiting view is cancelled. It does not load the
+production USDZ or benchmark GPU rendering.
+
+```sh
+swiftc -module-cache-path /tmp/oso-swift-module-cache -target arm64-apple-macos26.0 OhmSweetOhm/Core/Services/CharacterAssetStore.swift Support/Tests/CharacterAssetStoreChecks.swift -o /tmp/oso-character-cache-checks
+/tmp/oso-character-cache-checks
+```
+
+## Held watering can
+
+`GardenAnimationBudgetChecks` verifies that decorative garden pose updates are limited to 30 Hz normally and 15 Hz under serious thermal pressure or Low Power Mode, pause at critical pressure, and preserve elapsed movement time on 60/120 Hz update streams. It checks CPU scene updates, not rendering FPS or measured temperature.
+
+`OptimizedModelChecks.swift` loads all 15 optimized model candidates in native RealityKit and verifies that the animated character rig can still be posed. See `Support/ModelOptimization/README.md` for the structural USD checks, comparison renders and reproduction commands.
+
+`HeldWateringCanChecks` loads the real character and watering-can USDZ files and verifies hand following, downward spout tilt, emission movement, unchanged cached prototype and independent onboarding clones. Run from the repository root on macOS with RealityKit:
+
+```sh
+swiftc -module-cache-path /tmp/oso-swift-module-cache -target arm64-apple-macos26.0 OhmSweetOhm/DetachedMode/Features/Home/HeldWateringCan.swift Support/Tests/HeldWateringCanChecks.swift -o /tmp/oso-held-watering-can-checks
+/tmp/oso-held-watering-can-checks
+```
+
+## Seed inventory
+
+`SnackHistoryChecks` covers feeding-date grouping across local midnight, separate cards and summary counts for repeated interactions, newest-first ordering, exclusion of uneaten inventory, retained harvest date/utterance, persistence after reload, duplicate-feed rejection and unchanged daily award totals. Refrigerator picker/archive both use `availableSeeds`; eaten items appear only in `SnackHistoryView` via the garden board.
+
+`SeedStoreChecks` checks the shared ten-per-local-day limit across all snack types,
+distinct repeated interactions, duplicate event rejection, persistence, midnight
+rollover, concurrent awards, and preservation of unreadable inventory files.
+It also verifies one-time snack consumption, persistence of eaten state, retained
+story evidence, rejection of duplicate/foreign drops, unchanged daily quotas after
+feeding, and no inventory change when consumption cannot be saved.
+`InteractionRoutingChecks` also replays hand → positive story → hand → negative
+story through the production coordinator with deterministic inference, expecting
+two carrots, one onion and one hay. It verifies that animation protection delays
+story submission without consuming the pending story.
+
+Run `python3 Support/Tests/run_listening_checks.py` for these checks together with
+the existing offline listening regressions. These checks do not invoke Apple AI
+or a live microphone.
+
 ## Apple Intelligence context experiment
 
 `SpeechCompletionChecks` replays sustained background energy after speech and verifies
@@ -244,9 +297,9 @@ phone and ESP32; compilation and scripted-model checks do not verify them.
 
 ```sh
 swiftc \
-  OhmSweetOhm/Features/Eyes/Models/GazeMotion.swift \
-  OhmSweetOhm/Features/Eyes/Models/IdleBlinkScheduler.swift \
-  OhmSweetOhm/Features/Eyes/Models/ListeningCueScheduler.swift \
+  OhmSweetOhm/AttachedMode/Eyes/Models/Eyes/GazeMotion.swift \
+  OhmSweetOhm/AttachedMode/Eyes/Models/Eyes/IdleBlinkScheduler.swift \
+  OhmSweetOhm/AttachedMode/Eyes/Models/Speech/ListeningCueScheduler.swift \
   Support/Tests/EyeMotionChecks.swift -o /tmp/oso-eye-motion-checks
 /tmp/oso-eye-motion-checks
 ```
@@ -303,14 +356,14 @@ decision window, emotion codes and firmware commands are unchanged.
 swiftc -module-cache-path /tmp/oso-swift-module-cache -target arm64-apple-macos26.0 \
   OhmSweetOhm/Core/Domain/Emotion.swift \
   OhmSweetOhm/Core/Domain/ListeningReaction.swift \
-  OhmSweetOhm/Features/Eyes/Models/EyeConfiguration.swift \
-  OhmSweetOhm/Features/Eyes/Models/EyePose.swift \
-  OhmSweetOhm/Features/Eyes/Models/EyeMotionSpec.swift \
-  OhmSweetOhm/Features/Eyes/Models/GazeMotion.swift \
-  OhmSweetOhm/Features/Eyes/Models/IdleBlinkScheduler.swift \
-  OhmSweetOhm/Features/Eyes/Models/ListeningCueScheduler.swift \
-  OhmSweetOhm/Features/Eyes/Models/EmotionPresentationController.swift \
-  OhmSweetOhm/Features/Eyes/Models/VoiceActivityDetector.swift \
+  OhmSweetOhm/AttachedMode/Eyes/Models/Eyes/EyeConfiguration.swift \
+  OhmSweetOhm/AttachedMode/Eyes/Models/Eyes/EyePose.swift \
+  OhmSweetOhm/AttachedMode/Eyes/Models/Eyes/EyeMotionSpec.swift \
+  OhmSweetOhm/AttachedMode/Eyes/Models/Eyes/GazeMotion.swift \
+  OhmSweetOhm/AttachedMode/Eyes/Models/Eyes/IdleBlinkScheduler.swift \
+  OhmSweetOhm/AttachedMode/Eyes/Models/Speech/ListeningCueScheduler.swift \
+  OhmSweetOhm/AttachedMode/Eyes/Models/Eyes/EmotionPresentationController.swift \
+  OhmSweetOhm/AttachedMode/Eyes/Models/Speech/VoiceActivityDetector.swift \
   Support/Tests/ConversationEyeChecks.swift -o /tmp/oso-conversation-eye-checks
 /tmp/oso-conversation-eye-checks
 ```
@@ -400,7 +453,7 @@ the production view on macOS. Compile it with the conversational-eye sources
 (excluding the other test main), plus `FigmaLayerBlur.swift`,
 `FlattenedIrisRay.swift`, `Shapes/EyeShapes.swift`,
 `Shapes/AdditionalEyeShapes.swift`, and `Views/YangpacaEyesView.swift` under
-`OhmSweetOhm/Features/Eyes/`. Run without DEBUG preview macros and pass an output
+`OhmSweetOhm/attachedMode/Eyes/`. Run without DEBUG preview macros and pass an output
 PNG path, or use the default `/tmp/oso-eye-expressions.png`.
 
 On an iPhone, tap every expression, compare the two closing speeds, and move a
@@ -516,8 +569,8 @@ or sent to Gemini. Firmware v1 remains unchanged; Dizzy is displayed in the app.
 swiftc -module-cache-path /tmp/oso-swift-module-cache -target arm64-apple-macos26.0 \
   OhmSweetOhm/Core/Domain/Emotion.swift \
   OhmSweetOhm/Core/Domain/ListeningReaction.swift \
-  OhmSweetOhm/Features/Eyes/Models/EmotionDecisionGate.swift \
-  OhmSweetOhm/Features/Eyes/Models/ShakeDetector.swift \
+  OhmSweetOhm/AttachedMode/Eyes/Models/Speech/EmotionDecisionGate.swift \
+  OhmSweetOhm/AttachedMode/Eyes/Models/Interaction/ShakeDetector.swift \
   Support/Tests/ShakeMotionChecks.swift -o /tmp/oso-shake-checks
 /tmp/oso-shake-checks
 ```
@@ -864,8 +917,8 @@ Camera measurements approximate a forceful gesture; they cannot confirm contact.
 
 ```sh
 swiftc -module-cache-path /tmp/oso-swift-module-cache -target arm64-apple-macos26.0 \
-  OhmSweetOhm/Features/Eyes/Models/HandTrackingTarget.swift \
-  OhmSweetOhm/Features/Eyes/Models/FistGestureRule.swift \
+  OhmSweetOhm/AttachedMode/Eyes/Models/Interaction/HandTrackingTarget.swift \
+  OhmSweetOhm/AttachedMode/Eyes/Models/Interaction/FistGestureRule.swift \
   Support/Tests/FistGestureChecks.swift -o /tmp/oso-fist-checks
 /tmp/oso-fist-checks
 ```
@@ -1013,3 +1066,7 @@ reactions have a three-second cooldown. `InteractionRoutingChecks` verifies
 that the production coordinator emits Surprised once, without inference, and
 protects the reaction from competing speech. Actual camera visibility and
 recognition of a shouted `워!` still need device verification.
+
+`InteractionRewardChecks` verifies that the temporary AttachedMode → portrait reward card counts only records created during that AttachedMode visit, retains multiple interactions of the same snack kind, and excludes previously consumed snacks from the newly eaten count. It does not award or consume inventory when opened again.
+
+The temporary `debug-return-to-portrait` button is attached in ContentView. It presents InteractionRewardView after requesting portrait; closing the card returns Home, and the memory button sends a one-shot navigation request to RefrigeratorView. A session with no new records displays an empty-state message instead of mock rewards. The seed illustration is a local SwiftUI graphic and can be replaced by a final asset later.

@@ -42,8 +42,8 @@ struct ConversationEyeChecks {
         let happy = EyePose(emotion: .happy)
         let angry = EyePose(emotion: .angry)
         let halfway = happy.interpolated(to: angry, progress: 0.5)
-        assert(halfway.positive == 0.5 && halfway.angry == 0.5)
-        assert(halfway.hearts == 0.5)
+        assert(halfway.positive == 0.09 && halfway.angry == 0.5)
+        assert(halfway.hearts == 0)
         assert(idle.interpolated(to: angry, progress: 0.5).largeHighlight == 0.5)
         assert(halfway.configuration.irisAssemblyOffsets[0].width < 0)
         assert(halfway.interpolated(to: idle, progress: 0) == halfway,

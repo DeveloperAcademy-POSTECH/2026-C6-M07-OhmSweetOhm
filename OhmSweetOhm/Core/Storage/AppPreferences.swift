@@ -8,6 +8,8 @@ import Foundation
 nonisolated enum AppPreferences {
     static let yampacaNameKey = "yangpaca.name"
     static let defaultPetName = "양파카"
+    static let hasCompletedNamingKey = "onboarding.hasCompletedNaming"
+    static let firstMeetingDateKey = "onboarding.firstMeetingDate"
 
     static func normalizedPetName(_ name: String) -> String {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
