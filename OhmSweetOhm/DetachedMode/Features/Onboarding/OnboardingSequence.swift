@@ -22,3 +22,19 @@ nonisolated struct OnboardingProgress {
         }
     }
 }
+
+/// Wave briefly, then walk right up to the camera before accepting a name.
+nonisolated enum OnboardingApproach {
+    static let waveDuration: TimeInterval = 1
+    static let walkDuration: TimeInterval = 2.6
+
+    static func fraction(at elapsed: TimeInterval, reduceMotion: Bool) -> Double {
+        if reduceMotion { return 1 }
+        let t = min(1, max(0, (elapsed - waveDuration) / walkDuration))
+        return t * t * (3 - 2 * t)
+    }
+
+    static func isReady(at elapsed: TimeInterval, reduceMotion: Bool) -> Bool {
+        reduceMotion || elapsed >= waveDuration + walkDuration
+    }
+}

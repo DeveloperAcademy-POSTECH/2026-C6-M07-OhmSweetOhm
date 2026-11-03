@@ -97,6 +97,32 @@ import Foundation
         try FileManager.default.createDirectory(at: failedConsumeURL, withIntermediateDirectories: true)
         precondition(!failedConsume.consume(failedConsume.seeds[0].id))
         precondition(failedConsume.availableSeeds.count == 1, "failed persistence must not remove a snack")
+        precondition(reloaded.resetAll())
+        precondition(reloaded.seeds.isEmpty && reloaded.availableSeeds.isEmpty)
+        precondition(reloaded.count(on: day, calendar: calendar) == 0,
+                     "Reset must also clear the daily quota")
+        precondition(SeedStore(fileURL: url).seeds.isEmpty, "Reset must survive relaunch")
+        precondition(reloaded.record(example[0], calendar: calendar) == .added,
+                     "A new session must award snacks after reset")
+        precondition(corrupt.resetAll(), "Explicit reset may replace unreadable inventory")
+        precondition(corrupt.record(example[0], calendar: calendar) == .added)
+        precondition(!blocked.resetAll(), "A failed disk write must report reset failure")
+        precondition(!failedConsume.resetAll())
+        precondition(failedConsume.seeds.count == 1,
+                     "Failed reset must preserve the in-memory inventory")
+
+        let suiteName = "oso-reset-check-" + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        defaults.set("콩이", forKey: AppPreferences.yampacaNameKey)
+        defaults.set(true, forKey: AppPreferences.hasCompletedUTKey)
+        defaults.set(true, forKey: AppPreferences.hasCompletedNamingKey)
+        defaults.set(123.0, forKey: AppPreferences.firstMeetingDateKey)
+        AppPreferences.reset(defaults: defaults)
+        precondition(AppPreferences.petName(defaults: defaults) == AppPreferences.defaultPetName)
+        precondition(!defaults.bool(forKey: AppPreferences.hasCompletedUTKey))
+        precondition(defaults.object(forKey: AppPreferences.firstMeetingDateKey) == nil)
+
         print("PASS: reward mapping, persisted quota, midnight rollover, one-time feeding, retained story, concurrent duplicate drops and safe storage failures")
     }
 }

@@ -18,6 +18,7 @@ nonisolated enum UTLaunchStage {
 
 nonisolated enum YangpacaStoryPage: Int, CaseIterable {
     case lonely, bambooWalk, peeking, firstMeeting
+    case happyWalk, holdingSeed, plantingSeed, growingCarrot, happyMemory
 
     var imageName: String {
         switch self {
@@ -25,6 +26,11 @@ nonisolated enum YangpacaStoryPage: Int, CaseIterable {
         case .bambooWalk: "StoryBambooWalk"
         case .peeking: "StoryPeeking"
         case .firstMeeting: "StoryFirstMeeting"
+        case .happyWalk: "StoryHappyWalk"
+        case .holdingSeed: "StoryHoldingSeed"
+        case .plantingSeed: "StoryPlantingSeed"
+        case .growingCarrot: "StoryGrowingCarrot"
+        case .happyMemory: "StoryHappyMemory"
         }
     }
 
@@ -38,10 +44,37 @@ nonisolated enum YangpacaStoryPage: Int, CaseIterable {
             "그런데 숲속에\n인간 세상으로 이어지는 길이 있었어요.\n그 너머에서 한 사람을 만났죠."
         case .firstMeeting:
             "“너는 양파카야.”\n그 사람은 이름을 지어주고,\n자신의 고민을 들려주었어요."
+        case .happyWalk:
+            "양파카는 말은 못했지만, 나와 함께\n보낸 시간과 꼭 안아주던 따뜻함이\n돌아오는 내내 떠올랐어요."
+        case .holdingSeed:
+            "‘이 따뜻함을 잊고 싶지 않아.’\n양파카는 작은 돌멩이에\n그날의 기억을 새겼어요."
+        case .plantingSeed:
+            "양파카는 추억을 새긴 돌멩이를\n자기 집 앞의 밭에\n소중히 묻어두었어요."
+        case .growingCarrot:
+            "며칠 뒤, 돌멩이를 묻은 자리에서\n당근이 쑥 자라났어요.\n함께한 기억을 품은 당근이었죠."
+        case .happyMemory:
+            "당근을 한 입 베어 물었어요.\n그러자 그날의 기억이 눈앞에 펼쳐졌어요.\n함께 나눈 추억으로 자란 거예요."
         }
     }
 
-    var next: Self? { Self(rawValue: rawValue + 1) }
+}
+
+nonisolated enum UTStoryChapter {
+    case introduction, afterInteraction
+
+    var pages: [YangpacaStoryPage] {
+        switch self {
+        case .introduction: [.lonely, .bambooWalk, .peeking, .firstMeeting]
+        case .afterInteraction: [.happyWalk, .holdingSeed, .plantingSeed, .growingCarrot, .happyMemory]
+        }
+    }
+
+    var completionHint: String {
+        switch self {
+        case .introduction: "누르면 아이폰 부착 안내가 나와요"
+        case .afterInteraction: "누르면 이야기를 마치고 홈으로 이동해요"
+        }
+    }
 }
 
 struct UTSelectionView: View {
@@ -72,12 +105,16 @@ struct UTSelectionView: View {
     }
 }
 
-/// Four illustrated dialogue cards, advanced by the participant at their own pace.
+/// Illustrated dialogue cards shared by the opening and post-interaction stories.
 struct UTStoryView: View {
+    var chapter = UTStoryChapter.introduction
     var onFinished: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var page = YangpacaStoryPage.lonely
+    @State private var pageIndex = 0
     @State private var hasFinished = false
+
+    private var page: YangpacaStoryPage { chapter.pages[pageIndex] }
+    private var isLastPage: Bool { pageIndex == chapter.pages.count - 1 }
 
     var body: some View {
         GeometryReader { geometry in
@@ -117,8 +154,8 @@ struct UTStoryView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(page.dialogue)
-                .accessibilityValue("\(page.rawValue + 1)/\(YangpacaStoryPage.allCases.count)")
-                .accessibilityHint(page.next == nil ? "누르면 아이폰 부착 안내가 나와요" : "누르면 다음 이야기가 나와요")
+                .accessibilityValue("\(pageIndex + 1)/\(chapter.pages.count)")
+                .accessibilityHint(isLastPage ? chapter.completionHint : "누르면 다음 이야기가 나와요")
                 .accessibilityIdentifier("ut-story-next")
                 .padding(.horizontal, 28)
                 .padding(.bottom, max(30, geometry.safeAreaInsets.bottom + 12))
@@ -132,8 +169,8 @@ struct UTStoryView: View {
 
     private func advance() {
         guard !hasFinished else { return }
-        if let next = page.next {
-            page = next
+        if !isLastPage {
+            pageIndex += 1
         } else {
             hasFinished = true
             onFinished()

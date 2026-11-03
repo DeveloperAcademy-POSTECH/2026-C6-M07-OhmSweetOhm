@@ -3,6 +3,7 @@ import SwiftUI
 struct RefrigeratorView: View {
     var onShowEyes: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var seedStore: SeedStore
     @State private var selectedSeedID: UUID?
     @State private var showsSnackArchive = false
@@ -11,6 +12,7 @@ struct RefrigeratorView: View {
     @State private var feedingCount = 0
     @State private var risingMemories: [Seed] = []
     @State private var showsEmptyHelp = false
+    @State private var showsAttachmentGuide = false
     @State private var characterStageFrame: CGRect = .zero
     @AppStorage(AppPreferences.yampacaNameKey) private var petName = AppPreferences.defaultPetName
 
@@ -33,6 +35,15 @@ struct RefrigeratorView: View {
 
                 GeometryReader { _ in
                     ZStack(alignment: .topTrailing) {
+                        // Draw the recalled emotion and evidence behind the live character.
+                        // The transparent RealityView keeps Yangpaca's face unobstructed.
+                        if !showsSnackArchive, let memory = risingMemories.first {
+                            FeedingMemoryAscensionView(seed: memory) {
+                                risingMemories.removeAll { $0.id == memory.id }
+                            }
+                            .id(memory.id)
+                        }
+
                         HomeCharacterView(runsInCircle: false, onFeed: feed, feedingTrigger: feedingCount)
                             .padding(.top, 46)
                             .padding(.horizontal, 20)
@@ -89,13 +100,21 @@ struct RefrigeratorView: View {
             }
             .ignoresSafeArea()
         }
+        .allowsHitTesting(!showsAttachmentGuide)
+        .accessibilityHidden(showsAttachmentGuide)
         .overlay {
-            // Only a successful character drop consumes the selected snack.
-            if !showsSnackArchive, let memory = risingMemories.first {
-                FeedingMemoryAscensionView(seed: memory) {
-                    risingMemories.removeAll { $0.id == memory.id }
+            if showsAttachmentGuide {
+                AttachmentGuideView(showsStoryBackground: false) {
+                    guard showsAttachmentGuide else { return }
+                    showsAttachmentGuide = false
+                    dismiss()
+                    onShowEyes()
                 }
-                .id(memory.id)
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active && showsAttachmentGuide {
+                InterfaceOrientationCoordinator.shared.enableRotation()
             }
         }
         .toolbar(.hidden, for: .navigationBar)
@@ -160,8 +179,8 @@ struct RefrigeratorView: View {
     }
 
     private func playTogether() {
-        dismiss()
-        onShowEyes()
+        showsAttachmentGuide = true
+        InterfaceOrientationCoordinator.shared.enableRotation()
     }
 
     private var header: some View {

@@ -229,6 +229,14 @@ final class DeviceConnectionManager: NSObject, ObservableObject {
         startConnectionIfPossible(using: centralManager)
     }
 
+    func forgetDevice() {
+        disconnect()
+        selectedPeripheralIdentifier = nil
+        selectedPeripheralName = nil
+        UserDefaults.standard.removeObject(forKey: BluetoothGATT.StorageKey.peripheralIdentifier)
+        UserDefaults.standard.removeObject(forKey: BluetoothGATT.StorageKey.peripheralName)
+    }
+
     func disconnect() {
         guard !isDisconnecting else { return }
 

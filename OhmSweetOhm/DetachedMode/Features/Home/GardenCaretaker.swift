@@ -30,7 +30,7 @@ final class GardenCaretaker {
     var reduceMotion = false
 
     init(character: Entity, groundY: Float, beds: [Bed], obstacles: [GardenWalkingPath.Obstacle], root: Entity,
-         wateringCanModel: Entity) {
+         wateringCanModel: Entity? = nil) {
         self.character = character
         self.root = root
         wateringCan = HeldWateringCan(character: character, model: wateringCanModel)
@@ -41,6 +41,7 @@ final class GardenCaretaker {
         let material = SimpleMaterial(color: .init(red: 0.35, green: 0.73, blue: 0.98, alpha: 1), isMetallic: false)
         for _ in 0..<8 {
             let drop = ModelEntity(mesh: .generateSphere(radius: 0.022), materials: [material])
+            drop.name = "garden-caretaker-drop"
             drop.isEnabled = false
             root.addChild(drop)
             drops.append(drop)
@@ -48,6 +49,20 @@ final class GardenCaretaker {
         for bed in beds {
             for (index, stage) in bed.stages.enumerated() { stage.isEnabled = index == bed.growth }
         }
+    }
+
+    func makePresentationCopy(character: Entity, root: Entity) -> GardenCaretaker {
+        // Generated droplets are owned by the new animator, not copied twice.
+        for child in Array(root.children) where child.name == "garden-caretaker-drop" {
+            child.removeFromParent()
+        }
+        let copiedBeds = beds.map { bed in
+            Bed(position: bed.position,
+                stages: bed.stages.compactMap { root.findEntity(named: $0.name) },
+                growth: bed.growth)
+        }
+        return GardenCaretaker(character: character, groundY: groundY, beds: copiedBeds,
+                               obstacles: obstacles, root: root)
     }
 
     func start(in content: RealityViewCameraContent) {

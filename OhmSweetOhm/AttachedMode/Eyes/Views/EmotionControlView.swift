@@ -13,6 +13,7 @@ struct EmotionControlView: View {
     @EnvironmentObject private var deviceConnectionManager: DeviceConnectionManager
     @EnvironmentObject private var presentationController: EmotionPresentationController
     @EnvironmentObject private var seedStore: SeedStore
+    @AppStorage(AppPreferences.hasCompletedUTKey) private var hasCompletedUT = false
     @AppStorage(AppPreferences.yampacaNameKey) private var petName = AppPreferences.defaultPetName
     @State private var showsNameEditor = false
     @State private var draftName = ""
@@ -24,6 +25,10 @@ struct EmotionControlView: View {
     @State private var showsDevicePicker = false
     @State private var isLandscape = false
     @State private var hidesScreenUI = false
+    @State private var hasReceivedGreeting = false
+    @State private var showsLunchGuide = false
+    @State private var showsCarrotGuide = false
+    @State private var hasCompletedCarrotGuide = false
     @State private var lifecycleScreenID = UUID()
 
     private func traceLifecycle(_ event: String) {
@@ -47,6 +52,23 @@ struct EmotionControlView: View {
         _appleReasoner = StateObject(wrappedValue: reasoner)
         _greetingInteractionController = StateObject(wrappedValue:
             GreetingInteractionController(intelligence: reasoner.makeController()))
+    }
+
+    private var interactionGuide: (message: LocalizedStringKey, identifier: String)? {
+        guard !hasCompletedUT else { return nil }
+        if hasCompletedCarrotGuide {
+            return ("아이폰을 떼어 확인해볼까요?", "eye-detachment-guide")
+        }
+        if showsCarrotGuide {
+            return ("양파카에게 당근을 줘보세요", "eye-carrot-guide")
+        }
+        if showsLunchGuide {
+            return ("양파카에게 오늘 점심 이야기를 해보세요", "eye-lunch-guide")
+        }
+        if !hasReceivedGreeting {
+            return ("양파카에게 인사해보세요", "eye-greeting-guide")
+        }
+        return nil
     }
 
     private var interactionSessionID: String {
@@ -75,7 +97,8 @@ struct EmotionControlView: View {
             AnimatedEyesView(
                 presentationController: presentationController,
                 gazeOffset: personTrackingController.gazeOffset,
-                tracksPerson: personTrackingController.gazePhase != .searching
+                tracksPerson: personTrackingController.gazePhase != .searching,
+                showsCarrotGuide: showsCarrotGuide
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .ignoresSafeArea()
@@ -137,6 +160,34 @@ struct EmotionControlView: View {
             .opacity(hidesScreenUI ? 0 : 1)
             .allowsHitTesting(!hidesScreenUI)
             .accessibilityHidden(hidesScreenUI)
+        }
+        .overlay(alignment: .bottom) {
+            if let guide = interactionGuide {
+                GuidingMessageView(guide.message)
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, hidesScreenUI ? 24 : 68)
+                    .allowsHitTesting(false)
+                    .accessibilityIdentifier(guide.identifier)
+                    .id(guide.identifier)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: reducesMotion ? 0.1 : 0.3), value: hasReceivedGreeting)
+        .animation(.easeOut(duration: reducesMotion ? 0.1 : 0.3), value: showsLunchGuide)
+        .animation(.easeOut(duration: reducesMotion ? 0.1 : 0.3), value: showsCarrotGuide)
+        .animation(.easeOut(duration: reducesMotion ? 0.1 : 0.3), value: hasCompletedCarrotGuide)
+        .onReceive(deviceConnectionManager.carrotEvents) { _ in
+            guard scenePhase == .active, showsCarrotGuide else { return }
+            showsCarrotGuide = false
+            hasCompletedCarrotGuide = true
+        }
+        .task(id: hasReceivedGreeting && scenePhase == .active) {
+            guard !hasCompletedUT, hasReceivedGreeting, scenePhase == .active, !showsLunchGuide,
+                  !showsCarrotGuide, !hasCompletedCarrotGuide else { return }
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            guard !Task.isCancelled, scenePhase == .active,
+                  !showsCarrotGuide, !hasCompletedCarrotGuide else { return }
+            showsLunchGuide = true
         }
         .contentShape(Rectangle())
         .onGeometryChange(for: Bool.self) { geometry in
@@ -272,7 +323,10 @@ struct EmotionControlView: View {
                 traceLifecycle("camera_start_returned")
                 guard !Task.isCancelled else { return }
                 await greeting.start(
-                    onGreeting: { presentationController.presentImmediateEmotion(.greeting) },
+                    onGreeting: {
+                        hasReceivedGreeting = true
+                        presentationController.presentImmediateEmotion(.greeting)
+                    },
                     onAngry: { presentationController.presentImmediateEmotion(.angry) },
                     onOfferhand: { presentationController.presentImmediately(.action(.offerHand)) },
                     onSurprised: { presentationController.presentImmediateEmotion(.surprised) },
@@ -282,12 +336,21 @@ struct EmotionControlView: View {
                         presentationController.presentWink()
                     },
                     onEmotion: { presentationController.presentEmotion($0) },
-                    onAcknowledgement: { presentationController.acknowledgeEmotion($0) },
+                    onAcknowledgement: { emotion in
+                        if emotion == .greeting { hasReceivedGreeting = true }
+                        presentationController.acknowledgeEmotion(emotion)
+                    },
                     onVoiceActivity: { presentationController.setSpeechActive($0) },
                     onListeningTranscript: { presentationController.observeListeningTranscript($0, isFinal: $1) },
                     onListeningInvalidated: { presentationController.invalidateListeningTranscript() },
                     onListeningReaction: { presentationController.presentListeningReaction($0) },
-                    onSeed: { seedStore.record($0) },
+                    onSeed: { event in
+                        seedStore.record(event)
+                        if event.source == .story, showsLunchGuide {
+                            showsLunchGuide = false
+                            showsCarrotGuide = true
+                        }
+                    },
                     currentEmotion: presentationController.displayedEmotion
                 )
                 traceLifecycle("speech_start_returned")

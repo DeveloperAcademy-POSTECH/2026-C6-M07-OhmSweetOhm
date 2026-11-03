@@ -2,19 +2,31 @@ import SwiftUI
 
 struct HomeView: View {
     @Binding private var requestsRefrigerator: Bool
+    @Binding private var requestsSnackHistory: Bool
+    @Binding private var requestsFeedingTutorialAfterHistory: Bool
     private let onShowEyes: () -> Void
+    private let onReset: () -> Bool
+    @AppStorage(AppPreferences.hasCompletedUTKey) private var hasCompletedUT = false
     @State private var showsHelp = false
     @State private var showsSettings = false
     @State private var requestsDebugLandscape = false
     @State private var showsRefrigerator = false
     @State private var showsSnackHistory = false
+    @State private var waitsForTutorialHistoryReturn = false
+    @State private var showsFeedingGuide = false
 
     init(
         requestsRefrigerator: Binding<Bool> = .constant(false),
-        onShowEyes: @escaping () -> Void = {}
+        requestsSnackHistory: Binding<Bool> = .constant(false),
+        requestsFeedingTutorialAfterHistory: Binding<Bool> = .constant(false),
+        onShowEyes: @escaping () -> Void = {},
+        onReset: @escaping () -> Bool = { false }
     ) {
         _requestsRefrigerator = requestsRefrigerator
+        _requestsSnackHistory = requestsSnackHistory
+        _requestsFeedingTutorialAfterHistory = requestsFeedingTutorialAfterHistory
         self.onShowEyes = onShowEyes
+        self.onReset = onReset
     }
 
     var body: some View {
@@ -29,8 +41,11 @@ struct HomeView: View {
                 // Render behind the controls through the full screen. Zoomed
                 // geometry must not be cropped at the footer's previous boundary.
                 HomeGardenView(onOpenRefrigerator: { showsRefrigerator = true },
-                               onOpenHistory: { showsSnackHistory = true })
+                               onOpenHistory: { showsSnackHistory = true },
+                               pausesCharacter: showsFeedingGuide)
                     .ignoresSafeArea(.container)
+                    .allowsHitTesting(!showsFeedingGuide)
+                    .accessibilityHidden(showsFeedingGuide)
 
                 VStack(spacing: 0) {
                     HStack(spacing: 12) {
@@ -56,6 +71,17 @@ struct HomeView: View {
                     .padding(.bottom, 24)
                     .accessibilityIdentifier("show-eye-screen")
                 }
+                .allowsHitTesting(!showsFeedingGuide)
+                .accessibilityHidden(showsFeedingGuide)
+
+                if showsFeedingGuide {
+                    HomeFeedingGuideView {
+                        showsFeedingGuide = false
+                        hasCompletedUT = true
+                        showsRefrigerator = true
+                    }
+                    .ignoresSafeArea(.container)
+                }
             }
         }
         .background {
@@ -73,7 +99,17 @@ struct HomeView: View {
             RefrigeratorView(onShowEyes: onShowEyes)
         }
         .navigationDestination(isPresented: $showsSnackHistory) { SnackHistoryView() }
-        .onAppear { openRequestedRefrigerator() }
+        .onChange(of: showsSnackHistory) { wasShowing, isShowing in
+            if wasShowing && !isShowing && waitsForTutorialHistoryReturn {
+                waitsForTutorialHistoryReturn = false
+                showsFeedingGuide = true
+            }
+        }
+        .onAppear {
+            openRequestedRefrigerator()
+            openRequestedHistory()
+        }
+        .onChange(of: requestsSnackHistory) { _, _ in openRequestedHistory() }
         .onChange(of: requestsRefrigerator) { _, _ in openRequestedRefrigerator() }
         .toolbar(.hidden, for: .navigationBar)
         .preferredColorScheme(.light)
@@ -104,7 +140,7 @@ struct HomeView: View {
                 onShowEyes()
             }
         }) {
-            HomeSettingsView(onDebugAttachedMode: { requestsDebugLandscape = true })
+            HomeSettingsView(onDebugAttachedMode: { requestsDebugLandscape = true }, onReset: onReset)
         }
         .accessibilityIdentifier("home-screen")
     }
@@ -119,6 +155,16 @@ struct HomeView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
+    }
+
+    private func openRequestedHistory() {
+        guard requestsSnackHistory else { return }
+        requestsSnackHistory = false
+        if requestsFeedingTutorialAfterHistory {
+            requestsFeedingTutorialAfterHistory = false
+            waitsForTutorialHistoryReturn = true
+        }
+        showsSnackHistory = true
     }
 
     private func openRequestedRefrigerator() {

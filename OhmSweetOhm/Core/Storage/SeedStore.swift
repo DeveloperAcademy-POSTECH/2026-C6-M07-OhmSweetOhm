@@ -27,6 +27,23 @@ final class SeedStore: ObservableObject {
         }
     }
 
+    /// Persist the empty ledger before clearing the visible inventory and quota.
+    @discardableResult
+    func resetAll() -> Bool {
+        do {
+            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(),
+                                                    withIntermediateDirectories: true)
+            try JSONEncoder().encode([Seed]()).write(to: fileURL, options: .atomic)
+            seeds = []
+            storageError = nil
+            canWrite = true
+            return true
+        } catch {
+            storageError = "초기화하지 못했어요. 저장 공간을 확인하고 다시 시도해 주세요."
+            return false
+        }
+    }
+
     func count(on date: Date, calendar: Calendar = .current) -> Int {
         seeds.filter { calendar.isDate($0.occurredAt, inSameDayAs: date) }.count
     }

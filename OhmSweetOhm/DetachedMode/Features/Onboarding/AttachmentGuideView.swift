@@ -1,8 +1,9 @@
 import ImageIO
 import SwiftUI
 
-/// The story's last illustration stays behind the dimmed attachment instruction.
+/// Shared attachment instruction; callers can keep their current screen as the backdrop.
 struct AttachmentGuideView: View {
+    var showsStoryBackground = true
     var onRotated: () -> Void
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -15,12 +16,14 @@ struct AttachmentGuideView: View {
         GeometryReader { geometry in
             let side = min(geometry.size.width * 0.78, geometry.size.height * 0.48, 340)
             ZStack {
-                Image("StoryFirstMeeting")
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: geometry.size.width, height: geometry.size.height)
-                    .clipped()
-                    .accessibilityHidden(true)
+                if showsStoryBackground {
+                    Image("StoryFirstMeeting")
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                        .clipped()
+                        .accessibilityHidden(true)
+                }
 
                 Color.black.opacity(0.8)
 

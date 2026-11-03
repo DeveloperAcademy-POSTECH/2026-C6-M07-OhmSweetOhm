@@ -15,6 +15,8 @@ private enum EyeDisplayMode: Equatable {
 }
 
 struct ContentView: View {
+    var onReset: () -> Bool = { false }
+    @AppStorage(AppPreferences.hasCompletedUTKey) private var hasCompletedUT = false
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var deviceConnectionManager: DeviceConnectionManager
     @EnvironmentObject private var presentationController: EmotionPresentationController
@@ -22,19 +24,44 @@ struct ContentView: View {
     @State private var sessionSnapshot: InteractionSessionSnapshot?
     @State private var rewardSummary: InteractionRewardSummary?
     @State private var requestsRefrigerator = false
+    @State private var requestsSnackHistory = false
+    @State private var requestsFeedingTutorialAfterHistory = false
+    @State private var showsMemoryPrompt = false
     @State private var eyeDisplayMode = EyeDisplayMode.normal
     @State private var orientationErrorMessage: String?
+    @State private var showsPostInteractionStory = false
+    @State private var hasShownPostInteractionStory = false
 
     var body: some View {
         ZStack {
-            if eyeDisplayMode.showsEyes {
+            if showsPostInteractionStory {
+                UTStoryView(chapter: .afterInteraction) {
+                    showsPostInteractionStory = false
+                    showsMemoryPrompt = true
+                    requestPortraitOrientation()
+                }
+            } else if eyeDisplayMode.showsEyes {
                 attachedMode
             } else {
                 HomeView(
                     requestsRefrigerator: $requestsRefrigerator,
-                    onShowEyes: enterManualPreview
+                    requestsSnackHistory: $requestsSnackHistory,
+                    requestsFeedingTutorialAfterHistory: $requestsFeedingTutorialAfterHistory,
+                    onShowEyes: enterManualPreview,
+                    onReset: onReset
                 )
-                .accessibilityHidden(rewardSummary != nil)
+                .accessibilityHidden(rewardSummary != nil || showsMemoryPrompt)
+                .allowsHitTesting(!showsMemoryPrompt)
+            }
+
+            if showsMemoryPrompt {
+                StoryMemoryPromptView(onClose: {
+                    showsMemoryPrompt = false
+                }, onOpenHistory: {
+                    showsMemoryPrompt = false
+                    requestsFeedingTutorialAfterHistory = true
+                    requestsSnackHistory = true
+                })
             }
 
             if let rewardSummary {
@@ -114,9 +141,13 @@ struct ContentView: View {
     }
 
     private func handlePhoneAttachmentChange(_ isAttached: Bool?) {
-        guard let isAttached else { return }
+        guard let isAttached, !showsPostInteractionStory, !showsMemoryPrompt else { return }
 
         if isAttached {
+            if eyeDisplayMode == .manualPreview {
+                eyeDisplayMode = .sensorTriggered
+                return
+            }
             guard eyeDisplayMode == .normal else { return }
             enterEyes(mode: .sensorTriggered)
         } else if eyeDisplayMode == .sensorTriggered {
@@ -154,12 +185,21 @@ struct ContentView: View {
         // DETACHED notifications cannot finish the same session twice.
         sessionSnapshot = nil
         eyeDisplayMode = .normal
-        rewardSummary = snapshot.summary(current: seedStore.seeds)
-        requestPortraitOrientation()
+        if !hasShownPostInteractionStory && !hasCompletedUT {
+            hasShownPostInteractionStory = true
+            showsPostInteractionStory = true
+            rewardSummary = nil
+            InterfaceOrientationCoordinator.shared.lockPortrait()
+        } else {
+            rewardSummary = snapshot.summary(current: seedStore.seeds)
+            requestPortraitOrientation()
+        }
     }
 
     private func applyCurrentOrientation() {
-        if eyeDisplayMode.showsEyes {
+        if showsPostInteractionStory {
+            InterfaceOrientationCoordinator.shared.lockPortrait()
+        } else if eyeDisplayMode.showsEyes {
             requestLandscapeOrientation()
         } else {
             InterfaceOrientationCoordinator.shared.enableRotation()

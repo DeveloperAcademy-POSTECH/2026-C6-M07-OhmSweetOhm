@@ -14,7 +14,9 @@ struct OhmSweetOhmApp: App {
     @StateObject private var emotionPresentationController: EmotionPresentationController
     @StateObject private var seedStore = SeedStore()
     @StateObject private var characterAssets = CharacterAssetStore()
-    @StateObject private var homeGarden = HomeGardenStore()
+    @State private var homeGarden = HomeGardenStore()
+    @AppStorage(AppPreferences.hasCompletedUTKey) private var hasCompletedUT = false
+    @State private var sessionID = UUID()
 
     // A UT: 스플래시 → 선택 → 인사 → 이름 짓기 → 서사 → 부착 안내 → 홈
     @State private var launchStage = UTLaunchStage.splash
@@ -45,7 +47,7 @@ struct OhmSweetOhmApp: App {
                 switch launchStage {
                 case .splash:
                     SplashView {
-                        launchStage = launchStage.next
+                        launchStage = hasCompletedUT ? .home : .selection
                     }
 
                 case .selection:
@@ -74,9 +76,10 @@ struct OhmSweetOhmApp: App {
                     }
 
                 case .home:
-                    ContentView()
+                    ContentView(onReset: resetApp)
                 }
             }
+            .id(sessionID)
             .environmentObject(deviceConnectionManager)
             .environmentObject(emotionPresentationController)
             .environmentObject(seedStore)
@@ -104,6 +107,23 @@ struct OhmSweetOhmApp: App {
                 updateOrientation()
             }
         }
+    }
+
+    private func resetApp() -> Bool {
+        guard seedStore.resetAll() else { return false }
+        deviceConnectionManager.forgetDevice()
+        emotionPresentationController.stop(reason: "app_reset")
+        AppPreferences.reset()
+        homeGarden.scene?.setActive(false, reduceMotion: true)
+        homeGarden.presentationScene?.setActive(false, reduceMotion: true)
+        homeGarden = HomeGardenStore()
+        let center = UNUserNotificationCenter.current()
+        center.removeAllPendingNotificationRequests()
+        center.removeAllDeliveredNotifications()
+        launchStage = .splash
+        sessionID = UUID()
+        updateOrientation()
+        return true
     }
 
     private func updateOrientation() {
