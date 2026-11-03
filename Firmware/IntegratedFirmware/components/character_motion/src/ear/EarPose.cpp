@@ -5,8 +5,8 @@ EarPosePair bothEars(EarPose pose) {
     return {pose, pose};
 }
 
-// 기존 모션의 서보 출력은 유지하고 0..115 논리 각도로 변환한다.
-// Perked=0, Neutral=58, Drooped=115.
+// 귀 모션을 0..110 논리 각도로 변환한다.
+// Perked=0, Neutral=58, Drooped=110.
 uint8_t getLogicalAngle(EarPose pose) {
     switch(pose) {
         case EarPose::Backward:

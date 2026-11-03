@@ -7,10 +7,10 @@ namespace AppConfig {
 // 양파카 기준 좌우 귀 (GPIO 4는 왼쪽, GPIO 5는 오른쪽)
 constexpr uint8_t LEFT_EAR_PIN = 4;
 constexpr uint8_t RIGHT_EAR_PIN = 5;
-// 귀는 Perked를 논리 0도로 두고, 기구상 최저점인 115도까지만 사용한다.
+// 귀는 Perked를 논리 0도로 두고, 기구상 최저점인 110도까지만 사용한다.
 constexpr uint8_t EAR_LOGICAL_MIN_ANGLE = 0;
 constexpr uint8_t EAR_LOGICAL_NEUTRAL_ANGLE = 58;
-constexpr uint8_t EAR_LOGICAL_MAX_ANGLE = 115;
+constexpr uint8_t EAR_LOGICAL_MAX_ANGLE = 110;
 constexpr uint8_t EAR_SERVO_MIRROR_ANGLE = 180;
 constexpr uint8_t LEFT_EAR_SERVO_MIN_ANGLE = EAR_LOGICAL_MIN_ANGLE;
 constexpr uint8_t LEFT_EAR_SERVO_MAX_ANGLE = EAR_LOGICAL_MAX_ANGLE;
@@ -20,6 +20,9 @@ constexpr uint8_t RIGHT_EAR_SERVO_MAX_ANGLE =
     EAR_SERVO_MIRROR_ANGLE - EAR_LOGICAL_MIN_ANGLE;
 constexpr bool LEFT_EAR_MIRRORED = false;
 constexpr bool RIGHT_EAR_MIRRORED = true;
+
+static_assert(LEFT_EAR_SERVO_MAX_ANGLE == 110);
+static_assert(RIGHT_EAR_SERVO_MIN_ANGLE == 70);
 
 // 양쪽 팔: 어깨 관절과 그 아래 팔 관절
 constexpr bool ARM_SERVOS_ENABLED = true;
