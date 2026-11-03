@@ -33,7 +33,6 @@ void ArmController::begin(
     leftArmServo = &leftArm;
     rightShoulderServo = &rightShoulder;
     rightArmServo = &rightArm;
-    currentEmotion = Emotion::Idle;
     currentMotion = nullptr;
     currentFrameIndex = 0;
 
@@ -109,7 +108,6 @@ void ArmController::play(
         return;
     }
 
-    currentEmotion = emotion;
     ESP_LOGI(TAG, "play emotion=%u", static_cast<unsigned int>(emotion));
 }
 
@@ -119,7 +117,6 @@ void ArmController::play(CharacterAction action, unsigned long startedAt) {
         return;
     }
 
-    currentEmotion = Emotion::Idle;
     ESP_LOGI(TAG, "play arm action=%u", static_cast<unsigned int>(action));
 }
 
@@ -338,7 +335,6 @@ void ArmController::finishMotion(
     playing = false;
     holding = false;
 
-    currentEmotion = Emotion::Idle;
     currentMotion = nullptr;
     currentFrameIndex = 0;
 

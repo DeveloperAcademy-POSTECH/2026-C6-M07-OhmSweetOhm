@@ -33,8 +33,6 @@ private:
     ServoOutput* rightShoulderServo = nullptr;
     ServoOutput* rightArmServo = nullptr;
 
-    Emotion currentEmotion = Emotion::Idle;
-
     const ArmMotion* currentMotion = nullptr;
 
     size_t currentFrameIndex = 0;

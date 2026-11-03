@@ -23,8 +23,6 @@ private:
     ServoOutput leftServo;
     ServoOutput rightServo;
 
-    Emotion currentEmotion = Emotion::Idle;
-
     const EarMotion* currentMotion = nullptr;
 
     size_t currentFrameIndex = 0;
