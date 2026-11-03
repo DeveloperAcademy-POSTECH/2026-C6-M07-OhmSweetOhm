@@ -1,11 +1,12 @@
 import ImageIO
 import SwiftUI
-import UIKit
 
 /// Shared attachment instruction; callers can keep their current screen as the backdrop.
 struct AttachmentGuideView: View {
     var showsStoryBackground = true
-    var onRotated: () -> Void
+    var onAttached: () -> Void
+    var onDebugPreview: () -> Void
+    @EnvironmentObject private var deviceConnectionManager: DeviceConnectionManager
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var frame: CGImage?
@@ -55,39 +56,49 @@ struct AttachmentGuideView: View {
                     .accessibilityIdentifier("ut-attachment-instruction")
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
-            .onChange(of: geometry.size) { _, size in finishIfLandscape(size) }
             .onAppear {
-                InterfaceOrientationCoordinator.shared.enableRotation()
-                UIDevice.current.beginGeneratingDeviceOrientationNotifications()
-                finishIfLandscape(geometry.size)
+                guard !hasFinished else { return }
+                InterfaceOrientationCoordinator.shared.lockPortrait()
+                finishIfAttached()
             }
-            .onDisappear { UIDevice.current.endGeneratingDeviceOrientationNotifications() }
-            .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
-                // The guide can be inside a navigation destination whose layout
-                // has not resized yet when the user physically turns the phone.
-                if UIDevice.current.orientation.isLandscape { finish() }
+            .onReceive(deviceConnectionManager.$isPhoneAttached) { isAttached in
+                if isAttached == true { finish() }
             }
             .onChange(of: scenePhase) { _, phase in
-                if phase == .active {
-                    InterfaceOrientationCoordinator.shared.enableRotation()
-                    finishIfLandscape(geometry.size)
+                if phase == .active && !hasFinished {
+                    InterfaceOrientationCoordinator.shared.lockPortrait()
+                    finishIfAttached()
                 }
             }
         }
         .ignoresSafeArea()
+        .overlay(alignment: .bottom) {
+#if DEBUG
+            // Temporary shortcut shared by every attachment guide.
+            Button("가로모드로 돌리기 (디버깅)", systemImage: "rotate.right") {
+                guard scenePhase == .active, !hasFinished else { return }
+                hasFinished = true
+                onDebugPreview()
+            }
+            .buttonStyle(.borderedProminent)
+            .padding(.horizontal, 24)
+            .padding(.bottom, 24)
+            .accessibilityIdentifier("attachment-guide-debug-landscape")
+#endif
+        }
         .statusBarHidden()
         .task(id: isAnimating) { await playGuide() }
     }
 
-    private func finishIfLandscape(_ size: CGSize) {
-        guard size.width > size.height else { return }
+    private func finishIfAttached() {
+        guard deviceConnectionManager.isPhoneAttached == true else { return }
         finish()
     }
 
     private func finish() {
         guard scenePhase == .active, !hasFinished else { return }
         hasFinished = true
-        onRotated()
+        onAttached()
     }
 
     @MainActor
@@ -118,5 +129,6 @@ struct AttachmentGuideView: View {
 }
 
 #Preview {
-    AttachmentGuideView(onRotated: {})
+    AttachmentGuideView(onAttached: {}, onDebugPreview: {})
+        .environmentObject(DeviceConnectionManager())
 }

@@ -15,6 +15,7 @@ final class GardenCaretaker {
     private let groundY: Float
     private var beds: [Bed]
     private let obstacles: [GardenWalkingPath.Obstacle]
+    private let navigator: GardenWalkingPath.Navigator
     private var rigs: [(model: ModelEntity, rest: [Transform], names: [String])] = []
     private var path: [SIMD2<Float>] = []
     private var targetBed: Int?
@@ -38,6 +39,7 @@ final class GardenCaretaker {
         self.groundY = groundY
         self.beds = beds
         self.obstacles = obstacles
+        navigator = GardenWalkingPath.Navigator(obstacles: obstacles)
         collectRigs(character)
         let material = SimpleMaterial(color: .init(red: 0.35, green: 0.73, blue: 0.98, alpha: 1), isMetallic: false)
         for _ in 0..<8 {
@@ -80,6 +82,7 @@ final class GardenCaretaker {
     }
 
     func setActive(_ active: Bool, reduceMotion: Bool) {
+        guard isActive != active || self.reduceMotion != reduceMotion else { return }
         isActive = active
         self.reduceMotion = reduceMotion
         if !active || reduceMotion {
@@ -98,8 +101,7 @@ final class GardenCaretaker {
     func walkToBambooGrove(onArrival: @escaping () -> Void) -> Bool {
         guard isActive, !reduceMotion, onArrivalAtBambooGrove == nil else { return false }
         let from = SIMD2(character.position.x, character.position.z)
-        guard let route = GardenWalkingPath.route(from: from, to: HomeGardenScene.bambooGroveEntrance,
-                                                  obstacles: obstacles) else { return false }
+        guard let route = navigator.route(from: from, to: HomeGardenScene.bambooGroveEntrance) else { return false }
         tendingTime = nil
         targetBed = nil
         neckStretchTime = nil
@@ -129,7 +131,7 @@ final class GardenCaretaker {
         let from = SIMD2(character.position.x, character.position.z)
         while let index = pendingBeds.popLast() {
             let bed = beds[index].position
-            if let route = GardenWalkingPath.routeToBed(from: from, bed: bed, obstacles: obstacles) {
+            if let route = navigator.routeToBed(from: from, bed: bed) {
                 targetBed = index
                 path = route
                 return

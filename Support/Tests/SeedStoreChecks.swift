@@ -165,6 +165,32 @@ import Foundation
         precondition(!defaults.bool(forKey: AppPreferences.hasCompletedUTKey))
         precondition(defaults.object(forKey: AppPreferences.firstMeetingDateKey) == nil)
 
+        do {
+            let aSampleURL = directory.appending(path: "a-onboarding.json")
+            let aSamples = SeedStore(fileURL: aSampleURL)
+            let sample = aSamples.prepareAOnboardingCarrot()!
+            precondition(sample.snack == .carrot && sample.consumedAt == nil)
+            precondition(aSamples.availableSeeds.count == 1)
+            precondition(aSamples.count(on: .now) == 0, "Onboarding sample must not consume the daily quota")
+            precondition(aSamples.prepareAOnboardingCarrot()?.id == sample.id)
+            let aReload = SeedStore(fileURL: aSampleURL)
+            precondition(aReload.prepareAOnboardingCarrot()?.id == sample.id)
+            precondition(aReload.consume(sample.id))
+            precondition(aReload.prepareAOnboardingCarrot()?.id == sample.id)
+            precondition(aReload.availableSeeds.isEmpty, "Returning must not refill a consumed sample")
+            precondition(aReload.resetAll())
+            precondition(aReload.prepareAOnboardingCarrot()?.id != sample.id)
+            precondition(aReload.availableSeeds.count == 1, "Reset must enable a fresh onboarding sample")
+            let aStoryURL = directory.appending(path: "a-story.json")
+            let aStory = SeedStore(fileURL: aStoryURL)
+            precondition(aStory.record(event("a-lunch", .story, .happy, date: .now,
+                                            utterance: "점심에 비빔밥 먹었어")) == .added)
+            let memoryCarrot = aStory.prepareAOnboardingCarrot()!
+            precondition(memoryCarrot.utterance == "점심에 비빔밥 먹었어")
+            precondition(memoryCarrot.evidence == "테스트 발화" && memoryCarrot.emotion == .happy)
+            precondition(blocked.prepareAOnboardingCarrot() == nil)
+
+        }
         print("PASS: reward mapping, persisted quota, midnight rollover, one-time feeding, retained story, concurrent duplicate drops and safe storage failures")
     }
 }

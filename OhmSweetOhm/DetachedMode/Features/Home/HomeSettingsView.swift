@@ -41,8 +41,9 @@ struct HomeSettingsView: View {
                 }
 
 #if DEBUG
+                // Temporary development shortcut; remove this section after device testing.
                 Section("디버깅") {
-                    Button("가로 화면으로 돌리기", systemImage: "rotate.right") {
+                    Button("가로모드로 돌리기", systemImage: "rotate.right") {
                         saveName()
                         onDebugAttachedMode()
                         dismiss()

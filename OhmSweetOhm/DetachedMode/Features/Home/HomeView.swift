@@ -1,12 +1,14 @@
 import SwiftUI
 
 struct HomeView: View {
+    @Environment(\.decorativeScenesPaused) private var decorativeScenesPaused
     @Binding private var requestsRefrigerator: Bool
     @Binding private var requestsSnackHistory: Bool
     @Binding private var requestsFeedingTutorialAfterHistory: Bool
     @Binding private var requestsPreparedSnackID: UUID?
     @State private var preparedSnackID: UUID?
     private let onShowEyes: () -> Void
+    private let onPreviewEyes: () -> Void
     private let onReset: () -> Bool
     private let initiallyShowsFeedingGuide: Bool
     @AppStorage(AppPreferences.hasCompletedUTKey) private var hasCompletedUT = false
@@ -20,6 +22,7 @@ struct HomeView: View {
     @State private var showsSnackHistory = false
     @State private var waitsForTutorialHistoryReturn = false
     @State private var showsFeedingGuide = false
+    @State private var feedingGuideScene: HomeGardenScene?
 
     init(
         requestsRefrigerator: Binding<Bool> = .constant(false),
@@ -28,6 +31,7 @@ struct HomeView: View {
         requestsPreparedSnackID: Binding<UUID?> = .constant(nil),
         initiallyShowsFeedingGuide: Bool = false,
         onShowEyes: @escaping () -> Void = {},
+        onPreviewEyes: @escaping () -> Void = {},
         onReset: @escaping () -> Bool = { false }
     ) {
         _requestsRefrigerator = requestsRefrigerator
@@ -37,6 +41,7 @@ struct HomeView: View {
         self.initiallyShowsFeedingGuide = initiallyShowsFeedingGuide
         _showsFeedingGuide = State(initialValue: initiallyShowsFeedingGuide)
         self.onShowEyes = onShowEyes
+        self.onPreviewEyes = onPreviewEyes
         self.onReset = onReset
     }
 
@@ -54,7 +59,8 @@ struct HomeView: View {
                 HomeGardenView(onOpenRefrigerator: { showsRefrigerator = true },
                                onOpenHistory: { showsSnackHistory = true },
                                onEnterAttachedMode: onShowEyes,
-                               pausesCharacter: showsFeedingGuide)
+                               pausesCharacter: showsFeedingGuide || showsSettings || showsHelp || decorativeScenesPaused,
+                               onPresentationReady: { feedingGuideScene = $0 })
                     .ignoresSafeArea(.container)
                     .allowsHitTesting(!showsFeedingGuide)
                     .accessibilityHidden(showsFeedingGuide)
@@ -68,41 +74,13 @@ struct HomeView: View {
                     .padding(.horizontal, 14)
                     .padding(.top, 8)
 
-                    if showsFeedingGuide && initiallyShowsFeedingGuide {
-                        Text("양파카의 공간을 눌러 탐색해보세요")
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundStyle(Colors.Text.primary)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 24)
-                            .padding(.top, 40)
-                    }
-
                     Spacer(minLength: 0)
-
-                    if showsFeedingGuide && initiallyShowsFeedingGuide {
-                        GuidingMessageView("양파카를 눌러 간식을 줄 수 있어요", background: Colors.hintBackground)
-                            .padding(.horizontal, 24)
-                            .padding(.bottom, 60)
-                    } else {
-                        Button(action: onShowEyes) {
-                            Label("눈 화면 보기", systemImage: "eyes")
-                                .font(.system(size: 18, weight: .bold))
-                                .foregroundStyle(Colors.Text.onColor)
-                                .frame(maxWidth: 260, minHeight: 56)
-                                .background(Colors.Orange.main, in: Capsule())
-                                .shadow(color: .black.opacity(0.16), radius: 10, y: 5)
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.horizontal, 24)
-                        .padding(.bottom, 24)
-                        .accessibilityIdentifier("show-eye-screen")
-                    }
                 }
                 .allowsHitTesting(!showsFeedingGuide)
                 .accessibilityHidden(showsFeedingGuide)
 
                 if showsFeedingGuide {
-                    HomeFeedingGuideView(showsSnackThought: initiallyShowsFeedingGuide) {
+                    HomeFeedingGuideView(sourceScene: feedingGuideScene) {
                         opensArchiveOnNextVisit = initiallyShowsFeedingGuide
                         showsFeedingGuide = false
                         if selectedUTMode == .b {
@@ -178,7 +156,7 @@ struct HomeView: View {
         .sheet(isPresented: $showsSettings, onDismiss: {
             if requestsDebugLandscape {
                 requestsDebugLandscape = false
-                onShowEyes()
+                onPreviewEyes()
             }
         }) {
             HomeSettingsView(onDebugAttachedMode: { requestsDebugLandscape = true }, onReset: onReset)

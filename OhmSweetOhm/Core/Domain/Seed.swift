@@ -51,6 +51,7 @@ nonisolated struct Seed: Identifiable, Codable, Sendable {
     let occurredAt: Date
     let source: SeedSource
     let snack: SnackKind
+    var hardwareFeedID: UUID? = nil
     var consumedAt: Date? = nil
     var utterance: String? = nil
 }

@@ -26,7 +26,7 @@ struct EmotionControlView: View {
     @State private var showsSoundSettings = false
     @State private var showsDevicePicker = false
     @State private var isLandscape = false
-    @State private var hidesScreenUI = false
+    @State private var hidesScreenUI = true
     @State private var hasReceivedGreeting = false
     @State private var showsLunchGuide = false
     @State private var showsCarrotGuide = false
@@ -209,7 +209,7 @@ struct EmotionControlView: View {
             geometry.size.width > geometry.size.height
         } action: { landscape in
             isLandscape = landscape
-            if !landscape { hidesScreenUI = false }
+            hidesScreenUI = landscape
         }
         .simultaneousGesture(
             LongPressGesture(minimumDuration: 1.5)

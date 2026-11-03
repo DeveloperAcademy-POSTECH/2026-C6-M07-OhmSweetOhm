@@ -68,14 +68,14 @@ struct SeedStoryView: View {
 
                 HStack(spacing: 8) {
                     if isTestCarrot {
-                        TextField("실제 발화 내용", text: $draftUtterance, axis: .vertical)
+                        TextField("손", text: $draftUtterance, axis: .vertical)
                             .font(Fonts.evidence(size: 18))
                             .foregroundStyle(Colors.Text.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .focused($isEditingUtterance)
                             .submitLabel(.done)
                             .onSubmit { isEditingUtterance = false }
-                            .accessibilityLabel("실제 발화 내용 수정")
+                            .accessibilityLabel("손")
                             .accessibilityIdentifier("test-carrot-utterance")
                     } else {
                         Text(FeedingMemoryContent.text(for: seed))

@@ -46,6 +46,13 @@ final class HomeGardenScene {
     private var templates: [String: Entity] = [:]
     private let groundY: Float = 0.28
     private var caretaker: GardenCaretaker?
+    private struct CameraFraming: Equatable {
+        let viewport: CGSize
+        let zoom: Float
+        let pan: SIMD2<Float>
+        let yaw: Float
+    }
+    private var lastCameraFraming: CameraFraming?
 
     init(root: Entity? = nil, camera: PerspectiveCamera? = nil) {
         self.root = root ?? Entity()
@@ -304,6 +311,7 @@ final class HomeGardenScene {
 
     func fitCamera(to size: CGSize) {
         guard size.width > 0, size.height > 0 else { return }
+        guard lastCameraFraming != CameraFraming(viewport: size, zoom: zoomFactor, pan: panOffset, yaw: orbitYaw) else { return }
         let distance = cameraDistance(for: size)
         let halfWidth = distance * tan(SceneCameraStyle.fieldOfView * .pi / 360)
             * Float(size.width / size.height)
@@ -316,5 +324,6 @@ final class HomeGardenScene {
         let up = simd_cross(direction, right)
         let target = SIMD3<Float>(0, 0.5, 0) + right * panOffset.x + up * panOffset.y
         camera.look(at: target, from: target + direction * distance, relativeTo: nil)
+        lastCameraFraming = CameraFraming(viewport: size, zoom: zoomFactor, pan: panOffset, yaw: orbitYaw)
     }
 }

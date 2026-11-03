@@ -10,6 +10,7 @@ struct HomeGardenView: View {
     var onOpenHistory: () -> Void
     var onEnterAttachedMode: () -> Void = {}
     var pausesCharacter = false
+    var onPresentationReady: (HomeGardenScene) -> Void = { _ in }
     @State private var dragStartPan: SIMD2<Float>?
     @State private var pinchStartZoom: Float?
     @State private var isVisible = false
@@ -37,6 +38,7 @@ struct HomeGardenView: View {
                                                reduceMotion: reduceMotion)
                         renderedScene = presentation
                         garden.registerPresentation(presentation)
+                        onPresentationReady(presentation)
                     } update: { _ in
                         guard let presentation = renderedScene else { return }
                         presentation.fitCamera(to: geometry.size)
@@ -110,6 +112,9 @@ struct HomeGardenView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { isWalkingToBambooGrove = false }
+        }
+        .onChange(of: pausesCharacter) { _, paused in
+            if paused { isWalkingToBambooGrove = false }
         }
         .onChange(of: reduceMotion) { _, reduced in
             if reduced && isWalkingToBambooGrove {
