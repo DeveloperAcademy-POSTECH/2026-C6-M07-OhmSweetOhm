@@ -5,28 +5,11 @@
 
 import Foundation
 
-nonisolated enum UTMode: String {
-    case a, b
-}
-
 nonisolated enum AppPreferences {
     static let yampacaNameKey = "yangpaca.name"
     static let defaultPetName = "양파카"
     static let hasCompletedNamingKey = "onboarding.hasCompletedNaming"
-    static let hasCompletedUTKey = "onboarding.hasCompletedAWorkflow"
-    static let selectedUTModeKey = "onboarding.selectedUTMode"
-    static let hasCompletedBInteractionGuideKey = "onboarding.hasCompletedBInteractionGuide"
-    static let hasCompletedBFeedingIntroKey = "onboarding.hasCompletedBFeedingIntro"
     static let firstMeetingDateKey = "onboarding.firstMeetingDate"
-
-    static func reset(defaults: UserDefaults = .standard) {
-        for key in [yampacaNameKey, hasCompletedNamingKey, firstMeetingDateKey, hasCompletedUTKey, selectedUTModeKey,
-                    hasCompletedBInteractionGuideKey, hasCompletedBFeedingIntroKey,
-                    "personGazeNeutralX", "personGazeNeutralY",
-                    "yampaca.audio.50cm.calibration.v5", "yampaca.audio.listening.50cm.v5"] {
-            defaults.removeObject(forKey: key)
-        }
-    }
 
     static func normalizedPetName(_ name: String) -> String {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)

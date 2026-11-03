@@ -2,40 +2,9 @@ import Foundation
 
 @main struct SeedStoreChecks {
     @MainActor static func main() async throws {
-        do {
-            let defaultsSuite = "oso-onboarding-reset-\(UUID().uuidString)"
-            let defaults = UserDefaults(suiteName: defaultsSuite)!
-            defer { defaults.removePersistentDomain(forName: defaultsSuite) }
-            let onboardingKeys = [AppPreferences.hasCompletedUTKey, AppPreferences.hasCompletedNamingKey,
-                                  AppPreferences.hasCompletedBFeedingIntroKey, AppPreferences.hasCompletedBInteractionGuideKey]
-            for key in onboardingKeys { defaults.set(true, forKey: key) }
-            defaults.set(UTMode.b.rawValue, forKey: AppPreferences.selectedUTModeKey)
-            defaults.set("초코", forKey: AppPreferences.yampacaNameKey)
-            defaults.set(123.0, forKey: AppPreferences.firstMeetingDateKey)
-            AppPreferences.reset(defaults: defaults)
-            for key in onboardingKeys { precondition(defaults.object(forKey: key) == nil) }
-            precondition(defaults.object(forKey: AppPreferences.selectedUTModeKey) == nil)
-            precondition(defaults.object(forKey: AppPreferences.firstMeetingDateKey) == nil)
-            precondition(AppPreferences.petName(defaults: defaults) == AppPreferences.defaultPetName)
-        }
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appending(path: "seeds.json")
-        let sampleURL = directory.appending(path: "sample.json")
-        let sampleStore = SeedStore(fileURL: sampleURL)
-        precondition(sampleStore.prepareTestCarrot() == .added)
-        precondition(sampleStore.prepareTestCarrot() == .duplicate)
-        let sample = sampleStore.availableSeeds[0]
-        precondition(sample.snack == .carrot)
-        precondition(sampleStore.updateTestCarrotUtterance(sample.id, text: "오늘 만나서 반가워"))
-        precondition(SeedStore(fileURL: sampleURL).availableSeeds[0].utterance == "오늘 만나서 반가워")
-        precondition(sampleStore.consume(sample.id))
-        let eatenSample = SeedStore(fileURL: sampleURL).seeds[0]
-        precondition(FeedingMemoryContent.text(for: eatenSample) == "오늘 만나서 반가워",
-                     "The rising memory must use the edited story after feeding")
-        precondition(FeedingMemoryContent.artwork(for: eatenSample.emotion) == "YangpacaHappy")
-        precondition(sampleStore.prepareTestCarrot() == .duplicate, "Eaten samples must not reappear")
-        precondition(sampleStore.availableSeeds.isEmpty)
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Asia/Seoul")!
         let day = calendar.date(from: DateComponents(year: 2026, month: 10, day: 31, hour: 23, minute: 59))!
@@ -48,18 +17,7 @@ import Foundation
         let example = [event("hand1", .offerHand, .happy), event("coffee", .story, .happy, utterance: originalUtterance),
                        event("hand2", .offerHand, .happy), event("sad", .story, .disappointed)]
         for item in example { precondition(store.record(item, calendar: calendar) == .added) }
-        precondition(!store.updateTestCarrotUtterance(store.seeds[0].id, text: "교체"),
-                     "Real interaction records cannot be edited as test samples")
         precondition(store.seeds.map(\.snack) == [.carrot, .onion, .carrot, .hay])
-        let memoryStore = SeedStore(fileURL: directory.appending(path: "memory.json"))
-        precondition(memoryStore.record(example[1], calendar: calendar) == .added)
-        let story = memoryStore.seeds[0]
-        let memoryCarrot = memoryStore.prepareMemoryCarrot(from: story)!
-        precondition(memoryCarrot.snack == .carrot && memoryCarrot.emotion == story.emotion)
-        precondition(memoryCarrot.utterance == originalUtterance && memoryCarrot.evidence == story.evidence)
-        precondition(memoryStore.prepareMemoryCarrot(from: story)?.id == memoryCarrot.id)
-        precondition(memoryStore.seeds.count == 2, "Reopening the popup cannot duplicate the reward")
-        precondition(SeedStore(fileURL: directory.appending(path: "memory.json")).seeds.last?.id == memoryCarrot.id)
         precondition(store.record(example[0], calendar: calendar) == .duplicate)
         precondition(store.record(event("fist", .fist, .angry), calendar: calendar) == .added)
         precondition(store.seeds.last?.snack == .carrot && store.seeds.last?.evidence == nil)
@@ -139,58 +97,6 @@ import Foundation
         try FileManager.default.createDirectory(at: failedConsumeURL, withIntermediateDirectories: true)
         precondition(!failedConsume.consume(failedConsume.seeds[0].id))
         precondition(failedConsume.availableSeeds.count == 1, "failed persistence must not remove a snack")
-        precondition(reloaded.resetAll())
-        precondition(reloaded.seeds.isEmpty && reloaded.availableSeeds.isEmpty)
-        precondition(reloaded.count(on: day, calendar: calendar) == 0,
-                     "Reset must also clear the daily quota")
-        precondition(SeedStore(fileURL: url).seeds.isEmpty, "Reset must survive relaunch")
-        precondition(reloaded.record(example[0], calendar: calendar) == .added,
-                     "A new session must award snacks after reset")
-        precondition(corrupt.resetAll(), "Explicit reset may replace unreadable inventory")
-        precondition(corrupt.record(example[0], calendar: calendar) == .added)
-        precondition(!blocked.resetAll(), "A failed disk write must report reset failure")
-        precondition(!failedConsume.resetAll())
-        precondition(failedConsume.seeds.count == 1,
-                     "Failed reset must preserve the in-memory inventory")
-
-        let suiteName = "oso-reset-check-" + UUID().uuidString
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-        defaults.set("콩이", forKey: AppPreferences.yampacaNameKey)
-        defaults.set(true, forKey: AppPreferences.hasCompletedUTKey)
-        defaults.set(true, forKey: AppPreferences.hasCompletedNamingKey)
-        defaults.set(123.0, forKey: AppPreferences.firstMeetingDateKey)
-        AppPreferences.reset(defaults: defaults)
-        precondition(AppPreferences.petName(defaults: defaults) == AppPreferences.defaultPetName)
-        precondition(!defaults.bool(forKey: AppPreferences.hasCompletedUTKey))
-        precondition(defaults.object(forKey: AppPreferences.firstMeetingDateKey) == nil)
-
-        do {
-            let aSampleURL = directory.appending(path: "a-onboarding.json")
-            let aSamples = SeedStore(fileURL: aSampleURL)
-            let sample = aSamples.prepareAOnboardingCarrot()!
-            precondition(sample.snack == .carrot && sample.consumedAt == nil)
-            precondition(aSamples.availableSeeds.count == 1)
-            precondition(aSamples.count(on: .now) == 0, "Onboarding sample must not consume the daily quota")
-            precondition(aSamples.prepareAOnboardingCarrot()?.id == sample.id)
-            let aReload = SeedStore(fileURL: aSampleURL)
-            precondition(aReload.prepareAOnboardingCarrot()?.id == sample.id)
-            precondition(aReload.consume(sample.id))
-            precondition(aReload.prepareAOnboardingCarrot()?.id == sample.id)
-            precondition(aReload.availableSeeds.isEmpty, "Returning must not refill a consumed sample")
-            precondition(aReload.resetAll())
-            precondition(aReload.prepareAOnboardingCarrot()?.id != sample.id)
-            precondition(aReload.availableSeeds.count == 1, "Reset must enable a fresh onboarding sample")
-            let aStoryURL = directory.appending(path: "a-story.json")
-            let aStory = SeedStore(fileURL: aStoryURL)
-            precondition(aStory.record(event("a-lunch", .story, .happy, date: .now,
-                                            utterance: "점심에 비빔밥 먹었어")) == .added)
-            let memoryCarrot = aStory.prepareAOnboardingCarrot()!
-            precondition(memoryCarrot.utterance == "점심에 비빔밥 먹었어")
-            precondition(memoryCarrot.evidence == "테스트 발화" && memoryCarrot.emotion == .happy)
-            precondition(blocked.prepareAOnboardingCarrot() == nil)
-
-        }
         print("PASS: reward mapping, persisted quota, midnight rollover, one-time feeding, retained story, concurrent duplicate drops and safe storage failures")
     }
 }

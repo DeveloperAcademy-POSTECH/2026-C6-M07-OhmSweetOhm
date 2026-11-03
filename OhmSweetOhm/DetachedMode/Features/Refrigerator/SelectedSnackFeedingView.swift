@@ -59,7 +59,7 @@ struct SelectedSnackFeedingTray: View {
                     .accessibilityLabel("선택한 간식: \(seed.snack.title), \(seed.occurredAt.formatted(date: .abbreviated, time: .omitted))에 생성")
                     .accessibilityAction(named: "양파카에게 주기", onFeed)
                 } else {
-                    Text("함께한 기억을 떠올리고 있어요")
+                    Text("다른 간식도 골라볼까요?")
                         .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(Colors.Text.secondary)
                         .frame(height: 124)

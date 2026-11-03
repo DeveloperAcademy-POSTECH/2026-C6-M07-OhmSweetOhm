@@ -33,38 +33,6 @@ struct IdleVoiceChecks {
         schedule.reset()
         precondition(!schedule.takeOpportunity(at: .nan, canSpeak: true))
         precondition(schedule.nextVoiceAt == nil)
-        checkUserListening()
         print("PASS: idle voices wait 3 seconds, reset on interruptions, and never replay missed intervals")
-    }
-
-    static func checkUserListening() {
-        var schedule = IdleVoiceSchedule()
-        precondition(!schedule.takeOpportunity(at: 0, canSpeak: true))
-        schedule.observeUserSpeech(true)
-        // Speech suppression holds independently of other UI playback conditions.
-        for time in stride(from: 3.0, through: 30.0, by: 0.2) {
-            precondition(!schedule.takeOpportunity(at: time, canSpeak: true))
-        }
-        schedule.observeUserSpeech(false)
-        precondition(!schedule.takeOpportunity(at: 31, canSpeak: true))
-        precondition(!schedule.takeOpportunity(at: 33.99, canSpeak: true))
-        precondition(schedule.takeOpportunity(at: 34, canSpeak: true))
-
-        precondition(!schedule.takeOpportunity(at: 40, canSpeak: true))
-        // A soft utterance detected only by transcription cancels an imminent call.
-        schedule.observeTranscript()
-        precondition(!schedule.takeOpportunity(at: 42.99, canSpeak: true))
-        precondition(!schedule.takeOpportunity(at: 45.98, canSpeak: true))
-        precondition(schedule.takeOpportunity(at: 45.99, canSpeak: true))
-
-        precondition(!schedule.takeOpportunity(at: 50, canSpeak: true))
-        // Both speech events may arrive between two 200ms playback checks.
-        schedule.observeUserSpeech(true)
-        schedule.observeUserSpeech(false)
-        precondition(!schedule.takeOpportunity(at: 53, canSpeak: true))
-        precondition(schedule.nextVoiceAt == 56)
-        schedule.observeUserSpeech(true)
-        schedule.reset()
-        precondition(!schedule.isUserSpeaking && schedule.nextVoiceAt == nil)
     }
 }

@@ -27,7 +27,6 @@ final class PersonTrackingController: ObservableObject {
     private var latestFaceCenter: CGPoint?
     private var neutralCenter = CGPoint(x: 0.5, y: 0.5)
     private var displayLink: CADisplayLink?
-    private var lastBudgetUpdate: TimeInterval = -.infinity
     private var onHandSample: (@MainActor (CGPoint?, TimeInterval) -> Void)?
     private var onRaisedHandsSample: (@MainActor ([HandTrackingTarget.Candidate], CGPoint?, TimeInterval) -> Void)?
     private var onFistSample: (@MainActor (HandTrackingTarget.Candidate?, TimeInterval) -> Void)?
@@ -72,9 +71,6 @@ final class PersonTrackingController: ObservableObject {
         // Presence does not depend on camera permission or camera availability.
         let target = GazeDisplayLinkTarget(controller: self)
         let link = CADisplayLink(target: target, selector: #selector(GazeDisplayLinkTarget.tick(_:)))
-        let process = ProcessInfo.processInfo
-        let budget = InteractionWorkloadBudget(thermal: process.thermalState, lowPower: process.isLowPowerModeEnabled)
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: 15, maximum: budget.gazeFPS, preferred: budget.gazeFPS)
         link.add(to: .main, forMode: .common)
         displayLink = link
 
@@ -145,12 +141,6 @@ final class PersonTrackingController: ObservableObject {
 
     fileprivate func renderGaze() {
         let now = ProcessInfo.processInfo.systemUptime
-        if now - lastBudgetUpdate >= 1 {
-            lastBudgetUpdate = now
-            let process = ProcessInfo.processInfo
-            let budget = InteractionWorkloadBudget(thermal: process.thermalState, lowPower: process.isLowPowerModeEnabled)
-            displayLink?.preferredFrameRateRange = CAFrameRateRange(minimum: 15, maximum: budget.gazeFPS, preferred: budget.gazeFPS)
-        }
         let offset = motion.advance(to: now, allowsAutonomousMotion: allowsAutonomousMotion)
         if gazeOffset != offset {
             let transaction = Transaction(animation: nil)
@@ -228,9 +218,6 @@ nonisolated private final class PersonCapture: NSObject, AVCaptureVideoDataOutpu
     private var lastFrameTime: TimeInterval = 0
     private var lastDetectedTargetTime: TimeInterval?
     private var isActive = false
-    private var lastBudgetUpdate: TimeInterval = -.infinity
-    private var appliedCaptureFPS: Int32?
-    private var budget = InteractionWorkloadBudget(thermal: .nominal, lowPower: false)
     private let handRequest: VNDetectHumanHandPoseRequest = {
         let request = VNDetectHumanHandPoseRequest()
         request.maximumHandCount = 2
@@ -295,7 +282,19 @@ nonisolated private final class PersonCapture: NSObject, AVCaptureVideoDataOutpu
             session.commitConfiguration()
             // Throttling Vision alone still leaves the sensor delivering frames.
             // Keep camera capture bounded too, using a supported frame rate.
-            updateBudget(at: ProcessInfo.processInfo.systemUptime)
+            do {
+                try camera.lockForConfiguration()
+                defer { camera.unlockForConfiguration() }
+                if camera.activeFormat.videoSupportedFrameRateRanges.contains(where: {
+                    $0.minFrameRate <= 30 && $0.maxFrameRate >= 30
+                }) {
+                    let duration = CMTime(value: 1, timescale: 30)
+                    camera.activeVideoMinFrameDuration = duration
+                    camera.activeVideoMaxFrameDuration = duration
+                }
+            } catch {
+                // Capture can still run with its default rate if locking fails.
+            }
             lastFrameTime = 0
             lastDetectedTargetTime = nil
             isActive = true
@@ -329,33 +328,6 @@ nonisolated private final class PersonCapture: NSObject, AVCaptureVideoDataOutpu
             faceTarget = PersonTrackingTarget()
             onEvent(.orientationChanged)
         }
-    }
-
-    private func updateBudget(at time: TimeInterval) {
-        guard time - lastBudgetUpdate >= 1 else { return }
-        lastBudgetUpdate = time
-        let process = ProcessInfo.processInfo
-        let level = camera.systemPressureState.level
-        budget = InteractionWorkloadBudget(thermal: process.thermalState, lowPower: process.isLowPowerModeEnabled,
-                                            cameraUnderPressure: level == .serious || level == .critical || level == .shutdown)
-        // Never ask an active format for a frame rate outside its supported range.
-        let supported = camera.activeFormat.videoSupportedFrameRateRanges
-        guard let rate = [budget.captureFPS, 15, 30].first(where: { candidate in
-            supported.contains { $0.minFrameRate <= Double(candidate) && $0.maxFrameRate >= Double(candidate) }
-        }), appliedCaptureFPS != rate else { return }
-        do {
-            try camera.lockForConfiguration()
-            defer { camera.unlockForConfiguration() }
-            let duration = CMTime(value: 1, timescale: rate)
-            if CMTimeCompare(duration, camera.activeVideoMinFrameDuration) < 0 {
-                camera.activeVideoMinFrameDuration = duration
-                camera.activeVideoMaxFrameDuration = duration
-            } else {
-                camera.activeVideoMaxFrameDuration = duration
-                camera.activeVideoMinFrameDuration = duration
-            }
-            appliedCaptureFPS = rate
-        } catch { /* Keep the last supported configuration if the camera is busy. */ }
     }
 
     private static func handCandidate(_ observation: VNHumanHandPoseObservation) -> HandTrackingTarget.Candidate? {
@@ -418,10 +390,9 @@ nonisolated private final class PersonCapture: NSObject, AVCaptureVideoDataOutpu
     ) {
         guard isActive else { return }
         let now = ProcessInfo.processInfo.systemUptime
-        updateBudget(at: now)
         // Keep face/gesture tracking responsive, then back off when neither is visible.
         let isTrackingTarget = lastDetectedTargetTime.map { now - $0 < 0.75 } ?? false
-        let interval = 1 / (isTrackingTarget ? budget.trackingFPS : budget.searchingFPS)
+        let interval = isTrackingTarget ? 1.0 / 15.0 : 1.0 / 5.0
         guard now - lastFrameTime >= interval - 0.001,
               let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         lastFrameTime = now

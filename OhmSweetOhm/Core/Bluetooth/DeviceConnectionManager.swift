@@ -101,11 +101,6 @@ final class DeviceConnectionManager: NSObject, ObservableObject {
         }
     }
 
-    let nfcFeedingResults = PassthroughSubject<(UUID, Bool), Never>()
-    @Published private(set) var isNFCFeedingPending = false
-    private var pendingNFCFeed: (sequence: UInt32, id: UUID)?
-    private var seenNFCTags = Set<UInt32>()
-    let nfcTags = PassthroughSubject<(UInt32, UUID), Never>()
     let carrotEvents = PassthroughSubject<CarrotSignal, Never>()
     private var snackEventGate = SnackEventGate()
 
@@ -234,14 +229,6 @@ final class DeviceConnectionManager: NSObject, ObservableObject {
         startConnectionIfPossible(using: centralManager)
     }
 
-    func forgetDevice() {
-        disconnect()
-        selectedPeripheralIdentifier = nil
-        selectedPeripheralName = nil
-        UserDefaults.standard.removeObject(forKey: BluetoothGATT.StorageKey.peripheralIdentifier)
-        UserDefaults.standard.removeObject(forKey: BluetoothGATT.StorageKey.peripheralName)
-    }
-
     func disconnect() {
         guard !isDisconnecting else { return }
 
@@ -279,18 +266,6 @@ final class DeviceConnectionManager: NSObject, ObservableObject {
             return
         }
         centralManager?.cancelPeripheralConnection(peripheralToDisconnect)
-    }
-
-    /// The acknowledgement means the firmware accepted the motion, not physical completion.
-    func sendNFCFeeding(sequence: UInt32, requestID: UUID, emotion: Emotion) -> Bool {
-        guard state.isReady, !isLegacyNFCConnection, pendingNFCFeed == nil,
-              let targetPeripheral, let commandCharacteristic,
-              let payload = NFCFeedingProtocol.feed(sequence: sequence, emotion: emotion) else { return false }
-        pendingNFCFeed = (sequence, requestID)
-        isNFCFeedingPending = true
-        pendingCommandWrites.append(PendingCommandWrite(generation: connectionGeneration, purpose: .expression))
-        targetPeripheral.writeValue(payload, for: commandCharacteristic, type: .withResponse)
-        return true
     }
 
     @discardableResult
@@ -619,9 +594,6 @@ final class DeviceConnectionManager: NSObject, ObservableObject {
     private func resetCharacteristics() {
         isLegacyNFCConnection = false
         snackEventGate.reset()
-        seenNFCTags.removeAll()
-        pendingNFCFeed = nil
-        isNFCFeedingPending = false
         commandCharacteristic = nil
         deviceMessageCharacteristic = nil
         pendingCommandWrites.removeAll(keepingCapacity: true)
@@ -1128,20 +1100,6 @@ extension DeviceConnectionManager: CBPeripheralDelegate {
             markReady(peripheral: peripheral)
         } else if state.isReady {
             lastReceivedMessage = value
-            if let message = NFCFeedingProtocol.decode(value) {
-                switch message {
-                case let .tag(sequence, _):
-                    // Bounded connection lifetime; refuse further tags rather than forget duplicates.
-                    guard seenNFCTags.count < 4096, seenNFCTags.insert(sequence).inserted else { return }
-                    nfcTags.send((sequence, UUID()))
-                case let .acknowledgement(sequence, accepted):
-                    guard let pending = pendingNFCFeed, pending.sequence == sequence else { return }
-                    pendingNFCFeed = nil
-                    isNFCFeedingPending = false
-                    nfcFeedingResults.send((pending.id, accepted))
-                }
-                return
-            }
             if let message = BinaryProtocolV1.decodeDeviceMessage(value) {
                 switch message {
                 case let .phoneAttachment(isAttached):

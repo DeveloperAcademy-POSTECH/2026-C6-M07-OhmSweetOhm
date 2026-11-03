@@ -96,8 +96,7 @@ struct InteractionRewardView: View {
     }
 }
 
-struct SeedRewardIllustration: View {
-    var showsStone = false
+private struct SeedRewardIllustration: View {
     var body: some View {
         GeometryReader { geometry in
             ZStack {
@@ -115,14 +114,6 @@ struct SeedRewardIllustration: View {
                                                               center: center, startRadius: 4, endRadius: radius))
                     }
                 }
-                if showsStone {
-                    Ellipse()
-                        .fill(LinearGradient(colors: [Color(white: 0.66), Color(white: 0.40), Color(white: 0.52)],
-                                             startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .frame(width: geometry.size.height * 0.85, height: geometry.size.height * 0.62)
-                        .rotationEffect(.degrees(-22))
-                        .shadow(color: .black.opacity(0.28), radius: 8, y: 12)
-                } else {
                 Ellipse()
                     .fill(LinearGradient(colors: [Color(red: 0.65, green: 0.30, blue: 0.12),
                                                   Color(red: 0.25, green: 0.08, blue: 0.025),
@@ -137,7 +128,6 @@ struct SeedRewardIllustration: View {
                     }
                     .rotationEffect(.degrees(28))
                     .shadow(color: .black.opacity(0.28), radius: 8, y: 12)
-                }
             }
         }
         .accessibilityHidden(true)

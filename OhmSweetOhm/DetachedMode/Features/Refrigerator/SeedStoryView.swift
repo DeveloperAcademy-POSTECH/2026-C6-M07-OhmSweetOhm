@@ -3,14 +3,9 @@ import SwiftUI
 /// Snack selection card presented over the archive without system sheet chrome.
 struct SeedStoryView: View {
     let seed: Seed
-    var usesSharedMemoryTitle = false
     var onClose: () -> Void
     var onFeed: () -> Void
     @EnvironmentObject private var seedStore: SeedStore
-    @State private var draftUtterance = ""
-    @FocusState private var isEditingUtterance: Bool
-
-    private var isTestCarrot: Bool { seed.eventID == SeedStore.testCarrotEventID }
 
     private var isConsumed: Bool {
         seedStore.seeds.first(where: { $0.id == seed.id })?.consumedAt != nil
@@ -32,13 +27,6 @@ struct SeedStoryView: View {
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape, onClose)
         .accessibilityIdentifier("snack-selection-card")
-        .onAppear {
-            draftUtterance = seedStore.seeds.first(where: { $0.id == seed.id })?.utterance ?? seed.utterance ?? ""
-        }
-        .onChange(of: draftUtterance) { _, text in
-            guard isTestCarrot else { return }
-            seedStore.updateTestCarrotUtterance(seed.id, text: text)
-        }
     }
 
     private func card(height: CGFloat) -> some View {
@@ -52,7 +40,7 @@ struct SeedStoryView: View {
                     .padding(.top, 40)
                     .accessibilityHidden(true)
 
-                Text(isTestCarrot || usesSharedMemoryTitle ? "양파카와 공유한\n기억이 담긴 \(seed.snack.title)" : "\(harvestDate)에 수확한\n\(seed.snack.title)\(objectParticle) 줄까요?")
+                Text("\(harvestDate)에 수확한\n\(seed.snack.title)\(objectParticle) 줄까요?")
                     .font(.system(size: 22, weight: .bold))
                     .foregroundStyle(Colors.Text.onColor)
                     .multilineTextAlignment(.center)
@@ -61,29 +49,17 @@ struct SeedStoryView: View {
 
                 Spacer(minLength: 20)
 
-                Text(isTestCarrot || usesSharedMemoryTitle ? "양파카에게 한 이야기" : "그때 나눈 우리의 이야기")
+                Text("그때 나눈 우리의 이야기")
                     .font(.system(size: 16, weight: .medium))
                     .foregroundStyle(Colors.Text.onColor)
                     .padding(.bottom, 12)
 
                 HStack(spacing: 8) {
-                    if isTestCarrot {
-                        TextField("손", text: $draftUtterance, axis: .vertical)
-                            .font(Fonts.evidence(size: 18))
-                            .foregroundStyle(Colors.Text.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .focused($isEditingUtterance)
-                            .submitLabel(.done)
-                            .onSubmit { isEditingUtterance = false }
-                            .accessibilityLabel("손")
-                            .accessibilityIdentifier("test-carrot-utterance")
-                    } else {
-                        Text(FeedingMemoryContent.text(for: seed))
+                    Text(FeedingMemoryContent.text(for: seed))
                         .font(Fonts.evidence(size: 18))
                         .foregroundStyle(Colors.Text.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .textSelection(.enabled)
-                    }
                     Image(FeedingMemoryContent.artwork(for: seed.emotion))
                         .resizable()
                         .scaledToFit()

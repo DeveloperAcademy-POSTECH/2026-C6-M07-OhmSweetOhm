@@ -14,7 +14,7 @@ struct FeedingMemoryAscensionView: View {
                 let progress = min(1, elapsed / 4.5)
                 let phase = Double(seed.id.uuid.0) / 255 * .pi * 2
                 let sway = reduceMotion ? 0 : sin(elapsed * 2.5 + phase) * 26
-                let rise = reduceMotion ? 0 : progress * geometry.size.height * 0.28
+                let rise = reduceMotion ? 0 : progress * geometry.size.height * 0.62
                 let opacity = reduceMotion ? 0.85 : min(1, progress / 0.10) * min(1, (1 - progress) / 0.36) * 0.85
 
                 VStack(spacing: 12) {
@@ -29,13 +29,13 @@ struct FeedingMemoryAscensionView: View {
                     Image(FeedingMemoryContent.artwork(for: seed.emotion))
                         .resizable()
                         .scaledToFit()
-                        .frame(width: min(260, geometry.size.width * 0.68))
+                        .frame(width: min(220, geometry.size.width * 0.52))
                         .accessibilityHidden(true)
                 }
                 .opacity(opacity)
                 .rotationEffect(.degrees(reduceMotion ? 0 : sin(elapsed * 2) * 4))
-                .position(x: geometry.size.width * 0.36 + sway,
-                          y: geometry.size.height * 0.38 - rise)
+                .position(x: geometry.size.width / 2 + sway,
+                          y: geometry.size.height * 0.43 - rise)
             }
         }
         .allowsHitTesting(false)
