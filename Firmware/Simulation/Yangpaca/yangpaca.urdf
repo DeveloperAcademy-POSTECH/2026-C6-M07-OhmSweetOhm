@@ -13,133 +13,133 @@
     <collision>
       <origin xyz="-0.03468 -0.116204 0.10153" rpy="1.5708 -0 -1.5708"/>
       <geometry>
-        <mesh filename="package://assets/torso.stl"/>
+        <mesh filename="assets/torso.stl"/>
       </geometry>
     </collision>
     <!-- Part body_shell_front_l -->
     <collision>
       <origin xyz="-0.03468 -0.116204 0.10153" rpy="1.5708 0 -1.5708"/>
       <geometry>
-        <mesh filename="package://assets/body_shell_front_l.stl"/>
+        <mesh filename="assets/body_shell_front_l.stl"/>
       </geometry>
     </collision>
     <!-- Part body_shell_back_l -->
     <collision>
       <origin xyz="-0.03468 -0.116204 0.10153" rpy="1.5708 0 -1.5708"/>
       <geometry>
-        <mesh filename="package://assets/body_shell_back_l.stl"/>
+        <mesh filename="assets/body_shell_back_l.stl"/>
       </geometry>
     </collision>
     <!-- Part wire_box -->
     <collision>
       <origin xyz="-0.02168 0.000795806 0.0916987" rpy="-1.5708 -0 3.14159"/>
       <geometry>
-        <mesh filename="package://assets/wire_box.stl"/>
+        <mesh filename="assets/wire_box.stl"/>
       </geometry>
     </collision>
     <!-- Part torso_lid_v2 -->
     <collision>
       <origin xyz="-0.02068 -0.110404 0.0617987" rpy="1.5708 -0 -0"/>
       <geometry>
-        <mesh filename="package://assets/torso_lid_v2.stl"/>
+        <mesh filename="assets/torso_lid_v2.stl"/>
       </geometry>
     </collision>
     <!-- Part body_shell_front_r -->
     <collision>
       <origin xyz="-0.03468 -0.116204 0.10153" rpy="1.5708 0 -1.5708"/>
       <geometry>
-        <mesh filename="package://assets/body_shell_front_r.stl"/>
+        <mesh filename="assets/body_shell_front_r.stl"/>
       </geometry>
     </collision>
     <!-- Part sg90 -->
     <collision>
       <origin xyz="0.05792 -0.103854 0.130549" rpy="3.14159 0 1.5708"/>
       <geometry>
-        <mesh filename="package://assets/sg90.stl"/>
+        <mesh filename="assets/sg90.stl"/>
       </geometry>
     </collision>
     <!-- Part body_shell_back_r -->
     <collision>
       <origin xyz="-0.03468 -0.116204 0.10153" rpy="1.5708 0 -1.5708"/>
       <geometry>
-        <mesh filename="package://assets/body_shell_back_r.stl"/>
+        <mesh filename="assets/body_shell_back_r.stl"/>
       </geometry>
     </collision>
     <!-- Part mg996_model -->
     <collision>
       <origin xyz="-0.02288 -0.0873042 0.148199" rpy="-1.5708 -0 1.5708"/>
       <geometry>
-        <mesh filename="package://assets/mg996_model.stl"/>
+        <mesh filename="assets/mg996_model.stl"/>
       </geometry>
     </collision>
     <!-- Part 18650_battery_holder -->
     <collision>
       <origin xyz="-0.02168 0.000795806 0.0916987" rpy="-1.5708 0 -0"/>
       <geometry>
-        <mesh filename="package://assets/18650_battery_holder.stl"/>
+        <mesh filename="assets/18650_battery_holder.stl"/>
       </geometry>
     </collision>
     <!-- Part sg90_2 -->
     <collision>
       <origin xyz="-0.10128 -0.103854 0.118849" rpy="-0 0 1.5708"/>
       <geometry>
-        <mesh filename="package://assets/sg90.stl"/>
+        <mesh filename="assets/sg90.stl"/>
       </geometry>
     </collision>
     <!-- Part hip_roll_mount -->
     <collision>
       <origin xyz="-0.00868003 -0.0798042 0.10153" rpy="1.5708 -0 1.5708"/>
       <geometry>
-        <mesh filename="package://assets/hip_roll_mount.stl"/>
+        <mesh filename="assets/hip_roll_mount.stl"/>
       </geometry>
     </collision>
     <!-- Part main_1__main -->
     <collision>
       <origin xyz="-0.00858003 -0.0976042 0.0640301" rpy="1.5708 1.5708 0"/>
       <geometry>
-        <mesh filename="package://assets/main_1__main.stl"/>
+        <mesh filename="assets/main_1__main.stl"/>
       </geometry>
     </collision>
     <!-- Part ac2_1__ac2 -->
     <collision>
       <origin xyz="-0.00858003 -0.0655042 0.0640301" rpy="-1.5708 1.5708 0"/>
       <geometry>
-        <mesh filename="package://assets/ac2_1__ac2.stl"/>
+        <mesh filename="assets/ac2_1__ac2.stl"/>
       </geometry>
     </collision>
     <!-- Part ac1_1__ac1 -->
     <collision>
       <origin xyz="-0.00858003 -0.0976042 0.0640301" rpy="1.5708 1.5708 0"/>
       <geometry>
-        <mesh filename="package://assets/ac1_1__ac1.stl"/>
+        <mesh filename="assets/ac1_1__ac1.stl"/>
       </geometry>
     </collision>
     <!-- Part main_1__main_2 -->
     <collision>
       <origin xyz="-0.03458 -0.0976042 0.0640301" rpy="1.5708 1.5708 0"/>
       <geometry>
-        <mesh filename="package://assets/main_1__main.stl"/>
+        <mesh filename="assets/main_1__main.stl"/>
       </geometry>
     </collision>
     <!-- Part ac2_1__ac2_2 -->
     <collision>
       <origin xyz="-0.03458 -0.0655042 0.0640301" rpy="-1.5708 1.5708 0"/>
       <geometry>
-        <mesh filename="package://assets/ac2_1__ac2.stl"/>
+        <mesh filename="assets/ac2_1__ac2.stl"/>
       </geometry>
     </collision>
     <!-- Part ac1_1__ac1_2 -->
     <collision>
       <origin xyz="-0.03458 -0.0976042 0.0640301" rpy="1.5708 1.5708 0"/>
       <geometry>
-        <mesh filename="package://assets/ac1_1__ac1.stl"/>
+        <mesh filename="assets/ac1_1__ac1.stl"/>
       </geometry>
     </collision>
     <!-- Part torso_assembly_parts -->
     <visual>
       <origin xyz="-0.021327 -0.072619 0.0892852" rpy="0 -0 0"/>
       <geometry>
-        <mesh filename="package://assets/merged/torso_assembly_visual.stl"/>
+        <mesh filename="assets/merged/torso_assembly_visual.stl"/>
       </geometry>
       <material name="torso_assembly_parts_material">
         <color rgba="0.255097 0.267859 0.283167 1"/>
@@ -172,49 +172,49 @@
     <collision>
       <origin xyz="0.1029 -0.043 0.0235" rpy="1.5708 1.5708 0"/>
       <geometry>
-        <mesh filename="package://assets/magsafe_mount.stl"/>
+        <mesh filename="assets/magsafe_mount.stl"/>
       </geometry>
     </collision>
     <!-- Part head_frame -->
     <collision>
       <origin xyz="0.1029 -0.043 0.0235" rpy="1.5708 1.5708 0"/>
       <geometry>
-        <mesh filename="package://assets/head_frame.stl"/>
+        <mesh filename="assets/head_frame.stl"/>
       </geometry>
     </collision>
     <!-- Part head_frame_side -->
     <collision>
       <origin xyz="0.1029 -0.043 0.0235" rpy="1.5708 1.5708 0"/>
       <geometry>
-        <mesh filename="package://assets/head_frame_side.stl"/>
+        <mesh filename="assets/head_frame_side.stl"/>
       </geometry>
     </collision>
     <!-- Part head_shell_r -->
     <collision>
       <origin xyz="0.1029 -0.043 0.0235" rpy="1.5708 1.5708 0"/>
       <geometry>
-        <mesh filename="package://assets/head_shell_r.stl"/>
+        <mesh filename="assets/head_shell_r.stl"/>
       </geometry>
     </collision>
     <!-- Part head_shell_l -->
     <collision>
       <origin xyz="0.1029 -0.043 0.0235" rpy="1.5708 1.5708 0"/>
       <geometry>
-        <mesh filename="package://assets/head_shell_l.stl"/>
+        <mesh filename="assets/head_shell_l.stl"/>
       </geometry>
     </collision>
     <!-- Part iphone_17_model -->
     <collision>
       <origin xyz="0.064575 -0.0951995 0.0235" rpy="1.39626 1.5708 0"/>
       <geometry>
-        <mesh filename="package://assets/iphone_17_model.stl"/>
+        <mesh filename="assets/iphone_17_model.stl"/>
       </geometry>
     </collision>
     <!-- Part head_assembly_parts -->
     <visual>
       <origin xyz="0.0695532 -0.0379487 0.0237346" rpy="-0 1.5708 0"/>
       <geometry>
-        <mesh filename="package://assets/merged/head_assembly_visual.stl"/>
+        <mesh filename="assets/merged/head_assembly_visual.stl"/>
       </geometry>
       <material name="head_assembly_parts_material">
         <color rgba="0.242897 0.242897 0.242897 1"/>
@@ -232,14 +232,14 @@
     <collision>
       <origin xyz="-0.0431 -0.019 -0.00589458" rpy="-0 -0 -0"/>
       <geometry>
-        <mesh filename="package://assets/ear_r.stl"/>
+        <mesh filename="assets/ear_r.stl"/>
       </geometry>
     </collision>
     <!-- Part ear_r_parts -->
     <visual>
       <origin xyz="0.00497628 0.0177113 -0.00944579" rpy="-1.5708 -0.785398 -0"/>
       <geometry>
-        <mesh filename="package://assets/merged/ear_r_visual.stl"/>
+        <mesh filename="assets/merged/ear_r_visual.stl"/>
       </geometry>
       <material name="ear_r_parts_material">
         <color rgba="0.215686 0.215686 0.215686 1"/>
@@ -265,14 +265,14 @@
     <collision>
       <origin xyz="0.0431 -0.019 -0.00589458" rpy="0 -0 0"/>
       <geometry>
-        <mesh filename="package://assets/ear_l.stl"/>
+        <mesh filename="assets/ear_l.stl"/>
       </geometry>
     </collision>
     <!-- Part ear_l_parts -->
     <visual>
       <origin xyz="-0.0049765 0.0177117 -0.0094458" rpy="-1.5708 0.785398 0"/>
       <geometry>
-        <mesh filename="package://assets/merged/ear_l_visual.stl"/>
+        <mesh filename="assets/merged/ear_l_visual.stl"/>
       </geometry>
       <material name="ear_l_parts_material">
         <color rgba="0.215686 0.215686 0.215686 1"/>
@@ -306,14 +306,14 @@
     <collision>
       <origin xyz="-0 0.012 -0.005" rpy="1.5708 -0 0"/>
       <geometry>
-        <mesh filename="package://assets/shoulder.stl"/>
+        <mesh filename="assets/shoulder.stl"/>
       </geometry>
     </collision>
     <!-- Part shoulder_parts -->
     <visual>
       <origin xyz="-0.00083946 -8.0508e-08 -0.00790144" rpy="1.5708 -1.5708 0"/>
       <geometry>
-        <mesh filename="package://assets/merged/shoulder_visual.stl"/>
+        <mesh filename="assets/merged/shoulder_visual.stl"/>
       </geometry>
       <material name="shoulder_parts_material">
         <color rgba="0.215686 0.215686 0.215686 1"/>
@@ -331,21 +331,21 @@
     <collision>
       <origin xyz="-0.00585 0.00585 -0.0287" rpy="1.5708 -0 0"/>
       <geometry>
-        <mesh filename="package://assets/sg90.stl"/>
+        <mesh filename="assets/sg90.stl"/>
       </geometry>
     </collision>
     <!-- Part arm_r -->
     <collision>
       <origin xyz="-0.0548946 0.0429567 -0.0100139" rpy="-1.5708 -0 3.14159"/>
       <geometry>
-        <mesh filename="package://assets/arm_r.stl"/>
+        <mesh filename="assets/arm_r.stl"/>
       </geometry>
     </collision>
     <!-- Part arm_r_parts -->
     <visual>
       <origin xyz="0.019157 0.0302811 -0.0166196" rpy="-1.5708 0 3.14159"/>
       <geometry>
-        <mesh filename="package://assets/merged/arm_r_visual.stl"/>
+        <mesh filename="assets/merged/arm_r_visual.stl"/>
       </geometry>
       <material name="arm_r_parts_material">
         <color rgba="0.207612 0.239908 0.373702 1"/>
@@ -379,14 +379,14 @@
     <collision>
       <origin xyz="0 0.012 -0.005" rpy="1.5708 -0 0"/>
       <geometry>
-        <mesh filename="package://assets/shoulder.stl"/>
+        <mesh filename="assets/shoulder.stl"/>
       </geometry>
     </collision>
     <!-- Part shoulder_2_parts -->
     <visual>
       <origin xyz="-0.00083946 -8.0508e-08 -0.00790144" rpy="-1.5708 1.5708 0"/>
       <geometry>
-        <mesh filename="package://assets/merged/shoulder_2_visual.stl"/>
+        <mesh filename="assets/merged/shoulder_2_visual.stl"/>
       </geometry>
       <material name="shoulder_2_parts_material">
         <color rgba="0.215686 0.215686 0.215686 1"/>
@@ -404,21 +404,21 @@
     <collision>
       <origin xyz="-0.0548946 -0.0429567 -0.0100139" rpy="-1.5708 0 0"/>
       <geometry>
-        <mesh filename="package://assets/arm_l.stl"/>
+        <mesh filename="assets/arm_l.stl"/>
       </geometry>
     </collision>
     <!-- Part sg90_4 -->
     <collision>
       <origin xyz="-0.00585 0.00585 -0.0287" rpy="1.5708 -0 0"/>
       <geometry>
-        <mesh filename="package://assets/sg90.stl"/>
+        <mesh filename="assets/sg90.stl"/>
       </geometry>
     </collision>
     <!-- Part arm_l_parts -->
     <visual>
       <origin xyz="0.0191569 -0.0302804 -0.0166195" rpy="-1.5708 -0 -0"/>
       <geometry>
-        <mesh filename="package://assets/merged/arm_l_visual.stl"/>
+        <mesh filename="assets/merged/arm_l_visual.stl"/>
       </geometry>
       <material name="arm_l_parts_material">
         <color rgba="0.207612 0.239908 0.373702 1"/>
@@ -452,14 +452,14 @@
     <collision>
       <origin xyz="0 0 0.0364" rpy="-1.5708 -1.5708 0"/>
       <geometry>
-        <mesh filename="package://assets/thigh_mount.stl"/>
+        <mesh filename="assets/thigh_mount.stl"/>
       </geometry>
     </collision>
     <!-- Part thigh_mount_parts -->
     <visual>
       <origin xyz="-0.0127608 1.9518e-08 0.0197739" rpy="1.5708 -0 -0"/>
       <geometry>
-        <mesh filename="package://assets/merged/thigh_mount_visual.stl"/>
+        <mesh filename="assets/merged/thigh_mount_visual.stl"/>
       </geometry>
       <material name="thigh_mount_parts_material">
         <color rgba="0.215686 0.215686 0.215686 1"/>
@@ -477,35 +477,35 @@
     <collision>
       <origin xyz="0.05 0.0001 -0.0365" rpy="1.5708 1.5708 0"/>
       <geometry>
-        <mesh filename="package://assets/thigh.stl"/>
+        <mesh filename="assets/thigh.stl"/>
       </geometry>
     </collision>
     <!-- Part main_1__main_3 -->
     <collision>
       <origin xyz="0.0125 0 -0.0187" rpy="0 0 -3.14159"/>
       <geometry>
-        <mesh filename="package://assets/main_1__main.stl"/>
+        <mesh filename="assets/main_1__main.stl"/>
       </geometry>
     </collision>
     <!-- Part ac1_1__ac1_3 -->
     <collision>
       <origin xyz="-0.0125 -0 -0.0187" rpy="0 0 0"/>
       <geometry>
-        <mesh filename="package://assets/ac1_1__ac1.stl"/>
+        <mesh filename="assets/ac1_1__ac1.stl"/>
       </geometry>
     </collision>
     <!-- Part ac2_1__ac2_3 -->
     <collision>
       <origin xyz="-0.0125 -0 -0.0508" rpy="3.14159 0 -0"/>
       <geometry>
-        <mesh filename="package://assets/ac2_1__ac2.stl"/>
+        <mesh filename="assets/ac2_1__ac2.stl"/>
       </geometry>
     </collision>
     <!-- Part thigh_parts -->
     <visual>
       <origin xyz="0.0211469 4.30366e-05 -0.0184847" rpy="-0 -1.5708 0"/>
       <geometry>
-        <mesh filename="package://assets/merged/thigh_visual.stl"/>
+        <mesh filename="assets/merged/thigh_visual.stl"/>
       </geometry>
       <material name="thigh_parts_material">
         <color rgba="0.240149 0.240149 0.240159 1"/>
@@ -523,56 +523,56 @@
     <collision>
       <origin xyz="-0.0001 -0.0223372 -0.0363" rpy="0 1.5708 0"/>
       <geometry>
-        <mesh filename="package://assets/calf_v2.stl"/>
+        <mesh filename="assets/calf_v2.stl"/>
       </geometry>
     </collision>
     <!-- Part main_1__main_4 -->
     <collision>
       <origin xyz="-0 -0.0579372 -0.0187" rpy="-0 0 -1.5708"/>
       <geometry>
-        <mesh filename="package://assets/main_1__main.stl"/>
+        <mesh filename="assets/main_1__main.stl"/>
       </geometry>
     </collision>
     <!-- Part ac1_1__ac1_4 -->
     <collision>
       <origin xyz="-0.0125 -0.0704372 -0.0187" rpy="0 0 -0"/>
       <geometry>
-        <mesh filename="package://assets/ac1_1__ac1.stl"/>
+        <mesh filename="assets/ac1_1__ac1.stl"/>
       </geometry>
     </collision>
     <!-- Part ac2_1__ac2_4 -->
     <collision>
       <origin xyz="-0.00613238 -0.0595448 -0.0175" rpy="-0 0 -1.05803"/>
       <geometry>
-        <mesh filename="package://assets/ac2_1__ac2.stl"/>
+        <mesh filename="assets/ac2_1__ac2.stl"/>
       </geometry>
     </collision>
     <!-- Part main_1__main_5 -->
     <collision>
       <origin xyz="-0 -0.0125 -0.0187" rpy="0 -0 1.5708"/>
       <geometry>
-        <mesh filename="package://assets/main_1__main.stl"/>
+        <mesh filename="assets/main_1__main.stl"/>
       </geometry>
     </collision>
     <!-- Part ac1_1__ac1_5 -->
     <collision>
       <origin xyz="-0.0125 0 -0.0187" rpy="-0 -0 0"/>
       <geometry>
-        <mesh filename="package://assets/ac1_1__ac1.stl"/>
+        <mesh filename="assets/ac1_1__ac1.stl"/>
       </geometry>
     </collision>
     <!-- Part ac2_1__ac2_5 -->
     <collision>
       <origin xyz="-0.00613238 0.0108924 -0.0175" rpy="-0 0 -1.05803"/>
       <geometry>
-        <mesh filename="package://assets/ac2_1__ac2.stl"/>
+        <mesh filename="assets/ac2_1__ac2.stl"/>
       </geometry>
     </collision>
     <!-- Part calf_parts -->
     <visual>
       <origin xyz="-4.03016e-05 -0.0352186 -0.0184607" rpy="-1.5708 -1.5708 0"/>
       <geometry>
-        <mesh filename="package://assets/merged/calf_visual.stl"/>
+        <mesh filename="assets/merged/calf_visual.stl"/>
       </geometry>
       <material name="calf_parts_material">
         <color rgba="0.245606 0.245606 0.245618 1"/>
@@ -590,28 +590,28 @@
     <collision>
       <origin xyz="0.00788644 0.018 0.0157007" rpy="0 -0 -0"/>
       <geometry>
-        <mesh filename="package://assets/foot_shell_r.stl"/>
+        <mesh filename="assets/foot_shell_r.stl"/>
       </geometry>
     </collision>
     <!-- Part foot_pad_r -->
     <collision>
       <origin xyz="0.00788426 0.018 0.0157007" rpy="-3.14159 -0 -0"/>
       <geometry>
-        <mesh filename="package://assets/foot_pad_r.stl"/>
+        <mesh filename="assets/foot_pad_r.stl"/>
       </geometry>
     </collision>
     <!-- Part foot -->
     <collision>
       <origin xyz="-0.03495 0.0114 0.0183" rpy="-3.14159 -1.5708 0"/>
       <geometry>
-        <mesh filename="package://assets/foot.stl"/>
+        <mesh filename="assets/foot.stl"/>
       </geometry>
     </collision>
     <!-- Part foot_r_parts -->
     <visual>
       <origin xyz="-0.000860473 0.0112425 0.0151488" rpy="1.5708 1.5708 0"/>
       <geometry>
-        <mesh filename="package://assets/merged/foot_r_visual.stl"/>
+        <mesh filename="assets/merged/foot_r_visual.stl"/>
       </geometry>
       <material name="foot_r_parts_material">
         <color rgba="0.215686 0.215686 0.215686 1"/>
@@ -661,14 +661,14 @@
     <collision>
       <origin xyz="-0 0 0.0364" rpy="-0 -1.5708 0"/>
       <geometry>
-        <mesh filename="package://assets/thigh_mount.stl"/>
+        <mesh filename="assets/thigh_mount.stl"/>
       </geometry>
     </collision>
     <!-- Part thigh_mount_2_parts -->
     <visual>
       <origin xyz="-1.9518e-08 -0.0127608 0.0197739" rpy="1.5708 -0 -1.5708"/>
       <geometry>
-        <mesh filename="package://assets/merged/thigh_mount_2_visual.stl"/>
+        <mesh filename="assets/merged/thigh_mount_2_visual.stl"/>
       </geometry>
       <material name="thigh_mount_2_parts_material">
         <color rgba="0.215686 0.215686 0.215686 1"/>
@@ -686,35 +686,35 @@
     <collision>
       <origin xyz="-0.0001 0.05 -0.0365" rpy="-0 1.5708 0"/>
       <geometry>
-        <mesh filename="package://assets/thigh.stl"/>
+        <mesh filename="assets/thigh.stl"/>
       </geometry>
     </collision>
     <!-- Part main_1__main_6 -->
     <collision>
       <origin xyz="0 0.0125 -0.0187" rpy="0 0 -1.5708"/>
       <geometry>
-        <mesh filename="package://assets/main_1__main.stl"/>
+        <mesh filename="assets/main_1__main.stl"/>
       </geometry>
     </collision>
     <!-- Part ac1_1__ac1_6 -->
     <collision>
       <origin xyz="0 0.0125 -0.0187" rpy="0 0 -1.5708"/>
       <geometry>
-        <mesh filename="package://assets/ac1_1__ac1.stl"/>
+        <mesh filename="assets/ac1_1__ac1.stl"/>
       </geometry>
     </collision>
     <!-- Part ac2_1__ac2_6 -->
     <collision>
       <origin xyz="0 0.0125 -0.0508" rpy="-3.14159 0 -1.5708"/>
       <geometry>
-        <mesh filename="package://assets/ac2_1__ac2.stl"/>
+        <mesh filename="assets/ac2_1__ac2.stl"/>
       </geometry>
     </collision>
     <!-- Part thigh_2_parts -->
     <visual>
       <origin xyz="-4.30367e-05 0.0211469 -0.0184847" rpy="1.5708 1.5708 0"/>
       <geometry>
-        <mesh filename="package://assets/merged/thigh_2_visual.stl"/>
+        <mesh filename="assets/merged/thigh_2_visual.stl"/>
       </geometry>
       <material name="thigh_2_parts_material">
         <color rgba="0.240149 0.240149 0.240159 1"/>
@@ -732,56 +732,56 @@
     <collision>
       <origin xyz="0.0223372 0.0001 0.0011" rpy="1.5708 -1.5708 0"/>
       <geometry>
-        <mesh filename="package://assets/calf_v2.stl"/>
+        <mesh filename="assets/calf_v2.stl"/>
       </geometry>
     </collision>
     <!-- Part main_1__main_7 -->
     <collision>
       <origin xyz="0.0579372 0 -0.0165" rpy="-3.14159 -0 0"/>
       <geometry>
-        <mesh filename="package://assets/main_1__main.stl"/>
+        <mesh filename="assets/main_1__main.stl"/>
       </geometry>
     </collision>
     <!-- Part ac1_1__ac1_7 -->
     <collision>
       <origin xyz="0.0704372 0.0125 -0.0165" rpy="3.14159 -0 -1.5708"/>
       <geometry>
-        <mesh filename="package://assets/ac1_1__ac1.stl"/>
+        <mesh filename="assets/ac1_1__ac1.stl"/>
       </geometry>
     </collision>
     <!-- Part ac2_1__ac2_7 -->
     <collision>
       <origin xyz="0.0595448 0.00613238 -0.0177" rpy="-3.14159 -0 -0.512767"/>
       <geometry>
-        <mesh filename="package://assets/ac2_1__ac2.stl"/>
+        <mesh filename="assets/ac2_1__ac2.stl"/>
       </geometry>
     </collision>
     <!-- Part main_1__main_8 -->
     <collision>
       <origin xyz="0.0125 0 -0.0165" rpy="3.14159 0 -3.14159"/>
       <geometry>
-        <mesh filename="package://assets/main_1__main.stl"/>
+        <mesh filename="assets/main_1__main.stl"/>
       </geometry>
     </collision>
     <!-- Part ac1_1__ac1_8 -->
     <collision>
       <origin xyz="0.00149062 0.0124108 -0.0165" rpy="-3.14159 0 -1.69033"/>
       <geometry>
-        <mesh filename="package://assets/ac1_1__ac1.stl"/>
+        <mesh filename="assets/ac1_1__ac1.stl"/>
       </geometry>
     </collision>
     <!-- Part ac2_1__ac2_8 -->
     <collision>
       <origin xyz="-0.0125 -0 -0.0177" rpy="3.14159 0 0"/>
       <geometry>
-        <mesh filename="package://assets/ac2_1__ac2.stl"/>
+        <mesh filename="assets/ac2_1__ac2.stl"/>
       </geometry>
     </collision>
     <!-- Part calf_2_parts -->
     <visual>
       <origin xyz="0.0352186 4.03016e-05 -0.0167393" rpy="-0 -1.5708 0"/>
       <geometry>
-        <mesh filename="package://assets/merged/calf_2_visual.stl"/>
+        <mesh filename="assets/merged/calf_2_visual.stl"/>
       </geometry>
       <material name="calf_2_parts_material">
         <color rgba="0.245606 0.245606 0.245618 1"/>
@@ -799,28 +799,28 @@
     <collision>
       <origin xyz="-0.00788644 0.018 0.0157007" rpy="-0 -0 3.14159"/>
       <geometry>
-        <mesh filename="package://assets/foot_shell_l.stl"/>
+        <mesh filename="assets/foot_shell_l.stl"/>
       </geometry>
     </collision>
     <!-- Part foot_2 -->
     <collision>
       <origin xyz="-0.03495 0.0114 0.0183" rpy="3.14159 -1.5708 0"/>
       <geometry>
-        <mesh filename="package://assets/foot.stl"/>
+        <mesh filename="assets/foot.stl"/>
       </geometry>
     </collision>
     <!-- Part foot_pad_l -->
     <collision>
       <origin xyz="-0.00788426 0.018 0.0157007" rpy="-0 0 3.14159"/>
       <geometry>
-        <mesh filename="package://assets/foot_pad_l.stl"/>
+        <mesh filename="assets/foot_pad_l.stl"/>
       </geometry>
     </collision>
     <!-- Part foot_l_parts -->
     <visual>
       <origin xyz="0.000860485 0.0112425 0.0151478" rpy="1.5708 -1.5708 0"/>
       <geometry>
-        <mesh filename="package://assets/merged/foot_l_visual.stl"/>
+        <mesh filename="assets/merged/foot_l_visual.stl"/>
       </geometry>
       <material name="foot_l_parts_material">
         <color rgba="0.215686 0.215686 0.215686 1"/>
