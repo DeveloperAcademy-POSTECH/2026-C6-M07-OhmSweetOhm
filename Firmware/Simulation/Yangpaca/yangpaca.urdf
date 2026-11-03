@@ -1,214 +1,143 @@
 <?xml version="1.0" ?>
 <!-- Generated using onshape-to-robot -->
-<!-- Onshape https://cad.onshape.com/documents/a6f7aef0ea939e722a3cbf14/v/12321a72bca3ac5adea34a63/e/43bc5573a87a5d07b44395c0 -->
+<!-- Onshape https://cad.onshape.com/documents/a6f7aef0ea939e722a3cbf14/v/fcd573ae0f177659322a72d9/e/43bc5573a87a5d07b44395c0 -->
 <robot name="yangpaca">
-  <!-- Link thigh -->
-  <link name="thigh">
-    <inertial>
-      <origin xyz="0.0339047 -0.0981472 0.0303833" rpy="0 0 0"/>
-      <mass value="0.07791"/>
-      <inertia ixx="2.97987e-05" ixy="-1.883e-09" ixz="-2.05053e-07" iyy="3.44422e-05" iyz="-5.036e-08" izz="1.42377e-05"/>
-    </inertial>
-    <!-- Part thigh -->
-    <collision>
-      <origin xyz="0.05192 -0.0982042 0.00153014" rpy="-1.5708 0 0"/>
-      <geometry>
-        <mesh filename="package://assets/thigh.stl"/>
-      </geometry>
-    </collision>
-    <!-- Part main_1__main -->
-    <collision>
-      <origin xyz="0.03412 -0.0981042 0.0390301" rpy="0 -1.5708 0"/>
-      <geometry>
-        <mesh filename="package://assets/main_1__main.stl"/>
-      </geometry>
-    </collision>
-    <!-- Part ac1_1__ac1 -->
-    <collision>
-      <origin xyz="0.03412 -0.0981042 0.0390301" rpy="0 -1.5708 0"/>
-      <geometry>
-        <mesh filename="package://assets/ac1_1__ac1.stl"/>
-      </geometry>
-    </collision>
-    <!-- Part ac2_1__ac2 -->
-    <collision>
-      <origin xyz="0.06622 -0.0981042 0.0390301" rpy="-3.14159 -1.5708 0"/>
-      <geometry>
-        <mesh filename="package://assets/ac2_1__ac2.stl"/>
-      </geometry>
-    </collision>
-    <!-- Part thigh_parts -->
-    <visual>
-      <origin xyz="0.0339047 -0.0981472 0.0303833" rpy="0 -0 0"/>
-      <geometry>
-        <mesh filename="package://assets/merged/thigh_visual.stl"/>
-      </geometry>
-      <material name="thigh_parts_material">
-        <color rgba="0.240149 0.240149 0.240159 1"/>
-      </material>
-    </visual>
-  </link>
-  <!-- Link thigh_mount -->
-  <link name="thigh_mount">
-    <inertial>
-      <origin xyz="0.00157386 1.9518e-08 -0.0112392" rpy="0 0 0"/>
-      <mass value="0.01049"/>
-      <inertia ixx="1.43144e-06" ixy="4e-12" ixz="1.24994e-07" iyy="4.40946e-06" iyz="0" izz="3.90801e-06"/>
-    </inertial>
-    <!-- Part thigh_mount -->
-    <collision>
-      <origin xyz="0.0182 0 -0.024" rpy="-1.5708 -0 -0"/>
-      <geometry>
-        <mesh filename="package://assets/thigh_mount.stl"/>
-      </geometry>
-    </collision>
-    <!-- Part thigh_mount_parts -->
-    <visual>
-      <origin xyz="0.00157386 1.9518e-08 -0.0112392" rpy="-1.5708 -1.5708 0"/>
-      <geometry>
-        <mesh filename="package://assets/merged/thigh_mount_visual.stl"/>
-      </geometry>
-      <material name="thigh_mount_parts_material">
-        <color rgba="0.215686 0.215686 0.215686 1"/>
-      </material>
-    </visual>
-  </link>
   <!-- Link torso_assembly -->
   <link name="torso_assembly">
     <inertial>
-      <origin xyz="-0.037755 -0.012747 -0.0436852" rpy="0 0 0"/>
+      <origin xyz="-0.021327 -0.072619 0.0892852" rpy="0 0 0"/>
       <mass value="1.01713"/>
-      <inertia ixx="0.00843633" ixy="-4.57549e-06" ixz="0.000196895" iyy="0.00637187" iyz="-1.11658e-05" izz="0.00551034"/>
+      <inertia ixx="0.00637187" ixy="1.11658e-05" ixz="4.57549e-06" iyy="0.00551034" iyz="0.000196895" izz="0.00843633"/>
     </inertial>
     <!-- Part torso -->
     <collision>
-      <origin xyz="-0.05 -0.0261 -0.0001" rpy="1.5708 -1.5708 0"/>
+      <origin xyz="-0.03468 -0.116204 0.10153" rpy="1.5708 -0 -1.5708"/>
       <geometry>
         <mesh filename="package://assets/torso.stl"/>
       </geometry>
     </collision>
     <!-- Part body_shell_front_l -->
     <collision>
-      <origin xyz="-0.05 -0.0261 -0.0001" rpy="1.5708 -1.5708 0"/>
+      <origin xyz="-0.03468 -0.116204 0.10153" rpy="1.5708 0 -1.5708"/>
       <geometry>
         <mesh filename="package://assets/body_shell_front_l.stl"/>
       </geometry>
     </collision>
     <!-- Part body_shell_back_l -->
     <collision>
-      <origin xyz="-0.05 -0.0261 -0.0001" rpy="1.5708 -1.5708 0"/>
+      <origin xyz="-0.03468 -0.116204 0.10153" rpy="1.5708 0 -1.5708"/>
       <geometry>
         <mesh filename="package://assets/body_shell_back_l.stl"/>
       </geometry>
     </collision>
     <!-- Part wire_box -->
     <collision>
-      <origin xyz="-0.0401686 -0.0131 -0.1171" rpy="-0 -0 -1.5708"/>
+      <origin xyz="-0.02168 0.000795806 0.0916987" rpy="-1.5708 -0 3.14159"/>
       <geometry>
         <mesh filename="package://assets/wire_box.stl"/>
       </geometry>
     </collision>
     <!-- Part torso_lid_v2 -->
     <collision>
-      <origin xyz="-0.0102686 -0.0121 -0.0059" rpy="0 0 1.5708"/>
+      <origin xyz="-0.02068 -0.110404 0.0617987" rpy="1.5708 -0 -0"/>
       <geometry>
         <mesh filename="package://assets/torso_lid_v2.stl"/>
       </geometry>
     </collision>
     <!-- Part body_shell_front_r -->
     <collision>
-      <origin xyz="-0.05 -0.0261 -0.0001" rpy="1.5708 -1.5708 0"/>
+      <origin xyz="-0.03468 -0.116204 0.10153" rpy="1.5708 0 -1.5708"/>
       <geometry>
         <mesh filename="package://assets/body_shell_front_r.stl"/>
       </geometry>
     </collision>
     <!-- Part sg90 -->
     <collision>
-      <origin xyz="-0.0790186 0.0665 -0.01245" rpy="-0 1.5708 0"/>
+      <origin xyz="0.05792 -0.103854 0.130549" rpy="3.14159 0 1.5708"/>
       <geometry>
         <mesh filename="package://assets/sg90.stl"/>
       </geometry>
     </collision>
     <!-- Part body_shell_back_r -->
     <collision>
-      <origin xyz="-0.05 -0.0261 -0.0001" rpy="1.5708 -1.5708 0"/>
+      <origin xyz="-0.03468 -0.116204 0.10153" rpy="1.5708 0 -1.5708"/>
       <geometry>
         <mesh filename="package://assets/body_shell_back_r.stl"/>
       </geometry>
     </collision>
     <!-- Part mg996_model -->
     <collision>
-      <origin xyz="-0.0966686 -0.0143 -0.029" rpy="1.5708 1.5708 0"/>
+      <origin xyz="-0.02288 -0.0873042 0.148199" rpy="-1.5708 -0 1.5708"/>
       <geometry>
         <mesh filename="package://assets/mg996_model.stl"/>
       </geometry>
     </collision>
     <!-- Part 18650_battery_holder -->
     <collision>
-      <origin xyz="-0.0401686 -0.0131 -0.1171" rpy="-3.14159 0 1.5708"/>
+      <origin xyz="-0.02168 0.000795806 0.0916987" rpy="-1.5708 0 -0"/>
       <geometry>
         <mesh filename="package://assets/18650_battery_holder.stl"/>
       </geometry>
     </collision>
     <!-- Part sg90_2 -->
     <collision>
-      <origin xyz="-0.0673186 -0.0927 -0.01245" rpy="3.14159 1.5708 0"/>
+      <origin xyz="-0.10128 -0.103854 0.118849" rpy="-0 0 1.5708"/>
       <geometry>
         <mesh filename="package://assets/sg90.stl"/>
       </geometry>
     </collision>
     <!-- Part hip_roll_mount -->
     <collision>
-      <origin xyz="-0.05 -0.0001 -0.0365" rpy="-1.5708 1.5708 0"/>
+      <origin xyz="-0.00868003 -0.0798042 0.10153" rpy="1.5708 -0 1.5708"/>
       <geometry>
         <mesh filename="package://assets/hip_roll_mount.stl"/>
       </geometry>
     </collision>
+    <!-- Part main_1__main -->
+    <collision>
+      <origin xyz="-0.00858003 -0.0976042 0.0640301" rpy="1.5708 1.5708 0"/>
+      <geometry>
+        <mesh filename="package://assets/main_1__main.stl"/>
+      </geometry>
+    </collision>
+    <!-- Part ac2_1__ac2 -->
+    <collision>
+      <origin xyz="-0.00858003 -0.0655042 0.0640301" rpy="-1.5708 1.5708 0"/>
+      <geometry>
+        <mesh filename="package://assets/ac2_1__ac2.stl"/>
+      </geometry>
+    </collision>
+    <!-- Part ac1_1__ac1 -->
+    <collision>
+      <origin xyz="-0.00858003 -0.0976042 0.0640301" rpy="1.5708 1.5708 0"/>
+      <geometry>
+        <mesh filename="package://assets/ac1_1__ac1.stl"/>
+      </geometry>
+    </collision>
     <!-- Part main_1__main_2 -->
     <collision>
-      <origin xyz="-0.0125 -0 -0.0187" rpy="-0 -0 -0"/>
+      <origin xyz="-0.03458 -0.0976042 0.0640301" rpy="1.5708 1.5708 0"/>
       <geometry>
         <mesh filename="package://assets/main_1__main.stl"/>
       </geometry>
     </collision>
     <!-- Part ac2_1__ac2_2 -->
     <collision>
-      <origin xyz="-0.0125 -0 -0.0508" rpy="3.14159 0 -0"/>
+      <origin xyz="-0.03458 -0.0655042 0.0640301" rpy="-1.5708 1.5708 0"/>
       <geometry>
         <mesh filename="package://assets/ac2_1__ac2.stl"/>
       </geometry>
     </collision>
     <!-- Part ac1_1__ac1_2 -->
     <collision>
-      <origin xyz="-0.0125 0 -0.0187" rpy="0 -0 0"/>
-      <geometry>
-        <mesh filename="package://assets/ac1_1__ac1.stl"/>
-      </geometry>
-    </collision>
-    <!-- Part main_1__main_3 -->
-    <collision>
-      <origin xyz="-0.0125 -0.026 -0.0187" rpy="-0 -0 -0"/>
-      <geometry>
-        <mesh filename="package://assets/main_1__main.stl"/>
-      </geometry>
-    </collision>
-    <!-- Part ac2_1__ac2_3 -->
-    <collision>
-      <origin xyz="-0.0125 -0.026 -0.0508" rpy="3.14159 0 -0"/>
-      <geometry>
-        <mesh filename="package://assets/ac2_1__ac2.stl"/>
-      </geometry>
-    </collision>
-    <!-- Part ac1_1__ac1_3 -->
-    <collision>
-      <origin xyz="-0.0125 -0.026 -0.0187" rpy="-0 0 -0"/>
+      <origin xyz="-0.03458 -0.0976042 0.0640301" rpy="1.5708 1.5708 0"/>
       <geometry>
         <mesh filename="package://assets/ac1_1__ac1.stl"/>
       </geometry>
     </collision>
     <!-- Part torso_assembly_parts -->
     <visual>
-      <origin xyz="-0.037755 -0.012747 -0.0436852" rpy="-1.5708 0 1.5708"/>
+      <origin xyz="-0.021327 -0.072619 0.0892852" rpy="0 -0 0"/>
       <geometry>
         <mesh filename="package://assets/merged/torso_assembly_visual.stl"/>
       </geometry>
@@ -227,7 +156,7 @@
     </inertial>
   </link>
   <joint name="imu_frame" type="fixed">
-    <origin xyz="-0.0906686 -0.0110246 -0.0180629" rpy="-0 -1.5708 0"/>
+    <origin xyz="-0.0196046 -0.0982413 0.142199" rpy="0 0 -1.5708"/>
     <parent link="torso_assembly"/>
     <child link="imu"/>
     <axis xyz="0 0 0"/>
@@ -235,9 +164,9 @@
   <!-- Link head_assembly -->
   <link name="head_assembly">
     <inertial>
-      <origin xyz="0.0695532 -0.0379487 0.0237347" rpy="0 0 0"/>
+      <origin xyz="0.0695532 -0.0379487 0.0237346" rpy="0 0 0"/>
       <mass value="0.69436"/>
-      <inertia ixx="0.0058716" ixy="-0.000328711" ixz="1.4498e-06" iyy="0.00353685" iyz="-5.84503e-06" izz="0.00419278"/>
+      <inertia ixx="0.0058716" ixy="-0.000328712" ixz="1.44973e-06" iyy="0.00353685" iyz="-5.84445e-06" izz="0.00419279"/>
     </inertial>
     <!-- Part magsafe_mount -->
     <collision>
@@ -283,7 +212,7 @@
     </collision>
     <!-- Part head_assembly_parts -->
     <visual>
-      <origin xyz="0.0695532 -0.0379487 0.0237347" rpy="-0 1.5708 0"/>
+      <origin xyz="0.0695532 -0.0379487 0.0237346" rpy="-0 1.5708 0"/>
       <geometry>
         <mesh filename="package://assets/merged/head_assembly_visual.stl"/>
       </geometry>
@@ -360,7 +289,7 @@
   </joint>
   <!-- Joint from torso_assembly to head_assembly -->
   <joint name="head_pitch" type="revolute">
-    <origin xyz="-0.106019 0.0104 -0.0183" rpy="-1.5708 -0 3.14159"/>
+    <origin xyz="0.00181997 -0.0980042 0.157549" rpy="-0 -1.5708 0"/>
     <parent link="torso_assembly"/>
     <child link="head_assembly"/>
     <axis xyz="0 0 1"/>
@@ -433,7 +362,7 @@
   </joint>
   <!-- Joint from torso_assembly to shoulder -->
   <joint name="r_shoulder_pitch" type="revolute">
-    <origin xyz="-0.0731686 -0.1214 -0.0183" rpy="-1.5708 -1.5708 0"/>
+    <origin xyz="-0.12998 -0.0980042 0.124699" rpy="-1.5708 -0 -1.5708"/>
     <parent link="torso_assembly"/>
     <child link="shoulder"/>
     <axis xyz="0 0 1"/>
@@ -506,79 +435,79 @@
   </joint>
   <!-- Joint from torso_assembly to shoulder_2 -->
   <joint name="l_shoulder_pitch" type="revolute">
-    <origin xyz="-0.0731686 0.0952 -0.0183" rpy="1.5708 -1.5708 0"/>
+    <origin xyz="0.08662 -0.0980042 0.124699" rpy="1.5708 -0 -1.5708"/>
     <parent link="torso_assembly"/>
     <child link="shoulder_2"/>
     <axis xyz="0 0 1"/>
     <limit effort="10" velocity="10" lower="0" upper="3.14159"/>
   </joint>
-  <!-- Link thigh_mount_2 -->
-  <link name="thigh_mount_2">
+  <!-- Link thigh_mount -->
+  <link name="thigh_mount">
     <inertial>
       <origin xyz="-0.0127608 1.9518e-08 0.0197739" rpy="0 0 0"/>
       <mass value="0.01049"/>
       <inertia ixx="3.90801e-06" ixy="-0" ixz="-1.24994e-07" iyy="4.40946e-06" iyz="4e-12" izz="1.43144e-06"/>
     </inertial>
-    <!-- Part thigh_mount_2 -->
+    <!-- Part thigh_mount -->
     <collision>
       <origin xyz="0 0 0.0364" rpy="-1.5708 -1.5708 0"/>
       <geometry>
         <mesh filename="package://assets/thigh_mount.stl"/>
       </geometry>
     </collision>
-    <!-- Part thigh_mount_2_parts -->
+    <!-- Part thigh_mount_parts -->
     <visual>
       <origin xyz="-0.0127608 1.9518e-08 0.0197739" rpy="1.5708 -0 -0"/>
       <geometry>
-        <mesh filename="package://assets/merged/thigh_mount_2_visual.stl"/>
+        <mesh filename="package://assets/merged/thigh_mount_visual.stl"/>
       </geometry>
-      <material name="thigh_mount_2_parts_material">
+      <material name="thigh_mount_parts_material">
         <color rgba="0.215686 0.215686 0.215686 1"/>
       </material>
     </visual>
   </link>
-  <!-- Link thigh_2 -->
-  <link name="thigh_2">
+  <!-- Link thigh -->
+  <link name="thigh">
     <inertial>
       <origin xyz="0.0211469 4.30366e-05 -0.0184847" rpy="0 0 0"/>
       <mass value="0.07791"/>
       <inertia ixx="1.42377e-05" ixy="-5.036e-08" ixz="-2.05053e-07" iyy="3.44422e-05" iyz="-1.883e-09" izz="2.97987e-05"/>
     </inertial>
-    <!-- Part thigh_2 -->
+    <!-- Part thigh -->
     <collision>
       <origin xyz="0.05 0.0001 -0.0365" rpy="1.5708 1.5708 0"/>
       <geometry>
         <mesh filename="package://assets/thigh.stl"/>
       </geometry>
     </collision>
-    <!-- Part main_1__main_4 -->
+    <!-- Part main_1__main_3 -->
     <collision>
       <origin xyz="0.0125 0 -0.0187" rpy="0 0 -3.14159"/>
       <geometry>
         <mesh filename="package://assets/main_1__main.stl"/>
       </geometry>
     </collision>
-    <!-- Part ac1_1__ac1_4 -->
+    <!-- Part ac1_1__ac1_3 -->
     <collision>
       <origin xyz="-0.0125 -0 -0.0187" rpy="0 0 0"/>
       <geometry>
         <mesh filename="package://assets/ac1_1__ac1.stl"/>
       </geometry>
     </collision>
-    <!-- Part ac2_1__ac2_4 -->
+    <!-- Part ac2_1__ac2_3 -->
     <collision>
       <origin xyz="-0.0125 -0 -0.0508" rpy="3.14159 0 -0"/>
       <geometry>
         <mesh filename="package://assets/ac2_1__ac2.stl"/>
       </geometry>
     </collision>
-    <!-- Part thigh_2_parts -->
+    <!-- Part thigh_parts -->
     <visual>
       <origin xyz="0.0211469 4.30366e-05 -0.0184847" rpy="-0 -1.5708 0"/>
       <geometry>
-        <mesh filename="package://assets/merged/thigh_2_visual.stl"/>
+        <mesh filename="package://assets/merged/thigh_visual.stl"/>
       </geometry>
-      <material name="thigh_2_parts_material">
+      <material name="thigh_parts_material">
         <color rgba="0.240149 0.240149 0.240159 1"/>
       </material>
     </visual>
@@ -597,42 +526,42 @@
         <mesh filename="package://assets/calf_v2.stl"/>
       </geometry>
     </collision>
-    <!-- Part main_1__main_5 -->
+    <!-- Part main_1__main_4 -->
     <collision>
       <origin xyz="-0 -0.0579372 -0.0187" rpy="-0 0 -1.5708"/>
       <geometry>
         <mesh filename="package://assets/main_1__main.stl"/>
       </geometry>
     </collision>
-    <!-- Part ac1_1__ac1_5 -->
+    <!-- Part ac1_1__ac1_4 -->
     <collision>
       <origin xyz="-0.0125 -0.0704372 -0.0187" rpy="0 0 -0"/>
       <geometry>
         <mesh filename="package://assets/ac1_1__ac1.stl"/>
       </geometry>
     </collision>
-    <!-- Part ac2_1__ac2_5 -->
+    <!-- Part ac2_1__ac2_4 -->
     <collision>
       <origin xyz="-0.00613238 -0.0595448 -0.0175" rpy="-0 0 -1.05803"/>
       <geometry>
         <mesh filename="package://assets/ac2_1__ac2.stl"/>
       </geometry>
     </collision>
-    <!-- Part main_1__main_6 -->
+    <!-- Part main_1__main_5 -->
     <collision>
       <origin xyz="-0 -0.0125 -0.0187" rpy="0 -0 1.5708"/>
       <geometry>
         <mesh filename="package://assets/main_1__main.stl"/>
       </geometry>
     </collision>
-    <!-- Part ac1_1__ac1_6 -->
+    <!-- Part ac1_1__ac1_5 -->
     <collision>
       <origin xyz="-0.0125 0 -0.0187" rpy="-0 -0 0"/>
       <geometry>
         <mesh filename="package://assets/ac1_1__ac1.stl"/>
       </geometry>
     </collision>
-    <!-- Part ac2_1__ac2_6 -->
+    <!-- Part ac2_1__ac2_5 -->
     <collision>
       <origin xyz="-0.00613238 0.0108924 -0.0175" rpy="-0 0 -1.05803"/>
       <geometry>
@@ -697,46 +626,101 @@
     <axis xyz="0 0 1"/>
     <limit effort="10" velocity="10" lower="-0.785398" upper="0.523599"/>
   </joint>
-  <!-- Joint from thigh_2 to calf -->
+  <!-- Joint from thigh to calf -->
   <joint name="r_knee_pitch" type="revolute">
     <origin xyz="0.0679996 0.0001 0" rpy="-0 0 1.5708"/>
-    <parent link="thigh_2"/>
+    <parent link="thigh"/>
     <child link="calf"/>
     <axis xyz="0 0 1"/>
     <limit effort="10" velocity="10" lower="-1.39626" upper="1.39626"/>
   </joint>
-  <!-- Joint from thigh_mount_2 to thigh_2 -->
+  <!-- Joint from thigh_mount to thigh -->
   <joint name="r_hip_pitch" type="revolute">
     <origin xyz="-0.024 0 0.0182" rpy="1.5708 0 1.5708"/>
-    <parent link="thigh_mount_2"/>
-    <child link="thigh_2"/>
+    <parent link="thigh_mount"/>
+    <child link="thigh"/>
     <axis xyz="0 0 1"/>
     <limit effort="10" velocity="10" lower="-1.5708" upper="1.5708"/>
   </joint>
-  <!-- Joint from torso_assembly to thigh_mount_2 -->
+  <!-- Joint from torso_assembly to thigh_mount -->
   <joint name="r_hip_roll" type="revolute">
-    <origin xyz="-0 -0.026 0" rpy="-3.14159 0 1.5708"/>
+    <origin xyz="-0.03458 -0.116304 0.0515301" rpy="-1.5708 0 -0"/>
     <parent link="torso_assembly"/>
-    <child link="thigh_mount_2"/>
-    <axis xyz="0 0 1"/>
-    <limit effort="10" velocity="10" lower="-0.349066" upper="0.349066"/>
-  </joint>
-  <!-- Joint from thigh_mount to torso_assembly -->
-  <joint name="l_hip_roll" type="revolute">
-    <origin xyz="-0.0182 0 -0.024" rpy="1.5708 -0 -1.5708"/>
-    <parent link="thigh_mount"/>
-    <child link="torso_assembly"/>
-    <axis xyz="0 0 1"/>
-    <limit effort="10" velocity="10" lower="-0.349066" upper="0.349066"/>
-  </joint>
-  <!-- Joint from thigh to thigh_mount -->
-  <joint name="l_hip_pitch" type="revolute">
-    <origin xyz="0.01542 -0.0981042 0.0515301" rpy="1.5708 -0 1.5708"/>
-    <parent link="thigh"/>
     <child link="thigh_mount"/>
     <axis xyz="0 0 1"/>
-    <limit effort="10" velocity="10" lower="-1.5708" upper="1.5708"/>
+    <limit effort="10" velocity="10" lower="-0.349066" upper="0.349066"/>
   </joint>
+  <!-- Link thigh_mount_2 -->
+  <link name="thigh_mount_2">
+    <inertial>
+      <origin xyz="-1.9518e-08 -0.0127608 0.0197739" rpy="0 0 0"/>
+      <mass value="0.01049"/>
+      <inertia ixx="4.40946e-06" ixy="0" ixz="-4e-12" iyy="3.90801e-06" iyz="-1.24994e-07" izz="1.43144e-06"/>
+    </inertial>
+    <!-- Part thigh_mount_2 -->
+    <collision>
+      <origin xyz="-0 0 0.0364" rpy="-0 -1.5708 0"/>
+      <geometry>
+        <mesh filename="package://assets/thigh_mount.stl"/>
+      </geometry>
+    </collision>
+    <!-- Part thigh_mount_2_parts -->
+    <visual>
+      <origin xyz="-1.9518e-08 -0.0127608 0.0197739" rpy="1.5708 -0 -1.5708"/>
+      <geometry>
+        <mesh filename="package://assets/merged/thigh_mount_2_visual.stl"/>
+      </geometry>
+      <material name="thigh_mount_2_parts_material">
+        <color rgba="0.215686 0.215686 0.215686 1"/>
+      </material>
+    </visual>
+  </link>
+  <!-- Link thigh_2 -->
+  <link name="thigh_2">
+    <inertial>
+      <origin xyz="-4.30367e-05 0.0211469 -0.0184847" rpy="0 0 0"/>
+      <mass value="0.07791"/>
+      <inertia ixx="3.44422e-05" ixy="5.036e-08" ixz="1.883e-09" iyy="1.42377e-05" iyz="-2.05053e-07" izz="2.97987e-05"/>
+    </inertial>
+    <!-- Part thigh_2 -->
+    <collision>
+      <origin xyz="-0.0001 0.05 -0.0365" rpy="-0 1.5708 0"/>
+      <geometry>
+        <mesh filename="package://assets/thigh.stl"/>
+      </geometry>
+    </collision>
+    <!-- Part main_1__main_6 -->
+    <collision>
+      <origin xyz="0 0.0125 -0.0187" rpy="0 0 -1.5708"/>
+      <geometry>
+        <mesh filename="package://assets/main_1__main.stl"/>
+      </geometry>
+    </collision>
+    <!-- Part ac1_1__ac1_6 -->
+    <collision>
+      <origin xyz="0 0.0125 -0.0187" rpy="0 0 -1.5708"/>
+      <geometry>
+        <mesh filename="package://assets/ac1_1__ac1.stl"/>
+      </geometry>
+    </collision>
+    <!-- Part ac2_1__ac2_6 -->
+    <collision>
+      <origin xyz="0 0.0125 -0.0508" rpy="-3.14159 0 -1.5708"/>
+      <geometry>
+        <mesh filename="package://assets/ac2_1__ac2.stl"/>
+      </geometry>
+    </collision>
+    <!-- Part thigh_2_parts -->
+    <visual>
+      <origin xyz="-4.30367e-05 0.0211469 -0.0184847" rpy="1.5708 1.5708 0"/>
+      <geometry>
+        <mesh filename="package://assets/merged/thigh_2_visual.stl"/>
+      </geometry>
+      <material name="thigh_2_parts_material">
+        <color rgba="0.240149 0.240149 0.240159 1"/>
+      </material>
+    </visual>
+  </link>
   <!-- Link calf_2 -->
   <link name="calf_2">
     <inertial>
@@ -851,12 +835,28 @@
     <axis xyz="0 0 1"/>
     <limit effort="10" velocity="10" lower="-0.785398" upper="0.523599"/>
   </joint>
-  <!-- Joint from thigh to calf_2 -->
+  <!-- Joint from thigh_2 to calf_2 -->
   <joint name="l_knee_pitch" type="revolute">
-    <origin xyz="0.05182 -0.0982042 -0.0164695" rpy="-0 1.5708 0"/>
-    <parent link="thigh"/>
+    <origin xyz="-0.0001 0.0679996 -0.0364" rpy="3.14159 -0 1.5708"/>
+    <parent link="thigh_2"/>
     <child link="calf_2"/>
     <axis xyz="0 0 1"/>
     <limit effort="10" velocity="10" lower="-1.39626" upper="1.39626"/>
+  </joint>
+  <!-- Joint from thigh_mount_2 to thigh_2 -->
+  <joint name="l_hip_pitch" type="revolute">
+    <origin xyz="-0 -0.024 0.0182" rpy="-1.5708 -1.5708 0"/>
+    <parent link="thigh_mount_2"/>
+    <child link="thigh_2"/>
+    <axis xyz="0 0 1"/>
+    <limit effort="10" velocity="10" lower="-1.5708" upper="1.5708"/>
+  </joint>
+  <!-- Joint from torso_assembly to thigh_mount_2 -->
+  <joint name="l_hip_roll" type="revolute">
+    <origin xyz="-0.00858003 -0.116304 0.0515301" rpy="-1.5708 1.5708 0"/>
+    <parent link="torso_assembly"/>
+    <child link="thigh_mount_2"/>
+    <axis xyz="0 0 1"/>
+    <limit effort="10" velocity="10" lower="-0.349066" upper="0.349066"/>
   </joint>
 </robot>
