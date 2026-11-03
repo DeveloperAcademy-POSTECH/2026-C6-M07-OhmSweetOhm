@@ -56,8 +56,8 @@ struct NamingOnboardingView: View {
             .contentShape(Rectangle())
             .onTapGesture(perform: advance)
             .accessibilityElement(children: .contain)
-            .accessibilityAction(named: showsMeeting ? "이름 지으러 가기" : "첫 만남 날짜 보기", advance)
-            .accessibilityHint(showsMeeting ? "화면을 다시 터치하면 양파카가 다가와 이름을 물어봐요" : "화면을 터치하면 첫 만남 날짜가 나타나요")
+            .accessibilityAction(named: showsMeeting ? "홈으로 가기" : "첫 만남 날짜 보기", advance)
+            .accessibilityHint(showsMeeting ? "화면을 다시 터치하면 홈으로 이동해요" : "화면을 터치하면 첫 만남 날짜가 나타나요")
         }
         .ignoresSafeArea()
         .preferredColorScheme(.light)

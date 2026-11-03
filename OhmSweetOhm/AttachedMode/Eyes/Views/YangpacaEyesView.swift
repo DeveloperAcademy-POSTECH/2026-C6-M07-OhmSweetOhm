@@ -20,7 +20,6 @@ struct YangpacaEyesView: View, Animatable {
     var listeningGazeWeight: CGFloat = 0
     var listeningGazeTime: TimeInterval = 0
     var tracksPerson = false
-    var showsCarrotGuide = false
     var listeningIntent: ListeningIntent? = nil
     var listeningEmotion: Emotion? = nil
     var listeningSourcePose: EyePose? = nil
@@ -87,8 +86,7 @@ struct YangpacaEyesView: View, Animatable {
                         blinkProgresses: [max(effectiveBlink, winkProgress), effectiveBlink],
                         blinkPresentationPhase: blinkPresentationPhase,
                         gazeOffset: attendedGaze,
-                        renderScale: stageScale,
-                        showsCarrotGuide: showsCarrotGuide
+                        renderScale: stageScale
                     )
                     .frame(
                         width: Layout.finalStageSize.width,
@@ -131,7 +129,6 @@ struct AnimatedEyesView: View {
     @ObservedObject var presentationController: EmotionPresentationController
     var gazeOffset: CGSize = .zero
     var tracksPerson = false
-    var showsCarrotGuide = false
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 0.1,
@@ -145,7 +142,6 @@ struct AnimatedEyesView: View {
                 listeningGazeWeight: presentationController.isReacting ? 0 : presentationController.listeningGazeWeight,
                 listeningGazeTime: accessibilityReduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate,
                 tracksPerson: tracksPerson,
-                showsCarrotGuide: showsCarrotGuide,
                 listeningIntent: presentationController.listeningIntent,
                 listeningEmotion: presentationController.listeningEmotion,
                 listeningSourcePose: presentationController.listeningSourcePose,
@@ -232,7 +228,6 @@ private struct FinalEyesStage: View {
     let blinkProgresses: [CGFloat]
     let blinkPresentationPhase: BlinkPresentationPhase
     let gazeOffset: CGSize
-    let showsCarrotGuide: Bool
 
     init(
         configuration: EyeConfiguration,
@@ -240,15 +235,13 @@ private struct FinalEyesStage: View {
         blinkProgresses: [CGFloat],
         blinkPresentationPhase: BlinkPresentationPhase,
         gazeOffset: CGSize = .zero,
-        renderScale: CGFloat,
-        showsCarrotGuide: Bool = false
+        renderScale: CGFloat
     ) {
         self.configuration = configuration
         self.transitionProgress = transitionProgress
         self.blinkProgresses = blinkProgresses
         self.blinkPresentationPhase = blinkPresentationPhase
         self.gazeOffset = gazeOffset
-        self.showsCarrotGuide = showsCarrotGuide
 
         #if DEBUG
         assert(configuration.irisAssemblyOffsets.count == Layout.placements.count)
@@ -281,8 +274,7 @@ private struct FinalEyesStage: View {
                         y: placement.irisAssemblyOrigin.y + irisOffset.height + gazeOffset.height
                     ),
                     irisAssemblySize: Layout.finalIrisGroupSize,
-                    gazeOffset: gazeOffset,
-                    showsCarrotGuide: showsCarrotGuide
+                    gazeOffset: gazeOffset
                 )
                 .frame(
                     width: Layout.finalScleraSize.width,
@@ -312,7 +304,6 @@ private struct FinalEyeCompositionView: View {
     let irisAssemblyOrigin: CGPoint
     let irisAssemblySize: CGSize
     var gazeOffset: CGSize = .zero
-    var showsCarrotGuide = false
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -328,17 +319,6 @@ private struct FinalEyeCompositionView: View {
                 pupilEllipseFrame: pupilEllipseFrame
             )
             .frame(width: irisAssemblySize.width, height: irisAssemblySize.height)
-            .overlay {
-                if showsCarrotGuide {
-                    Image("SnackCarrot")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: irisAssemblySize.width * 0.75, height: irisAssemblySize.height * 0.75)
-                        .opacity(0.5)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
-            }
             .scaleEffect(
                 x: configuration.irisAssemblyScale * (1 - 0.14 * pow(min(abs(gazeOffset.width) / 160, 1), 2)),
                 y: configuration.irisAssemblyScale * (1 - 0.08 * pow(min(abs(gazeOffset.height) / 100, 1), 2)),

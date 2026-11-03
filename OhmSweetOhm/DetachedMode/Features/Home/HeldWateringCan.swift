@@ -57,11 +57,10 @@ final class HeldWateringCan {
 
     private func handTransform() -> Transform? {
         guard let rig, !jointChain.isEmpty else { return nil }
-        let transforms = rig.jointTransforms
         var matrix = matrix_identity_float4x4
         for index in jointChain {
-            guard index < transforms.count else { return nil }
-            matrix *= transforms[index].matrix
+            guard index < rig.jointTransforms.count else { return nil }
+            matrix *= rig.jointTransforms[index].matrix
         }
         // The arm has no separate hand bone: its local +Y endpoint is the palm.
         matrix *= Transform(translation: [0, 0.26, 0]).matrix
@@ -79,7 +78,5 @@ final class HeldWateringCan {
     }
 
     func spoutPosition(relativeTo root: Entity) -> SIMD3<Float> { nozzle.position(relativeTo: root) }
-    func hide() {
-        if node.isEnabled { node.isEnabled = false }
-    }
+    func hide() { node.isEnabled = false }
 }

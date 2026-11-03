@@ -57,8 +57,8 @@ final class InterfaceOrientationCoordinator {
         )
     }
 
-    func lockPortrait(onFailure: (@MainActor (Error) -> Void)? = nil) {
-        updateSupportedOrientations(.portrait, onFailure: onFailure)
+    func lockPortrait() {
+        updateSupportedOrientations(.portrait)
     }
 
     private func updateSupportedOrientations(

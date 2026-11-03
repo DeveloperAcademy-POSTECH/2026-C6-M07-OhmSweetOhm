@@ -171,11 +171,6 @@ final class AppleEmotionReasoner: ObservableObject {
 
     private func prepareSession() {
         guard mode == .apple, preparedSession == nil, modelUnavailableReason() == nil else { return }
-        let process = ProcessInfo.processInfo
-        // Under pressure, prepare only when an actual utterance needs inference.
-        // Required judgments still run; only speculative next-session work stops.
-        guard !process.isLowPowerModeEnabled, process.thermalState != .serious,
-              process.thermalState != .critical else { return }
         let session = LanguageModelSession(model: model, instructions: Self.instructions)
         session.prewarm()
         preparedSession = session

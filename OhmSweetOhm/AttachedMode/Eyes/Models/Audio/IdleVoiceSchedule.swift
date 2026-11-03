@@ -20,23 +20,11 @@ nonisolated enum IdleVoicePhrase: String, CaseIterable {
 nonisolated struct IdleVoiceSchedule {
     static let interval: TimeInterval = 3
     private(set) var nextVoiceAt: TimeInterval?
-    private(set) var isUserSpeaking = false
-
-    mutating func observeUserSpeech(_ speaking: Bool) {
-        isUserSpeaking = speaking
-        nextVoiceAt = nil
-    }
-
-    mutating func observeTranscript() {
-        // Quiet speech can produce a transcript without crossing the VAD threshold.
-        // Even a brief utterance between scheduler ticks starts a fresh idle wait.
-        nextVoiceAt = nil
-    }
 
     mutating func takeOpportunity(at time: TimeInterval, canSpeak: Bool) -> Bool {
         guard time.isFinite else { return false }
-        if !canSpeak || isUserSpeaking {
-            nextVoiceAt = nil
+        if !canSpeak {
+            reset()
             return false
         }
         if let nextVoiceAt {
@@ -52,6 +40,5 @@ nonisolated struct IdleVoiceSchedule {
 
     mutating func reset() {
         nextVoiceAt = nil
-        isUserSpeaking = false
     }
 }
