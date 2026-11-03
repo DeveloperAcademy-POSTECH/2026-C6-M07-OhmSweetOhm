@@ -12,7 +12,7 @@ final class SeedStore: ObservableObject {
     private let fileURL: URL
     private var canWrite = true
 
-    var availableSeeds: [Seed] { seeds.filter { $0.consumedAt == nil } }
+    var availableSeeds: [Seed] { seeds.filter { $0.consumedAt == nil && $0.hardwareFeedID == nil } }
 
     init(fileURL: URL? = nil) {
         self.fileURL = fileURL ?? URL.applicationSupportDirectory
@@ -35,7 +35,7 @@ final class SeedStore: ObservableObject {
     @discardableResult
     func consume(_ id: UUID, at date: Date = .now) -> Bool {
         guard canWrite, let index = seeds.firstIndex(where: { $0.id == id }),
-              seeds[index].consumedAt == nil else { return false }
+              seeds[index].consumedAt == nil, seeds[index].hardwareFeedID == nil else { return false }
         var updated = seeds
         updated[index].consumedAt = date
         do {
@@ -45,6 +45,42 @@ final class SeedStore: ObservableObject {
             return true
         } catch {
             storageError = "간식 사용을 저장하지 못했어요. 다시 시도해 주세요."
+            return false
+        }
+    }
+
+    /// Persist a reservation before sending. An ambiguous disconnect never frees it automatically.
+    func reserveOldestCarrot(requestID: UUID) -> Seed? {
+        guard canWrite, !seeds.contains(where: { $0.hardwareFeedID != nil }),
+              let index = seeds.indices.filter({
+                  seeds[$0].snack == .carrot && seeds[$0].consumedAt == nil && seeds[$0].hardwareFeedID == nil
+              }).min(by: {
+                  if seeds[$0].occurredAt != seeds[$1].occurredAt { return seeds[$0].occurredAt < seeds[$1].occurredAt }
+                  return $0 < $1
+              }), seeds[index].emotion.rawValue <= 6 else { return nil }
+        var updated = seeds
+        updated[index].hardwareFeedID = requestID
+        guard saveHardwareFeeding(updated) else { return nil }
+        return updated[index]
+    }
+
+    @discardableResult
+    func finishHardwareFeeding(requestID: UUID, accepted: Bool, at date: Date = .now) -> Bool {
+        guard canWrite, let index = seeds.firstIndex(where: { $0.hardwareFeedID == requestID }) else { return false }
+        var updated = seeds
+        updated[index].hardwareFeedID = nil
+        if accepted { updated[index].consumedAt = date }
+        return saveHardwareFeeding(updated)
+    }
+
+    private func saveHardwareFeeding(_ updated: [Seed]) -> Bool {
+        do {
+            try JSONEncoder().encode(updated).write(to: fileURL, options: .atomic)
+            seeds = updated
+            storageError = nil
+            return true
+        } catch {
+            storageError = "NFC 먹이기 기록을 저장하지 못했어요."
             return false
         }
     }
