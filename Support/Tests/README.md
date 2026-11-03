@@ -1,6 +1,6 @@
 ## Naming onboarding sequence
 
-`OnboardingSequenceChecks` checks the five-step introduction → empathy → seed/garden → memory → naming journey. It verifies that each scene waits for a tap, the memory step requires one demo feeding, repeated feeds do not restart it, skipping reaches naming, and reduced-motion timing remains usable. The production clock pauses while the scene is inactive. Demonstration data never accesses SeedStore.
+`OnboardingSequenceChecks` checks greeting → first meeting → home. It verifies that each screen waits for a tap, revealing the message preserves animation time, invalid clock deltas are ignored, and completion is terminal. The production clock pauses while inactive and Reduce Motion uses a raised-hand pose.
 
 ```sh
 swiftc -module-cache-path /tmp/oso-swift-module-cache OhmSweetOhm/DetachedMode/Features/Onboarding/OnboardingSequence.swift Support/Tests/OnboardingSequenceChecks.swift -o /tmp/oso-onboarding-sequence-checks

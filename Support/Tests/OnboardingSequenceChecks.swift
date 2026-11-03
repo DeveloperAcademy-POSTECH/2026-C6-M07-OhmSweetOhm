@@ -2,44 +2,23 @@ import Foundation
 
 @main struct OnboardingSequenceChecks {
     static func main() {
-        for reducedMotion in [false, true] {
-            var journey = OnboardingProgress()
-            precondition(journey.step == .introduction && !journey.isReady(reduceMotion: reducedMotion))
-            journey.next(reduceMotion: reducedMotion)
-            precondition(journey.step == .introduction, "Early taps must not skip the introduction")
-            journey.tick(100)
-            precondition(journey.step == .introduction, "Animation completion must wait for user input")
-            journey.next(reduceMotion: reducedMotion)
-            precondition(journey.step == .empathy && journey.elapsed == 0)
-            journey.tick(100); journey.next(reduceMotion: reducedMotion)
-            precondition(journey.step == .seed)
-            journey.tick(100); journey.next(reduceMotion: reducedMotion)
-            precondition(journey.step == .memory)
-            journey.tick(100); journey.next(reduceMotion: reducedMotion)
-            precondition(journey.step == .memory && !journey.hasFed,
-                         "The memory step must wait for the demo snack, regardless of elapsed time")
-            journey.feed(); journey.tick(0.5)
-            journey.feed()
-            precondition(journey.feedingElapsed == 0.5, "Repeated drops must not restart or duplicate the memory")
-            journey.next(reduceMotion: reducedMotion)
-            precondition(journey.step == .memory, "Let the memory finish before naming")
-            journey.tick(5); journey.next(reduceMotion: reducedMotion)
-            precondition(journey.step == .naming && journey.elapsed == 0)
-            journey.tick(100); journey.next(reduceMotion: reducedMotion)
-            precondition(journey.step == .naming)
-        }
-        for page in 0..<4 {
-            var journey = OnboardingProgress()
-            for _ in 0..<page {
-                if journey.step == .memory { journey.feed() }
-                journey.tick(100); journey.next(reduceMotion: false)
-            }
-            journey.skipToNaming()
-            precondition(journey.step == .naming && journey.elapsed == 0)
-        }
-        var invalid = OnboardingProgress()
-        invalid.feed(); invalid.tick(.nan); invalid.tick(-1)
-        precondition(!invalid.hasFed && invalid.elapsed == 0)
-        print("PASS: five onboarding steps wait for taps, require a single demo feeding, support skip/reduced motion and never access inventory")
+        var journey = OnboardingProgress()
+        precondition(journey.step == .greeting)
+        journey.tick(.nan)
+        journey.tick(.infinity)
+        journey.tick(-1)
+        precondition(journey.elapsed == 0)
+        journey.tick(100)
+        precondition(journey.step == .greeting, "Waving must wait for a tap")
+        journey.next()
+        precondition(journey.step == .firstMeeting, "The first tap must reveal the first-meeting message")
+        precondition(journey.elapsed == 100, "Revealing the message must not restart the wave")
+        journey.tick(100)
+        precondition(journey.step == .firstMeeting, "The keepsake must remain until another tap")
+        journey.next()
+        precondition(journey.step == .finished, "The second tap opens home")
+        journey.next()
+        precondition(journey.step == .finished)
+        print("PASS: greeting → first meeting → home waits for taps and keeps animation time continuous")
     }
 }
