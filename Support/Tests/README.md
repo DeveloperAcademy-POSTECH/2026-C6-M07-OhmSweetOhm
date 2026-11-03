@@ -1070,3 +1070,12 @@ recognition of a shouted `워!` still need device verification.
 `InteractionRewardChecks` verifies that the temporary AttachedMode → portrait reward card counts only records created during that AttachedMode visit, retains multiple interactions of the same snack kind, and excludes previously consumed snacks from the newly eaten count. It does not award or consume inventory when opened again.
 
 The temporary `debug-return-to-portrait` button is attached in ContentView. It presents InteractionRewardView after requesting portrait; closing the card returns Home, and the memory button sends a one-shot navigation request to RefrigeratorView. A session with no new records displays an empty-state message instead of mock rewards. The seed illustration is a local SwiftUI graphic and can be replaced by a final asset later.
+
+## Home scene ownership
+
+`GardenSceneOwnershipChecks` simulates 30 outgoing/incoming home renderers, alternating portrait/landscape camera sizes. It checks that disposing the previous renderer cannot detach the next garden or camera, cached assets remain unparented, and bed visibility survives scene cloning.
+
+```sh
+swiftc -module-cache-path /tmp/oso-swift-module-cache -target arm64-apple-macos26.0 OhmSweetOhm/Core/Services/CharacterAssetStore.swift OhmSweetOhm/Core/DesignSystem/SceneCameraStyle.swift OhmSweetOhm/DetachedMode/Features/Home/HomeGardenScene.swift OhmSweetOhm/DetachedMode/Features/Home/GardenCaretaker.swift OhmSweetOhm/DetachedMode/Features/Home/GardenWalkingPath.swift OhmSweetOhm/DetachedMode/Features/Home/HeldWateringCan.swift OhmSweetOhm/DetachedMode/Features/Home/GardenAnimationBudget.swift OhmSweetOhm/DetachedMode/Features/Home/GardenCameraBounds.swift Support/Tests/GardenSceneOwnershipChecks.swift -o /tmp/oso-garden-scene-ownership-checks
+/tmp/oso-garden-scene-ownership-checks
+```

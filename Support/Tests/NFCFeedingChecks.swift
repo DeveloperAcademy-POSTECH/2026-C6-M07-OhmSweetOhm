@@ -14,6 +14,16 @@ import Foundation
         precondition(NFCFeedingProtocol.decode(Data([1,0x20,0,0,0,1,4,0,0,0,0,0,0])) == nil)
         precondition(NFCFeedingProtocol.feed(sequence: 1, emotion: .angry) == Data([1,0x21,0,0,0,1,6]))
         precondition(NFCFeedingProtocol.feed(sequence: 1, emotion: .expectation) == nil)
+        for registeredUID in NFCFeedingProtocol.carrotUIDs {
+            precondition(NFCFeedingProtocol.decode(Data([1, 0x20, 0x12, 0x34, 0x56, 0x78]) + registeredUID)
+                == .tag(sequence: 0x12345678, uid: registeredUID))
+        }
+        precondition(NFCFeedingProtocol.decode(Data([1, 0x22, 0x12, 0x34, 0x56, 0x78, 1]))
+            == .acknowledgement(sequence: 0x12345678, accepted: true))
+        precondition(NFCFeedingProtocol.decode(Data([1, 0x22, 0, 0, 0, 1, 0]))
+            == .acknowledgement(sequence: 1, accepted: false))
+        precondition(NFCFeedingProtocol.decode(Data([1, 0x22, 0, 0, 0, 1, 2])) == nil)
+        precondition(NFCFeedingProtocol.decode(Data([1, 3, 1])) == nil)
         let id = UUID()
         precondition(store.reserveOldestCarrot(requestID: id) == nil)
         let now = Date()
@@ -27,6 +37,8 @@ import Foundation
         precondition(!store.consume(oldest.id))
         let reloaded = SeedStore(fileURL: url)
         precondition(reloaded.seeds.first(where: { $0.id == oldest.id })?.hardwareFeedID == id)
+        precondition(!reloaded.availableSeeds.contains(where: { $0.id == oldest.id }))
+        precondition(!reloaded.finishHardwareFeeding(requestID: UUID(), accepted: true))
         precondition(reloaded.finishHardwareFeeding(requestID: id, accepted: false))
         precondition(reloaded.availableSeeds.count == 2)
         let secondID = UUID()
@@ -42,6 +54,19 @@ import Foundation
             occurredAt: now, source: .fist)) == .added)
         precondition(unsupported.reserveOldestCarrot(requestID: UUID()) == nil)
         precondition(unsupported.availableSeeds.count == 2)
+        let tied = SeedStore(fileURL: directory.appending(path: "tied.json"))
+        for name in ["first", "second"] {
+            precondition(tied.record(SeedEvent(eventID: name, evidence: nil, emotion: .happy,
+                occurredAt: now, source: .offerHand)) == .added)
+        }
+        precondition(tied.reserveOldestCarrot(requestID: UUID())?.eventID == "first")
+        let failedSave = SeedStore(fileURL: directory.appending(path: "failed-save.json"))
+        precondition(failedSave.record(SeedEvent(eventID: "saved", evidence: nil, emotion: .happy,
+            occurredAt: now, source: .offerHand)) == .added)
+        try FileManager.default.removeItem(at: directory.appending(path: "failed-save.json"))
+        try FileManager.default.createDirectory(at: directory.appending(path: "failed-save.json"), withIntermediateDirectories: true)
+        precondition(failedSave.reserveOldestCarrot(requestID: UUID()) == nil)
+        precondition(failedSave.availableSeeds.count == 1)
         let corruptURL = directory.appending(path: "corrupt.json")
         let corrupt = Data("unreadable inventory".utf8)
         try corrupt.write(to: corruptURL)

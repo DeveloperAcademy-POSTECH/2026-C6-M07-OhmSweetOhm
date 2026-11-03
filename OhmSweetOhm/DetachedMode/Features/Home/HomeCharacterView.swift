@@ -7,6 +7,7 @@ struct HomeCharacterView: View {
     var feedingTrigger = 0
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.decorativeScenesPaused) private var decorativeScenesPaused
     @EnvironmentObject private var characterAssets: CharacterAssetStore
     @State private var runner: HomeCharacterRunner?
     @State private var failedToLoad = false
@@ -21,8 +22,8 @@ struct HomeCharacterView: View {
                     content.add(runner.camera)
                     runner.start(in: content)
                 } update: { _ in
-                    runner.setSceneActive(isVisible && scenePhase == .active)
-                    runner.setAnimationEnabled(runsInCircle && isVisible && scenePhase == .active && !reduceMotion)
+                    runner.setSceneActive(isVisible && scenePhase == .active && !decorativeScenesPaused)
+                    runner.setAnimationEnabled(runsInCircle && isVisible && scenePhase == .active && !reduceMotion && !decorativeScenesPaused)
                     runner.reactToFeeding(trigger: feedingTrigger, reduceMotion: reduceMotion)
                 }
                 .realityViewCameraControls(.none)
