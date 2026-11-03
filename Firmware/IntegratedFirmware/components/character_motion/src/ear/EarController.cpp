@@ -19,26 +19,38 @@ long random(long min, long max) {
     return min + static_cast<long>(esp_random() % range);
 }
 
-uint8_t clampServoAngle(int angle) {
-    if (angle < AppConfig::MIN_SAFE_ANGLE) {
-        return AppConfig::MIN_SAFE_ANGLE;
+uint8_t clampLeftServoAngle(int angle) {
+    if (angle < AppConfig::LEFT_EAR_SERVO_MIN_ANGLE) {
+        return AppConfig::LEFT_EAR_SERVO_MIN_ANGLE;
     }
 
-    if (angle > AppConfig::MAX_SAFE_ANGLE) {
-        return AppConfig::MAX_SAFE_ANGLE;
+    if (angle > AppConfig::LEFT_EAR_SERVO_MAX_ANGLE) {
+        return AppConfig::LEFT_EAR_SERVO_MAX_ANGLE;
     }
 
     return static_cast<uint8_t>(angle);
 }
 
-int8_t clampLogicalPosition(int position) {
-    if (position < -100) {
-        return -100;
+uint8_t clampRightServoAngle(int angle) {
+    if (angle < AppConfig::RIGHT_EAR_SERVO_MIN_ANGLE) {
+        return AppConfig::RIGHT_EAR_SERVO_MIN_ANGLE;
     }
-    if (position > 100) {
-        return 100;
+
+    if (angle > AppConfig::RIGHT_EAR_SERVO_MAX_ANGLE) {
+        return AppConfig::RIGHT_EAR_SERVO_MAX_ANGLE;
     }
-    return static_cast<int8_t>(position);
+
+    return static_cast<uint8_t>(angle);
+}
+
+uint8_t clampLogicalAngle(int angle) {
+    if (angle < AppConfig::EAR_LOGICAL_MIN_ANGLE) {
+        return AppConfig::EAR_LOGICAL_MIN_ANGLE;
+    }
+    if (angle > AppConfig::EAR_LOGICAL_MAX_ANGLE) {
+        return AppConfig::EAR_LOGICAL_MAX_ANGLE;
+    }
+    return static_cast<uint8_t>(angle);
 }
 
 unsigned long randomIdleInterval() {
@@ -263,12 +275,12 @@ void EarController::updateMotion(
             ) * easedProgress;
 
         writeServoAngles(
-            clampServoAngle(
+            clampLeftServoAngle(
                 static_cast<int>(
                     leftValue + 0.5f
                 )
             ),
-            clampServoAngle(
+            clampRightServoAngle(
                 static_cast<int>(
                     rightValue + 0.5f
                 )
@@ -339,9 +351,9 @@ void EarController::updateTremble(
         ((trembleElapsed / frame.tremble.intervalMs) % 2 == 0 ? -1 : 1) *
         static_cast<int>(frame.tremble.amplitude);
 
-    writeLogicalPositions(
-        clampLogicalPosition(getLogicalPosition(frame.pose.left) + offset),
-        clampLogicalPosition(getLogicalPosition(frame.pose.right) + offset)
+    writeLogicalAngles(
+        clampLogicalAngle(getLogicalAngle(frame.pose.left) - offset),
+        clampLogicalAngle(getLogicalAngle(frame.pose.right) - offset)
     );
 }
 
@@ -357,19 +369,11 @@ void EarController::updateIdle(
         return;
     }
 
-    int8_t leftPosition =
-        static_cast<int8_t>(
-            random(-15, 16)
-        );
-
-    int8_t rightPosition =
-        static_cast<int8_t>(
-            random(-15, 16)
-        );
-
-    writeLogicalPositions(
-        leftPosition,
-        rightPosition
+    const int leftOffset = static_cast<int>(random(-8, 9));
+    const int rightOffset = static_cast<int>(random(-8, 9));
+    writeLogicalAngles(
+        clampLogicalAngle(AppConfig::EAR_LOGICAL_NEUTRAL_ANGLE + leftOffset),
+        clampLogicalAngle(AppConfig::EAR_LOGICAL_NEUTRAL_ANGLE + rightOffset)
     );
 
     nextIdleMoveAt =
@@ -380,8 +384,8 @@ void EarController::writeServoAngles(
     uint8_t left,
     uint8_t right
 ) {
-    left = clampServoAngle(left);
-    right = clampServoAngle(right);
+    left = clampLeftServoAngle(left);
+    right = clampRightServoAngle(right);
 
     // 같은 각도를 반복해서 출력하지 않기
     if (left != leftAngle) {
@@ -413,20 +417,20 @@ void EarController::writePose(
     );
 }
 
-void EarController::writeLogicalPositions(
-    int8_t leftPosition,
-    int8_t rightPostion
+void EarController::writeLogicalAngles(
+    uint8_t leftAngle,
+    uint8_t rightAngle
 ) {
     uint8_t left =
         EarCalibration::toServoAngle(
-            leftPosition,
-            EarCalibration::LEFT
+            leftAngle,
+            AppConfig::LEFT_EAR_MIRRORED
         );
 
     uint8_t right =
         EarCalibration::toServoAngle(
-            rightPostion,
-            EarCalibration::RIGHT
+            rightAngle,
+            AppConfig::RIGHT_EAR_MIRRORED
         );
 
     writeServoAngles(
@@ -440,24 +444,24 @@ void EarController::resolvePose(
     uint8_t& left,
     uint8_t& right
 ) const {
-    int8_t leftPosition =
-        getLogicalPosition(
+    uint8_t leftPosition =
+        getLogicalAngle(
             pose.left
         );
 
-    int8_t rightPosition =
-        getLogicalPosition(
+    uint8_t rightPosition =
+        getLogicalAngle(
             pose.right
         );
 
     left = EarCalibration::toServoAngle(
             leftPosition,
-            EarCalibration::LEFT
+            AppConfig::LEFT_EAR_MIRRORED
     );
 
     right = EarCalibration::toServoAngle(
             rightPosition,
-            EarCalibration::RIGHT
+            AppConfig::RIGHT_EAR_MIRRORED
     );
 }
 

@@ -44,7 +44,7 @@ constexpr EarKeyFrame happyFrames[] = {
 };
 
 constexpr EarKeyFrame surprisedFrames[] = {
-    tremble({EarPose::Perked, EarPose::Perked}, timing::surprised[0], EarEasing::EaseInOut, 12, 80, 1000),
+    tremble({EarPose::Perked, EarPose::Perked}, timing::surprised[0], EarEasing::EaseInOut, 8, 80, 1000),
     {{EarPose::Neutral, EarPose::Neutral}, timing::surprised[1].moveMs, timing::surprised[1].holdMs, EarEasing::EaseInOut},
 };
 
@@ -64,7 +64,7 @@ constexpr EarKeyFrame angryFrames[] = {
     {{EarPose::Drooped, EarPose::Drooped}, timing::angry[1].moveMs, timing::angry[1].holdMs, EarEasing::Linear},
     {{EarPose::Backward, EarPose::Backward}, timing::angry[2].moveMs, timing::angry[2].holdMs, EarEasing::Linear},
     {{EarPose::Drooped, EarPose::Drooped}, timing::angry[3].moveMs, timing::angry[3].holdMs, EarEasing::Linear},
-    tremble({EarPose::Backward, EarPose::Backward}, timing::angry[4], EarEasing::Linear, 10, 60),
+    tremble({EarPose::Backward, EarPose::Backward}, timing::angry[4], EarEasing::Linear, 6, 60),
     {{EarPose::Neutral, EarPose::Neutral}, timing::angry[5].moveMs, timing::angry[5].holdMs, EarEasing::EaseInOut},
 };
 
@@ -75,7 +75,7 @@ constexpr EarKeyFrame offerHand[] = {
 };
 
 constexpr EarKeyFrame dizzy[] = {
-    tremble({EarPose::Perked, EarPose::Perked}, timing::dizzy[0], EarEasing::EaseInOut, 20, 100, 100),
+    tremble({EarPose::Perked, EarPose::Perked}, timing::dizzy[0], EarEasing::EaseInOut, 12, 100, 100),
 };
 
 static_assert(arraySize(offerHand) == arraySize(timing::offerHand), "Ear offerHand frame count mismatch");
