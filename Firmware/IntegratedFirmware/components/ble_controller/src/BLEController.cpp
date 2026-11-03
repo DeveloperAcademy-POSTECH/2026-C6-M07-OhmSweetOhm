@@ -1,4 +1,7 @@
 #include "ble/BLEController.h"
+#include "../../NFC/include/NFCBridge.h"
+#include "../../NFC/include/NFCIntegration.h"
+
 
 #include <array>
 #include <cstring>
@@ -21,6 +24,42 @@ namespace {
 
 constexpr char tag[] = "BLEController";
 constexpr uint16_t invalidConnectionHandle = 0xffff;
+struct NFCTag { NFCBridge::Tag event; uint32_t generation; };
+QueueHandle_t nfcTags = nullptr;
+QueueHandle_t nfcMotions = nullptr;
+ble_npl_event nfcEvent{};
+NFCIntegration nfcIntegration;
+std::atomic<uint32_t> nfcGeneration{0};
+uint32_t nextNFCGeneration = 0;
+uint16_t nfcConnection = invalidConnectionHandle, nfcAttribute = 0;
+
+bool notifyNFC(const uint8_t* data, size_t size) {
+    if (nfcGeneration.load() == 0 || nfcConnection == invalidConnectionHandle || !nfcAttribute) return false;
+    os_mbuf* packet = ble_hs_mbuf_from_flat(data, size);
+    return packet && ble_gatts_notify_custom(nfcConnection, nfcAttribute, packet) == 0;
+}
+void setNFCReady(bool ready, uint16_t connection = invalidConnectionHandle, uint16_t attribute = 0) {
+    nfcGeneration.store(0);
+    nfcIntegration.connected(false);
+    nfcConnection = connection; nfcAttribute = attribute;
+    if (nfcTags) xQueueReset(nfcTags);
+    if (ready) {
+        if (++nextNFCGeneration == 0) ++nextNFCGeneration;
+        nfcIntegration.connected(true);
+        nfcGeneration.store(nextNFCGeneration);
+    }
+}
+void handleNFCEvent(ble_npl_event*) {
+    const auto now = NFCBridge::nowMs();
+    // Expire before accepting any new work.
+    nfcIntegration.update(now, notifyNFC);
+    NFCTag tagEvent{};
+    while (nfcTags && xQueueReceive(nfcTags, &tagEvent, 0) == pdTRUE) {
+        if (tagEvent.generation != nfcGeneration.load() || tagEvent.generation == 0) continue;
+        nfcIntegration.tag(tagEvent.event.sequence, tagEvent.event.uid.data(), 7, now, notifyNFC);
+    }
+}
+
 
 // BLE_UUID128_INIT expects the canonical UUID bytes in little-endian order.
 const ble_uuid128_t serviceUuid = BLE_UUID128_INIT(
@@ -47,6 +86,15 @@ bool BLEController::begin() {
         return true;
     }
 
+    nfcTags = xQueueCreate(4, sizeof(NFCTag));
+    nfcMotions = xQueueCreate(4, sizeof(uint8_t));
+    if (!nfcTags || !nfcMotions) {
+        if (nfcTags) vQueueDelete(nfcTags);
+        if (nfcMotions) vQueueDelete(nfcMotions);
+        nfcTags = nfcMotions = nullptr;
+        return false;
+    }
+    ble_npl_event_init(&nfcEvent, handleNFCEvent, nullptr);
     commandQueue = xQueueCreate(1, sizeof(CharacterCommand));
     if (commandQueue == nullptr) {
         ESP_LOGE(tag, "Failed to create character command queue");
@@ -243,6 +291,7 @@ void BLEController::handleGattRegistration(
 }
 
 void BLEController::handleHostReset(int reason) {
+    setNFCReady(false);
     if (activeController != nullptr) {
         activeController->connectionHandle = invalidConnectionHandle;
         activeController->connected = false;
@@ -368,6 +417,7 @@ int BLEController::handleGapEvent(ble_gap_event* event, void* argument) {
 
     switch (event->type) {
         case BLE_GAP_EVENT_CONNECT:
+            setNFCReady(false);
             if (event->connect.status == 0) {
                 controller->connectionHandle = event->connect.conn_handle;
                 controller->connected = true;
@@ -391,6 +441,7 @@ int BLEController::handleGapEvent(ble_gap_event* event, void* argument) {
             return 0;
 
         case BLE_GAP_EVENT_DISCONNECT:
+            setNFCReady(false);
             controller->connectionHandle = invalidConnectionHandle;
             controller->connected = false;
             controller->notificationSubscribed = false;
@@ -415,6 +466,7 @@ int BLEController::handleGapEvent(ble_gap_event* event, void* argument) {
                 controller->notificationSubscribed =
                     controller->connected && event->subscribe.cur_notify != 0;
                 if (!controller->notificationSubscribed) {
+                    setNFCReady(false);
                     controller->handshakeReady = false;
                     controller->phoneAttachmentSyncEnabled = false;
                     controller->lastNotifiedPhoneAttachmentState = -1;
@@ -480,7 +532,7 @@ int BLEController::handleCommandAccess(
         static_cast<unsigned>(attributeHandle),
         static_cast<unsigned>(packetSize)
     );
-    std::array<uint8_t, BluetoothGATT::pingSize> packet = {};
+    std::array<uint8_t, 7> packet = {};
     if (packetSize > packet.size()) {
         ESP_LOGW(
             tag,
@@ -507,6 +559,13 @@ int BLEController::handleCommandAccess(
 }
 
 void BLEController::handleCommand(const uint8_t* data, size_t size) {
+    if (size == 7 && data[0] == 1 && data[1] == NFCProtocol::feedType) {
+        nfcIntegration.update(NFCBridge::nowMs(), notifyNFC);
+        nfcIntegration.command(data, size, [](uint8_t emotion) {
+            return nfcMotions && xQueueSend(nfcMotions, &emotion, 0) == pdTRUE;
+        }, notifyNFC);
+        return;
+    }
     if (
         size == BluetoothGATT::pingSize &&
         std::memcmp(data, BluetoothGATT::ping, BluetoothGATT::pingSize) == 0
@@ -553,6 +612,7 @@ void BLEController::enqueueCommand(CharacterCommand command) {
 }
 
 void BLEController::sendReadyIfSubscribed() {
+    setNFCReady(false);
     handshakeReady = false;
     phoneAttachmentSyncEnabled = false;
     lastNotifiedPhoneAttachmentState = -1;
@@ -587,6 +647,7 @@ void BLEController::sendReadyIfSubscribed() {
     }
 
     handshakeReady = true;
+    setNFCReady(true, connectionHandle, deviceMessageValueHandle);
     ESP_LOGI(tag, "READY notified");
 }
 
@@ -647,4 +708,20 @@ bool BLEController::notifyPhoneAttachmentState(bool force) {
         attached ? "ATTACHED" : "DETACHED"
     );
     return true;
+}
+
+uint32_t NFCBridge::generation() { return nfcGeneration.load(); }
+void NFCBridge::tick() {
+    if (nfcTags && nfcGeneration.load() != 0) {
+        ble_npl_eventq* queue = nimble_port_get_dflt_eventq();
+        if (queue) ble_npl_eventq_put(queue, &nfcEvent);
+    }
+}
+void NFCBridge::postTag(const NFCBridge::Tag& event, uint32_t generation) {
+    NFCTag tagEvent{event, generation};
+    if (nfcTags && generation != 0 && generation == nfcGeneration.load() &&
+        xQueueSend(nfcTags, &tagEvent, 0) == pdTRUE) tick();
+}
+bool NFCBridge::pollEmotion(uint8_t& emotion) {
+    return nfcMotions && xQueueReceive(nfcMotions, &emotion, 0) == pdTRUE;
 }
