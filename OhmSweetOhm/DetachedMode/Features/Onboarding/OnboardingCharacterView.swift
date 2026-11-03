@@ -20,8 +20,11 @@ struct OnboardingCharacterView: View {
                 .realityViewCameraControls(.none)
                 .accessibilityLabel("인사하고 이야기를 듣는 양파카")
             } else if failed {
-                Image("YangpacaGreeting").resizable().scaledToFit()
-                    .padding(.top, 180)
+                GeometryReader { geometry in
+                    Image("OnboardingCharacter").resizable().scaledToFit()
+                        .frame(width: geometry.size.width * 1.15)
+                        .position(x: geometry.size.width / 2, y: geometry.size.height * 0.65)
+                }
                     .accessibilityLabel("인사하는 양파카")
             } else { Color.clear }
         }
@@ -38,7 +41,7 @@ private final class OnboardingCharacterScene {
     let camera = PerspectiveCamera()
     private let actor = Entity()
     private var rigs: [(model: ModelEntity, rest: [Transform], names: [String])] = []
-    private let distanceScale = SceneCameraStyle.distanceScale(from: 45)
+    private let distanceScale = SceneCameraStyle.distanceScale(from: 45, to: SceneCameraStyle.characterFieldOfView)
 
     init(model: Entity) {
         collectRig(model)
@@ -48,7 +51,7 @@ private final class OnboardingCharacterScene {
         model.position -= SIMD3(bounds.center.x, bounds.min.y, bounds.center.z) * scale
         actor.addChild(model)
         root.addChild(actor)
-        camera.camera.fieldOfViewInDegrees = SceneCameraStyle.fieldOfView
+        camera.camera.fieldOfViewInDegrees = SceneCameraStyle.characterFieldOfView
         camera.camera.near = 0.01
         camera.camera.far = 40
         camera.look(at: [0, 1.1, 0], from: [0, 1.1, 3.9 * distanceScale], relativeTo: nil)
@@ -63,61 +66,16 @@ private final class OnboardingCharacterScene {
 
     func present(_ progress: OnboardingProgress, reduceMotion: Bool) {
         let t = Float(progress.elapsed)
-        let intro = progress.step == .introduction
-        let naming = progress.step == .naming
-        let reacting = progress.step == .empathy && t > 1.4
-        let feeding = progress.step == .memory && progress.hasFed
-        var x: Float = 0
-        var bounce: Float = 0
-        var yaw: Float = 0
-        var roll: Float = 0
-        var approach: Float = 0
-        if naming {
-            let fraction = min(1, t / 2.6)
-            approach = reduceMotion ? 1 : fraction * fraction * (3 - 2 * fraction)
-        }
-        if !reduceMotion {
-            if intro {
-                if t < 1.3 { x = 1.10 - 0.16 * sin(t * .pi / 1.3) }
-                else if t < 2.5 { x = -1.10 + 0.16 * sin((t - 1.3) * .pi / 1.2) }
-                else if t < 5 {
-                    let p = (t - 2.5) / 2.5
-                    x = -0.95 * (1 - p) + 0.25 * sin(p * 3 * .pi) * (1 - p)
-                    bounce = 0.09 * abs(sin(t * 8))
-                    roll = 0.06 * sin(t * 8)
-                }
-                yaw = t < 5 ? 0.25 * sin(t * 4) : 0.08 * sin(t)
-            } else if reacting {
-                bounce = 0.035 * abs(sin(t * 6))
-                roll = 0.045 * sin(t * 3)
-            } else if feeding {
-                bounce = 0.025 * abs(sin(Float(progress.feedingElapsed) * 9))
-            } else if naming && approach < 1 {
-                bounce = 0.025 * abs(sin(t * 12))
-            }
-        }
-        actor.position = [x, 0.16 * approach + bounce, (-0.25 + 2.5 * approach) * distanceScale]
-        actor.orientation = simd_quatf(angle: yaw, axis: [0, 1, 0]) * simd_quatf(angle: roll, axis: [0, 0, 1])
-        actor.scale = SIMD3(repeating: progress.step == .seed ? 0.65 : 1)
+        // Stay centered and keep waving when the first-meeting text appears.
+        let sway: Float = reduceMotion ? 0 : 0.018 * sin(t * 2)
+        actor.position = [0, 0, -0.25 * distanceScale]
+        actor.orientation = simd_quatf(angle: sway, axis: [0, 0, 1])
         for rig in rigs {
             var pose = rig.rest
             for (index, name) in rig.names.enumerated() where index < pose.count {
-                var angle: Float = 0
-                var axis = SIMD3<Float>(1, 0, 0)
-                if !reduceMotion {
-                    switch name.split(separator: "/").last {
-                    case "arm_L":
-                        angle = intro ? -1 + 0.3 * sin(t * 9) : (reacting ? -0.9 : -0.25)
-                        axis = [0, 0, 1]
-                    case "arm_R": angle = reacting ? -0.7 : (feeding ? -0.5 : 0)
-                    case "foot_L": angle = (intro && t < 5) || (naming && approach < 1) ? 0.3 * sin(t * 10) : 0
-                    case "foot_R": angle = (intro && t < 5) || (naming && approach < 1) ? -0.3 * sin(t * 10) : 0
-                    case "head": angle = feeding ? 0.12 * sin(Float(progress.feedingElapsed) * 9) : 0
-                    case "body": angle = progress.step == .seed ? 0.15 : 0
-                    default: continue
-                    }
-                }
-                pose[index].rotation = rig.rest[index].rotation * simd_quatf(angle: angle, axis: axis)
+                guard name.split(separator: "/").last == "arm_L" else { continue }
+                let angle: Float = reduceMotion ? -1.7 : -1.7 + 0.25 * sin(t * 7)
+                pose[index].rotation = rig.rest[index].rotation * simd_quatf(angle: angle, axis: [0, 0, 1])
             }
             rig.model.jointTransforms = pose
         }

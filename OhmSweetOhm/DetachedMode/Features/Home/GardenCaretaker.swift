@@ -180,12 +180,15 @@ final class GardenCaretaker {
             return
         }
         neckStretchTime = elapsed
-        // Ease up, hold the long neck briefly, then relax without moving the feet.
+        // Rise onto the toes, strain twice, then let the effort go.
         let rise = min(1, elapsed / 1.0)
         let fall = min(1, max(0, (duration - elapsed) / 1.2))
         let easedRise = rise * rise * (3 - 2 * rise)
         let easedFall = fall * fall * (3 - 2 * fall)
-        pose(walking: false, tending: 0, neckStretch: easedRise * easedFall)
+        let effort = easedRise * easedFall
+        let push = 0.82 + 0.18 * sin(max(0, elapsed - 1) * .pi * 2)
+        let tremble = sin(elapsed * 38) * 0.025 * effort * effort
+        pose(walking: false, tending: 0, neckStretch: max(0, effort * push + tremble))
     }
 
     private func pose(walking: Bool, tending: Float, neckStretch: Float = 0) {
@@ -196,16 +199,28 @@ final class GardenCaretaker {
                 var angle: Float = 0
                 var axis = SIMD3<Float>(1, 0, 0)
                 switch joint {
-                case "foot_L": angle = walking ? 0.36 * sin(time * 9) : 0
-                case "foot_R": angle = walking ? -0.36 * sin(time * 9) : 0
-                case "arm_L": angle = walking ? -0.28 * sin(time * 9) : 0.65 * tending
-                case "arm_R": angle = walking ? 0.28 * sin(time * 9) : 0.75 * tending + 0.12 * sin(time * 7) * tending
+                case "foot_L", "foot_R":
+                    angle = walking ? (joint == "foot_L" ? 0.36 : -0.36) * sin(time * 9) : -0.24 * neckStretch
+                    if neckStretch > 0 {
+                        // Rotate around the toe, not the ankle: the heels lift while
+                        // the front of each foot stays planted on the ground.
+                        let toe = SIMD3<Float>(0, 0.06, 0.14)
+                        let rotation = simd_quatf(angle: angle, axis: axis)
+                        transforms[index].translation += rig.rest[index].rotation.act(toe - rotation.act(toe))
+                        // Feet are children of the body; cancel its upward effort.
+                        transforms[index].translation.y -= 0.055 * neckStretch
+                    }
+                case "arm_L":
+                    angle = walking ? -0.28 * sin(time * 9) : 0.65 * tending
+                    if neckStretch > 0 { angle = -0.22 * neckStretch; axis = [0, 0, 1] }
+                case "arm_R":
+                    angle = walking ? 0.28 * sin(time * 9) : 0.75 * tending + 0.12 * sin(time * 7) * tending
+                    if neckStretch > 0 { angle = 0.22 * neckStretch; axis = [0, 0, 1] }
                 case "body": angle = 0.18 * tending
+                    transforms[index].translation += rig.rest[index].rotation.act([0, 0.055 * neckStretch, 0])
                 case "head":
-                    angle = 0.12 * tending - 0.08 * neckStretch
-                    // No separate neck bone: translate head along its parent's
-                    // local up axis. Head, eyes and ears share the same skeleton.
-                    transforms[index].translation.y += 0.24 * neckStretch
+                    // Look upward with effort without pulling the head off the body.
+                    angle = 0.12 * tending - 0.16 * neckStretch
                 case "ear_L", "ear_R": angle = 0.04 * sin(time * 3); axis = [0, 0, 1]
                 default: continue
                 }

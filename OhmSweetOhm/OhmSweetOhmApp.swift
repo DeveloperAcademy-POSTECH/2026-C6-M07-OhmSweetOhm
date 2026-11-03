@@ -22,9 +22,8 @@ struct OhmSweetOhmApp: App {
     @StateObject private var seedStore = SeedStore()
     @StateObject private var characterAssets = CharacterAssetStore()
     @StateObject private var homeGarden = HomeGardenStore()
-    @State private var isShowingSplash = true
-    // Show naming after each launch's splash, while keeping the saved pet name.
-    @State private var hasCompletedNaming = false
+    // A UT: splash → selection → greeting → naming → story → attachment guide → home, on every launch.
+    @State private var launchStage = UTLaunchStage.splash
 
     init() {
         let deviceConnectionManager = DeviceConnectionManager()
@@ -45,13 +44,20 @@ struct OhmSweetOhmApp: App {
     var body: some Scene {
         WindowGroup {
             Group {
-                if isShowingSplash {
-                    SplashView { isShowingSplash = false }
-                } else if !hasCompletedNaming {
-                    NamingOnboardingView(onFinished: {
-                        hasCompletedNaming = true
-                    })
-                } else {
+                switch launchStage {
+                case .splash:
+                    SplashView { launchStage = launchStage.next }
+                case .selection:
+                    UTSelectionView { launchStage = launchStage.next }
+                case .onboarding:
+                    NamingOnboardingView { launchStage = launchStage.next }
+                case .naming:
+                    PetNamingView { launchStage = launchStage.next }
+                case .story:
+                    UTStoryView { launchStage = launchStage.next }
+                case .attachmentGuide:
+                    AttachmentGuideView { launchStage = launchStage.next }
+                case .home:
                     ContentView()
                 }
             }
@@ -71,17 +77,14 @@ struct OhmSweetOhmApp: App {
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active { updateOrientation() }
                 }
-                .onChange(of: isShowingSplash) { _, _ in
-                    updateOrientation()
-                }
-                .onChange(of: hasCompletedNaming) { _, _ in
+                .onChange(of: launchStage) { _, _ in
                     updateOrientation()
                 }
         }
     }
 
     private func updateOrientation() {
-        if isShowingSplash || !hasCompletedNaming {
+        if launchStage != .home && launchStage != .attachmentGuide {
             InterfaceOrientationCoordinator.shared.lockPortrait()
         } else {
             InterfaceOrientationCoordinator.shared.enableRotation()
