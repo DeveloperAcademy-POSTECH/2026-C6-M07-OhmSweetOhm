@@ -18,7 +18,7 @@ struct EmptyRefrigeratorView: View {
             Spacer(minLength: 24)
 
             Button(action: onPlayTogether) {
-                Text("양파카와 함께 놀러가기")
+                Text("간식 모으러 가기")
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(Colors.Text.onColor)
                     .frame(maxWidth: .infinity, minHeight: 52)

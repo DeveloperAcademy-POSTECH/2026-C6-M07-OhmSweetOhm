@@ -15,28 +15,110 @@ private enum EyeDisplayMode: Equatable {
 }
 
 struct ContentView: View {
+    var onReset: () -> Bool = { false }
+    var startsWithFeedingGuide = false
+    var startsInAttachedMode = false
+    var startsInManualPreview = false
+    @AppStorage(AppPreferences.hasCompletedUTKey) private var hasCompletedUT = false
+    @AppStorage(AppPreferences.selectedUTModeKey) private var selectedUTMode = UTMode.a
+    @AppStorage(AppPreferences.hasCompletedBFeedingIntroKey) private var hasCompletedBFeedingIntro = false
+    @AppStorage(AppPreferences.hasCompletedBInteractionGuideKey) private var hasCompletedBInteractionGuide = false
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var deviceConnectionManager: DeviceConnectionManager
     @EnvironmentObject private var presentationController: EmotionPresentationController
     @EnvironmentObject private var seedStore: SeedStore
+    @State private var nfcFeedingMessage: String?
+    @State private var showsNFCRecovery = false
     @State private var sessionSnapshot: InteractionSessionSnapshot?
     @State private var rewardSummary: InteractionRewardSummary?
     @State private var requestsRefrigerator = false
-    @State private var nfcFeedingMessage: String?
-    @State private var showsNFCRecovery = false
+    @State private var requestsSnackHistory = false
+    @State private var requestsFeedingTutorialAfterHistory = false
+    @State private var showsMemoryPrompt = false
+    @State private var showsOnboardingSnackError = false
     @State private var eyeDisplayMode = EyeDisplayMode.normal
     @State private var orientationErrorMessage: String?
+    @State private var showsPostInteractionStory = false
+    @State private var hasShownPostInteractionStory = false
+    @State private var showsStoneReward = false
+    @State private var recalledSnack: Seed?
+    @State private var sessionMemorySnack: Seed?
+    @State private var requestedFeedingSeedID: UUID?
+    @State private var showsAttachmentGuide = false
+    @State private var hasConsumedInitialAttachedMode = false
 
     var body: some View {
         ZStack {
-            if eyeDisplayMode.showsEyes {
+            if showsPostInteractionStory {
+                UTStoryView(chapter: .afterInteraction) {
+                    showsPostInteractionStory = false
+                    showsMemoryPrompt = true
+                    requestPortraitOrientation()
+                }
+            } else if eyeDisplayMode.showsEyes {
                 attachedMode
             } else {
                 HomeView(
                     requestsRefrigerator: $requestsRefrigerator,
-                    onShowEyes: enterManualPreview
+                    requestsSnackHistory: $requestsSnackHistory,
+                    requestsFeedingTutorialAfterHistory: $requestsFeedingTutorialAfterHistory,
+                    requestsPreparedSnackID: $requestedFeedingSeedID,
+                    initiallyShowsFeedingGuide: startsWithFeedingGuide && !hasCompletedUT && !hasCompletedBFeedingIntro,
+                    onShowEyes: requestAttachedMode,
+                    onPreviewEyes: requestManualPreview,
+                    onReset: onReset
                 )
-                .accessibilityHidden(rewardSummary != nil)
+                .environment(\.decorativeScenesPaused, showsAttachmentGuide || showsMemoryPrompt || showsStoneReward || recalledSnack != nil || rewardSummary != nil)
+                .accessibilityHidden(showsAttachmentGuide || rewardSummary != nil || showsMemoryPrompt || showsStoneReward || recalledSnack != nil)
+                .allowsHitTesting(!showsAttachmentGuide && !showsMemoryPrompt && !showsStoneReward && recalledSnack == nil)
+            }
+
+            if showsAttachmentGuide {
+                AttachmentGuideView(showsStoryBackground: false, onAttached: finishAttachmentGuide,
+                                    onDebugPreview: requestManualPreview)
+                    .overlay(alignment: .topTrailing) {
+                        Button("닫기", systemImage: "xmark") {
+                            showsAttachmentGuide = false
+                            requestPortraitOrientation()
+                        }
+                        .foregroundStyle(.white)
+                        .padding(16)
+                        .accessibilityIdentifier("close-attachment-guide")
+                    }
+            }
+
+            if showsStoneReward {
+                StoryStoneRewardView {
+                    showsStoneReward = false
+                    recalledSnack = sessionMemorySnack
+                    if sessionMemorySnack == nil { completeBOnboarding() }
+                }
+            }
+
+            if let recalledSnack {
+                SeedStoryView(seed: recalledSnack, usesSharedMemoryTitle: true, onClose: {
+                    completeBOnboarding()
+                    self.recalledSnack = nil
+                }, onFeed: {
+                    guard seedStore.availableSeeds.contains(where: { $0.id == recalledSnack.id }) else { return }
+                    completeBOnboarding()
+                    self.recalledSnack = nil
+                    requestedFeedingSeedID = recalledSnack.id
+                })
+            }
+
+            if showsMemoryPrompt {
+                StoryMemoryPromptView(onClose: {
+                    showsMemoryPrompt = false
+                }, onOpenHistory: {
+                    guard seedStore.prepareAOnboardingCarrot() != nil else {
+                        showsOnboardingSnackError = true
+                        return
+                    }
+                    showsMemoryPrompt = false
+                    requestsFeedingTutorialAfterHistory = true
+                    requestsSnackHistory = true
+                })
             }
 
             if let rewardSummary {
@@ -54,12 +136,36 @@ struct ContentView: View {
             handlePhoneAttachmentChange(isAttached)
         }
         .onAppear {
+            if (startsInAttachedMode || startsInManualPreview) && !hasConsumedInitialAttachedMode {
+                hasConsumedInitialAttachedMode = true
+                if startsInManualPreview && eyeDisplayMode == .normal {
+                    requestManualPreview()
+                } else if eyeDisplayMode == .normal && deviceConnectionManager.isPhoneAttached == true {
+                    enterEyes(mode: .sensorTriggered)
+                }
+            }
             applyCurrentOrientation()
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 applyCurrentOrientation()
             }
+        }
+        .alert(
+            "화면 방향을 전환하지 못했어요",
+            isPresented: Binding(
+                get: { orientationErrorMessage != nil },
+                set: { if !$0 { orientationErrorMessage = nil } }
+            )
+        ) {
+            Button("확인", role: .cancel) { orientationErrorMessage = nil }
+        } message: {
+            Text(orientationErrorMessage ?? "기기를 직접 회전해 주세요.")
+        }
+        .alert("온보딩 간식을 준비하지 못했어요", isPresented: $showsOnboardingSnackError) {
+            Button("확인", role: .cancel) {}
+        } message: {
+            Text(seedStore.storageError ?? "저장 공간을 확인하고 다시 시도해 주세요.")
         }
         .onReceive(deviceConnectionManager.nfcTags) { sequence, requestID in
             guard scenePhase == .active, deviceConnectionManager.state.isReady else { return }
@@ -103,17 +209,6 @@ struct ContentView: View {
             Button("취소", role: .cancel) { }
         } message: {
             Text("연결이 끊겨 결과를 확인하지 못했어요. 본체의 실제 동작을 확인하고 선택해 주세요.")
-        }
-        .alert(
-            "화면 방향을 전환하지 못했어요",
-            isPresented: Binding(
-                get: { orientationErrorMessage != nil },
-                set: { if !$0 { orientationErrorMessage = nil } }
-            )
-        ) {
-            Button("확인", role: .cancel) { orientationErrorMessage = nil }
-        } message: {
-            Text(orientationErrorMessage ?? "기기를 직접 회전해 주세요.")
         }
         // Keyboard presentation must not change the mode by shrinking the content height.
         .ignoresSafeArea(.keyboard)
@@ -162,9 +257,14 @@ struct ContentView: View {
     }
 
     private func handlePhoneAttachmentChange(_ isAttached: Bool?) {
-        guard let isAttached else { return }
+        guard let isAttached, !showsPostInteractionStory, !showsMemoryPrompt,
+              !showsStoneReward, recalledSnack == nil, !showsAttachmentGuide else { return }
 
         if isAttached {
+            if eyeDisplayMode == .manualPreview {
+                eyeDisplayMode = .sensorTriggered
+                return
+            }
             guard eyeDisplayMode == .normal else { return }
             enterEyes(mode: .sensorTriggered)
         } else if eyeDisplayMode == .sensorTriggered {
@@ -172,9 +272,25 @@ struct ContentView: View {
         }
     }
 
-    private func enterManualPreview() {
+    private func requestAttachedMode() {
+        guard eyeDisplayMode == .normal, !showsAttachmentGuide else { return }
+        showsAttachmentGuide = true
+        InterfaceOrientationCoordinator.shared.lockPortrait()
+    }
+
+    private func finishAttachmentGuide() {
+        guard showsAttachmentGuide, eyeDisplayMode == .normal else { return }
+        // The guide completes only on ATTACHED. Use that event directly because
+        // @Published delivers it before the manager's stored value is updated.
+        showsAttachmentGuide = false
+        enterEyes(mode: .sensorTriggered)
+    }
+
+    // Settings and attachment guides keep a hardware-independent development route.
+    private func requestManualPreview() {
         guard eyeDisplayMode == .normal else { return }
-        enterEyes(mode: .manualPreview)
+        showsAttachmentGuide = false
+        enterEyes(mode: deviceConnectionManager.isPhoneAttached == true ? .sensorTriggered : .manualPreview)
     }
 
     private func enterEyes(mode: EyeDisplayMode) {
@@ -202,16 +318,44 @@ struct ContentView: View {
         // DETACHED notifications cannot finish the same session twice.
         sessionSnapshot = nil
         eyeDisplayMode = .normal
-        rewardSummary = snapshot.summary(current: seedStore.seeds)
-        requestPortraitOrientation()
+        if selectedUTMode == .b && !hasCompletedUT {
+            let earned = snapshot.summary(current: seedStore.seeds).earned.filter { $0.consumedAt == nil }
+            if let story = earned.last(where: { $0.source == .story }) {
+                sessionMemorySnack = seedStore.prepareMemoryCarrot(from: story) ?? story
+            } else {
+                sessionMemorySnack = earned.last(where: { $0.snack == .carrot }) ?? earned.last
+            }
+            rewardSummary = nil
+            showsStoneReward = true
+            requestPortraitOrientation()
+            return
+        }
+        if !hasShownPostInteractionStory && !hasCompletedUT {
+            hasShownPostInteractionStory = true
+            rewardSummary = nil
+            showsPostInteractionStory = true
+            InterfaceOrientationCoordinator.shared.lockPortrait()
+        } else {
+            rewardSummary = snapshot.summary(current: seedStore.seeds)
+            requestPortraitOrientation()
+        }
     }
 
     private func applyCurrentOrientation() {
-        if eyeDisplayMode.showsEyes {
+        if showsPostInteractionStory {
+            InterfaceOrientationCoordinator.shared.lockPortrait()
+        } else if eyeDisplayMode.showsEyes {
             requestLandscapeOrientation()
         } else {
-            InterfaceOrientationCoordinator.shared.enableRotation()
+            InterfaceOrientationCoordinator.shared.lockPortrait()
         }
+    }
+
+    private func completeBOnboarding() {
+        guard selectedUTMode == .b else { return }
+        hasCompletedBFeedingIntro = true
+        hasCompletedBInteractionGuide = true
+        hasCompletedUT = true
     }
 
     private func requestLandscapeOrientation() {
@@ -222,8 +366,7 @@ struct ContentView: View {
     }
 
     private func requestPortraitOrientation() {
-        InterfaceOrientationCoordinator.shared.enableRotation(
-            preferredOrientation: .portrait,
+        InterfaceOrientationCoordinator.shared.lockPortrait(
             onFailure: handleOrientationFailure
         )
     }

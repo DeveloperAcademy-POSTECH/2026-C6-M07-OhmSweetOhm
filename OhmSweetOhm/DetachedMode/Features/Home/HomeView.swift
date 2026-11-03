@@ -1,20 +1,48 @@
 import SwiftUI
 
 struct HomeView: View {
+    @Environment(\.decorativeScenesPaused) private var decorativeScenesPaused
     @Binding private var requestsRefrigerator: Bool
+    @Binding private var requestsSnackHistory: Bool
+    @Binding private var requestsFeedingTutorialAfterHistory: Bool
+    @Binding private var requestsPreparedSnackID: UUID?
+    @State private var preparedSnackID: UUID?
     private let onShowEyes: () -> Void
+    private let onPreviewEyes: () -> Void
+    private let onReset: () -> Bool
+    private let initiallyShowsFeedingGuide: Bool
+    @AppStorage(AppPreferences.hasCompletedUTKey) private var hasCompletedUT = false
+    @AppStorage(AppPreferences.selectedUTModeKey) private var selectedUTMode = UTMode.a
+    @AppStorage(AppPreferences.hasCompletedBFeedingIntroKey) private var hasCompletedBFeedingIntro = false
+    @State private var opensArchiveOnNextVisit = false
     @State private var showsHelp = false
     @State private var showsSettings = false
     @State private var requestsDebugLandscape = false
     @State private var showsRefrigerator = false
     @State private var showsSnackHistory = false
+    @State private var waitsForTutorialHistoryReturn = false
+    @State private var showsFeedingGuide = false
+    @State private var feedingGuideScene: HomeGardenScene?
 
     init(
         requestsRefrigerator: Binding<Bool> = .constant(false),
-        onShowEyes: @escaping () -> Void = {}
+        requestsSnackHistory: Binding<Bool> = .constant(false),
+        requestsFeedingTutorialAfterHistory: Binding<Bool> = .constant(false),
+        requestsPreparedSnackID: Binding<UUID?> = .constant(nil),
+        initiallyShowsFeedingGuide: Bool = false,
+        onShowEyes: @escaping () -> Void = {},
+        onPreviewEyes: @escaping () -> Void = {},
+        onReset: @escaping () -> Bool = { false }
     ) {
         _requestsRefrigerator = requestsRefrigerator
+        _requestsSnackHistory = requestsSnackHistory
+        _requestsFeedingTutorialAfterHistory = requestsFeedingTutorialAfterHistory
+        _requestsPreparedSnackID = requestsPreparedSnackID
+        self.initiallyShowsFeedingGuide = initiallyShowsFeedingGuide
+        _showsFeedingGuide = State(initialValue: initiallyShowsFeedingGuide)
         self.onShowEyes = onShowEyes
+        self.onPreviewEyes = onPreviewEyes
+        self.onReset = onReset
     }
 
     var body: some View {
@@ -29,8 +57,13 @@ struct HomeView: View {
                 // Render behind the controls through the full screen. Zoomed
                 // geometry must not be cropped at the footer's previous boundary.
                 HomeGardenView(onOpenRefrigerator: { showsRefrigerator = true },
-                               onOpenHistory: { showsSnackHistory = true })
+                               onOpenHistory: { showsSnackHistory = true },
+                               onEnterAttachedMode: onShowEyes,
+                               pausesCharacter: showsFeedingGuide || showsSettings || showsHelp || decorativeScenesPaused,
+                               onPresentationReady: { feedingGuideScene = $0 })
                     .ignoresSafeArea(.container)
+                    .allowsHitTesting(!showsFeedingGuide)
+                    .accessibilityHidden(showsFeedingGuide)
 
                 VStack(spacing: 0) {
                     HStack(spacing: 12) {
@@ -42,19 +75,22 @@ struct HomeView: View {
                     .padding(.top, 8)
 
                     Spacer(minLength: 0)
+                }
+                .allowsHitTesting(!showsFeedingGuide)
+                .accessibilityHidden(showsFeedingGuide)
 
-                    Button(action: onShowEyes) {
-                        Label("눈 화면 보기", systemImage: "eyes")
-                            .font(.system(size: 18, weight: .bold))
-                            .foregroundStyle(Colors.Text.onColor)
-                            .frame(maxWidth: 260, minHeight: 56)
-                            .background(Colors.Orange.main, in: Capsule())
-                            .shadow(color: .black.opacity(0.16), radius: 10, y: 5)
+                if showsFeedingGuide {
+                    HomeFeedingGuideView(sourceScene: feedingGuideScene) {
+                        opensArchiveOnNextVisit = initiallyShowsFeedingGuide
+                        showsFeedingGuide = false
+                        if selectedUTMode == .b {
+                            hasCompletedBFeedingIntro = true
+                        } else {
+                            hasCompletedUT = true
+                        }
+                        showsRefrigerator = true
                     }
-                    .buttonStyle(.plain)
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, 24)
-                    .accessibilityIdentifier("show-eye-screen")
+                    .ignoresSafeArea(.container)
                 }
             }
         }
@@ -70,11 +106,30 @@ struct HomeView: View {
         }
         .navigationTitle("홈")
         .navigationDestination(isPresented: $showsRefrigerator) {
-            RefrigeratorView(onShowEyes: onShowEyes)
+            RefrigeratorView(initiallyShowsSnackArchive: opensArchiveOnNextVisit && preparedSnackID == nil,
+                             initiallySelectedSeedID: preparedSnackID, onShowEyes: onShowEyes)
         }
         .navigationDestination(isPresented: $showsSnackHistory) { SnackHistoryView() }
-        .onAppear { openRequestedRefrigerator() }
+        .onChange(of: showsSnackHistory) { wasShowing, isShowing in
+            if wasShowing && !isShowing && waitsForTutorialHistoryReturn {
+                waitsForTutorialHistoryReturn = false
+                showsFeedingGuide = true
+            }
+        }
+        .onAppear {
+            openRequestedRefrigerator()
+            openRequestedHistory()
+            openRequestedPreparedSnack()
+        }
+        .onChange(of: requestsSnackHistory) { _, _ in openRequestedHistory() }
         .onChange(of: requestsRefrigerator) { _, _ in openRequestedRefrigerator() }
+        .onChange(of: requestsPreparedSnackID) { _, _ in openRequestedPreparedSnack() }
+        .onChange(of: showsRefrigerator) { _, isShowing in
+            if !isShowing {
+                preparedSnackID = nil
+                opensArchiveOnNextVisit = false
+            }
+        }
         .toolbar(.hidden, for: .navigationBar)
         .preferredColorScheme(.light)
         .sheet(isPresented: $showsHelp) {
@@ -83,7 +138,7 @@ struct HomeView: View {
                     Label("한 손가락으로 드래그하면 정원을 좌우로 이동할 수 있어요.", systemImage: "arrow.left.and.right")
                     Label("두 손가락을 벌리거나 오므리면 정원을 확대·축소할 수 있어요.", systemImage: "plus.magnifyingglass")
                     Label("정원의 칠판을 누르면 먹은 간식과 이야기를 볼 수 있어요.", systemImage: "list.bullet.rectangle")
-                    Label("아이폰을 양파카에 부착하거나 눈 화면 보기 버튼을 누르면 교감할 수 있어요.", systemImage: "eyes")
+                    Label("섬 오른쪽의 대나무 숲을 누르면 양파카가 걸어가요. 부착 안내가 나오면 아이폰을 가로로 돌려 교감해보세요.", systemImage: "leaf")
                     Label("설정에서 이름과 기기 연결을 변경할 수 있어요.", systemImage: "gearshape")
                     Spacer()
                 }
@@ -101,10 +156,10 @@ struct HomeView: View {
         .sheet(isPresented: $showsSettings, onDismiss: {
             if requestsDebugLandscape {
                 requestsDebugLandscape = false
-                onShowEyes()
+                onPreviewEyes()
             }
         }) {
-            HomeSettingsView(onDebugAttachedMode: { requestsDebugLandscape = true })
+            HomeSettingsView(onDebugAttachedMode: { requestsDebugLandscape = true }, onReset: onReset)
         }
         .accessibilityIdentifier("home-screen")
     }
@@ -121,9 +176,26 @@ struct HomeView: View {
         .accessibilityLabel(title)
     }
 
+    private func openRequestedHistory() {
+        guard requestsSnackHistory else { return }
+        requestsSnackHistory = false
+        if requestsFeedingTutorialAfterHistory {
+            requestsFeedingTutorialAfterHistory = false
+            waitsForTutorialHistoryReturn = true
+        }
+        showsSnackHistory = true
+    }
+
     private func openRequestedRefrigerator() {
         guard requestsRefrigerator else { return }
         requestsRefrigerator = false
+        showsRefrigerator = true
+    }
+
+    private func openRequestedPreparedSnack() {
+        guard let id = requestsPreparedSnackID else { return }
+        preparedSnackID = id
+        requestsPreparedSnackID = nil
         showsRefrigerator = true
     }
 }

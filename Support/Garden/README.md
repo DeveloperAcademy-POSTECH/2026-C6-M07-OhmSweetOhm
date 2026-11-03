@@ -44,3 +44,5 @@ Run path validation:
 swiftc -module-cache-path /tmp/oso-swift-module-cache OhmSweetOhm/DetachedMode/Features/Home/GardenWalkingPath.swift Support/Tests/GardenWalkingPathChecks.swift -o /tmp/oso-garden-path-checks
 /tmp/oso-garden-path-checks
 ```
+
+HomeGardenStore retains the loaded garden and the latest presentation state, but each RealityView creates its own HomeGardenScene copy. Scene roots, cameras, caretaker subscriptions and particle entities are never transferred between renderers. Navigation teardown therefore cannot detach the returning home screen’s assets. The feeding spotlight reads the currently presented scene so its character and camera remain aligned.
