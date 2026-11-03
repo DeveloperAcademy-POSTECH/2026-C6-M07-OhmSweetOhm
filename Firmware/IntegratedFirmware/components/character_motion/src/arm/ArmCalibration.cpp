@@ -24,29 +24,25 @@ uint8_t clampServoAngle(
 const ArmJointCalibration LEFT_SHOULDER = {
     AppConfig::SERVO_MAX_ANGLE,         // 앱 0도 -> 서보 180도
     AppConfig::SHOULDER_SERVO_CENTER_ANGLE,  // 앱 90도 -> 서보 90도
-    0,                                  // 앱 180도 -> 서보 0도
-    true    // 사용자가 0~180도 안전 범위를 확인함
+    0                                   // 앱 180도 -> 서보 0도
 };
 
 const ArmJointCalibration LEFT_ARM = {
     AppConfig::LEFT_ARM_SERVO_MAX_ANGLE,     // 논리 0도: 실제 90도(아래)
     AppConfig::LEFT_ARM_SERVO_CENTER_ANGLE,  // 기존 90도 기준 서보 캘리브레이션 값
-    AppConfig::LEFT_ARM_SERVO_MIN_ANGLE,     // 논리 60도: 실제 30도(제한 끝)
-    true                                // 어깨 90도에서 옆으로 움직이는 방향 확인됨
+    AppConfig::LEFT_ARM_SERVO_MIN_ANGLE      // 논리 60도: 실제 30도(제한 끝)
 };
 
 const ArmJointCalibration RIGHT_SHOULDER = {
     0,                                  // 거울 배치: 앱 0도 -> 서보 0도
     AppConfig::SHOULDER_SERVO_CENTER_ANGLE,  // 앱 90도 -> 서보 90도
-    AppConfig::SERVO_MAX_ANGLE,         // 앱 180도 -> 서보 180도
-    true  // 어깨 서보 0~180도 범위
+    AppConfig::SERVO_MAX_ANGLE          // 앱 180도 -> 서보 180도
 };
 
 const ArmJointCalibration RIGHT_ARM = {
     AppConfig::RIGHT_ARM_SERVO_MIN_ANGLE,     // 논리 0도: 실제 90도(아래)
     AppConfig::RIGHT_ARM_SERVO_CENTER_ANGLE,  // 기존 90도 기준 서보 캘리브레이션 값
-    AppConfig::RIGHT_ARM_SERVO_MAX_ANGLE,     // 논리 60도: 실제 150도(제한 끝)
-    true                                // 거울 매핑 후 팔 관절 서보 90~150도로 제한
+    AppConfig::RIGHT_ARM_SERVO_MAX_ANGLE      // 논리 60도: 실제 150도(제한 끝)
 };
 
 const ArmJointCalibration& getCalibration(
@@ -117,23 +113,6 @@ uint8_t toServoAngle(
         );
     }
     return toServoAngle(appDegrees, getCalibration(joint));
-}
-
-bool isConfirmed(
-    ArmJoint joint
-) {
-    return getCalibration(
-        joint
-    ).confirmed;
-}
-
-bool areLeftJointsConfirmed() {
-    return LEFT_SHOULDER.confirmed && LEFT_ARM.confirmed;
-}
-
-bool areAllConfirmed() {
-    return areLeftJointsConfirmed() &&
-        RIGHT_SHOULDER.confirmed && RIGHT_ARM.confirmed;
 }
 
 }
