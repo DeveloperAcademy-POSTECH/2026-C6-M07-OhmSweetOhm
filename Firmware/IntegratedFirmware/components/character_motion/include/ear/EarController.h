@@ -67,10 +67,10 @@ private:
         const EarPosePair& pose
     );
 
-    // Idle처럼 정해진 포즈 사이의 작은 위치를 출력할 때 사용함
-    void writeLogicalPositions(
-        int8_t leftPosition,
-        int8_t rightPosition
+    // Idle과 떨림 모션의 작은 보정 각도를 출력
+    void writeLogicalAngles(
+        uint8_t leftAngle,
+        uint8_t rightAngle
     );
 
     // EarPosePair를 실제 좌우 서보 각도로 변환
