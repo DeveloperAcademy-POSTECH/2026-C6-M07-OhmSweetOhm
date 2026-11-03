@@ -15,7 +15,6 @@ import UserNotifications
 
 @main
 struct OhmSweetOhmApp: App {
-    @Environment(\.scenePhase) private var scenePhase
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var deviceConnectionManager: DeviceConnectionManager
     @StateObject private var emotionPresentationController: EmotionPresentationController
@@ -61,30 +60,25 @@ struct OhmSweetOhmApp: App {
                 .environmentObject(characterAssets)
                 .environmentObject(homeGarden)
                 .task {
-                    updateOrientation()
+                    enforceOnboardingOrientation()
                     // Cancel reminders scheduled by the removed farm features.
                     let center = UNUserNotificationCenter.current()
                     let identifiers = ["care.harvest", "care.hunger"]
                     center.removePendingNotificationRequests(withIdentifiers: identifiers)
                     center.removeDeliveredNotifications(withIdentifiers: identifiers)
                 }
-                .onChange(of: scenePhase) { _, phase in
-                    if phase == .active { updateOrientation() }
-                }
                 .onChange(of: isShowingSplash) { _, _ in
-                    updateOrientation()
+                    enforceOnboardingOrientation()
                 }
                 .onChange(of: hasCompletedNaming) { _, _ in
-                    updateOrientation()
+                    enforceOnboardingOrientation()
                 }
         }
     }
 
-    private func updateOrientation() {
+    private func enforceOnboardingOrientation() {
         if isShowingSplash || !hasCompletedNaming {
             InterfaceOrientationCoordinator.shared.lockPortrait()
-        } else {
-            InterfaceOrientationCoordinator.shared.enableRotation()
         }
     }
 }
