@@ -1,0 +1,53 @@
+import Combine
+import Foundation
+
+@main
+struct WakeUpChecks {
+    @MainActor static func main() async throws {
+        let eyes = EmotionPresentationController()
+        var eyelids: [CGFloat] = []
+        let observation = eyes.$blinkProgress.sink { eyelids.append($0) }
+
+        eyes.start()
+        eyes.presentWakeUp()
+        assert(eyes.blinkProgress == 1 && eyes.displayedEmotion == .idle)
+        try await Task.sleep(for: .milliseconds(450))
+        assert(eyes.blinkProgress == 0.55 && eyes.blinkPresentationPhase == .generalOpening)
+        // Repeated lifecycle starts must not replace the wake-up sequence.
+        eyes.start()
+        try await Task.sleep(for: .milliseconds(1000))
+        assert(eyes.blinkProgress == 1 && eyes.blinkPresentationPhase == .generalClosing)
+        try await Task.sleep(for: .milliseconds(650))
+        assert(eyes.blinkProgress == 0 && eyes.blinkPresentationPhase == .generalOpening)
+        try await Task.sleep(for: .milliseconds(1700))
+        assert(eyes.displayedEmotion == .greeting)
+        assert(eyelids.contains(0.55))
+
+        // Every new attached session starts closed, even on the same controller.
+        eyes.stop()
+        eyes.start()
+        eyes.presentWakeUp()
+        assert(eyes.blinkProgress == 1)
+        try await Task.sleep(for: .milliseconds(100))
+        eyes.stop()
+        try await Task.sleep(for: .seconds(3.6))
+        assert(eyes.blinkProgress == 0 && eyes.displayedEmotion == .idle)
+
+        // A care interaction supersedes waking without a stale entry greeting.
+        eyes.start()
+        eyes.presentWakeUp()
+        eyes.presentCareEmotion(.happy)
+        try await Task.sleep(for: .milliseconds(500))
+        assert(eyes.displayedEmotion == .happy)
+        eyes.stop()
+
+        eyes.start(reducesMotion: true)
+        eyes.presentWakeUp()
+        assert(eyes.blinkProgress == 0)
+        try await Task.sleep(for: .milliseconds(100))
+        assert(eyes.displayedEmotion == .greeting)
+        eyes.stop()
+        observation.cancel()
+        print("PASS: sleepy opening, entry greeting, repeated entry, lifecycle cancellation, care interruption, and Reduce Motion")
+    }
+}

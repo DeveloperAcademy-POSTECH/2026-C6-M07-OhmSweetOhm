@@ -15,7 +15,18 @@ struct RefrigeratorView: View {
     @AppStorage(AppPreferences.yampacaNameKey) private var petName = AppPreferences.defaultPetName
 
     private var isEmpty: Bool { seedStore.availableSeeds.isEmpty }
-    private var thoughtSnack: SnackKind? { selectedSeed?.snack ?? (isEmpty ? .carrot : nil) }
+
+    init(initiallyShowsSnackArchive: Bool = false, initiallySelectedSeedID: UUID? = nil,
+         onShowEyes: @escaping () -> Void = {}) {
+        self.onShowEyes = onShowEyes
+        _showsSnackArchive = State(initialValue: initiallyShowsSnackArchive)
+        _selectedSeedID = State(initialValue: initiallySelectedSeedID)
+        _isPreparingSelectedSnack = State(initialValue: initiallySelectedSeedID != nil)
+    }
+    private var thoughtSnack: SnackKind? {
+        guard risingMemories.isEmpty else { return nil }
+        return selectedSeed?.snack ?? (isEmpty ? .carrot : nil)
+    }
 
     private var selectedSeed: Seed? {
         if isPreparingSelectedSnack {
@@ -33,6 +44,16 @@ struct RefrigeratorView: View {
 
                 GeometryReader { _ in
                     ZStack(alignment: .topTrailing) {
+                        // Draw the recalled emotion and evidence behind the live character.
+                        // The transparent RealityView keeps Yangpaca's face unobstructed.
+                        if !showsSnackArchive, let memory = risingMemories.first {
+                            FeedingMemoryAscensionView(seed: memory) {
+                                risingMemories.removeAll { $0.id == memory.id }
+                                if risingMemories.isEmpty { lastFedSnack = nil }
+                            }
+                            .id(memory.id)
+                        }
+
                         HomeCharacterView(runsInCircle: false, onFeed: feed, feedingTrigger: feedingCount)
                             .padding(.top, 46)
                             .padding(.horizontal, 20)
@@ -56,7 +77,7 @@ struct RefrigeratorView: View {
                     .padding(.top, 8)
                     .padding(.bottom, isPreparingSelectedSnack ? 24 : 40)
 
-                if isEmpty {
+                if isEmpty && risingMemories.isEmpty {
                     EmptyRefrigeratorView(onPlayTogether: playTogether)
                         .frame(minHeight: 220, idealHeight: geometry.size.height * 0.27, maxHeight: 260)
                 } else if isPreparingSelectedSnack {
@@ -89,23 +110,9 @@ struct RefrigeratorView: View {
             }
             .ignoresSafeArea()
         }
-        .overlay {
-            // Only a successful character drop consumes the selected snack.
-            if !showsSnackArchive, let memory = risingMemories.first {
-                FeedingMemoryAscensionView(seed: memory) {
-                    risingMemories.removeAll { $0.id == memory.id }
-                }
-                .id(memory.id)
-            }
-        }
         .toolbar(.hidden, for: .navigationBar)
         .preferredColorScheme(.light)
         .sensoryFeedback(.success, trigger: feedingCount)
-        .task(id: feedingCount) {
-            guard feedingCount > 0 else { return }
-            do { try await Task.sleep(for: .seconds(3)) } catch { return }
-            lastFedSnack = nil
-        }
         .fullScreenCover(isPresented: $showsSnackArchive) {
             SnackArchiveView(onPrepareFeeding: prepareFeeding)
         }
@@ -133,10 +140,10 @@ struct RefrigeratorView: View {
     }
 
     private var feedingGuidance: LocalizedStringKey {
+        if let lastFedSnack { return "\(lastFedSnack.title) 냠냠! 맛있게 먹었어요" }
         if isEmpty {
             return "당근 간식이 먹고 싶은 \(AppPreferences.normalizedPetName(petName))예요..."
         }
-        if let lastFedSnack { return "\(lastFedSnack.title) 냠냠! 맛있게 먹었어요" }
         if isPreparingSelectedSnack, selectedSeed != nil { return "간식을 양파카에게 끌어다 주세요" }
         return "냉장고에서 간식을 선택할 수 있어요"
     }
@@ -193,6 +200,15 @@ struct RefrigeratorView: View {
     }
 
     private func thoughtBubble(for snack: SnackKind) -> some View {
+        SnackThoughtBubble(snack: snack)
+            .accessibilityLabel(isEmpty ? "먹고 싶은 간식: \(snack.title)" : "선택한 간식: \(snack.title)")
+    }
+}
+
+struct SnackThoughtBubble: View {
+    let snack: SnackKind
+
+    var body: some View {
         ZStack {
             Circle().frame(width: 80, height: 80).offset(y: -15)
             Circle().frame(width: 80, height: 80).offset(y: 15)
@@ -210,7 +226,7 @@ struct RefrigeratorView: View {
         .compositingGroup()
         .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(isEmpty ? "먹고 싶은 간식: \(snack.title)" : "선택한 간식: \(snack.title)")
+        .accessibilityLabel("먹고 싶은 간식: \(snack.title)")
     }
 }
 

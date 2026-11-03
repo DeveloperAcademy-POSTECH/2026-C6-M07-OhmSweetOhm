@@ -22,7 +22,7 @@ eye_sources=(
     OhmSweetOhm/AttachedMode/Eyes/Models/Eyes/IdleBlinkScheduler.swift
     OhmSweetOhm/AttachedMode/Eyes/Models/Eyes/EmotionPresentationController.swift
 )
-for test_name in CareExpressionChecks EyeTransitionChecks; do
+for test_name in CareExpressionChecks EyeTransitionChecks WakeUpChecks; do
     xcrun swiftc "${compiler_flags[@]}" "${eye_sources[@]}" \
         "Support/Tests/$test_name.swift" -o "$care_test_dir/$test_name"
     "$care_test_dir/$test_name"

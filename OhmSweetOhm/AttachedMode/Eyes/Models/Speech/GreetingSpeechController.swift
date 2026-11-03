@@ -20,11 +20,13 @@ final class GreetingSpeechController: ObservableObject {
     private(set) var captureTiming = SpeechCaptureTiming(startedAt: nil, endedAt: nil)
     private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "ko-KR"))
     private let engine = AVAudioEngine()
+    private let audioInput = SpeechAudioInput()
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var recognitionTask: SFSpeechRecognitionTask?
     private var restartTask: Task<Void, Never>?
     private var permissionTask: Task<Bool, Never>?
     private var hasTap = false
+    private var tapFormat: AVAudioFormat?
     private var ownsAudioSession = false
     private var isActive = false
     private var isInterrupted = false
@@ -101,6 +103,7 @@ final class GreetingSpeechController: ObservableObject {
 
     func stop() {
         isActive = false
+        isPetVocalizing = false
         generation += 1
         restartTask?.cancel()
         restartTask = nil
@@ -122,11 +125,13 @@ final class GreetingSpeechController: ObservableObject {
         beginRecognition()
     }
 
-    private func beginRecognition() {
+    private func beginRecognition(keepingCaptureRunning: Bool = false) {
         guard isActive, !isInterrupted, !isPetVocalizing else { return }
         generation += 1
         let token = generation
-        tearDownRecognition()
+        let canReuseCapture = keepingCaptureRunning && hasTap && engine.isRunning
+            && tapFormat?.isEqual(engine.inputNode.outputFormat(forBus: 0)) == true
+        tearDownRecognition(keepingCaptureRunning: canReuseCapture)
         guard let recognizer, recognizer.isAvailable else {
             scheduleRestart(isFailure: true)
             return
@@ -154,39 +159,45 @@ final class GreetingSpeechController: ObservableObject {
                 scheduleRestart(isFailure: true)
                 return
             }
-            input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
-                request.append(buffer)
-                // Consume samples on the audio callback; only numbers cross to
-                // the main actor. Never retain the engine's reusable buffer.
-                guard let channels = buffer.floatChannelData, buffer.frameLength > 0 else { return }
-                var energy: Double = 0
-                let samples = channels[0]
-                for frame in 0 ..< Int(buffer.frameLength) {
-                    let sample = Double(samples[frame * buffer.stride])
-                    energy += sample * sample
-                }
-                let level = 10 * log10(max(energy / Double(buffer.frameLength), 1e-12))
-                let observedAt = ProcessInfo.processInfo.systemUptime
-                Task { @MainActor [weak self] in
-                    guard let self, self.isActive, self.generation == token, !self.isPetVocalizing else { return }
-                    let change = self.voiceActivity.receive(decibels: level, at: observedAt)
-                    if self.voiceActivity.isSpeaking || self.captureTiming.startedAt != nil {
-                        self.captureTiming = SpeechCaptureTiming(
-                            startedAt: self.captureTiming.startedAt ?? self.voiceActivity.detectedSpeechStart,
-                            endedAt: self.voiceActivity.detectedSpeechEnd)
+            audioInput.route(to: request, generation: token)
+            if !hasTap {
+                input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self, audioInput] buffer, _ in
+                    guard let token = audioInput.append(buffer) else { return }
+                    // Consume samples on the audio callback; only numbers cross to
+                    // the main actor. Never retain the engine's reusable buffer.
+                    guard let channels = buffer.floatChannelData, buffer.frameLength > 0 else { return }
+                    var energy: Double = 0
+                    let samples = channels[0]
+                    for frame in 0 ..< Int(buffer.frameLength) {
+                        let sample = Double(samples[frame * buffer.stride])
+                        energy += sample * sample
                     }
-                    if let speaking = change {
-                        LatencyAudit.record(speaking ? "voice_start" : "voice_end",
-                            at: (speaking ? self.voiceActivity.detectedSpeechStart : self.voiceActivity.detectedSpeechEnd) ?? observedAt,
-                            utterance: self.utteranceID)
-                        self.updateVoiceActivity(speaking)
+                    let level = 10 * log10(max(energy / Double(buffer.frameLength), 1e-12))
+                    let observedAt = ProcessInfo.processInfo.systemUptime
+                    Task { @MainActor [weak self] in
+                        guard let self, self.isActive, self.generation == token, !self.isPetVocalizing else { return }
+                        let change = self.voiceActivity.receive(decibels: level, at: observedAt)
+                        if self.voiceActivity.isSpeaking || self.captureTiming.startedAt != nil {
+                            self.captureTiming = SpeechCaptureTiming(
+                                startedAt: self.captureTiming.startedAt ?? self.voiceActivity.detectedSpeechStart,
+                                endedAt: self.voiceActivity.detectedSpeechEnd)
+                        }
+                        if let speaking = change {
+                            LatencyAudit.record(speaking ? "voice_start" : "voice_end",
+                                at: (speaking ? self.voiceActivity.detectedSpeechStart : self.voiceActivity.detectedSpeechEnd) ?? observedAt,
+                                utterance: self.utteranceID)
+                            self.updateVoiceActivity(speaking)
+                        }
                     }
                 }
+                hasTap = true
+                tapFormat = format
             }
-            hasTap = true
-            engine.prepare()
             let audioStartTime = ProcessInfo.processInfo.systemUptime
-            try engine.start()
+            if !engine.isRunning {
+                engine.prepare()
+                try engine.start()
+            }
             LatencyAudit.record("recognition_started", utterance: utteranceID)
             isListening = true
             message = nil
@@ -286,7 +297,7 @@ final class GreetingSpeechController: ObservableObject {
         }
     }
 
-    /// Discard the speaker's voice and its cumulative transcript, then start fresh.
+    /// Discard speaker audio, but reuse the running microphone and installed tap.
     func setPetVocalizing(_ vocalizing: Bool) {
         guard isPetVocalizing != vocalizing else { return }
         isPetVocalizing = vocalizing
@@ -295,13 +306,14 @@ final class GreetingSpeechController: ObservableObject {
             generation += 1
             restartTask?.cancel()
             restartTask = nil
-            tearDownRecognition()
+            tearDownRecognition(keepingCaptureRunning: true)
         } else if !isInterrupted {
-            beginRecognition()
+            beginRecognition(keepingCaptureRunning: true)
         }
     }
 
-    private func tearDownRecognition() {
+    private func tearDownRecognition(keepingCaptureRunning: Bool = false) {
+        audioInput.mute()
         voiceActivity = VoiceActivityDetector()
         captureTiming = SpeechCaptureTiming(startedAt: nil, endedAt: nil)
         updateVoiceActivity(false)
@@ -309,8 +321,11 @@ final class GreetingSpeechController: ObservableObject {
         utteranceTask = nil
         commitUtteranceTask?.cancel()
         commitUtteranceTask = nil
-        engine.stop()
-        if hasTap { engine.inputNode.removeTap(onBus: 0); hasTap = false }
+        if !keepingCaptureRunning {
+            engine.stop()
+            if hasTap { engine.inputNode.removeTap(onBus: 0); hasTap = false }
+            tapFormat = nil
+        }
         request?.endAudio()
         request = nil
         recognitionTask?.cancel()
