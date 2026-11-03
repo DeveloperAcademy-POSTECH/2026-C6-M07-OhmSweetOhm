@@ -122,7 +122,7 @@ private struct SnackCountBadge: View {
 }
 
 /// The system's lifted preview follows the PNG alpha instead of its rectangular bounds.
-private struct SnackDragOutline: Shape {
+struct SnackDragOutline: Shape {
     let assetName: String
 
     private static let outlines: [String: Path] = {

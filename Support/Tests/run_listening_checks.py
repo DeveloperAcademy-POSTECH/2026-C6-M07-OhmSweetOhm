@@ -20,6 +20,7 @@ SOURCES = list((ROOT / "OhmSweetOhm/Core/Domain").glob("*.swift")) + [
     "EmotionVoiceCue", "ListeningCueScheduler",
 )]
 CHECKS = (
+    "SnackHistoryChecks",
     "InteractionRewardChecks",
     "SeedStoreChecks",
     "IdleVoiceChecks", "AppleContextChecks", "SpeechCompletionChecks", "LocalEmotionChecks", "InteractionRoutingChecks", "FistGestureChecks", "OfferhandGestureChecks", "SurpriseGestureChecks",

@@ -1,0 +1,107 @@
+[
+  {
+    "asset": "Yangpaka",
+    "before_triangles": 834944,
+    "after_triangles": 466130,
+    "before_bytes": 80405606,
+    "after_bytes": 24199247
+  },
+  {
+    "asset": "GardenHouse",
+    "before_triangles": 637174,
+    "after_triangles": 159292,
+    "before_bytes": 26684216,
+    "after_bytes": 16315696
+  },
+  {
+    "asset": "GardenSnackStore",
+    "before_triangles": 736124,
+    "after_triangles": 184030,
+    "before_bytes": 30377981,
+    "after_bytes": 18185024
+  },
+  {
+    "asset": "GardenBoard",
+    "before_triangles": 358970,
+    "after_triangles": 107691,
+    "before_bytes": 17395515,
+    "after_bytes": 12513991
+  },
+  {
+    "asset": "GardenRoundTree",
+    "before_triangles": 265842,
+    "after_triangles": 47851,
+    "before_bytes": 13943779,
+    "after_bytes": 8319638
+  },
+  {
+    "asset": "GardenPearTree",
+    "before_triangles": 462578,
+    "after_triangles": 83263,
+    "before_bytes": 20751961,
+    "after_bytes": 11343292
+  },
+  {
+    "asset": "GardenBush",
+    "before_triangles": 118950,
+    "after_triangles": 23790,
+    "before_bytes": 9848968,
+    "after_bytes": 7563345
+  },
+  {
+    "asset": "GardenGround",
+    "before_triangles": 100794,
+    "after_triangles": 25198,
+    "before_bytes": 10239147,
+    "after_bytes": 8526932
+  },
+  {
+    "asset": "GardenEmptyBed",
+    "before_triangles": 95236,
+    "after_triangles": 23809,
+    "before_bytes": 9603121,
+    "after_bytes": 7968994
+  },
+  {
+    "asset": "GardenSprout",
+    "before_triangles": 112494,
+    "after_triangles": 28123,
+    "before_bytes": 9378041,
+    "after_bytes": 7452113
+  },
+  {
+    "asset": "GardenCarrot",
+    "before_triangles": 232808,
+    "after_triangles": 58201,
+    "before_bytes": 12582593,
+    "after_bytes": 8726916
+  },
+  {
+    "asset": "GardenOnion",
+    "before_triangles": 257018,
+    "after_triangles": 64253,
+    "before_bytes": 14273904,
+    "after_bytes": 9964155
+  },
+  {
+    "asset": "GardenStone1",
+    "before_triangles": 33898,
+    "after_triangles": 10169,
+    "before_bytes": 5588483,
+    "after_bytes": 5069304
+  },
+  {
+    "asset": "GardenStone2",
+    "before_triangles": 33898,
+    "after_triangles": 10169,
+    "before_bytes": 9310097,
+    "after_bytes": 8791257
+  },
+  {
+    "asset": "GardenWateringCan",
+    "before_triangles": 158040,
+    "after_triangles": 55314,
+    "before_bytes": 15511365,
+    "after_bytes": 13778732
+  }
+]

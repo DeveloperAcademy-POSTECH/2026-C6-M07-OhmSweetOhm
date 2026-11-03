@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct SnackArchiveView: View {
-    var onFeed: ((UUID) -> Bool)? = nil
+    var onPrepareFeeding: (UUID) -> Bool
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var seedStore: SeedStore
     @AppStorage(AppPreferences.yampacaNameKey) private var petName = AppPreferences.defaultPetName
@@ -31,11 +31,11 @@ struct SnackArchiveView: View {
                         .padding(16)
                 }
 
-                if seedStore.seeds.isEmpty {
+                if seedStore.availableSeeds.isEmpty {
                     ContentUnavailableView {
-                        Label("아직 간식이 없어요", systemImage: "carrot")
+                        Label("지금은 남은 간식이 없어요", systemImage: "carrot")
                     } description: {
-                        Text("양파카와 이야기하고 교감하면\n우리의 이야기가 담긴 간식이 쌓여요.")
+                        Text("먹은 간식은 정원의 칠판에서\n기록으로 다시 볼 수 있어요.")
                     }
                     .foregroundStyle(Colors.Text.secondary)
                 } else {
@@ -46,7 +46,7 @@ struct SnackArchiveView: View {
 
                     ScrollView {
                         LazyVGrid(columns: columns, spacing: 54) {
-                            ForEach(Array(seedStore.seeds.reversed())) { seed in
+                            ForEach(Array(seedStore.availableSeeds.reversed())) { seed in
                                 Button { selectedSeed = seed } label: {
                                     archiveCell(seed)
                                 }
@@ -95,8 +95,7 @@ struct SnackArchiveView: View {
         .overlay {
             if let selectedSeed {
                 SeedStoryView(seed: selectedSeed, onClose: { self.selectedSeed = nil }, onFeed: {
-                    let success = onFeed?(selectedSeed.id) ?? seedStore.consume(selectedSeed.id)
-                    guard success else { return }
+                    guard onPrepareFeeding(selectedSeed.id) else { return }
                     self.selectedSeed = nil
                     dismiss()
                 })
@@ -135,11 +134,6 @@ struct SnackArchiveView: View {
             Text(monthAndDay(seed.occurredAt))
                 .font(.system(size: 11))
                 .foregroundStyle(Colors.Text.tertiary)
-            if seed.consumedAt != nil {
-                Text("먹었어요")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Colors.Text.tertiary)
-            }
         }
         .contentShape(Rectangle())
     }
@@ -152,6 +146,6 @@ struct SnackArchiveView: View {
 }
 
 #Preview {
-    SnackArchiveView()
+    SnackArchiveView(onPrepareFeeding: { _ in true })
         .environmentObject(SeedStore())
 }

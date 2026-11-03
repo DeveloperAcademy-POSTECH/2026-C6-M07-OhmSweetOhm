@@ -1,0 +1,15 @@
+# Refrigerator selection and feeding
+
+Opening a snack in `SnackArchiveView` shows `SeedStoryView`. Its “이 간식 주기” confirmation calls `onPrepareFeeding`, validates that the exact seed is still available, records its ID in RefrigeratorView, and dismisses the archive. This step does not call `SeedStore.consume`.
+
+RefrigeratorView then displays the selected-snack feeding layout: character and thought bubble, the selected snack's date card containing the draggable snack PNG, and an orange “간식 냉장고 보기” button. Browsing again opens the archive and does not consume or replace a snack until another selection is confirmed. The selected view never silently substitutes a different seed after the selected item is eaten.
+
+The PNG starts in the bottom card and uses a local DragGesture and the shared alpha outline. Only the image follows the finger, without an operating-system rectangular drag preview. `SelectedSnackDropArea` matches the existing character drop region after the character view's padding. The character stage frame and drag locations share the refrigerator coordinate space, so a drag from the tray can reach the character across the guidance area. Dropping outside that region or cancelling the gesture resets its GestureState offset and leaves inventory unchanged. VoiceOver has a “양파카에게 주기” alternative action.
+
+On a valid drop, RefrigeratorView validates the selected ID and calls the existing atomic consume operation once. A successful save removes the item from available inventory, queues the memory ascension animation, triggers the character reaction, and retains the consumed record for GardenBoard history. Storage failures preserve the snack. The original three-kind picker still supports its existing native drag/drop behavior.
+
+Before moving the drag origin into the bottom card, simulator verification used temporary inventory with a carrot and an onion: confirming the carrot opened the focused layout with both seeds still uneaten; dragging the large carrot onto the character consumed only the carrot and launched its saved story. The original simulator inventory was restored after verification. Existing SeedStore and SnackHistory checks cover one-time consumption, persistence and history grouping.
+
+When `availableSeeds` is empty (including when historical consumed records remain), RefrigeratorView replaces the picker/focused tray with EmptyRefrigeratorView. It shows the hungry-carrot thought bubble, guiding text, help button and a white explanation panel. “양파카와 함께 놀러가기” dismisses RefrigeratorView and requests the existing landscape AttachedMode through InterfaceOrientationCoordinator. The question-mark sheet explains earning snacks and the shared daily limit. No inventory is awarded by viewing this empty state. Build and last-snack/history regression checks pass; simulator touch verification of this empty-state revision was unavailable because the computer-use bridge returned `noWindowsAvailable` on coordinate input.
+
+The bottom-card drag-origin revision passes the iOS Simulator build; its coordinate conversion uses the measured character-stage frame.

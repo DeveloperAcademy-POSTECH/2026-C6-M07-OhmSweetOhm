@@ -1,8 +1,6 @@
 ## Naming onboarding sequence
 
-`OnboardingSequenceChecks` checks the shared arrival, meeting/date, approach and
-naming boundaries, smooth bounded approach progress, and reduced-motion timing.
-The production scene uses that same clock, pausing while its scene is inactive.
+`OnboardingSequenceChecks` checks the five-step introduction → empathy → seed/garden → memory → naming journey. It verifies that each scene waits for a tap, the memory step requires one demo feeding, repeated feeds do not restart it, skipping reaches naming, and reduced-motion timing remains usable. The production clock pauses while the scene is inactive. Demonstration data never accesses SeedStore.
 
 ```sh
 swiftc -module-cache-path /tmp/oso-swift-module-cache OhmSweetOhm/DetachedMode/Features/Onboarding/OnboardingSequence.swift Support/Tests/OnboardingSequenceChecks.swift -o /tmp/oso-onboarding-sequence-checks
@@ -21,7 +19,22 @@ swiftc -module-cache-path /tmp/oso-swift-module-cache -target arm64-apple-macos2
 /tmp/oso-character-cache-checks
 ```
 
+## Held watering can
+
+`GardenAnimationBudgetChecks` verifies that decorative garden pose updates are limited to 30 Hz normally and 15 Hz under serious thermal pressure or Low Power Mode, pause at critical pressure, and preserve elapsed movement time on 60/120 Hz update streams. It checks CPU scene updates, not rendering FPS or measured temperature.
+
+`OptimizedModelChecks.swift` loads all 15 optimized model candidates in native RealityKit and verifies that the animated character rig can still be posed. See `Support/ModelOptimization/README.md` for the structural USD checks, comparison renders and reproduction commands.
+
+`HeldWateringCanChecks` loads the real character and watering-can USDZ files and verifies hand following, downward spout tilt, emission movement, unchanged cached prototype and independent onboarding clones. Run from the repository root on macOS with RealityKit:
+
+```sh
+swiftc -module-cache-path /tmp/oso-swift-module-cache -target arm64-apple-macos26.0 OhmSweetOhm/DetachedMode/Features/Home/HeldWateringCan.swift Support/Tests/HeldWateringCanChecks.swift -o /tmp/oso-held-watering-can-checks
+/tmp/oso-held-watering-can-checks
+```
+
 ## Seed inventory
+
+`SnackHistoryChecks` covers feeding-date grouping across local midnight, separate cards and summary counts for repeated interactions, newest-first ordering, exclusion of uneaten inventory, retained harvest date/utterance, persistence after reload, duplicate-feed rejection and unchanged daily award totals. Refrigerator picker/archive both use `availableSeeds`; eaten items appear only in `SnackHistoryView` via the garden board.
 
 `SeedStoreChecks` checks the shared ten-per-local-day limit across all snack types,
 distinct repeated interactions, duplicate event rejection, persistence, midnight

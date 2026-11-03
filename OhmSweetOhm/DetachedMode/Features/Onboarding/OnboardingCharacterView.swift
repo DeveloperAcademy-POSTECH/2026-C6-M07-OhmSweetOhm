@@ -2,14 +2,11 @@ import RealityKit
 import SwiftUI
 
 struct OnboardingCharacterView: View {
-    var hasContinued: Bool
-    var onStageChanged: (OnboardingStage) -> Void
+    let progress: OnboardingProgress
     @EnvironmentObject private var characterAssets: CharacterAssetStore
-    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var scene: OnboardingCharacterScene?
-    @State private var failedToLoad = false
-    @State private var isVisible = false
+    @State private var failed = false
 
     var body: some View {
         Group {
@@ -18,44 +15,19 @@ struct OnboardingCharacterView: View {
                     content.camera = .virtual
                     content.add(scene.root)
                     content.add(scene.camera)
-                    scene.start(in: content)
-                } update: { _ in
-                    scene.isActive = isVisible && scenePhase == .active
-                    scene.hasContinued = hasContinued
-                }
+                    scene.present(progress, reduceMotion: reduceMotion)
+                } update: { _ in scene.present(progress, reduceMotion: reduceMotion) }
                 .realityViewCameraControls(.none)
-                .accessibilityLabel("손을 흔들며 다가오는 양파카")
-            } else if failedToLoad {
-                ContentUnavailableView {
-                    Label("양파카를 불러오지 못했어요", systemImage: "exclamationmark.triangle")
-                } actions: {
-                    Button("다시 시도") { Task { await prepareCharacter() } }
-                    Button("이름 짓기 계속하기") { onStageChanged(.naming) }
-                }
-            } else {
-                Color.clear
-            }
+                .accessibilityLabel("인사하고 이야기를 듣는 양파카")
+            } else if failed {
+                Image("YangpacaGreeting").resizable().scaledToFit()
+                    .padding(.top, 180)
+                    .accessibilityLabel("인사하는 양파카")
+            } else { Color.clear }
         }
-        .task { await prepareCharacter() }
-        .onAppear { isVisible = true }
-        .onDisappear {
-            isVisible = false
-            scene?.isActive = false
-        }
-    }
-
-    private func prepareCharacter() async {
-        guard scene == nil else { return }
-        failedToLoad = false
-        do {
-            let model = try await characterAssets.makeInstance()
-            let prepared = OnboardingCharacterScene(model: model, reduceMotion: reduceMotion,
-                                                              onStageChanged: onStageChanged)
-            guard !Task.isCancelled else { return }
-            scene = prepared
-        } catch {
-            guard !Task.isCancelled else { return }
-            failedToLoad = true
+        .task {
+            do { scene = OnboardingCharacterScene(model: try await characterAssets.makeInstance()) }
+            catch { failed = true }
         }
     }
 }
@@ -64,23 +36,12 @@ struct OnboardingCharacterView: View {
 private final class OnboardingCharacterScene {
     let root = Entity()
     let camera = PerspectiveCamera()
-    var isActive = false
-    var hasContinued = false
-
     private let actor = Entity()
     private var rigs: [(model: ModelEntity, rest: [Transform], names: [String])] = []
-    private var subscription: EventSubscription?
-    private var elapsed: TimeInterval = 0
-    private var greetingElapsed: TimeInterval = 0
-    private var stage = OnboardingStage.arrival
-    private let reduceMotion: Bool
-    private let onStageChanged: (OnboardingStage) -> Void
-    private let cameraDistanceScale = SceneCameraStyle.distanceScale(from: 45)
+    private let distanceScale = SceneCameraStyle.distanceScale(from: 45)
 
-    init(model: Entity, reduceMotion: Bool, onStageChanged: @escaping (OnboardingStage) -> Void) {
-        self.reduceMotion = reduceMotion
-        self.onStageChanged = onStageChanged
-        collectRig(in: model)
+    init(model: Entity) {
+        collectRig(model)
         let bounds = model.visualBounds(relativeTo: nil)
         let scale: Float = 1.1 / max(bounds.extents.y, 0.001)
         model.scale *= scale
@@ -89,60 +50,70 @@ private final class OnboardingCharacterScene {
         root.addChild(actor)
         camera.camera.fieldOfViewInDegrees = SceneCameraStyle.fieldOfView
         camera.camera.near = 0.01
-        camera.camera.far = 30
-        camera.look(at: [0, 1.1, 0], from: [0, 1.1, 3.9 * cameraDistanceScale], relativeTo: nil)
-        updatePose()
+        camera.camera.far = 40
+        camera.look(at: [0, 1.1, 0], from: [0, 1.1, 3.9 * distanceScale], relativeTo: nil)
     }
 
-    func start(in content: RealityViewCameraContent) {
-        subscription?.cancel()
-        subscription = content.subscribe(to: SceneEvents.Update.self) { [weak self] event in
-            guard let self, self.isActive, self.stage != .naming else { return }
-            let delta = min(event.deltaTime, 1.0 / 15.0)
-            self.greetingElapsed += delta
-            self.elapsed = OnboardingSequence.advancedElapsed(self.elapsed, by: delta,
-                                                              hasContinued: self.hasContinued,
-                                                              reduceMotion: self.reduceMotion)
-            self.updatePose()
-            let next = OnboardingSequence.stage(at: self.elapsed, reduceMotion: self.reduceMotion)
-            if next != self.stage {
-                self.stage = next
-                self.onStageChanged(next)
-            }
-        }
-    }
-
-    private func collectRig(in entity: Entity) {
+    private func collectRig(_ entity: Entity) {
         if let model = entity as? ModelEntity, !model.jointTransforms.isEmpty {
             rigs.append((model, model.jointTransforms, model.jointNames))
         }
-        for child in entity.children { collectRig(in: child) }
+        for child in entity.children { collectRig(child) }
     }
 
-    private func updatePose() {
-        let progress = OnboardingSequence.approachProgress(at: elapsed, reduceMotion: reduceMotion)
-        let arriving = min(1, Float(elapsed / 0.65))
-        let pop = reduceMotion ? 1 : 1 - pow(1 - arriving, 3)
-        actor.scale = SIMD3(repeating: max(0.01, pop))
-        let walking = !reduceMotion && elapsed >= 4.5 && elapsed < 7.1
-        let stride = Float(elapsed * 12)
-        actor.position = [0, 0.16 * progress + (walking ? 0.025 * abs(sin(stride)) : 0),
-                          (-0.25 + 2.5 * progress) * cameraDistanceScale]
-        actor.orientation = simd_quatf(angle: walking ? 0.025 * sin(stride) : 0, axis: [0, 0, 1])
+    func present(_ progress: OnboardingProgress, reduceMotion: Bool) {
+        let t = Float(progress.elapsed)
+        let intro = progress.step == .introduction
+        let naming = progress.step == .naming
+        let reacting = progress.step == .empathy && t > 1.4
+        let feeding = progress.step == .memory && progress.hasFed
+        var x: Float = 0
+        var bounce: Float = 0
+        var yaw: Float = 0
+        var roll: Float = 0
+        var approach: Float = 0
+        if naming {
+            let fraction = min(1, t / 2.6)
+            approach = reduceMotion ? 1 : fraction * fraction * (3 - 2 * fraction)
+        }
+        if !reduceMotion {
+            if intro {
+                if t < 1.3 { x = 1.10 - 0.16 * sin(t * .pi / 1.3) }
+                else if t < 2.5 { x = -1.10 + 0.16 * sin((t - 1.3) * .pi / 1.2) }
+                else if t < 5 {
+                    let p = (t - 2.5) / 2.5
+                    x = -0.95 * (1 - p) + 0.25 * sin(p * 3 * .pi) * (1 - p)
+                    bounce = 0.09 * abs(sin(t * 8))
+                    roll = 0.06 * sin(t * 8)
+                }
+                yaw = t < 5 ? 0.25 * sin(t * 4) : 0.08 * sin(t)
+            } else if reacting {
+                bounce = 0.035 * abs(sin(t * 6))
+                roll = 0.045 * sin(t * 3)
+            } else if feeding {
+                bounce = 0.025 * abs(sin(Float(progress.feedingElapsed) * 9))
+            } else if naming && approach < 1 {
+                bounce = 0.025 * abs(sin(t * 12))
+            }
+        }
+        actor.position = [x, 0.16 * approach + bounce, (-0.25 + 2.5 * approach) * distanceScale]
+        actor.orientation = simd_quatf(angle: yaw, axis: [0, 1, 0]) * simd_quatf(angle: roll, axis: [0, 0, 1])
+        actor.scale = SIMD3(repeating: progress.step == .seed ? 0.65 : 1)
         for rig in rigs {
             var pose = rig.rest
             for (index, name) in rig.names.enumerated() where index < pose.count {
-                let joint = name.split(separator: "/").last
                 var angle: Float = 0
                 var axis = SIMD3<Float>(1, 0, 0)
                 if !reduceMotion {
-                    switch joint {
+                    switch name.split(separator: "/").last {
                     case "arm_L":
-                        angle = elapsed < 4.5 ? -1.0 + 0.3 * sin(Float(greetingElapsed * 9)) : -0.45
+                        angle = intro ? -1 + 0.3 * sin(t * 9) : (reacting ? -0.9 : -0.25)
                         axis = [0, 0, 1]
-                    case "arm_R": angle = walking ? -0.3 * sin(stride) : 0
-                    case "foot_L": angle = walking ? 0.4 * sin(stride) : 0
-                    case "foot_R": angle = walking ? -0.4 * sin(stride) : 0
+                    case "arm_R": angle = reacting ? -0.7 : (feeding ? -0.5 : 0)
+                    case "foot_L": angle = (intro && t < 5) || (naming && approach < 1) ? 0.3 * sin(t * 10) : 0
+                    case "foot_R": angle = (intro && t < 5) || (naming && approach < 1) ? -0.3 * sin(t * 10) : 0
+                    case "head": angle = feeding ? 0.12 * sin(Float(progress.feedingElapsed) * 9) : 0
+                    case "body": angle = progress.step == .seed ? 0.15 : 0
                     default: continue
                     }
                 }

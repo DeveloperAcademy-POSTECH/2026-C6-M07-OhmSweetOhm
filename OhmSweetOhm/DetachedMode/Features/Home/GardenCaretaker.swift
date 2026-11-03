@@ -10,6 +10,8 @@ final class GardenCaretaker {
         var growth: Int = 0
     }
     private let character: Entity
+    private let root: Entity
+    private let wateringCan: HeldWateringCan
     private let groundY: Float
     private var beds: [Bed]
     private let obstacles: [GardenWalkingPath.Obstacle]
@@ -19,13 +21,19 @@ final class GardenCaretaker {
     private var pendingBeds: [Int] = []
     private var tendingTime: Float?
     private var time: Float = 0
+    private var nextNeckStretch: Float = .random(in: 12...18)
+    private var neckStretchTime: Float?
     private var drops: [ModelEntity] = []
     private var subscription: EventSubscription?
+    private var animationBudget = GardenAnimationBudget()
     var isActive = false
     var reduceMotion = false
 
-    init(character: Entity, groundY: Float, beds: [Bed], obstacles: [GardenWalkingPath.Obstacle], root: Entity) {
+    init(character: Entity, groundY: Float, beds: [Bed], obstacles: [GardenWalkingPath.Obstacle], root: Entity,
+         wateringCanModel: Entity) {
         self.character = character
+        self.root = root
+        wateringCan = HeldWateringCan(character: character, model: wateringCanModel)
         self.groundY = groundY
         self.beds = beds
         self.obstacles = obstacles
@@ -45,7 +53,13 @@ final class GardenCaretaker {
     func start(in content: RealityViewCameraContent) {
         subscription?.cancel()
         subscription = content.subscribe(to: SceneEvents.Update.self) { [weak self] event in
-            self?.advance(Float(min(event.deltaTime, 1.0 / 20)))
+            guard let self, self.isActive, !self.reduceMotion else { return }
+            let process = ProcessInfo.processInfo
+            if let step = self.animationBudget.consume(delta: Float(event.deltaTime),
+                                                       thermal: process.thermalState,
+                                                       lowPower: process.isLowPowerModeEnabled) {
+                self.advance(step)
+            }
         }
     }
 
@@ -53,9 +67,13 @@ final class GardenCaretaker {
         isActive = active
         self.reduceMotion = reduceMotion
         if !active || reduceMotion {
+            animationBudget.reset()
+            neckStretchTime = nil
+            nextNeckStretch = time + .random(in: 18...28)
             character.position.y = groundY
             for rig in rigs { rig.model.jointTransforms = rig.rest }
             for drop in drops { drop.isEnabled = false }
+            wateringCan.hide()
         }
     }
 
@@ -86,6 +104,15 @@ final class GardenCaretaker {
             tend(index, elapsed: current + delta)
             return
         }
+        if let elapsed = neckStretchTime {
+            stretchNeck(elapsed: elapsed + delta)
+            return
+        }
+        if time >= nextNeckStretch {
+            neckStretchTime = 0
+            stretchNeck(elapsed: 0)
+            return
+        }
         if targetBed == nil { chooseDestination() }
         guard let waypoint = path.first else {
             if targetBed != nil { tendingTime = 0 }
@@ -100,6 +127,7 @@ final class GardenCaretaker {
         character.position = [moved.x, groundY + abs(sin(time * 9)) * 0.025, moved.y]
         face(velocity, delta: delta)
         pose(walking: true, tending: 0)
+        wateringCan.hide()
     }
 
     private func face(_ direction: SIMD2<Float>, delta: Float) {
@@ -115,11 +143,14 @@ final class GardenCaretaker {
         face(target - position, delta: 0.05)
         character.position.y = groundY
         pose(walking: false, tending: sin(min(1, elapsed / 0.4) * .pi / 2))
+        let pouring = min(1, max(0, (elapsed - 0.15) / 0.35)) * min(1, max(0, (2.8 - elapsed) / 0.5))
+        wateringCan.update(pour: pouring, visible: true)
+        let start = wateringCan.spoutPosition(relativeTo: root)
+        let end = SIMD3<Float>(target.x, groundY + 0.12, target.y)
         for (i, drop) in drops.enumerated() {
             let phase = (elapsed * 1.5 + Float(i) / Float(drops.count)).truncatingRemainder(dividingBy: 1)
-            let point = position + (target - position) * phase
-            drop.position = [point.x + 0.04 * sin(Float(i) * 7),
-                             groundY + 0.36 * (1 - phase) + 0.18 * sin(phase * .pi), point.y]
+            drop.position = start + (end - start) * phase
+                + SIMD3<Float>(0.018 * sin(Float(i) * 7) * phase, 0.10 * sin(phase * .pi), 0)
             drop.isEnabled = elapsed > 0.35 && elapsed < 2.3
         }
         if previous < 2.3, elapsed >= 2.3, beds[index].growth < beds[index].stages.count - 1 {
@@ -130,13 +161,34 @@ final class GardenCaretaker {
         }
         if (tendingTime ?? elapsed) >= 3 {
             for drop in drops { drop.isEnabled = false }
+            wateringCan.hide()
             pose(walking: false, tending: 0)
             tendingTime = nil
             targetBed = nil
         }
     }
 
-    private func pose(walking: Bool, tending: Float) {
+    private func stretchNeck(elapsed: Float) {
+        let duration: Float = 4.2
+        wateringCan.hide()
+        for drop in drops { drop.isEnabled = false }
+        character.position.y = groundY
+        guard elapsed < duration else {
+            neckStretchTime = nil
+            nextNeckStretch = time + .random(in: 18...28)
+            pose(walking: false, tending: 0)
+            return
+        }
+        neckStretchTime = elapsed
+        // Ease up, hold the long neck briefly, then relax without moving the feet.
+        let rise = min(1, elapsed / 1.0)
+        let fall = min(1, max(0, (duration - elapsed) / 1.2))
+        let easedRise = rise * rise * (3 - 2 * rise)
+        let easedFall = fall * fall * (3 - 2 * fall)
+        pose(walking: false, tending: 0, neckStretch: easedRise * easedFall)
+    }
+
+    private func pose(walking: Bool, tending: Float, neckStretch: Float = 0) {
         for rig in rigs {
             var transforms = rig.rest
             for (index, name) in rig.names.enumerated() where index < transforms.count {
@@ -146,10 +198,14 @@ final class GardenCaretaker {
                 switch joint {
                 case "foot_L": angle = walking ? 0.36 * sin(time * 9) : 0
                 case "foot_R": angle = walking ? -0.36 * sin(time * 9) : 0
-                case "arm_L": angle = walking ? -0.28 * sin(time * 9) : -0.65 * tending
-                case "arm_R": angle = walking ? 0.28 * sin(time * 9) : -0.75 * tending + 0.12 * sin(time * 7) * tending
+                case "arm_L": angle = walking ? -0.28 * sin(time * 9) : 0.65 * tending
+                case "arm_R": angle = walking ? 0.28 * sin(time * 9) : 0.75 * tending + 0.12 * sin(time * 7) * tending
                 case "body": angle = 0.18 * tending
-                case "head": angle = 0.12 * tending
+                case "head":
+                    angle = 0.12 * tending - 0.08 * neckStretch
+                    // No separate neck bone: translate head along its parent's
+                    // local up axis. Head, eyes and ears share the same skeleton.
+                    transforms[index].translation.y += 0.24 * neckStretch
                 case "ear_L", "ear_R": angle = 0.04 * sin(time * 3); axis = [0, 0, 1]
                 default: continue
                 }
