@@ -37,6 +37,7 @@ final class HomeGardenStore: ObservableObject {
 
 @MainActor
 final class HomeGardenScene {
+    static let bambooGroveEntrance = SIMD2<Float>(1.82, 2.10)
     let root: Entity
     let camera: PerspectiveCamera
     private(set) var orbitYaw: Float = 0
@@ -151,7 +152,7 @@ final class HomeGardenScene {
         let movingCharacter = place(character, width: 0.70, x: 0, z: 0.64, angle: 0.18)
         movingCharacter.name = "garden-caretaker"
         addMailbox(x: -0.35, z: 2.65)
-        addMailbox(x: 2.35, z: 1.9)
+        addBambooGrove()
 
         var obstacles = beds.map {
             GardenWalkingPath.Obstacle(center: [$0.0, $0.1], halfSize: [0.34, 0.34])
@@ -161,7 +162,7 @@ final class HomeGardenScene {
             ([1.23, -1.38], [0.32, 0.30]), ([-0.45, -2.40], [0.45, 0.45]),
             ([0.78, -2.35], [0.30, 0.30]), ([1.77, -2.0], [0.35, 0.35]),
             ([-2.35, -0.50], [0.40, 0.40]), ([-2.58, 0.42], [0.25, 0.25]),
-            ([-0.35, 2.65], [0.18, 0.15]), ([2.35, 1.90], [0.18, 0.15])
+            ([-0.35, 2.65], [0.18, 0.15])
         ]
         obstacles += scenery.map { .init(center: $0.0, halfSize: $0.1) }
         caretaker = GardenCaretaker(character: movingCharacter, groundY: groundY,
@@ -197,6 +198,61 @@ final class HomeGardenScene {
         marker.position = [x, groundY, z]
         marker.orientation = simd_quatf(angle: 0.15, axis: [0, 1, 0])
         root.addChild(marker)
+    }
+
+    /// Temporary geometry; replace this visual child with the future grove asset.
+    /// Keep the input target and entrance independent of the artwork.
+    private func addBambooGrove() {
+        let grove = Entity()
+        grove.name = "garden-bamboo-grove"
+        grove.position = [2.50, groundY, 1.60]
+        let visual = Entity()
+        visual.name = "garden-bamboo-grove-visual"
+        grove.addChild(visual)
+        let green = SimpleMaterial(color: .init(red: 0.30, green: 0.53, blue: 0.24, alpha: 1),
+                                   roughness: 0.85, isMetallic: false)
+        let paleGreen = SimpleMaterial(color: .init(red: 0.62, green: 0.74, blue: 0.37, alpha: 1),
+                                       roughness: 0.85, isMetallic: false)
+        for (index, x): (Int, Float) in [-0.23, 0, 0.23].enumerated() {
+            let height: Float = index == 1 ? 1.14 : 0.92
+            let stalk = ModelEntity(mesh: .generateCylinder(height: height, radius: 0.045), materials: [green])
+            stalk.position = [x, height / 2, 0]
+            visual.addChild(stalk)
+            for level in 1...3 {
+                let joint = ModelEntity(mesh: .generateCylinder(height: 0.025, radius: 0.052), materials: [paleGreen])
+                joint.position = [x, Float(level) * height / 4, 0]
+                visual.addChild(joint)
+                let leaf = ModelEntity(mesh: .generateSphere(radius: 1), materials: [green])
+                let side: Float = (level + index).isMultiple(of: 2) ? 1 : -1
+                leaf.scale = [0.16, 0.045, 0.055]
+                leaf.orientation = simd_quatf(angle: side * 0.45, axis: [0, 0, 1])
+                leaf.position = [x + side * 0.12, Float(level) * height / 4 + 0.05, 0]
+                visual.addChild(leaf)
+            }
+        }
+        let sign = ModelEntity(mesh: .generateBox(size: [0.80, 0.25, 0.06], cornerRadius: 0.03),
+                               materials: [SimpleMaterial(color: .init(red: 0.98, green: 0.94, blue: 0.80, alpha: 1),
+                                                          roughness: 0.9, isMetallic: false)])
+        sign.position = [0, 0.24, 0.12]
+        visual.addChild(sign)
+        let text = ModelEntity(mesh: .generateText("대나무 숲", extrusionDepth: 0.001,
+                                                   font: .systemFont(ofSize: 0.14, weight: .bold)),
+                               materials: [green])
+        let bounds = text.visualBounds(relativeTo: nil)
+        text.position = [-bounds.center.x, 0.24 - bounds.center.y, 0.155]
+        visual.addChild(text)
+        let hit = Entity()
+        hit.name = "garden-bamboo-grove-button"
+        hit.position.y = 0.55
+        hit.components.set(InputTargetComponent())
+        hit.components.set(CollisionComponent(shapes: [.generateBox(size: [0.95, 1.20, 0.60])]))
+        grove.addChild(hit)
+        root.addChild(grove)
+    }
+
+    @discardableResult
+    func walkToBambooGrove(onArrival: @escaping () -> Void) -> Bool {
+        caretaker?.walkToBambooGrove(onArrival: onArrival) ?? false
     }
 
     func setOrbitYaw(_ yaw: Float, viewport: CGSize) {

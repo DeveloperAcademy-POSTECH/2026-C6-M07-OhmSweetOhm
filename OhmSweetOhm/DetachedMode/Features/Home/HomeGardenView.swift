@@ -1,17 +1,21 @@
 import Combine
 import RealityKit
 import SwiftUI
+import UIKit
 
 struct HomeGardenView: View {
     @EnvironmentObject private var garden: HomeGardenStore
     @EnvironmentObject private var characterAssets: CharacterAssetStore
     var onOpenRefrigerator: () -> Void
     var onOpenHistory: () -> Void
+    var onEnterAttachedMode: () -> Void = {}
     var pausesCharacter = false
     @State private var dragStartPan: SIMD2<Float>?
     @State private var pinchStartZoom: Float?
     @State private var isVisible = false
     @State private var renderedScene: HomeGardenScene?
+    @State private var isWalkingToBambooGrove = false
+    @State private var showsBambooGroveRouteError = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -43,35 +47,13 @@ struct HomeGardenView: View {
                     .gesture(SpatialTapGesture().targetedToAnyEntity().onEnded { event in
                         if event.entity.name == "garden-snack-store" { onOpenRefrigerator() }
                         if event.entity.name == "garden-snack-history" { onOpenHistory() }
+                        if event.entity.name == "garden-bamboo-grove-button" { enterBambooGrove() }
                     })
                     .gesture(GardenPanGesture { gesture in
-                        switch gesture.state {
-                        case .began:
-                            dragStartPan = scene.panOffset
-                        case .changed:
-                            guard pinchStartZoom == nil, let start = dragStartPan else { return }
-                            let translation = gesture.translation(in: gesture.view)
-                            scene.pan(from: start, translation: CGSize(width: translation.x, height: 0),
-                                      viewport: geometry.size)
-                        case .ended, .cancelled, .failed:
-                            dragStartPan = nil
-                        default: break
-                        }
+                        handlePan(gesture, scene: scene, viewport: geometry.size)
                     })
                     .gesture(GardenPinchGesture { gesture in
-                        switch gesture.state {
-                        case .began:
-                            dragStartPan = nil
-                            pinchStartZoom = scene.zoomFactor
-                        case .changed, .ended:
-                            if let start = pinchStartZoom {
-                                scene.setZoom(start * Float(gesture.scale), viewport: geometry.size)
-                            }
-                            if gesture.state == .ended { pinchStartZoom = nil }
-                        case .cancelled, .failed:
-                            pinchStartZoom = nil
-                        default: break
-                        }
+                        handlePinch(gesture, scene: scene, viewport: geometry.size)
                     })
                     .accessibilityLabel("양파카가 돌아다니며 밭을 돌보는 3D 정원")
                     .accessibilityHint("한 손가락으로 드래그하면 좌우로 이동하고, 두 손가락을 벌리거나 오므리면 확대·축소해요")
@@ -84,6 +66,7 @@ struct HomeGardenView: View {
                     }
                     .accessibilityAction(named: "간식 창고 열기", onOpenRefrigerator)
                     .accessibilityAction(named: "먹은 간식 기록 보기", onOpenHistory)
+                    .accessibilityAction(named: "대나무 숲으로 가서 교감하기", enterBambooGrove)
                     .accessibilityAction(named: "정원 확대") {
                         scene.setZoom(scene.zoomFactor * 1.25, viewport: geometry.size)
                     }
@@ -120,9 +103,83 @@ struct HomeGardenView: View {
         .onAppear { isVisible = true }
         .onDisappear {
             isVisible = false
+            isWalkingToBambooGrove = false
             dragStartPan = nil
             pinchStartZoom = nil
             renderedScene?.setActive(false, reduceMotion: reduceMotion)
         }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { isWalkingToBambooGrove = false }
+        }
+        .onChange(of: reduceMotion) { _, reduced in
+            if reduced && isWalkingToBambooGrove {
+                isWalkingToBambooGrove = false
+                onEnterAttachedMode()
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if isWalkingToBambooGrove {
+                Text("대나무 숲으로 가고 있어요")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Colors.Text.primary)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 12)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(.bottom, 110)
+                    .allowsHitTesting(false)
+            }
+        }
+        .alert("대나무 숲으로 가는 길을 찾지 못했어요", isPresented: $showsBambooGroveRouteError) {
+            Button("다시 걷기") { enterBambooGrove() }
+            Button("바로 교감하기", action: onEnterAttachedMode)
+            Button("취소", role: .cancel) { }
+        }
+    }
+
+    private func handlePan(_ gesture: UIPanGestureRecognizer, scene: HomeGardenScene, viewport: CGSize) {
+        guard !isWalkingToBambooGrove else { return }
+        switch gesture.state {
+        case .began:
+            dragStartPan = scene.panOffset
+        case .changed:
+            guard pinchStartZoom == nil, let start = dragStartPan else { return }
+            let translation = gesture.translation(in: gesture.view)
+            scene.pan(from: start, translation: CGSize(width: translation.x, height: 0), viewport: viewport)
+        case .ended, .cancelled, .failed:
+            dragStartPan = nil
+        default: break
+        }
+    }
+
+    private func handlePinch(_ gesture: UIPinchGestureRecognizer, scene: HomeGardenScene, viewport: CGSize) {
+        guard !isWalkingToBambooGrove else { return }
+        switch gesture.state {
+        case .began:
+            dragStartPan = nil
+            pinchStartZoom = scene.zoomFactor
+        case .changed, .ended:
+            if let start = pinchStartZoom {
+                scene.setZoom(start * Float(gesture.scale), viewport: viewport)
+            }
+            if gesture.state == .ended { pinchStartZoom = nil }
+        case .cancelled, .failed:
+            pinchStartZoom = nil
+        default: break
+        }
+    }
+
+    private func enterBambooGrove() {
+        guard !isWalkingToBambooGrove, !pausesCharacter, isVisible, scenePhase == .active,
+              let scene = renderedScene else { return }
+        if reduceMotion {
+            onEnterAttachedMode()
+            return
+        }
+        isWalkingToBambooGrove = scene.walkToBambooGrove {
+            guard isVisible, scenePhase == .active, isWalkingToBambooGrove else { return }
+            isWalkingToBambooGrove = false
+            onEnterAttachedMode()
+        }
+        if !isWalkingToBambooGrove { showsBambooGroveRouteError = true }
     }
 }

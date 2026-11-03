@@ -85,3 +85,45 @@ struct StoryMemoryPromptView: View {
 #Preview {
     StoryMemoryPromptView(onClose: {}, onOpenHistory: {})
 }
+
+struct StoryStoneRewardView: View {
+    var onClose: () -> Void
+
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack {
+                Color.black.opacity(0.70).ignoresSafeArea()
+                VStack(spacing: 24) {
+                    SeedRewardIllustration(showsStone: true)
+                        .frame(height: min(280, geometry.size.height * 0.32))
+                    Text("돌멩이에 우리의\n이야기가 담겼어요")
+                        .font(.system(size: 28, weight: .bold))
+                        .foregroundStyle(.white)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 24)
+                .padding(.vertical, 56)
+                .frame(width: min(420, geometry.size.width - 32))
+                .background(LinearGradient(colors: [Colors.Orange.start, Colors.Orange.end],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing),
+                            in: RoundedRectangle(cornerRadius: 38))
+                .overlay(alignment: .topTrailing) {
+                    Button(action: onClose) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 22, weight: .medium))
+                            .foregroundStyle(.white)
+                            .frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(12)
+                    .accessibilityLabel("기억이 담긴 간식 보기")
+                    .accessibilityIdentifier("story-stone-close")
+                }
+            }
+        }
+        .accessibilityAddTraits(.isModal)
+        .accessibilityAction(.escape, onClose)
+        .accessibilityIdentifier("story-stone-reward")
+    }
+}

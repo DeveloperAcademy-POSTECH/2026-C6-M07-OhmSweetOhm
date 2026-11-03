@@ -26,6 +26,7 @@ final class GardenCaretaker {
     private var drops: [ModelEntity] = []
     private var subscription: EventSubscription?
     private var animationBudget = GardenAnimationBudget()
+    private var onArrivalAtBambooGrove: (() -> Void)?
     var isActive = false
     var reduceMotion = false
 
@@ -82,6 +83,7 @@ final class GardenCaretaker {
         isActive = active
         self.reduceMotion = reduceMotion
         if !active || reduceMotion {
+            cancelBambooGroveWalk()
             animationBudget.reset()
             neckStretchTime = nil
             nextNeckStretch = time + .random(in: 18...28)
@@ -90,6 +92,29 @@ final class GardenCaretaker {
             for drop in drops { drop.isEnabled = false }
             wateringCan.hide()
         }
+    }
+
+    @discardableResult
+    func walkToBambooGrove(onArrival: @escaping () -> Void) -> Bool {
+        guard isActive, !reduceMotion, onArrivalAtBambooGrove == nil else { return false }
+        let from = SIMD2(character.position.x, character.position.z)
+        guard let route = GardenWalkingPath.route(from: from, to: HomeGardenScene.bambooGroveEntrance,
+                                                  obstacles: obstacles) else { return false }
+        tendingTime = nil
+        targetBed = nil
+        neckStretchTime = nil
+        wateringCan.hide()
+        for drop in drops { drop.isEnabled = false }
+        path = route
+        onArrivalAtBambooGrove = onArrival
+        return true
+    }
+
+    private func cancelBambooGroveWalk() {
+        guard onArrivalAtBambooGrove != nil else { return }
+        onArrivalAtBambooGrove = nil
+        path = []
+        nextNeckStretch = time + .random(in: 18...28)
     }
 
     private func collectRigs(_ entity: Entity) {
@@ -112,9 +137,13 @@ final class GardenCaretaker {
         }
     }
 
-    private func advance(_ delta: Float) {
+    func advance(_ delta: Float) {
         guard isActive, !reduceMotion else { return }
         time += delta
+        if onArrivalAtBambooGrove != nil {
+            advanceBambooGroveWalk(delta)
+            return
+        }
         if let current = tendingTime, let index = targetBed {
             tend(index, elapsed: current + delta)
             return
@@ -143,6 +172,28 @@ final class GardenCaretaker {
         face(velocity, delta: delta)
         pose(walking: true, tending: 0)
         wateringCan.hide()
+    }
+
+    private func advanceBambooGroveWalk(_ delta: Float) {
+        guard let waypoint = path.first else {
+            let onArrival = onArrivalAtBambooGrove
+            onArrivalAtBambooGrove = nil
+            character.position.y = groundY
+            pose(walking: false, tending: 0)
+            nextNeckStretch = time + .random(in: 18...28)
+            onArrival?()
+            return
+        }
+        let position = SIMD2(character.position.x, character.position.z)
+        let direction = waypoint - position
+        let distance = simd_length(direction)
+        if distance < 0.025 { path.removeFirst(); return }
+        let velocity = direction / distance
+        let moved = position + velocity * min(distance, delta * 0.60)
+        let stride = time * 6.5
+        character.position = [moved.x, groundY + abs(sin(stride)) * 0.035, moved.y]
+        face(velocity, delta: delta)
+        pose(walking: true, tending: 0, walkingPhase: stride)
     }
 
     private func face(_ direction: SIMD2<Float>, delta: Float) {
@@ -206,7 +257,8 @@ final class GardenCaretaker {
         pose(walking: false, tending: 0, neckStretch: max(0, effort * push + tremble))
     }
 
-    private func pose(walking: Bool, tending: Float, neckStretch: Float = 0) {
+    private func pose(walking: Bool, tending: Float, neckStretch: Float = 0, walkingPhase: Float? = nil) {
+        let stride = walkingPhase ?? time * 9
         for rig in rigs {
             var transforms = rig.rest
             for (index, name) in rig.names.enumerated() where index < transforms.count {
@@ -215,7 +267,7 @@ final class GardenCaretaker {
                 var axis = SIMD3<Float>(1, 0, 0)
                 switch joint {
                 case "foot_L", "foot_R":
-                    angle = walking ? (joint == "foot_L" ? 0.36 : -0.36) * sin(time * 9) : -0.24 * neckStretch
+                    angle = walking ? (joint == "foot_L" ? 0.36 : -0.36) * sin(stride) : -0.24 * neckStretch
                     if neckStretch > 0 {
                         // Rotate around the toe, not the ankle: the heels lift while
                         // the front of each foot stays planted on the ground.
@@ -226,10 +278,10 @@ final class GardenCaretaker {
                         transforms[index].translation.y -= 0.055 * neckStretch
                     }
                 case "arm_L":
-                    angle = walking ? -0.28 * sin(time * 9) : 0.65 * tending
+                    angle = walking ? -0.28 * sin(stride) : 0.65 * tending
                     if neckStretch > 0 { angle = -0.22 * neckStretch; axis = [0, 0, 1] }
                 case "arm_R":
-                    angle = walking ? 0.28 * sin(time * 9) : 0.75 * tending + 0.12 * sin(time * 7) * tending
+                    angle = walking ? 0.28 * sin(stride) : 0.75 * tending + 0.12 * sin(time * 7) * tending
                     if neckStretch > 0 { angle = 0.22 * neckStretch; axis = [0, 0, 1] }
                 case "body": angle = 0.18 * tending
                     transforms[index].translation += rig.rest[index].rotation.act([0, 0.055 * neckStretch, 0])

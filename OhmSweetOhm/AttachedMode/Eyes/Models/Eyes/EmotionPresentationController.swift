@@ -169,6 +169,60 @@ final class EmotionPresentationController: ObservableObject {
         if reducesMotion { cancelSocialCue() }
     }
 
+    /// Called once per attached-screen appearance, independently of scene resumes.
+    func presentWakeUp() {
+        guard isActive else { return }
+        cancelPendingListeningReaction()
+        cancelListeningReaction()
+        cancelWink()
+        cancelSocialCue()
+        invalidateCurrentSequence()
+        pendingExpression = nil
+        isReacting = true
+        isTransitioning = true
+        usesEatingSound = false
+
+        // Close synchronously so the first visible frame starts asleep.
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            sourcePose = EyePose(emotion: .idle)
+            publishDisplayedEmotion(.idle)
+            transitionProgress = 1
+            attentionWeight = 0
+            tensionOffsetX = 0
+            blinkPresentationPhase = .generalOpening
+            blinkProgress = reducesMotion ? 0 : 1
+        }
+
+        let token = generation
+        presentationTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                if !self.reducesMotion {
+                    try await self.sleep(0.35, token: token)
+                    // A tentative half-open look, then one heavy, sleepy blink.
+                    self.animateBlink(to: 0.55, duration: 0.75, curve: .easeInOut)
+                    try await self.sleep(1.0, token: token)
+                    self.blinkPresentationPhase = .generalClosing
+                    self.animateBlink(to: 1, duration: 0.45, curve: .easeInOut)
+                    try await self.sleep(0.60, token: token)
+                    self.blinkPresentationPhase = .generalOpening
+                    self.animateBlink(to: 0, duration: 1.0, curve: .easeInOut)
+                    try await self.sleep(1.0, token: token)
+                    self.recordCompletedBlink()
+                    try await self.sleep(0.40, token: token)
+                }
+                try self.ensureCurrent(token)
+                self.isTransitioning = false
+                // Keep the existing entry greeting after the eyes have woken up.
+                self.presentEmotion(.greeting)
+            } catch {
+                // Leaving the screen or a direct interaction owns the next pose.
+            }
+        }
+    }
+
     func setSpeechActive(_ active: Bool) {
         guard speechIsActive != active else { return }
         speechIsActive = active

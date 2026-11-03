@@ -60,18 +60,19 @@ nonisolated enum YangpacaStoryPage: Int, CaseIterable {
 }
 
 nonisolated enum UTStoryChapter {
-    case introduction, afterInteraction
+    case introduction, afterInteraction, fullStory
 
     var pages: [YangpacaStoryPage] {
         switch self {
         case .introduction: [.lonely, .bambooWalk, .peeking, .firstMeeting]
         case .afterInteraction: [.happyWalk, .holdingSeed, .plantingSeed, .growingCarrot, .happyMemory]
+        case .fullStory: YangpacaStoryPage.allCases
         }
     }
 
     var completionHint: String {
         switch self {
-        case .introduction: "누르면 아이폰 부착 안내가 나와요"
+        case .introduction, .fullStory: "누르면 아이폰 부착 안내가 나와요"
         case .afterInteraction: "누르면 이야기를 마치고 홈으로 이동해요"
         }
     }
@@ -79,6 +80,7 @@ nonisolated enum UTStoryChapter {
 
 struct UTSelectionView: View {
     var onStartA: () -> Void
+    var onStartB: () -> Void
 
     var body: some View {
         VStack(spacing: 32) {
@@ -96,6 +98,16 @@ struct UTSelectionView: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("ut-start-a")
+            Button(action: onStartB) {
+                Text("B : 서사 설명 후 핵심 설명")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 60)
+                    .foregroundStyle(.white)
+                    .background(Colors.Orange.main, in: RoundedRectangle(cornerRadius: 18))
+                    .contentShape(RoundedRectangle(cornerRadius: 18))
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("ut-start-b")
             Spacer()
         }
         .padding(.horizontal, 28)
@@ -178,8 +190,8 @@ struct UTStoryView: View {
     }
 }
 
-#Preview("A UT 선택") {
-    UTSelectionView(onStartA: {})
+#Preview("UT 모드 선택") {
+    UTSelectionView(onStartA: {}, onStartB: {})
 }
 
 #Preview("양파카 서사") {

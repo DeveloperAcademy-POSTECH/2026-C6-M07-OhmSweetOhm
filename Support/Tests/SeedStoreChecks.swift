@@ -2,9 +2,40 @@ import Foundation
 
 @main struct SeedStoreChecks {
     @MainActor static func main() async throws {
+        do {
+            let defaultsSuite = "oso-onboarding-reset-\(UUID().uuidString)"
+            let defaults = UserDefaults(suiteName: defaultsSuite)!
+            defer { defaults.removePersistentDomain(forName: defaultsSuite) }
+            let onboardingKeys = [AppPreferences.hasCompletedUTKey, AppPreferences.hasCompletedNamingKey,
+                                  AppPreferences.hasCompletedBFeedingIntroKey, AppPreferences.hasCompletedBInteractionGuideKey]
+            for key in onboardingKeys { defaults.set(true, forKey: key) }
+            defaults.set(UTMode.b.rawValue, forKey: AppPreferences.selectedUTModeKey)
+            defaults.set("초코", forKey: AppPreferences.yampacaNameKey)
+            defaults.set(123.0, forKey: AppPreferences.firstMeetingDateKey)
+            AppPreferences.reset(defaults: defaults)
+            for key in onboardingKeys { precondition(defaults.object(forKey: key) == nil) }
+            precondition(defaults.object(forKey: AppPreferences.selectedUTModeKey) == nil)
+            precondition(defaults.object(forKey: AppPreferences.firstMeetingDateKey) == nil)
+            precondition(AppPreferences.petName(defaults: defaults) == AppPreferences.defaultPetName)
+        }
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appending(path: "seeds.json")
+        let sampleURL = directory.appending(path: "sample.json")
+        let sampleStore = SeedStore(fileURL: sampleURL)
+        precondition(sampleStore.prepareTestCarrot() == .added)
+        precondition(sampleStore.prepareTestCarrot() == .duplicate)
+        let sample = sampleStore.availableSeeds[0]
+        precondition(sample.snack == .carrot)
+        precondition(sampleStore.updateTestCarrotUtterance(sample.id, text: "오늘 만나서 반가워"))
+        precondition(SeedStore(fileURL: sampleURL).availableSeeds[0].utterance == "오늘 만나서 반가워")
+        precondition(sampleStore.consume(sample.id))
+        let eatenSample = SeedStore(fileURL: sampleURL).seeds[0]
+        precondition(FeedingMemoryContent.text(for: eatenSample) == "오늘 만나서 반가워",
+                     "The rising memory must use the edited story after feeding")
+        precondition(FeedingMemoryContent.artwork(for: eatenSample.emotion) == "YangpacaHappy")
+        precondition(sampleStore.prepareTestCarrot() == .duplicate, "Eaten samples must not reappear")
+        precondition(sampleStore.availableSeeds.isEmpty)
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Asia/Seoul")!
         let day = calendar.date(from: DateComponents(year: 2026, month: 10, day: 31, hour: 23, minute: 59))!
@@ -17,7 +48,18 @@ import Foundation
         let example = [event("hand1", .offerHand, .happy), event("coffee", .story, .happy, utterance: originalUtterance),
                        event("hand2", .offerHand, .happy), event("sad", .story, .disappointed)]
         for item in example { precondition(store.record(item, calendar: calendar) == .added) }
+        precondition(!store.updateTestCarrotUtterance(store.seeds[0].id, text: "교체"),
+                     "Real interaction records cannot be edited as test samples")
         precondition(store.seeds.map(\.snack) == [.carrot, .onion, .carrot, .hay])
+        let memoryStore = SeedStore(fileURL: directory.appending(path: "memory.json"))
+        precondition(memoryStore.record(example[1], calendar: calendar) == .added)
+        let story = memoryStore.seeds[0]
+        let memoryCarrot = memoryStore.prepareMemoryCarrot(from: story)!
+        precondition(memoryCarrot.snack == .carrot && memoryCarrot.emotion == story.emotion)
+        precondition(memoryCarrot.utterance == originalUtterance && memoryCarrot.evidence == story.evidence)
+        precondition(memoryStore.prepareMemoryCarrot(from: story)?.id == memoryCarrot.id)
+        precondition(memoryStore.seeds.count == 2, "Reopening the popup cannot duplicate the reward")
+        precondition(SeedStore(fileURL: directory.appending(path: "memory.json")).seeds.last?.id == memoryCarrot.id)
         precondition(store.record(example[0], calendar: calendar) == .duplicate)
         precondition(store.record(event("fist", .fist, .angry), calendar: calendar) == .added)
         precondition(store.seeds.last?.snack == .carrot && store.seeds.last?.evidence == nil)

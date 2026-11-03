@@ -14,6 +14,8 @@ struct EmotionControlView: View {
     @EnvironmentObject private var presentationController: EmotionPresentationController
     @EnvironmentObject private var seedStore: SeedStore
     @AppStorage(AppPreferences.hasCompletedUTKey) private var hasCompletedUT = false
+    @AppStorage(AppPreferences.selectedUTModeKey) private var selectedUTMode = UTMode.a
+    @AppStorage(AppPreferences.hasCompletedBInteractionGuideKey) private var hasCompletedBInteractionGuide = false
     @AppStorage(AppPreferences.yampacaNameKey) private var petName = AppPreferences.defaultPetName
     @State private var showsNameEditor = false
     @State private var draftName = ""
@@ -54,8 +56,12 @@ struct EmotionControlView: View {
             GreetingInteractionController(intelligence: reasoner.makeController()))
     }
 
+    private var needsInteractionGuide: Bool {
+        selectedUTMode == .b ? !hasCompletedBInteractionGuide : !hasCompletedUT
+    }
+
     private var interactionGuide: (message: LocalizedStringKey, identifier: String)? {
-        guard !hasCompletedUT else { return nil }
+        guard needsInteractionGuide else { return nil }
         if hasCompletedCarrotGuide {
             return ("아이폰을 떼어 확인해볼까요?", "eye-detachment-guide")
         }
@@ -163,13 +169,24 @@ struct EmotionControlView: View {
         }
         .overlay(alignment: .bottom) {
             if let guide = interactionGuide {
-                GuidingMessageView(guide.message)
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, hidesScreenUI ? 24 : 68)
-                    .allowsHitTesting(false)
-                    .accessibilityIdentifier(guide.identifier)
-                    .id(guide.identifier)
-                    .transition(.opacity)
+                VStack(spacing: 10) {
+                    GuidingMessageView(guide.message)
+                        .allowsHitTesting(false)
+                        .accessibilityIdentifier(guide.identifier)
+                    if showsCarrotGuide && !hasCompletedCarrotGuide {
+                        Button("당근 넘어감", action: completeCarrotGuide)
+                            .font(.system(size: 16, weight: .semibold))
+                            .buttonStyle(.borderedProminent)
+                            .tint(Colors.Orange.main)
+                            .frame(minHeight: 44)
+                            .accessibilityHint("NFC 당근 태그 없이 다음 안내로 넘어가요")
+                            .accessibilityIdentifier("skip-carrot-guide")
+                    }
+                }
+                .padding(.horizontal, 24)
+                .padding(.bottom, hidesScreenUI ? 24 : 68)
+                .id(guide.identifier)
+                .transition(.opacity)
             }
         }
         .animation(.easeOut(duration: reducesMotion ? 0.1 : 0.3), value: hasReceivedGreeting)
@@ -177,12 +194,10 @@ struct EmotionControlView: View {
         .animation(.easeOut(duration: reducesMotion ? 0.1 : 0.3), value: showsCarrotGuide)
         .animation(.easeOut(duration: reducesMotion ? 0.1 : 0.3), value: hasCompletedCarrotGuide)
         .onReceive(deviceConnectionManager.carrotEvents) { _ in
-            guard scenePhase == .active, showsCarrotGuide else { return }
-            showsCarrotGuide = false
-            hasCompletedCarrotGuide = true
+            completeCarrotGuide()
         }
         .task(id: hasReceivedGreeting && scenePhase == .active) {
-            guard !hasCompletedUT, hasReceivedGreeting, scenePhase == .active, !showsLunchGuide,
+            guard needsInteractionGuide, hasReceivedGreeting, scenePhase == .active, !showsLunchGuide,
                   !showsCarrotGuide, !hasCompletedCarrotGuide else { return }
             do { try await Task.sleep(for: .seconds(2)) } catch { return }
             guard !Task.isCancelled, scenePhase == .active,
@@ -281,7 +296,10 @@ struct EmotionControlView: View {
             traceLifecycle("appear")
             // The screen owns the shared presenter. A child renderer or sheet
             // must not stop it while speech callbacks remain active.
-            if scenePhase == .active { presentationController.start(reducesMotion: reducesMotion) }
+            if scenePhase == .active {
+                presentationController.start(reducesMotion: reducesMotion)
+                presentationController.presentWakeUp()
+            }
         }
         .task {
             UIApplication.shared.isIdleTimerDisabled = true
@@ -291,7 +309,6 @@ struct EmotionControlView: View {
                 print("가로 화면 오디오 세션 준비 실패: \(error)")
 #endif
             }
-            presentationController.presentEmotion(.greeting)
         }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { _ in
             guard scenePhase == .active else { return }
@@ -340,8 +357,18 @@ struct EmotionControlView: View {
                         if emotion == .greeting { hasReceivedGreeting = true }
                         presentationController.acknowledgeEmotion(emotion)
                     },
-                    onVoiceActivity: { presentationController.setSpeechActive($0) },
-                    onListeningTranscript: { presentationController.observeListeningTranscript($0, isFinal: $1) },
+                    onVoiceActivity: { active in
+                        idleVoiceSchedule.observeUserSpeech(active)
+                        if active { idleVoicePlayer.stop() }
+                        presentationController.setSpeechActive(active)
+                    },
+                    onListeningTranscript: { text, isFinal in
+                        if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            idleVoiceSchedule.observeTranscript()
+                            idleVoicePlayer.stop()
+                        }
+                        presentationController.observeListeningTranscript(text, isFinal: isFinal)
+                    },
                     onListeningInvalidated: { presentationController.invalidateListeningTranscript() },
                     onListeningReaction: { presentationController.presentListeningReaction($0) },
                     onSeed: { event in
@@ -398,9 +425,13 @@ struct EmotionControlView: View {
         .onChange(of: canPlayIdleVoice) { _, allowed in
             if !allowed {
                 idleVoicePlayer.stop()
+                idleVoiceSchedule.observeTranscript()
             }
         }
         .onDisappear {
+            if selectedUTMode == .b && hasCompletedCarrotGuide {
+                hasCompletedBInteractionGuide = true
+            }
             traceLifecycle("disappear")
             deviceMotionController.stop()
             greetingInteractionController.stop()
@@ -453,6 +484,12 @@ struct EmotionControlView: View {
         }
     }
 
+    private func completeCarrotGuide() {
+        guard scenePhase == .active, showsCarrotGuide, !hasCompletedCarrotGuide else { return }
+        showsCarrotGuide = false
+        hasCompletedCarrotGuide = true
+    }
+
     // 기본 깜빡임과 시선 이동은 허용하지만, 대화·표정 반응·설정 중에는 Idle 음성을 내지 않습니다.
     private var canPlayIdleVoice: Bool {
         idleVoicePauseReason == nil
@@ -464,6 +501,9 @@ struct EmotionControlView: View {
         if presentationController.isReacting { return "표정 반응 중" }
         if presentationController.speechIsActive || greetingInteractionController.speech.isUserSpeaking {
             return "말소리를 감지하는 중"
+        }
+        if greetingInteractionController.intelligence.conversationState != .quiet {
+            return "사용자 발화를 듣고 처리하는 중"
         }
         if presentationController.awaitingReaction { return "문맥 판단 대기 중" }
         if presentationController.listeningReactionWeight != 0 { return "경청 표정 재생 중" }

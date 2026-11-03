@@ -1,5 +1,6 @@
 import ImageIO
 import SwiftUI
+import UIKit
 
 /// Shared attachment instruction; callers can keep their current screen as the backdrop.
 struct AttachmentGuideView: View {
@@ -55,9 +56,22 @@ struct AttachmentGuideView: View {
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
             .onChange(of: geometry.size) { _, size in finishIfLandscape(size) }
-            .onAppear { finishIfLandscape(geometry.size) }
+            .onAppear {
+                InterfaceOrientationCoordinator.shared.enableRotation()
+                UIDevice.current.beginGeneratingDeviceOrientationNotifications()
+                finishIfLandscape(geometry.size)
+            }
+            .onDisappear { UIDevice.current.endGeneratingDeviceOrientationNotifications() }
+            .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
+                // The guide can be inside a navigation destination whose layout
+                // has not resized yet when the user physically turns the phone.
+                if UIDevice.current.orientation.isLandscape { finish() }
+            }
             .onChange(of: scenePhase) { _, phase in
-                if phase == .active { finishIfLandscape(geometry.size) }
+                if phase == .active {
+                    InterfaceOrientationCoordinator.shared.enableRotation()
+                    finishIfLandscape(geometry.size)
+                }
             }
         }
         .ignoresSafeArea()
@@ -66,7 +80,12 @@ struct AttachmentGuideView: View {
     }
 
     private func finishIfLandscape(_ size: CGSize) {
-        guard scenePhase == .active, size.width > size.height, !hasFinished else { return }
+        guard size.width > size.height else { return }
+        finish()
+    }
+
+    private func finish() {
+        guard scenePhase == .active, !hasFinished else { return }
         hasFinished = true
         onRotated()
     }

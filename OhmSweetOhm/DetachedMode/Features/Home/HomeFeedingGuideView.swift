@@ -4,6 +4,7 @@ import SwiftUI
 /// Re-renders only the garden's character above the dimming layer, preserving
 /// the actual silhouette and camera rather than cutting a hole around it.
 struct HomeFeedingGuideView: View {
+    var showsSnackThought = false
     var onCharacterTapped: () -> Void
     @EnvironmentObject private var garden: HomeGardenStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -12,7 +13,7 @@ struct HomeFeedingGuideView: View {
     var body: some View {
         GeometryReader { geometry in
             ZStack {
-                Color.black.opacity(0.8)
+                Color.black.opacity(showsSnackThought ? 0.65 : 0.8)
 
                 if let spotlight {
                     RealityView { content in
@@ -31,6 +32,12 @@ struct HomeFeedingGuideView: View {
                     .accessibilityIdentifier("home-feeding-guide-character")
                 }
 
+                if showsSnackThought {
+                    SnackThoughtBubble(snack: .carrot)
+                        .position(x: geometry.size.width * 0.76, y: geometry.size.height * 0.43)
+                        .allowsHitTesting(false)
+                }
+
                 Text("아이폰에서도 양파카를\n터치해 간식을 줄 수 있어요")
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(.white)
@@ -43,13 +50,20 @@ struct HomeFeedingGuideView: View {
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
             .task(id: geometry.size) {
-                guard let scene = garden.presentationScene ?? garden.scene else { return }
-                scene.setActive(false, reduceMotion: reduceMotion)
-                scene.fitCamera(to: geometry.size)
-                spotlight = FeedingCharacterSpotlight(source: scene)
+                prepareSpotlight(size: geometry.size)
+            }
+            .task(id: garden.scene != nil) {
+                prepareSpotlight(size: geometry.size)
             }
         }
         .accessibilityAddTraits(.isModal)
+    }
+
+    private func prepareSpotlight(size: CGSize) {
+        guard let scene = garden.presentationScene ?? garden.scene else { return }
+        scene.setActive(false, reduceMotion: reduceMotion)
+        scene.fitCamera(to: size)
+        spotlight = FeedingCharacterSpotlight(source: scene)
     }
 }
 
