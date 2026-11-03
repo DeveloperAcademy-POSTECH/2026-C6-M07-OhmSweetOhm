@@ -4,10 +4,10 @@ import Foundation
 @main
 struct EyePolishChecks {
     @MainActor static func main() async throws {
-        // Render-state invariants for the reported unwanted stars.
+        // The reference keeps the small glints beside the heart reflection.
         for emotion in [Emotion.greeting, .happy] {
             let render = EyePose(emotion: emotion).renderConfiguration()
-            assert(render.heartHighlightOpacity == 1 && render.sparkleOpacity == 0)
+            assert(render.heartHighlightOpacity == 1 && render.sparkleOpacity == 1)
             assert(render.largeHighlightOpacity == 0)
         }
         let angry = EyePose(emotion: .angry).renderConfiguration()

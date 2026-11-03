@@ -2,14 +2,19 @@ import SwiftUI
 
 struct HomeView: View {
     @Binding private var requestsRefrigerator: Bool
+    private let onShowEyes: () -> Void
     @State private var showsHelp = false
     @State private var showsSettings = false
     @State private var requestsDebugLandscape = false
     @State private var showsRefrigerator = false
     @State private var showsSnackHistory = false
 
-    init(requestsRefrigerator: Binding<Bool> = .constant(false)) {
+    init(
+        requestsRefrigerator: Binding<Bool> = .constant(false),
+        onShowEyes: @escaping () -> Void = {}
+    ) {
         _requestsRefrigerator = requestsRefrigerator
+        self.onShowEyes = onShowEyes
     }
 
     var body: some View {
@@ -37,6 +42,19 @@ struct HomeView: View {
                     .padding(.top, 8)
 
                     Spacer(minLength: 0)
+
+                    Button(action: onShowEyes) {
+                        Label("눈 화면 보기", systemImage: "eyes")
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundStyle(Colors.Text.onColor)
+                            .frame(maxWidth: 260, minHeight: 56)
+                            .background(Colors.Orange.main, in: Capsule())
+                            .shadow(color: .black.opacity(0.16), radius: 10, y: 5)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 24)
+                    .accessibilityIdentifier("show-eye-screen")
                 }
             }
         }
@@ -51,7 +69,9 @@ struct HomeView: View {
             .ignoresSafeArea()
         }
         .navigationTitle("홈")
-        .navigationDestination(isPresented: $showsRefrigerator) { RefrigeratorView() }
+        .navigationDestination(isPresented: $showsRefrigerator) {
+            RefrigeratorView(onShowEyes: onShowEyes)
+        }
         .navigationDestination(isPresented: $showsSnackHistory) { SnackHistoryView() }
         .onAppear { openRequestedRefrigerator() }
         .onChange(of: requestsRefrigerator) { _, _ in openRequestedRefrigerator() }
@@ -63,7 +83,7 @@ struct HomeView: View {
                     Label("한 손가락으로 드래그하면 정원을 좌우로 이동할 수 있어요.", systemImage: "arrow.left.and.right")
                     Label("두 손가락을 벌리거나 오므리면 정원을 확대·축소할 수 있어요.", systemImage: "plus.magnifyingglass")
                     Label("정원의 칠판을 누르면 먹은 간식과 이야기를 볼 수 있어요.", systemImage: "list.bullet.rectangle")
-                    Label("기기를 가로로 돌리면 양파카와 교감할 수 있어요.", systemImage: "rotate.right")
+                    Label("아이폰을 양파카에 부착하거나 눈 화면 보기 버튼을 누르면 교감할 수 있어요.", systemImage: "eyes")
                     Label("설정에서 이름과 기기 연결을 변경할 수 있어요.", systemImage: "gearshape")
                     Spacer()
                 }
@@ -81,7 +101,7 @@ struct HomeView: View {
         .sheet(isPresented: $showsSettings, onDismiss: {
             if requestsDebugLandscape {
                 requestsDebugLandscape = false
-                InterfaceOrientationCoordinator.shared.enableRotation(preferredOrientation: .landscapeRight)
+                onShowEyes()
             }
         }) {
             HomeSettingsView(onDebugAttachedMode: { requestsDebugLandscape = true })

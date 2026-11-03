@@ -44,6 +44,28 @@ nonisolated struct EmotionContext: Codable, Sendable {
         return String(decoding: try encoder.encode(self), as: UTF8.self)
     }
 
+    /// 모델에는 의미 판단용 데이터만 전달한다. 원본 문맥은 진단·최신성 검사에 유지한다.
+    func appleModelPrompt() throws -> String {
+        struct Payload: Encodable {
+            let utterance: String
+            let latestSegment: String?
+            let previousTurns: [Turn]
+            let currentPetEmotion: String
+        }
+        let text = String(utterance.suffix(800))
+        let segment = latestSegment.map { String($0.suffix(800)) }
+        let payload = Payload(
+            utterance: text,
+            latestSegment: segment == text || segment?.isEmpty == true ? nil : segment,
+            previousTurns: previousTurns.suffix(1).map {
+                Turn(utterance: String($0.utterance.suffix(140)), petReaction: $0.petReaction)
+            },
+            currentPetEmotion: currentPetEmotion)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return String(decoding: try encoder.encode(payload), as: UTF8.self)
+    }
+
     var historyDescription: String {
         if previousTurns.isEmpty {
             return "이전 확정 발화 없음"

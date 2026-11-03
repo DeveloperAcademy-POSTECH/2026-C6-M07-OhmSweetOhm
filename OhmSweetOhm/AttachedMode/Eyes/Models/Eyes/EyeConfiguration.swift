@@ -51,11 +51,15 @@ nonisolated struct EyeConfiguration: Equatable, Sendable {
     var starHighlightOpacity: CGFloat = 0
     var dizzyOpacity: CGFloat = 0
     var heartHighlightOpacity: CGFloat = 0
+    var heartHighlightFrame = CGRect(x: 72, y: 100, width: 152, height: 143)
     var sparkleOpacity: CGFloat = 1
     var lowerLidProgress: CGFloat = 0
     var upperLidProgress: CGFloat = 0
     var disappointedLidProgress: CGFloat = 0
     var angryLidProgress: CGFloat = 0
+
+    // Shared mask geometry must not depend on one emotion's active overlays.
+    nonisolated static var positiveLidOverlays: [FlattenedEmotionOverlay] { Source.positiveOverlays }
 }
 
 /// Shared stage geometry: centering moves eyes, lids and blink covers together.
@@ -98,15 +102,13 @@ extension Emotion {
 
 private extension EyeConfiguration {
     nonisolated static var happy: EyeConfiguration {
-        // Wide, round amber eyes with circular reflections and small sparkles.
-        // The shallow lower lid supplies the smile without narrowing the top.
-        var result = idle
-        result.irisAssemblyScale = 1.12
-        return result
+        positiveReaction
     }
 
     nonisolated static var greeting: EyeConfiguration {
-        positiveReaction.removingUpperPositiveLids()
+        var result = positiveReaction.removingUpperPositiveLids()
+        result.heartHighlightFrame.origin.x = 258
+        return result
     }
 
     nonisolated static var expectation: EyeConfiguration {

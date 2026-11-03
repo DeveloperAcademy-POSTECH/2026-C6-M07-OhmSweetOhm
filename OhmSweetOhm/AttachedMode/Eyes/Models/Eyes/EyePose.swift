@@ -20,8 +20,8 @@ nonisolated struct EyePose: Equatable {
 
     init(emotion: Emotion) {
         configuration = emotion.eyeConfiguration
-        positive = emotion == .happy ? 0.18 : (emotion == .greeting || emotion == .expectation ? 1 : 0)
-        positiveUpper = 0
+        positive = emotion == .happy || emotion == .greeting || emotion == .expectation ? 1 : 0
+        positiveUpper = emotion == .happy ? 1 : 0
         disappointed = emotion == .disappointed ? 1 : 0
         angry = emotion == .angry ? 1 : 0
         hearts = configuration.showsHeartHighlights ? 1 : 0
@@ -46,7 +46,7 @@ nonisolated struct EyePose: Equatable {
         result.irisAssemblyScale *= 1 + 0.015 * attention + 0.06 * acknowledgement
         result.largeHighlightOpacity = largeHighlight
         result.heartHighlightOpacity = hearts
-        result.sparkleOpacity = 1 - max(hearts, angry, result.dizzyOpacity)
+        result.sparkleOpacity = 1 - max(angry, result.dizzyOpacity)
         result.lowerLidProgress = (positive + 0.17 * positiveUpper) * (1 + 0.4 * acknowledgement)
         result.upperLidProgress = 1.05 * positiveUpper * (1 + 0.4 * acknowledgement)
         result.disappointedLidProgress = disappointed
@@ -107,6 +107,7 @@ nonisolated struct EyePose: Equatable {
         result.closed = mix(closed, target.closed)
         result.closedUp = mix(closedUp, target.closedUp)
         result.configuration.starHighlightOpacity = mix(a.starHighlightOpacity, b.starHighlightOpacity)
+        result.configuration.heartHighlightFrame = rect(a.heartHighlightFrame, b.heartHighlightFrame)
         result.configuration.dizzyOpacity = mix(a.dizzyOpacity, b.dizzyOpacity)
         return result
     }

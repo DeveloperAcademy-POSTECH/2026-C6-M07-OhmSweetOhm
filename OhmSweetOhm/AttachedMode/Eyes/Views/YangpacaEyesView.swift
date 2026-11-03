@@ -595,7 +595,7 @@ private struct CanonicalIrisAssemblyView: View {
             // Hearts share the iris' scale, gaze, perspective and aperture.
             HeartHighlightShape()
                 .fill(Color(red: 1, green: 0.96499, blue: 0.93436))
-                .canonicalFrame(CGRect(x: 72, y: 100, width: 152, height: 143))
+                .canonicalFrame(configuration.heartHighlightFrame)
                 .opacity(configuration.heartHighlightOpacity * (1 - configuration.dizzyOpacity))
             HeartHighlightShape()
                 .fill(Color(red: 1, green: 0.92222, blue: 0.85415))
@@ -984,7 +984,7 @@ private struct EyeApertureMask: View {
                 layer.blendMode = .destinationOut
                 let sourceOrigin = EmotionScleraLayout.origin(for: eye)
                 let scale = size.width / EmotionScleraLayout.size.width
-                let overlays = Emotion.happy.eyeConfiguration.overlays
+                let overlays = EyeConfiguration.positiveLidOverlays
                     + Emotion.disappointed.eyeConfiguration.overlays
                     + Emotion.angry.eyeConfiguration.overlays
                 for overlay in overlays where overlay.eye == eye {

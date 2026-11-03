@@ -32,12 +32,14 @@ final class HomeCharacterRunner {
         root.addChild(movingCharacter)
         collectRigs(in: model)
 
-        camera.camera.fieldOfViewInDegrees = SceneCameraStyle.fieldOfView
+        let fieldOfView = runsInCircle ? SceneCameraStyle.fieldOfView : SceneCameraStyle.characterFieldOfView
+        camera.camera.fieldOfViewInDegrees = fieldOfView
         camera.camera.near = 0.01
         camera.camera.far = 100
         let target = SIMD3<Float>(0, 0.55, 0)
-        let previousPosition = runsInCircle ? SIMD3<Float>(0, 2.7, 4.8) : SIMD3<Float>(0, 0.65, 1.65)
-        let position = target + (previousPosition - target) * SceneCameraStyle.distanceScale(from: 48)
+        // A gentle downward view and longer lens keep the head/body proportions natural.
+        let previousPosition = runsInCircle ? SIMD3<Float>(0, 2.7, 4.8) : SIMD3<Float>(0, 0.75, 1.65)
+        let position = target + (previousPosition - target) * SceneCameraStyle.distanceScale(from: 48, to: fieldOfView)
         camera.look(at: target, from: position, relativeTo: nil)
     }
 

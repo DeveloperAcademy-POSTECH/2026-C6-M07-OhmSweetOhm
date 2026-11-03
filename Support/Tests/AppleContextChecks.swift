@@ -213,6 +213,30 @@ struct AppleContextChecks {
         precondition(bounded.latestSegment?.count == 800 && bounded.previousTurns.count == 3)
         precondition(bounded.previousTurns.allSatisfy { $0.utterance.count == 140 })
 
+        // 모델 입력만 압축한다. 현재 문장·정정 구간과 앱 내부 검사 문맥은 보존한다.
+        let compactData = Data(try bounded.appleModelPrompt().utf8)
+        let compact = try JSONSerialization.jsonObject(with: compactData) as! [String: Any]
+        precondition(compact["utterance"] as? String == bounded.utterance)
+        precondition(compact["latestSegment"] == nil, "동일한 현재 문장을 두 번 전송하지 않는다")
+        precondition(compact["requestID"] == nil && compact["speechFinal"] == nil)
+        precondition(compact["currentPetEmotion"] as? String == "idle")
+        let compactTurns = compact["previousTurns"] as! [[String: Any]]
+        precondition(compactTurns.count == 1)
+        precondition(compactTurns[0]["utterance"] as? String == bounded.previousTurns.last?.utterance)
+        let originalData = Data(try bounded.modelPrompt().utf8)
+        precondition(compactData.count < originalData.count)
+        precondition(bounded.previousTurns.count == 3 && bounded.latestSegment?.count == 800)
+
+        let correction = EmotionContext(requestID: 43, utterance: "슬펐는데 지금은 괜찮아",
+            latestSegment: "지금은 괜찮아", speechFinal: true,
+            previousTurns: [EmotionContext.Turn(utterance: "발표를 망쳤어", petReaction: "disappointed")],
+            currentPetEmotion: "disappointed")
+        let correctionPayload = try JSONSerialization.jsonObject(with: Data(correction.appleModelPrompt().utf8)) as! [String: Any]
+        precondition(correctionPayload["utterance"] as? String == correction.utterance)
+        precondition(correctionPayload["latestSegment"] as? String == "지금은 괜찮아")
+        precondition(judgment(.happy, evidence: "지금은 괜찮아").listeningDecision(for: correction).storyEmotion == .happy)
+        precondition(judgment(.disappointed, evidence: "발표를 망쳤어").listeningDecision(for: correction).meaning == .uncertain)
+
         // AI 모드에서는 로컬 감정 규칙이 모델 결과보다 먼저 표정을 내면 안 됩니다.
         let waiting = WaitingContextReasoner()
         var reactions: [ListeningDecision] = []
