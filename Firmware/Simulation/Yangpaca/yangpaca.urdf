@@ -147,7 +147,7 @@
     </visual>
   </link>
   <!-- Frame imu (dummy link + fixed joint) -->
-  <link name="imu">
+  <!-- <link name="imu">
     <origin xyz="0 0 0" rpy="0 -0 0"/>
     <inertial>
       <origin xyz="0 0 0" rpy="0 0 0"/>
@@ -160,7 +160,7 @@
     <parent link="torso_assembly"/>
     <child link="imu"/>
     <axis xyz="0 0 0"/>
-  </joint>
+  </joint> -->
   <!-- Link head_assembly -->
   <link name="head_assembly">
     <inertial>
@@ -623,8 +623,8 @@
     <origin xyz="-0 -0.0704372 -0" rpy="-3.14159 0 -0"/>
     <parent link="calf"/>
     <child link="foot_r"/>
-    <axis xyz="0 0 1"/>
-    <limit effort="10" velocity="10" lower="-0.785398" upper="0.523599"/>
+    <axis xyz="0 0 -1"/>
+    <limit effort="10" velocity="10" lower="-0.523599" upper="0.785398"/>
   </joint>
   <!-- Joint from thigh to calf -->
   <joint name="r_knee_pitch" type="revolute">
@@ -647,7 +647,7 @@
     <origin xyz="-0.03458 -0.116304 0.0515301" rpy="-1.5708 0 -0"/>
     <parent link="torso_assembly"/>
     <child link="thigh_mount"/>
-    <axis xyz="0 0 1"/>
+    <axis xyz="0 0 -1"/>
     <limit effort="10" velocity="10" lower="-0.349066" upper="0.349066"/>
   </joint>
   <!-- Link thigh_mount_2 -->
@@ -833,7 +833,7 @@
     <parent link="calf_2"/>
     <child link="foot_l"/>
     <axis xyz="0 0 1"/>
-    <limit effort="10" velocity="10" lower="-0.785398" upper="0.523599"/>
+    <limit effort="10" velocity="10" lower="-0.523599" upper="0.785398"/>
   </joint>
   <!-- Joint from thigh_2 to calf_2 -->
   <joint name="l_knee_pitch" type="revolute">
@@ -848,7 +848,7 @@
     <origin xyz="-0 -0.024 0.0182" rpy="-1.5708 -1.5708 0"/>
     <parent link="thigh_mount_2"/>
     <child link="thigh_2"/>
-    <axis xyz="0 0 1"/>
+    <axis xyz="0 0 -1"/>
     <limit effort="10" velocity="10" lower="-1.5708" upper="1.5708"/>
   </joint>
   <!-- Joint from torso_assembly to thigh_mount_2 -->
@@ -856,7 +856,7 @@
     <origin xyz="-0.00858003 -0.116304 0.0515301" rpy="-1.5708 1.5708 0"/>
     <parent link="torso_assembly"/>
     <child link="thigh_mount_2"/>
-    <axis xyz="0 0 1"/>
+    <axis xyz="0 0 -1"/>
     <limit effort="10" velocity="10" lower="-0.349066" upper="0.349066"/>
   </joint>
 </robot>
