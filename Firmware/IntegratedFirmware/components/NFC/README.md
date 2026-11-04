@@ -15,7 +15,8 @@ PN532 모듈을 **I2C 모드**로 설정한다. 7비트 주소는 `0x24`다.
 보드 전압, 풀업, RESET/IRQ 연결 필요 여부는 실제 모듈 사양에 맞춘다.
 `NFCReader::begin(bus)`는 호출자가 소유한 `i2c_master_bus_handle_t`를 빌린다.
 버스를 생성하거나 삭제하지 않아 IMU와 버스 소유권이 충돌하지 않는다.
-기존 lower_body IMU는 port 0, SDA 8, SCL 9, 주소 0x68을 사용한다.
+현재 PN532 배선은 SDA GPIO8 / SCL GPIO10이며, 목 서보는 GPIO9를 사용한다.
+기존 lower_body IMU 설정은 port 0, SDA 8, SCL 9, 주소 0x68이므로 현재 배선과 함께 사용하려면 IMU 핀 설정과 실제 배선을 먼저 맞춰야 한다.
 별도 버스를 쓰려면 사용 중인 GPIO와 보드 배선을 먼저 확인한다. 이 컴포넌트는 핀을 임의로 정하지 않는다.
 센서 객체가 버스보다 먼저 종료되어야 하며 `begin/update/poll/end`는 하나의 센서 태스크에서만 호출한다.
 
@@ -44,7 +45,7 @@ ACK는 **정확한 감정의 모션 큐 등록 성공**을 의미하며 실제 �
 ## 통합 동작
 
 - main.cpp는 BLE 초기화 후 `NFCBridge::start()`로 센서 전용 태스크를 시작한다.
-- NFCBridge는 port 0의 기존 new-driver I2C 버스를 빌린다. 버스가 없으면 SDA 8 / SCL 9로 생성한다.
+- NFCBridge는 port 0의 기존 new-driver I2C 버스를 빌린다. 버스가 없으면 SDA 8 / SCL 10으로 생성한다.
   실제 PN532도 이 핀에 배선해야 한다. 기존 IMU와 공유할 때 중복 버스 초기화는 피해야 한다.
 - 센서 태스크는 읽기 전후 READY 세대가 같은 이벤트만 BLE 큐에 전달한다.
   연결 전 읽기, 읽는 도중 연결 변경, 큐가 가득 찬 이벤트는 폐기한다.

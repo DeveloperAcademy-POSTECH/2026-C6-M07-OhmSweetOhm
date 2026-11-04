@@ -6,6 +6,26 @@
 #include "freertos/task.h"
 
 namespace {
+void scanBus(i2c_master_bus_handle_t bus) {
+    ESP_LOGI("I2C_SCAN", "Scanning 7-bit addresses 0x08..0x77; expected PN532=0x24, MPU6050=0x68/0x69");
+    unsigned found = 0, errors = 0;
+    for (uint16_t address = 0x08; address <= 0x77; ++address) {
+        const esp_err_t result = i2c_master_probe(bus, address, 30);
+        if (result == ESP_OK) {
+            ++found;
+            ESP_LOGI("I2C_SCAN", "ACK at 0x%02X", static_cast<unsigned>(address));
+        } else if (result != ESP_ERR_NOT_FOUND) {
+            ++errors;
+            ESP_LOGW("I2C_SCAN", "0x%02X: %s", static_cast<unsigned>(address), esp_err_to_name(result));
+        }
+        if (address == 0x24 || address == 0x68 || address == 0x69) {
+            ESP_LOGI("I2C_SCAN", "Expected address 0x%02X: %s", static_cast<unsigned>(address), esp_err_to_name(result));
+        }
+        vTaskDelay(1);
+    }
+    ESP_LOGI("I2C_SCAN", "Scan complete: %u responding addresses, %u bus errors", found, errors);
+}
+
 void sensorTask(void*) {
     i2c_master_bus_handle_t bus = nullptr;
     bool ownsBus = false;
@@ -14,7 +34,7 @@ void sensorTask(void*) {
         i2c_master_bus_config_t config{};
         config.i2c_port = I2C_NUM_0;
         config.sda_io_num = GPIO_NUM_8;
-        config.scl_io_num = GPIO_NUM_9;
+        config.scl_io_num = GPIO_NUM_10;
         config.clk_source = I2C_CLK_SRC_DEFAULT;
         config.glitch_ignore_cnt = 7;
         config.flags.enable_internal_pullup = true;
@@ -22,6 +42,10 @@ void sensorTask(void*) {
         ownsBus = result == ESP_OK;
     }
     if (result == ESP_OK) {
+        ESP_LOGI("I2C_SCAN", "%s I2C0 bus%s", ownsBus ? "Created" : "Borrowed",
+                 ownsBus ? " on SDA GPIO8 / SCL GPIO10" : "; using existing pin configuration");
+        vTaskDelay(pdMS_TO_TICKS(100));
+        scanBus(bus);
         // Scope guarantees the borrowed device is removed before deleting an owned bus.
         NFCReader reader;
         if (reader.begin(bus)) {
