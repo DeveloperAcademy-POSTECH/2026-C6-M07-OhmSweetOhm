@@ -1,4 +1,5 @@
 #pragma once
-#define ESP_LOGI(tag, ...) ((void)(tag))
-#define ESP_LOGW(tag, ...) ((void)(tag))
-#define ESP_LOGE(tag, ...) ((void)(tag))
+inline void nfcTestLog(const char*, const char*, ...) {}
+#define ESP_LOGI(tag, ...) nfcTestLog(tag, __VA_ARGS__)
+#define ESP_LOGW(tag, ...) nfcTestLog(tag, __VA_ARGS__)
+#define ESP_LOGE(tag, ...) nfcTestLog(tag, __VA_ARGS__)

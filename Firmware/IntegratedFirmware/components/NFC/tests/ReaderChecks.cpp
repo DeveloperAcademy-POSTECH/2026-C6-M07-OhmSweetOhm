@@ -8,6 +8,7 @@ uint8_t commandByte=0;
 bool ackNext=false, present=true, corrupt=false, ioFailure=false;
 uint8_t uidMiddle = 0x93;
 int removals=0;
+int transientFailures=0, transmissions=0;
 }
 int64_t esp_timer_get_time() { return nowUs; }
 void vTaskDelay(int ticks) { nowUs += ticks*1000; }
@@ -19,11 +20,13 @@ esp_err_t i2c_master_bus_rm_device(i2c_master_dev_handle_t) { ++removals; return
 esp_err_t i2c_master_transmit(i2c_master_dev_handle_t,const uint8_t* p,size_t n,int) {
     assert(n>=9 && p[0]==0 && p[1]==0 && p[2]==0xFF && uint8_t(p[3]+p[4])==0);
     uint8_t sum=0; for (size_t i=5;i<n-1;++i) sum+=p[i]; assert(sum==0 && p[n-1]==0);
+    ++transmissions;
     commandByte=p[6]; ackNext=true; return ESP_OK;
 }
 esp_err_t i2c_master_receive(i2c_master_dev_handle_t,uint8_t* out,size_t n,int) {
     if (ioFailure) return ESP_ERR_TIMEOUT;
-    if (n==1) { out[0]=1; return ESP_OK; }
+    if (transientFailures>0) { --transientFailures; return ESP_ERR_INVALID_STATE; }
+    assert(n > 1); // Ready status must never be read separately from its frame.
     std::memset(out,0,n);
     if (ackNext) {
         const uint8_t ack[]={1,0,0,0xFF,0,0xFF,0};
@@ -45,7 +48,10 @@ int main() {
     assert(!reader.begin(nullptr));
     assert(reader.begin(reinterpret_cast<void*>(1)));
     NFCReader::Event event;
+    const int beforeScan = transmissions;
+    transientFailures=2;
     reader.update(); assert(reader.poll(event) && event.sequence==1 && event.uid[2]==0x93);
+    assert(transientFailures==0 && transmissions==beforeScan+1); // status retries do not resend commands
     nowUs+=100000; reader.update(); assert(!reader.poll(event));
     present=false; nowUs+=500000; reader.update(); assert(!reader.poll(event));
     present=true; uidMiddle=0x98; nowUs+=100000; reader.update(); assert(!reader.poll(event));

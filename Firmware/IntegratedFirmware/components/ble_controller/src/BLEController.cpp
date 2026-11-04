@@ -94,7 +94,6 @@ bool BLEController::begin() {
         nfcTags = nfcMotions = nullptr;
         return false;
     }
-    ble_npl_event_init(&nfcEvent, handleNFCEvent, nullptr);
     commandQueue = xQueueCreate(1, sizeof(CharacterCommand));
     if (commandQueue == nullptr) {
         ESP_LOGE(tag, "Failed to create character command queue");
@@ -138,6 +137,8 @@ bool BLEController::begin() {
         return false;
     }
 
+    // NimBLE installs the NPL functions during nimble_port_init().
+    ble_npl_event_init(&nfcEvent, handleNFCEvent, nullptr);
     ble_npl_event_init(
         &phoneAttachmentEvent,
         handlePhoneAttachmentEvent,
