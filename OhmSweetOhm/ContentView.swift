@@ -27,8 +27,6 @@ struct ContentView: View {
     @EnvironmentObject private var deviceConnectionManager: DeviceConnectionManager
     @EnvironmentObject private var presentationController: EmotionPresentationController
     @EnvironmentObject private var seedStore: SeedStore
-    @State private var nfcFeedingMessage: String?
-    @State private var showsNFCRecovery = false
     @State private var sessionSnapshot: InteractionSessionSnapshot?
     @State private var rewardSummary: InteractionRewardSummary?
     @State private var requestsRefrigerator = false
@@ -179,60 +177,19 @@ struct ContentView: View {
                  : seedStore.storageError ?? "다시 시도해 주세요.")
         }
         .onReceive(deviceConnectionManager.nfcTags) { sequence, requestID in
-            guard scenePhase == .active, deviceConnectionManager.state.isReady else { return }
-            guard let seed = seedStore.reserveOldestSnack(requestID: requestID) else {
-                nfcFeedingMessage = seedStore.storageError ?? (seedStore.seeds.contains(where: { $0.hardwareFeedID != nil })
-                    ? "이전 NFC 먹이기의 확인이 필요해요. 간식은 예약 보관 중이에요."
-                    : "먹일 수 있는 간식이 없어요.")
-                return
-            }
-            nfcFeedingMessage = "간식을 예약했어요. 본체 응답을 기다려요."
+            guard scenePhase == .active, deviceConnectionManager.state.isReady,
+                  let seed = seedStore.reserveOldestSnack(requestID: requestID) else { return }
             if !deviceConnectionManager.sendNFCFeeding(sequence: sequence, requestID: requestID, emotion: seed.emotion) {
                 seedStore.finishHardwareFeeding(requestID: requestID, accepted: false)
-                nfcFeedingMessage = seedStore.storageError ?? "본체에 먹이기를 요청하지 못했어요."
             }
         }
         .onReceive(deviceConnectionManager.nfcFeedingResults) { requestID, accepted in
             let emotion = seedStore.seeds.first(where: { $0.hardwareFeedID == requestID })?.emotion
-            guard seedStore.finishHardwareFeeding(requestID: requestID, accepted: accepted) else {
-                nfcFeedingMessage = seedStore.storageError
-                return
-            }
-            nfcFeedingMessage = accepted ? "간식을 먹었어요." : "본체가 먹이기를 수락하지 않았어요. 간식은 보관돼 있어요."
+            guard seedStore.finishHardwareFeeding(requestID: requestID, accepted: accepted) else { return }
             if accepted, let emotion { presentationController.presentCareEmotion(emotion, fromHardware: true) }
-        }
-        .overlay(alignment: .bottom) {
-            if let message = nfcFeedingMessage ?? (seedStore.seeds.contains(where: { $0.hardwareFeedID != nil })
-                ? "확인되지 않은 NFC 먹이기가 있어요. 간식은 예약 보관 중이에요." : nil) {
-                VStack(spacing: 8) {
-                    Text(message).font(.callout)
-                    if seedStore.seeds.contains(where: { $0.hardwareFeedID != nil }), !deviceConnectionManager.isNFCFeedingPending {
-                        Button("본체 동작 확인 후 기록 정리") { showsNFCRecovery = true }
-                    }
-                }
-                .padding(12).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-                .padding().accessibilityIdentifier("nfc-feeding-status")
-            }
-        }
-        .confirmationDialog("본체가 간식의 감정 동작을 실행했나요?", isPresented: $showsNFCRecovery, titleVisibility: .visible) {
-            Button("실행했어요 · 간식 사용 확정") { resolveNFCReservation(accepted: true) }
-            Button("실행하지 않았어요 · 간식 반환") { resolveNFCReservation(accepted: false) }
-            Button("취소", role: .cancel) { }
-        } message: {
-            Text("연결이 끊겨 결과를 확인하지 못했어요. 본체의 실제 동작을 확인하고 선택해 주세요.")
         }
         // Keyboard presentation must not change the mode by shrinking the content height.
         .ignoresSafeArea(.keyboard)
-    }
-
-    private func resolveNFCReservation(accepted: Bool) {
-        guard !deviceConnectionManager.isNFCFeedingPending,
-              let id = seedStore.seeds.compactMap(\.hardwareFeedID).first else { return }
-        let emotion = seedStore.seeds.first(where: { $0.hardwareFeedID == id })?.emotion
-        if seedStore.finishHardwareFeeding(requestID: id, accepted: accepted) {
-            if accepted, let emotion { presentationController.presentCareEmotion(emotion, fromHardware: true) }
-            nfcFeedingMessage = accepted ? "간식 사용을 기록했어요." : "간식을 창고에 돌려놓았어요."
-        } else { nfcFeedingMessage = seedStore.storageError }
     }
 
     private var attachedMode: some View {

@@ -36,11 +36,6 @@ struct EmotionControlView: View {
     private func traceLifecycle(_ event: String) {
         LatencyAudit.record("eye_view_\(event)_screen_\(lifecycleScreenID.uuidString.prefix(8))_phase_\(String(describing: scenePhase))_appState_\(UIApplication.shared.applicationState.rawValue)_cancelled_\(Task.isCancelled)")
     }
-#if DEBUG
-    @State private var lastCarrotAt: Date?
-    @State private var carrotReadCount = 0
-    @State private var showsCarrotNotice = false
-#endif
     @StateObject private var personTrackingController = PersonTrackingController()
     @StateObject private var appleReasoner: AppleEmotionReasoner
     @StateObject private var greetingInteractionController: GreetingInteractionController
@@ -120,14 +115,6 @@ struct EmotionControlView: View {
                         }
 
 #if DEBUG
-                        if let lastCarrotAt {
-                            Text("🥕 당근 NFC 수신 \(carrotReadCount)회 · \(lastCarrotAt.formatted(.dateTime.hour().minute().second()))")
-                                .foregroundStyle(.green)
-                                .accessibilityIdentifier("debug-nfc-carrot-status")
-                        } else {
-                            Text("NFC 당근 수신 대기")
-                                .accessibilityIdentifier("debug-nfc-carrot-status")
-                        }
                         if personTrackingController.cameraMessage == nil {
                             Text(personTrackingController.trackingStatus)
                                 .accessibilityIdentifier("production-person-tracking-status")
@@ -218,31 +205,7 @@ struct EmotionControlView: View {
                     hidesScreenUI.toggle()
                 }
         )
-#if DEBUG
-        .overlay(alignment: .topTrailing) {
-            if showsCarrotNotice && !hidesScreenUI {
-                Label("당근 NFC를 읽었어요 · \(carrotReadCount)회", systemImage: "checkmark.circle.fill")
-                    .font(.callout.bold())
-                    .foregroundStyle(.white)
-                    .padding(12)
-                    .background(.green.opacity(0.9), in: Capsule())
-                    .padding(12)
-                    .allowsHitTesting(false)
-                    .accessibilityIdentifier("debug-nfc-carrot-notice")
-            }
-        }
-        .onReceive(deviceConnectionManager.carrotEvents) { _ in
-            guard scenePhase == .active, deviceConnectionManager.state.isReady else { return }
-            carrotReadCount += 1
-            lastCarrotAt = .now
-            showsCarrotNotice = true
-        }
-        .task(id: lastCarrotAt) {
-            guard lastCarrotAt != nil else { return }
-            do { try await Task.sleep(for: .seconds(4)) } catch { return }
-            showsCarrotNotice = false
-        }
-#endif
+
         .alert("이름 변경", isPresented: $showsNameEditor) {
             TextField("양파카", text: $draftName)
                 .textInputAutocapitalization(.never)

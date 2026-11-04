@@ -81,6 +81,7 @@ nonisolated enum UTStoryChapter {
 struct UTSelectionView: View {
     var onStartA: () -> Void
     var onStartB: () -> Void
+    var onSkipOnboarding: () -> Void
 
     var body: some View {
         VStack(spacing: 32) {
@@ -108,6 +109,16 @@ struct UTSelectionView: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("ut-start-b")
+            Button(action: onSkipOnboarding) {
+                Text("디버깅 (패스)")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .foregroundStyle(.white)
+                    .background(Colors.Text.primary, in: RoundedRectangle(cornerRadius: 18))
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("온보딩을 완료한 상태로 저장하고 반복 사용 홈 화면으로 이동해요")
+            .accessibilityIdentifier("ut-skip-onboarding")
             Spacer()
         }
         .padding(.horizontal, 28)
@@ -191,7 +202,7 @@ struct UTStoryView: View {
 }
 
 #Preview("UT 모드 선택") {
-    UTSelectionView(onStartA: {}, onStartB: {})
+    UTSelectionView(onStartA: {}, onStartB: {}, onSkipOnboarding: {})
 }
 
 #Preview("양파카 서사") {

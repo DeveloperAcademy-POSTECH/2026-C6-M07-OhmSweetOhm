@@ -64,7 +64,7 @@ struct OhmSweetOhmApp: App {
                         UserDefaults.standard.set(false, forKey: AppPreferences.hasCompletedBInteractionGuideKey)
                         UserDefaults.standard.set(false, forKey: AppPreferences.hasCompletedBFeedingIntroKey)
                         launchStage = .onboarding
-                    })
+                    }, onSkipOnboarding: skipOnboardingForDebug)
 
                 case .onboarding:
                     NamingOnboardingView {
@@ -130,6 +130,21 @@ struct OhmSweetOhmApp: App {
                 updateOrientation()
             }
         }
+    }
+
+    private func skipOnboardingForDebug() {
+        let defaults = UserDefaults.standard
+        defaults.set(true, forKey: AppPreferences.hasCompletedNamingKey)
+        defaults.set(true, forKey: AppPreferences.hasCompletedBInteractionGuideKey)
+        defaults.set(true, forKey: AppPreferences.hasCompletedBFeedingIntroKey)
+        if defaults.double(forKey: AppPreferences.firstMeetingDateKey) == 0 {
+            defaults.set(Date.now.timeIntervalSince1970, forKey: AppPreferences.firstMeetingDateKey)
+        }
+        hasCompletedUT = true
+        startsWithFeedingGuide = false
+        startsInAttachedMode = false
+        startsInManualPreview = false
+        launchStage = .home
     }
 
     private func resetApp() -> Bool {
