@@ -166,30 +166,96 @@ import Foundation
         precondition(defaults.object(forKey: AppPreferences.firstMeetingDateKey) == nil)
 
         do {
-            let aSampleURL = directory.appending(path: "a-onboarding.json")
-            let aSamples = SeedStore(fileURL: aSampleURL)
-            let sample = aSamples.prepareAOnboardingCarrot()!
-            precondition(sample.snack == .carrot && sample.consumedAt == nil)
-            precondition(aSamples.availableSeeds.count == 1)
-            precondition(aSamples.count(on: .now) == 0, "Onboarding sample must not consume the daily quota")
-            precondition(aSamples.prepareAOnboardingCarrot()?.id == sample.id)
-            let aReload = SeedStore(fileURL: aSampleURL)
-            precondition(aReload.prepareAOnboardingCarrot()?.id == sample.id)
-            precondition(aReload.consume(sample.id))
-            precondition(aReload.prepareAOnboardingCarrot()?.id == sample.id)
-            precondition(aReload.availableSeeds.isEmpty, "Returning must not refill a consumed sample")
-            precondition(aReload.resetAll())
-            precondition(aReload.prepareAOnboardingCarrot()?.id != sample.id)
-            precondition(aReload.availableSeeds.count == 1, "Reset must enable a fresh onboarding sample")
-            let aStoryURL = directory.appending(path: "a-story.json")
-            let aStory = SeedStore(fileURL: aStoryURL)
-            precondition(aStory.record(event("a-lunch", .story, .happy, date: .now,
-                                            utterance: "점심에 비빔밥 먹었어")) == .added)
-            let memoryCarrot = aStory.prepareAOnboardingCarrot()!
-            precondition(memoryCarrot.utterance == "점심에 비빔밥 먹었어")
-            precondition(memoryCarrot.evidence == "테스트 발화" && memoryCarrot.emotion == .happy)
-            precondition(blocked.prepareAOnboardingCarrot() == nil)
-
+            let file = directory.appending(path: "a-real-conversation.json")
+            let store = SeedStore(fileURL: file)
+            let utterance = "오늘 점심에 비빔밥을 먹었는데 정말 맛있었어"
+            precondition(store.record(event("a-real-lunch", .story, .happy,
+                                            date: .now, utterance: utterance)) == .added)
+            let story = store.seeds[0]
+            let memory = store.prepareAConversationMemory(storyID: story.id)!
+            precondition(memory.utterance == utterance && memory.evidence == story.evidence)
+            precondition(memory.emotion == story.emotion && memory.consumedAt != nil)
+            precondition(SnackHistory.days(from: store.seeds).first?.seeds.first?.id == memory.id)
+            precondition(store.availableSeeds.contains { $0.id == story.id },
+                         "The original story snack remains available for the later feeding step")
+            precondition(store.count(on: .now) == 1, "The memory copy must not consume another award")
+            precondition(store.prepareAConversationMemory(storyID: story.id)?.id == memory.id)
+            let reloaded = SeedStore(fileURL: file)
+            precondition(reloaded.prepareAConversationMemory(storyID: story.id)?.id == memory.id)
+            precondition(SnackHistory.days(from: reloaded.seeds).first?.seeds.count == 1)
+            precondition(reloaded.prepareAConversationMemory(storyID: UUID()) == nil,
+                         "Missing speech must not be replaced with a sample or another conversation")
+            precondition(reloaded.resetAll())
+            precondition(reloaded.prepareAConversationMemory(storyID: story.id) == nil)
+            precondition(reloaded.seeds.isEmpty)
+        }
+        do {
+            let store = SeedStore(fileURL: directory.appending(path: "a-existing-eaten.json"))
+            precondition(store.record(event("real-carrot", .offerHand, .happy, date: .now)) == .added)
+            let carrot = store.seeds[0]
+            precondition(store.consume(carrot.id))
+            precondition(store.record(event("real-negative-lunch", .story, .disappointed,
+                                            date: .now, utterance: "오늘 점심은 너무 짜서 속상했어")) == .added)
+            let story = store.seeds.last!
+            let memory = store.prepareAConversationMemory(storyID: story.id, eatenCarrotID: carrot.id)!
+            precondition(memory.id == carrot.id && memory.consumedAt != nil)
+            precondition(memory.utterance == story.utterance && memory.emotion == .disappointed)
+            precondition(SnackHistory.days(from: store.seeds).first?.seeds.count == 1,
+                         "An actually eaten carrot must be updated, not duplicated")
+        }
+        do {
+            let file = directory.appending(path: "a-placeholder-migration.json")
+            let legacy = Seed(id: UUID(), eventID: "ut-a.onboarding-eaten-carrot", evidence: "가짜 예시",
+                              emotion: .happy, occurredAt: .now, source: .story, snack: .carrot,
+                              consumedAt: .now, utterance: "온보딩 체험용 이야기")
+            try JSONEncoder().encode([legacy]).write(to: file)
+            let store = SeedStore(fileURL: file)
+            precondition(store.prepareAConversationMemory(storyID: legacy.id) == nil)
+            precondition(store.record(event("migration-real", .story, .happy, date: .now,
+                                            utterance: "친구랑 점심 먹어서 즐거웠어")) == .added)
+            let actual = store.seeds.last!
+            precondition(store.prepareAConversationMemory(storyID: actual.id) != nil)
+            precondition(!store.seeds.contains { SeedStore.legacyAOnboardingEventIDs.contains($0.eventID) })
+        }
+        do {
+            let file = directory.appending(path: "a-hand-onboarding-history.json")
+            let store = SeedStore(fileURL: file)
+            let hand = store.prepareAHandOnboardingHistory()!
+            let history = SnackHistory.days(from: store.seeds)
+            precondition(history.count == 1 && Calendar.current.isDateInToday(history[0].date))
+            precondition(history[0].seeds.count == 1 && history[0].count(of: .carrot) == 1)
+            precondition(FeedingMemoryContent.text(for: history[0].seeds[0]) == "손")
+            precondition(hand.source == .offerHand && hand.emotion == .happy)
+            precondition(store.availableSeeds.isEmpty && store.count(on: .now) == 0)
+            precondition(!store.consume(hand.id))
+            precondition(store.prepareAHandOnboardingHistory()?.id == hand.id)
+            let reloaded = SeedStore(fileURL: file)
+            precondition(reloaded.prepareAHandOnboardingHistory()?.id == hand.id)
+            precondition(SnackHistory.days(from: reloaded.seeds)[0].seeds.count == 1)
+            precondition(reloaded.resetAll())
+            precondition(reloaded.prepareAHandOnboardingHistory()?.id != hand.id)
+            precondition(blocked.prepareAHandOnboardingHistory() == nil)
+        }
+        do {
+            let file = directory.appending(path: "a-hand-archive.json")
+            let store = SeedStore(fileURL: file)
+            let history = store.prepareAHandOnboardingHistory()!
+            let snack = store.prepareAHandOnboardingSnack()!
+            precondition(snack.id != history.id)
+            precondition(store.availableSeeds.count == 1 && store.availableSeeds[0].id == snack.id)
+            precondition(FeedingMemoryContent.text(for: snack) == "손" && snack.snack == .carrot)
+            precondition(SnackHistory.days(from: store.seeds)[0].seeds.count == 1)
+            precondition(store.count(on: .now) == 0)
+            let reloaded = SeedStore(fileURL: file)
+            precondition(reloaded.prepareAHandOnboardingSnack()?.id == snack.id)
+            precondition(reloaded.availableSeeds.count == 1)
+            precondition(reloaded.consume(snack.id))
+            precondition(reloaded.prepareAHandOnboardingSnack()?.id == snack.id)
+            precondition(reloaded.availableSeeds.isEmpty, "Reopening the archive must not refill the sample")
+            precondition(SnackHistory.days(from: reloaded.seeds)[0].seeds.count == 2)
+            precondition(reloaded.resetAll())
+            precondition(reloaded.prepareAHandOnboardingSnack()?.id != snack.id)
+            precondition(blocked.prepareAHandOnboardingSnack() == nil)
         }
         print("PASS: reward mapping, persisted quota, midnight rollover, one-time feeding, retained story, concurrent duplicate drops and safe storage failures")
     }

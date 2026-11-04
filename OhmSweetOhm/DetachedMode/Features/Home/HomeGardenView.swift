@@ -8,11 +8,13 @@ struct HomeGardenView: View {
     @EnvironmentObject private var characterAssets: CharacterAssetStore
     var onOpenRefrigerator: () -> Void
     var onOpenHistory: () -> Void
+    var onOpenSnackList: () -> Void
     var onEnterAttachedMode: () -> Void = {}
     var pausesCharacter = false
     var onPresentationReady: (HomeGardenScene) -> Void = { _ in }
     @State private var dragStartPan: SIMD2<Float>?
     @State private var pinchStartZoom: Float?
+    @State private var rotationStartYaw: Float?
     @State private var isVisible = false
     @State private var renderedScene: HomeGardenScene?
     @State private var isWalkingToBambooGrove = false
@@ -25,7 +27,7 @@ struct HomeGardenView: View {
             Group {
                 if let cachedScene = garden.scene {
                     let scene = renderedScene ?? cachedScene
-                    RealityView { content in
+                    let realityView = RealityView { content in
                         // RealityKit entities belong to one renderer. Never move the
                         // cached root between old/new views during navigation.
                         let presentation = (renderedScene ?? garden.presentationScene ?? cachedScene).makePresentationCopy()
@@ -46,9 +48,12 @@ struct HomeGardenView: View {
                                                reduceMotion: reduceMotion)
                     }
                     .realityViewCameraControls(.none)
+
+                    let navigableGarden = realityView
                     .gesture(SpatialTapGesture().targetedToAnyEntity().onEnded { event in
                         if event.entity.name == "garden-snack-store" { onOpenRefrigerator() }
                         if event.entity.name == "garden-snack-history" { onOpenHistory() }
+                        if event.entity.name == "garden-character-snack-list" { onOpenSnackList() }
                         if event.entity.name == "garden-bamboo-grove-button" { enterBambooGrove() }
                     })
                     .gesture(GardenPanGesture { gesture in
@@ -57,8 +62,13 @@ struct HomeGardenView: View {
                     .gesture(GardenPinchGesture { gesture in
                         handlePinch(gesture, scene: scene, viewport: geometry.size)
                     })
+                    .gesture(GardenRotationGesture { gesture in
+                        handleRotation(gesture, scene: scene, viewport: geometry.size)
+                    })
+
+                    let accessibleGarden = navigableGarden
                     .accessibilityLabel("양파카가 돌아다니며 밭을 돌보는 3D 정원")
-                    .accessibilityHint("한 손가락으로 드래그하면 좌우로 이동하고, 두 손가락을 벌리거나 오므리면 확대·축소해요")
+                    .accessibilityHint("한 손가락으로 드래그하면 좌우로 이동하고, 두 손가락을 벌리거나 오므리면 확대·축소하고, 돌리면 하늘 섬이 회전해요")
                     .accessibilityAdjustableAction { direction in
                         switch direction {
                         case .increment: scene.setPan(scene.panOffset + SIMD2(0.5, 0), viewport: geometry.size)
@@ -68,7 +78,10 @@ struct HomeGardenView: View {
                     }
                     .accessibilityAction(named: "간식 창고 열기", onOpenRefrigerator)
                     .accessibilityAction(named: "먹은 간식 기록 보기", onOpenHistory)
+                    .accessibilityAction(named: "양파카에게 줄 간식 목록 보기", onOpenSnackList)
                     .accessibilityAction(named: "대나무 숲으로 가서 교감하기", enterBambooGrove)
+
+                    accessibleGarden
                     .accessibilityAction(named: "정원 확대") {
                         scene.setZoom(scene.zoomFactor * 1.25, viewport: geometry.size)
                     }
@@ -78,6 +91,13 @@ struct HomeGardenView: View {
                     .accessibilityAction(named: "기본 배율로 보기") {
                         scene.setZoom(1, viewport: geometry.size)
                         scene.setPan(.zero, viewport: geometry.size)
+                        scene.setOrbitYaw(0, viewport: geometry.size)
+                    }
+                    .accessibilityAction(named: "하늘 섬 왼쪽으로 회전") {
+                        scene.setOrbitYaw(scene.orbitYaw - .pi / 6, viewport: geometry.size)
+                    }
+                    .accessibilityAction(named: "하늘 섬 오른쪽으로 회전") {
+                        scene.setOrbitYaw(scene.orbitYaw + .pi / 6, viewport: geometry.size)
                     }
                     .accessibilityAction(named: "정원 왼쪽 보기") {
                         scene.setPan(scene.panOffset + SIMD2(-0.5, 0), viewport: geometry.size)
@@ -108,6 +128,7 @@ struct HomeGardenView: View {
             isWalkingToBambooGrove = false
             dragStartPan = nil
             pinchStartZoom = nil
+            rotationStartYaw = nil
             renderedScene?.setActive(false, reduceMotion: reduceMotion)
         }
         .onChange(of: scenePhase) { _, phase in
@@ -147,7 +168,7 @@ struct HomeGardenView: View {
         case .began:
             dragStartPan = scene.panOffset
         case .changed:
-            guard pinchStartZoom == nil, let start = dragStartPan else { return }
+            guard pinchStartZoom == nil, rotationStartYaw == nil, let start = dragStartPan else { return }
             let translation = gesture.translation(in: gesture.view)
             scene.pan(from: start, translation: CGSize(width: translation.x, height: 0), viewport: viewport)
         case .ended, .cancelled, .failed:
@@ -169,6 +190,23 @@ struct HomeGardenView: View {
             if gesture.state == .ended { pinchStartZoom = nil }
         case .cancelled, .failed:
             pinchStartZoom = nil
+        default: break
+        }
+    }
+
+    private func handleRotation(_ gesture: UIRotationGestureRecognizer, scene: HomeGardenScene, viewport: CGSize) {
+        guard !isWalkingToBambooGrove else { return }
+        switch gesture.state {
+        case .began:
+            dragStartPan = nil
+            rotationStartYaw = scene.orbitYaw
+        case .changed, .ended:
+            if let start = rotationStartYaw {
+                scene.setOrbitYaw(start + Float(gesture.rotation), viewport: viewport)
+            }
+            if gesture.state == .ended { rotationStartYaw = nil }
+        case .cancelled, .failed:
+            rotationStartYaw = nil
         default: break
         }
     }
