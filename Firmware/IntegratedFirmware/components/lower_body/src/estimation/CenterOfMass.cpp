@@ -35,6 +35,7 @@ Vec3 center_of_mass(const float leg_theta[NUM_JOINTS],
         acc.add(frames.hip, model::LEG_LINK[leg][0]);
         acc.add(frames.thigh, model::LEG_LINK[leg][1]);
         acc.add(frames.calf, model::LEG_LINK[leg][2]);
+        acc.add(frames.ankle, model::LEG_LINK[leg][3]);
     }
 
     acc.add(joint_child_pose(base, model::HEAD_PITCH, upper.head_pitch_rad),

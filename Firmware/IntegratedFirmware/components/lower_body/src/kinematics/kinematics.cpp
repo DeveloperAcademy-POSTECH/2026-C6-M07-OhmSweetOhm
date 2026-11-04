@@ -11,6 +11,7 @@ namespace {
 
 constexpr float PI_RAD = 3.14159265358979323846f;
 constexpr float REACH_CLAMP_EPS_MM = 0.001f;
+constexpr float WORKSPACE_TOLERANCE_MM = 0.01f;
 
 Mat3 identity() {
     return {{{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}}};
@@ -78,15 +79,6 @@ float angle_distance_squared(float a, float b) {
     return delta * delta;
 }
 
-// Foot rotation about the ankle axis relative to the URDF's fixed foot.
-constexpr float kAnkleModelOffsetRad = ANKLE_FIXED_RAD - model::SOLE_PITCH_AT_ZERO_RAD;
-
-// Ankle axis point in the calf frame (see the header): on the calf axis at
-// CALF_LENGTH_MM, at the sole frame's lateral position.
-Vec3 ankle_point_in_calf(int i) {
-    return {CALF_LENGTH_MM, 0.0f, model::SOLE_FIXED[i].origin_mm[2]};
-}
-
 // Sagittal (x, z) vectors in the roll frame with every joint at 0:
 // H -> knee, knee -> ankle axis, ankle axis -> sole point.
 struct SagittalChain {
@@ -127,20 +119,8 @@ LegFrames fk_leg_impl(int i, const float theta[NUM_LEG_JOINTS]) {
     frames.thigh = apply_joint(frames.hip, model::LEG_JOINT[i][1], theta[1]);
     frames.calf = apply_joint(frames.thigh, model::LEG_JOINT[i][2], theta[2]);
 
-    // Ankle: rotate the URDF foot about an axis parallel to the knee axis.
-    const Vec3 a = ankle_point_in_calf(i);
-    frames.ankle.p = transform_point(frames.calf, a);
-    frames.ankle.R = multiply(frames.calf.R,
-                              axis_angle(model::LEG_JOINT[i][2].axis,
-                                         theta[3] + kAnkleModelOffsetRad));
-    frames.sole.R = multiply(frames.ankle.R, from_array(model::SOLE_FIXED[i].rotation));
-    // FOOT_LENGTH_MM is the measured perpendicular distance from the ankle
-    // axis to the contact plane, not the old URDF's fixed-foot origin.
-    const float sole_offset[3] = {0.0f, 0.0f, -FOOT_LENGTH_MM};
-    const Vec3 offset = rotate(frames.sole.R, sole_offset);
-    frames.sole.p = {frames.ankle.p.x + offset.x,
-                     frames.ankle.p.y + offset.y,
-                     frames.ankle.p.z + offset.z};
+    frames.ankle = apply_joint(frames.calf, model::LEG_JOINT[i][3], theta[3]);
+    frames.sole = apply_joint(frames.ankle, model::SOLE_FIXED[i], 0.0f);
     return frames;
 }
 
@@ -170,7 +150,7 @@ Vec3 fk_foot(Leg leg, const float theta[NUM_LEG_JOINTS]) {
 }
 
 float sole_pitch_rad(const float theta[NUM_LEG_JOINTS]) {
-    return ANKLE_FIXED_RAD + theta[1] + theta[2] + theta[3];
+    return theta[1] + theta[2] + theta[3];
 }
 
 IkResult ik_foot(Leg leg, const Vec3& sole_target, float sole_pitch, KneeBranch branch) {
@@ -204,7 +184,7 @@ IkResult ik_foot(Leg leg, const Vec3& sole_target, float sole_pitch, KneeBranch 
     // The foot vector (ankle axis -> sole) is rotated by the total pitch
     // phi = hip + knee + ankle; subtract it to get the ankle-axis target, then
     // solve the two-link (thigh, shank) problem for it.
-    const float phi = sole_pitch - ANKLE_FIXED_RAD;
+    const float phi = sole_pitch;
     const float cphi = std::cos(phi);
     const float sphi = std::sin(phi);
     const float fx = chain.foot[0] * cphi + chain.foot[1] * sphi;
@@ -220,13 +200,15 @@ IkResult ik_foot(Leg leg, const Vec3& sole_target, float sole_pitch, KneeBranch 
     float px = rx - fx;
     float pz = zp - fz;
     float dist = std::sqrt(px * px + pz * pz);
-    const float max_reach = l1 + l2 - REACH_CLAMP_EPS_MM;
-    const float min_reach = std::fabs(l1 - l2) + REACH_CLAMP_EPS_MM;
+    const float max_reach = l1 + l2;
+    const float min_reach = std::fabs(l1 - l2);
     float clamped = dist;
     if (dist > max_reach) clamped = max_reach;
     if (dist < min_reach) clamped = min_reach;
     if (clamped != dist) {
-        reachable = false;
+        if (std::fabs(clamped - dist) > WORKSPACE_TOLERANCE_MM) {
+            reachable = false;
+        }
         if (dist > 0.0f) {
             px *= clamped / dist;
             pz *= clamped / dist;
@@ -317,7 +299,7 @@ IkResult ik_foot_fixed_hip_pitch(Leg leg, const Vec3& sole_target,
         // FK round-off can put an exactly straight reference pose a few
         // micrometres beyond the analytic boundary. Accept that tolerance,
         // but still project the value used by acos onto the valid interval.
-        if (distance < min_reach - 0.01f || distance > max_reach + 0.01f) {
+        if (std::fabs(clamped_distance - distance) > WORKSPACE_TOLERANCE_MM) {
             reachable = false;
         }
         if (distance > 0.0f) {
