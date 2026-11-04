@@ -203,6 +203,16 @@ struct ContentView: View {
                 .padding().accessibilityIdentifier("nfc-feeding-status")
             }
         }
+        .task(id: nfcFeedingMessage) {
+            guard nfcFeedingMessage == "당근을 먹었어요." else { return }
+            do {
+                try await Task.sleep(for: .milliseconds(1500))
+                try Task.checkCancellation()
+                nfcFeedingMessage = nil
+            } catch is CancellationError {
+                // A newer status or a disappearing view cancels dismissal.
+            } catch { }
+        }
         .confirmationDialog("본체가 당근의 감정 동작을 실행했나요?", isPresented: $showsNFCRecovery, titleVisibility: .visible) {
             Button("실행했어요 · 당근 사용 확정") { resolveNFCReservation(accepted: true) }
             Button("실행하지 않았어요 · 당근 반환") { resolveNFCReservation(accepted: false) }
