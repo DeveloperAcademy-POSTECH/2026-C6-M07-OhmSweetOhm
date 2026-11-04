@@ -10,7 +10,7 @@
 #include "ear/EarController.h"
 #include "hardware/ServoOutput.h"
 #include "head_pitch/HeadPitchController.h"
-#include "leg_stand/BootStand.h"
+#include "pose/BootStand.h"
 
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
@@ -40,7 +40,7 @@ extern "C" void app_main() {
     // 서보 전원이 안정화될 때까지 기다립니다.
     vTaskDelay(pdMS_TO_TICKS(500));
 
-    const esp_err_t standResult = tilt::leg_stand::standOnBoot();
+    const esp_err_t standResult = tilt::pose::standOnBoot();
     if (standResult != ESP_OK) {
         ESP_LOGW(TAG, "Boot stand skipped or aborted: %s", esp_err_to_name(standResult));
     }

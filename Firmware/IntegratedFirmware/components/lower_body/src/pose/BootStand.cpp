@@ -1,16 +1,16 @@
-#include "leg_stand/BootStand.h"
+#include "pose/BootStand.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
 
+#include "config/tilt_config.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "leg_actuator/Sts3215Bus.h"
-#include "leg_stand/JointCalibration.h"
 
-namespace tilt::leg_stand {
+namespace tilt::pose {
 
 esp_err_t standOnBoot() {
     sts3215::Sts3215Bus bus;
@@ -76,4 +76,4 @@ esp_err_t standOnBoot() {
     return ESP_OK;
 }
 
-}  // namespace tilt::leg_stand
+}  // namespace tilt::pose
