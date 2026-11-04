@@ -1,6 +1,5 @@
 idf_component_register(
     SRCS
-        "src/leg_actuator/Sts3215Bus.cpp"
         "src/motor_driver/Tb6612Driver.cpp"
         "src/imu/mpu6050.cpp"
         "src/imu/complementary.cpp"
@@ -16,6 +15,7 @@ idf_component_register(
     INCLUDE_DIRS "include"
 
     REQUIRES
+        leg_stand
         esp_driver_gpio
         esp_driver_uart
         esp_driver_mcpwm

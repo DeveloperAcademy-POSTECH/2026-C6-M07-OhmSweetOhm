@@ -7,6 +7,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 enable_testing()
 
+include_directories("../../../leg_stand/include")
+
 # Compile hardware-independent sources directly; simulator-reference tests are excluded.
 
 add_executable(test_filter
