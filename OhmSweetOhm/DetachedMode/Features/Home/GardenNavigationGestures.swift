@@ -20,11 +20,44 @@ struct GardenPanGesture: UIGestureRecognizerRepresentable {
 struct GardenPinchGesture: UIGestureRecognizerRepresentable {
     var onAction: (UIPinchGestureRecognizer) -> Void
 
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> GardenTransformGestureDelegate {
+        GardenTransformGestureDelegate()
+    }
+
     func makeUIGestureRecognizer(context: Context) -> UIPinchGestureRecognizer {
-        UIPinchGestureRecognizer()
+        let gesture = UIPinchGestureRecognizer()
+        gesture.delegate = context.coordinator
+        return gesture
     }
 
     func handleUIGestureRecognizerAction(_ recognizer: UIPinchGestureRecognizer, context: Context) {
         onAction(recognizer)
+    }
+}
+
+struct GardenRotationGesture: UIGestureRecognizerRepresentable {
+    var onAction: (UIRotationGestureRecognizer) -> Void
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> GardenTransformGestureDelegate {
+        GardenTransformGestureDelegate()
+    }
+
+    func makeUIGestureRecognizer(context: Context) -> UIRotationGestureRecognizer {
+        let gesture = UIRotationGestureRecognizer()
+        gesture.delegate = context.coordinator
+        return gesture
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIRotationGestureRecognizer, context: Context) {
+        onAction(recognizer)
+    }
+}
+
+/// Pinch and rotation can share the same two touches without enabling pan or taps.
+final class GardenTransformGestureDelegate: NSObject, UIGestureRecognizerDelegate {
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        (gestureRecognizer is UIPinchGestureRecognizer && otherGestureRecognizer is UIRotationGestureRecognizer)
+            || (gestureRecognizer is UIRotationGestureRecognizer && otherGestureRecognizer is UIPinchGestureRecognizer)
     }
 }

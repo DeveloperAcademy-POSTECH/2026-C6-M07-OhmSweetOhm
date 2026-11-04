@@ -158,6 +158,15 @@ final class HomeGardenScene {
         }
         let movingCharacter = place(character, width: 0.70, x: 0, z: 0.64, angle: 0.18)
         movingCharacter.name = "garden-caretaker"
+        let characterBounds = movingCharacter.visualBounds(relativeTo: movingCharacter)
+        let characterHit = Entity()
+        characterHit.name = "garden-character-snack-list"
+        characterHit.position = characterBounds.center
+        characterHit.components.set(InputTargetComponent())
+        characterHit.components.set(CollisionComponent(shapes: [
+            .generateBox(size: characterBounds.extents)
+        ]))
+        movingCharacter.addChild(characterHit)
         addMailbox(x: -0.35, z: 2.65)
         addBambooGrove()
 

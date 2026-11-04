@@ -46,13 +46,13 @@ struct SnackArchiveView: View {
 
                     ScrollView {
                         LazyVGrid(columns: columns, spacing: 54) {
-                            ForEach(Array(seedStore.availableSeeds.reversed())) { seed in
+                            ForEach(seedStore.availableSeeds) { seed in
                                 Button { selectedSeed = seed } label: {
                                     archiveCell(seed)
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("\(seed.snack.title), \(monthAndDay(seed.occurredAt))")
-                                .accessibilityHint("눌러서 저장된 이야기를 확인해요")
+                                .accessibilityHint(seed.id == seedStore.availableSeeds.first?.id ? "NFC로 다음에 먹을 간식이에요. 눌러서 저장된 이야기를 확인해요" : "눌러서 저장된 이야기를 확인해요")
                             }
                         }
                         .padding(.horizontal, 18)
@@ -131,6 +131,11 @@ struct SnackArchiveView: View {
                 .frame(height: 64)
                 .frame(maxWidth: .infinity)
                 .accessibilityHidden(true)
+            if seed.id == seedStore.availableSeeds.first?.id {
+                Text("NFC 다음 간식")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Colors.Text.accent)
+            }
             Text(monthAndDay(seed.occurredAt))
                 .font(.system(size: 11))
                 .foregroundStyle(Colors.Text.tertiary)

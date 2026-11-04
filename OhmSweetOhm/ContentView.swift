@@ -1,6 +1,6 @@
 // ContentView.swift
 // 아이폰 부착 상태 또는 사용자의 명시적인 요청에 따라 AttachedMode를 표시합니다.
-// NFC UID를 확인하고 창고의 가장 오래된 당근을 예약한 뒤 저장된 감정을 전달합니다.
+// NFC UID를 확인하고 창고의 가장 오래된 간식을 예약한 뒤 저장된 감정을 전달합니다.
 // 본체 수락 응답 이후 소비를 확정하며, 화면 표정은 본체에 재전송하지 않습니다.
 
 import Combine
@@ -36,6 +36,8 @@ struct ContentView: View {
     @State private var requestsFeedingTutorialAfterHistory = false
     @State private var showsMemoryPrompt = false
     @State private var showsOnboardingSnackError = false
+    @State private var aSessionStoryID: UUID?
+    @State private var aSessionEatenCarrotID: UUID?
     @State private var eyeDisplayMode = EyeDisplayMode.normal
     @State private var orientationErrorMessage: String?
     @State private var showsPostInteractionStory = false
@@ -111,7 +113,14 @@ struct ContentView: View {
                 StoryMemoryPromptView(onClose: {
                     showsMemoryPrompt = false
                 }, onOpenHistory: {
-                    guard seedStore.prepareAOnboardingCarrot() != nil else {
+                    if let storyID = aSessionStoryID {
+                        guard seedStore.prepareAConversationMemory(storyID: storyID,
+                                                                   eatenCarrotID: aSessionEatenCarrotID) != nil else {
+                            showsOnboardingSnackError = true
+                            return
+                        }
+                    }
+                    guard seedStore.prepareAHandOnboardingHistory() != nil else {
                         showsOnboardingSnackError = true
                         return
                     }
@@ -162,17 +171,19 @@ struct ContentView: View {
         } message: {
             Text(orientationErrorMessage ?? "기기를 직접 회전해 주세요.")
         }
-        .alert("온보딩 간식을 준비하지 못했어요", isPresented: $showsOnboardingSnackError) {
+        .alert("이야기가 담긴 당근 기록을 준비하지 못했어요", isPresented: $showsOnboardingSnackError) {
             Button("확인", role: .cancel) {}
         } message: {
-            Text(seedStore.storageError ?? "저장 공간을 확인하고 다시 시도해 주세요.")
+            Text(aSessionStoryID == nil
+                 ? "이번 교감에서 저장된 이야기를 찾지 못했어요. 양파카에게 다시 이야기해 주세요."
+                 : seedStore.storageError ?? "다시 시도해 주세요.")
         }
         .onReceive(deviceConnectionManager.nfcTags) { sequence, requestID in
             guard scenePhase == .active, deviceConnectionManager.state.isReady else { return }
-            guard let seed = seedStore.reserveOldestCarrot(requestID: requestID) else {
+            guard let seed = seedStore.reserveOldestSnack(requestID: requestID) else {
                 nfcFeedingMessage = seedStore.storageError ?? (seedStore.seeds.contains(where: { $0.hardwareFeedID != nil })
                     ? "이전 NFC 먹이기의 확인이 필요해요. 당근은 예약 보관 중이에요."
-                    : "먹일 수 있는 당근이 없거나 가장 오래된 당근의 감정을 본체가 지원하지 않아요.")
+                    : "먹일 수 있는 간식이 없어요.")
                 return
             }
             nfcFeedingMessage = "당근을 예약했어요. 본체 응답을 기다려요."
@@ -341,6 +352,9 @@ struct ContentView: View {
             return
         }
         if !hasShownPostInteractionStory && !hasCompletedUT {
+            let summary = snapshot.summary(current: seedStore.seeds)
+            aSessionStoryID = summary.earned.last(where: { $0.source == .story })?.id
+            aSessionEatenCarrotID = summary.eaten.last(where: { $0.snack == .carrot })?.id
             hasShownPostInteractionStory = true
             rewardSummary = nil
             showsPostInteractionStory = true

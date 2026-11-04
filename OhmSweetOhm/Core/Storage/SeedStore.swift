@@ -5,7 +5,9 @@ import Foundation
 @MainActor
 final class SeedStore: ObservableObject {
     static let dailyLimit = 10
-    static let aOnboardingCarrotEventID = "ut-a.onboarding-carrot"
+    static let aHandOnboardingSnackEventID = "ut-a.onboarding-offerhand-snack"
+    static let aHandOnboardingEventID = "ut-a.onboarding-offerhand"
+    static let legacyAOnboardingEventIDs: Set<String> = ["ut-a.onboarding-carrot", "ut-a.onboarding-eaten-carrot"]
     static let testCarrotEventID = "ut-b.test-carrot"
     enum AwardResult: Equatable { case added, duplicate, dailyLimit, ignored, storageFailure }
 
@@ -14,7 +16,18 @@ final class SeedStore: ObservableObject {
     private let fileURL: URL
     private var canWrite = true
 
-    var availableSeeds: [Seed] { seeds.filter { $0.consumedAt == nil && $0.hardwareFeedID == nil } }
+    /// Oldest acquisition first; equal timestamps retain ledger insertion order.
+    var availableSeeds: [Seed] {
+        seeds.enumerated()
+            .filter { $0.element.consumedAt == nil && $0.element.hardwareFeedID == nil }
+            .sorted {
+                if $0.element.occurredAt != $1.element.occurredAt {
+                    return $0.element.occurredAt < $1.element.occurredAt
+                }
+                return $0.offset < $1.offset
+            }
+            .map(\.element)
+    }
 
     init(fileURL: URL? = nil) {
         self.fileURL = fileURL ?? URL.applicationSupportDirectory
@@ -48,24 +61,32 @@ final class SeedStore: ObservableObject {
 
     func count(on date: Date, calendar: Calendar = .current) -> Int {
         seeds.filter {
-            $0.eventID != Self.aOnboardingCarrotEventID && calendar.isDate($0.occurredAt, inSameDayAs: date)
+            !Self.legacyAOnboardingEventIDs.contains($0.eventID)
+                && $0.eventID != Self.aHandOnboardingEventID
+                && $0.eventID != Self.aHandOnboardingSnackEventID
+                && !$0.eventID.hasPrefix("ut-a.memory/")
+                && calendar.isDate($0.occurredAt, inSameDayAs: date)
         }.count
     }
 
-    /// A's single feeding sample is independent of the regular daily award quota.
-    /// Repeated navigation cannot grant another sample, even after it is eaten.
-    func prepareAOnboardingCarrot() -> Seed? {
-        if let existing = seeds.first(where: { $0.eventID == Self.aOnboardingCarrotEventID }) {
-            return existing
-        }
+    /// An available carrot for the A tutorial's snack list, separate from history.
+    func prepareAHandOnboardingSnack() -> Seed? {
+        prepareAHandOnboardingCarrot(eventID: Self.aHandOnboardingSnackEventID, eaten: false)
+    }
+
+    /// One already-eaten carrot for the A tutorial's “손” interaction.
+    func prepareAHandOnboardingHistory() -> Seed? {
+        prepareAHandOnboardingCarrot(eventID: Self.aHandOnboardingEventID, eaten: true)
+    }
+
+    private func prepareAHandOnboardingCarrot(eventID: String, eaten: Bool) -> Seed? {
+        if let existing = seeds.first(where: { $0.eventID == eventID }) { return existing }
         guard canWrite else { return nil }
-        let story = seeds.last { $0.source == .story }
-        let sampleText = "오늘 점심이 맛있었어요. (온보딩 체험용 이야기)"
-        let carrot = Seed(id: UUID(), eventID: Self.aOnboardingCarrotEventID,
-                          evidence: story?.evidence ?? sampleText,
-                          emotion: story?.emotion ?? .happy, occurredAt: .now,
-                          source: .story, snack: .carrot,
-                          utterance: story?.utterance ?? story?.evidence ?? sampleText)
+        let now = Date.now
+        let carrot = Seed(id: UUID(), eventID: eventID,
+                          evidence: "손", emotion: .happy, occurredAt: now,
+                          source: .offerHand, snack: .carrot,
+                          consumedAt: eaten ? now : nil, utterance: "손")
         do {
             try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(),
                                                     withIntermediateDirectories: true)
@@ -74,7 +95,43 @@ final class SeedStore: ObservableObject {
             storageError = nil
             return carrot
         } catch {
-            storageError = "온보딩 당근을 저장하지 못했어요. 다시 시도해 주세요."
+            storageError = "온보딩 손 교감 간식을 저장하지 못했어요. 다시 시도해 주세요."
+            return nil
+        }
+    }
+
+    /// Use a real story captured in this attached session. Never substitute sample
+    /// dialogue or another session's latest story when speech was not captured.
+    func prepareAConversationMemory(storyID: UUID, eatenCarrotID: UUID? = nil) -> Seed? {
+        guard canWrite else { return nil }
+        guard let story = seeds.first(where: { $0.id == storyID }), story.source == .story,
+              !Self.legacyAOnboardingEventIDs.contains(story.eventID),
+              !story.eventID.hasPrefix("ut-a.memory/"),
+              let spokenText = [story.utterance, story.evidence].compactMap({ $0 })
+                .first(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
+            storageError = "이번 교감에서 저장된 이야기를 찾지 못했어요. 양파카에게 다시 이야기해 주세요."
+            return nil
+        }
+        let eventID = "ut-a.memory/\(story.eventID)"
+        let existing = eatenCarrotID.flatMap { id in
+            seeds.first { $0.id == id && $0.snack == .carrot && $0.consumedAt != nil }
+        } ?? seeds.first { $0.eventID == eventID }
+        let memory = Seed(id: existing?.id ?? UUID(), eventID: existing?.eventID ?? eventID,
+                          evidence: story.evidence, emotion: story.emotion,
+                          occurredAt: existing?.occurredAt ?? story.occurredAt,
+                          source: .story, snack: .carrot,
+                          consumedAt: existing?.consumedAt ?? .now, utterance: spokenText)
+        // Also migrate away from the placeholder records made by older A builds.
+        let updated = seeds.filter {
+            !Self.legacyAOnboardingEventIDs.contains($0.eventID) && $0.id != memory.id
+        } + [memory]
+        do {
+            try JSONEncoder().encode(updated).write(to: fileURL, options: .atomic)
+            seeds = updated
+            storageError = nil
+            return memory
+        } catch {
+            storageError = "이야기가 담긴 당근 기록을 저장하지 못했어요. 다시 시도해 주세요."
             return nil
         }
     }
@@ -143,14 +200,10 @@ final class SeedStore: ObservableObject {
     }
 
     /// Persist a reservation before sending. An ambiguous disconnect never frees it automatically.
-    func reserveOldestCarrot(requestID: UUID) -> Seed? {
+    func reserveOldestSnack(requestID: UUID) -> Seed? {
         guard canWrite, !seeds.contains(where: { $0.hardwareFeedID != nil }),
-              let index = seeds.indices.filter({
-                  seeds[$0].snack == .carrot && seeds[$0].consumedAt == nil && seeds[$0].hardwareFeedID == nil
-              }).min(by: {
-                  if seeds[$0].occurredAt != seeds[$1].occurredAt { return seeds[$0].occurredAt < seeds[$1].occurredAt }
-                  return $0 < $1
-              }), seeds[index].emotion.rawValue <= 6 else { return nil }
+              let oldest = availableSeeds.first,
+              let index = seeds.firstIndex(where: { $0.id == oldest.id }) else { return nil }
         var updated = seeds
         updated[index].hardwareFeedID = requestID
         guard saveHardwareFeeding(updated) else { return nil }

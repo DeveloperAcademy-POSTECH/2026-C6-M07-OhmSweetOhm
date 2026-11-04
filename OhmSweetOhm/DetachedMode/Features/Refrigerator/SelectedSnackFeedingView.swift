@@ -5,17 +5,26 @@ struct SelectedFeedingSnack: View {
     let seed: Seed
     var onFeed: () -> Void
     var onDrop: (CGPoint) -> Bool
+    var imageSize: CGFloat = 84
+    var minimumPressDuration: Double = 0
     @GestureState private var dragOffset: CGSize = .zero
 
     var body: some View {
         Image(seed.snack.assetName)
-            .resizable().scaledToFit()
-            .frame(width: 84, height: 84)
-            .contentShape(SnackDragOutline(assetName: seed.snack.assetName))
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            .frame(width: imageSize, height: imageSize)
+            .contentShape(Rectangle())
             .offset(dragOffset)
-            .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named("selected-feeding-stage"))
-                .updating($dragOffset) { value, offset, _ in offset = value.translation }
-                .onEnded { _ = onDrop($0.location) })
+            .gesture(LongPressGesture(minimumDuration: minimumPressDuration)
+                .sequenced(before: DragGesture(minimumDistance: 4, coordinateSpace: .named("selected-feeding-stage")))
+                .updating($dragOffset) { value, offset, _ in
+                    if case let .second(true, drag?) = value { offset = drag.translation }
+                }
+                .onEnded { value in
+                    if case let .second(true, drag?) = value { _ = onDrop(drag.location) }
+                })
             .accessibilityLabel("양파카에게 줄 \(seed.snack.title)")
             .accessibilityHint("양파카에게 끌어다 주세요")
             .accessibilityAction(named: "양파카에게 주기", onFeed)

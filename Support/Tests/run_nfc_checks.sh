@@ -5,7 +5,7 @@ export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Develope
 nfc_test_dir="$(mktemp -d /tmp/oso-nfc.XXXXXX)"
 trap 'rm -rf "$nfc_test_dir"' EXIT
 xcrun swiftc -module-cache-path "$nfc_test_dir/modules" \
-  OhmSweetOhm/Core/Domain/Emotion.swift OhmSweetOhm/Core/Domain/Seed.swift \
+  OhmSweetOhm/Core/Domain/Emotion.swift OhmSweetOhm/Core/Domain/Seed.swift OhmSweetOhm/Core/Domain/SnackHistory.swift \
   OhmSweetOhm/Core/Storage/SeedStore.swift OhmSweetOhm/Core/Bluetooth/NFCFeedingProtocol.swift \
   Support/Tests/NFCFeedingChecks.swift -o "$nfc_test_dir/app"
 "$nfc_test_dir/app"

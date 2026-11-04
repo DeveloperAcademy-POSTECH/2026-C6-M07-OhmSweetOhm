@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct HomeView: View {
+    @EnvironmentObject private var seedStore: SeedStore
     @Environment(\.decorativeScenesPaused) private var decorativeScenesPaused
     @Binding private var requestsRefrigerator: Bool
     @Binding private var requestsSnackHistory: Bool
@@ -15,6 +16,7 @@ struct HomeView: View {
     @AppStorage(AppPreferences.selectedUTModeKey) private var selectedUTMode = UTMode.a
     @AppStorage(AppPreferences.hasCompletedBFeedingIntroKey) private var hasCompletedBFeedingIntro = false
     @State private var opensArchiveOnNextVisit = false
+    @State private var showsFeedingPreparationError = false
     @State private var showsHelp = false
     @State private var showsSettings = false
     @State private var requestsDebugLandscape = false
@@ -58,6 +60,11 @@ struct HomeView: View {
                 // geometry must not be cropped at the footer's previous boundary.
                 HomeGardenView(onOpenRefrigerator: { showsRefrigerator = true },
                                onOpenHistory: { showsSnackHistory = true },
+                               onOpenSnackList: {
+                                   preparedSnackID = nil
+                                   opensArchiveOnNextVisit = true
+                                   showsRefrigerator = true
+                               },
                                onEnterAttachedMode: onShowEyes,
                                pausesCharacter: showsFeedingGuide || showsSettings || showsHelp || decorativeScenesPaused,
                                onPresentationReady: { feedingGuideScene = $0 })
@@ -81,7 +88,13 @@ struct HomeView: View {
 
                 if showsFeedingGuide {
                     HomeFeedingGuideView(sourceScene: feedingGuideScene) {
-                        opensArchiveOnNextVisit = initiallyShowsFeedingGuide
+                        guard showsFeedingGuide else { return }
+                        if selectedUTMode == .a && seedStore.prepareAHandOnboardingSnack() == nil {
+                            showsFeedingPreparationError = true
+                            return
+                        }
+                        opensArchiveOnNextVisit = true
+                        preparedSnackID = nil
                         showsFeedingGuide = false
                         if selectedUTMode == .b {
                             hasCompletedBFeedingIntro = true
@@ -160,6 +173,11 @@ struct HomeView: View {
             }
         }) {
             HomeSettingsView(onDebugAttachedMode: { requestsDebugLandscape = true }, onReset: onReset)
+        }
+        .alert("온보딩 간식을 준비하지 못했어요", isPresented: $showsFeedingPreparationError) {
+            Button("확인", role: .cancel) {}
+        } message: {
+            Text(seedStore.storageError ?? "저장 공간을 확인하고 다시 시도해 주세요.")
         }
         .accessibilityIdentifier("home-screen")
     }
