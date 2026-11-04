@@ -68,7 +68,7 @@
       <!-- Link head_assembly -->
       <body name="head_assembly" pos="0.00181997 -0.0980042 0.157549" quat="0.707107 0 -0.707107 -0">
         <!-- Joint from torso_assembly to head_assembly -->
-        <joint axis="0 0 1" name="head_pitch" type="hinge" range="-0.17453292519943295 0.3490658503988659"/>
+        <joint axis="0 0 1" name="head_pitch" type="hinge" range="-0.174533 0.349066"/>
         <inertial pos="0.0695532 -0.0379487 0.0237346" mass="0.69436" fullinertia="0.0058716 0.00353685 0.00419279 -0.000328712 1.44973e-06 -5.84445e-06"/>
         <!-- Part magsafe_mount -->
         <geom type="mesh" class="collision" pos="0.1029 -0.043 0.0235" quat="0.5 0.5 0.5 -0.5" mesh="magsafe_mount" material="magsafe_mount_material"/>
@@ -87,7 +87,7 @@
         <!-- Link ear_r -->
         <body name="ear_r" pos="0.105897 0.0283325 0.116457" quat="0.270598 0.653281 0.653281 -0.270598">
           <!-- Joint from head_assembly to ear_r -->
-          <joint axis="0 0 1" name="r_ear" type="hinge" range="0.0 2.0943951023931953"/>
+          <joint axis="0 0 1" name="r_ear" type="hinge" range="0 2.0944"/>
           <inertial pos="0.00497628 0.0177113 -0.00944579" mass="0.013" fullinertia="5.75621e-06 1.40391e-06 6.56343e-06 -2.977e-09 2.519e-09 9.93e-09"/>
           <!-- Part ear_r -->
           <geom type="mesh" class="collision" pos="-0.0431 -0.019 -0.00589458" quat="1 0 0 -0" mesh="ear_r" material="ear_r_material"/>
@@ -97,7 +97,7 @@
         <!-- Link ear_l -->
         <body name="ear_l" pos="0.105897 0.0283325 -0.0694566" quat="0.653281 0.270598 0.270598 -0.653281">
           <!-- Joint from head_assembly to ear_l -->
-          <joint axis="0 0 1" name="l_ear" type="hinge" range="-2.0943951023931953 0.0"/>
+          <joint axis="0 0 1" name="l_ear" type="hinge" range="-2.0944 0"/>
           <inertial pos="-0.0049765 0.0177117 -0.0094458" mass="0.013" fullinertia="5.75629e-06 1.40388e-06 6.56349e-06 3.037e-09 -2.518e-09 9.922e-09"/>
           <!-- Part ear_l -->
           <geom type="mesh" class="collision" pos="0.0431 -0.019 -0.00589458" quat="1 0 0 0" mesh="ear_l" material="ear_l_material"/>
@@ -108,7 +108,7 @@
       <!-- Link shoulder -->
       <body name="shoulder" pos="-0.12998 -0.0980042 0.124699" quat="0.5 -0.5 0.5 -0.5">
         <!-- Joint from torso_assembly to shoulder -->
-        <joint axis="0 0 1" name="r_shoulder_pitch" type="hinge" range="-3.141592653589793 0.0"/>
+        <joint axis="0 0 1" name="r_shoulder_pitch" type="hinge" range="-3.14159 0"/>
         <inertial pos="-0.00083946 -8.0508e-08 -0.00790144" mass="0.01196" fullinertia="2.38884e-06 4.54873e-06 5.38527e-06 2.1e-11 -1.01399e-07 -1.2e-11"/>
         <!-- Part shoulder -->
         <geom type="mesh" class="collision" pos="-0 0.012 -0.005" quat="0.707107 0.707107 0 0" mesh="shoulder" material="shoulder_material"/>
@@ -117,7 +117,7 @@
         <!-- Link arm_r -->
         <body name="arm_r" pos="0.01835 1.47e-10 -0.018" quat="0.707107 -0 0.707107 -0">
           <!-- Joint from shoulder to arm_r -->
-          <joint axis="0 0 1" name="r_arm_roll" type="hinge" range="-2.6179938779914944 0.0"/>
+          <joint axis="0 0 1" name="r_arm_roll" type="hinge" range="-2.61799 0"/>
           <inertial pos="0.019157 0.0302811 -0.0166196" mass="0.034" fullinertia="3.25284e-05 9.17071e-06 3.52415e-05 -9.27233e-06 1.2005e-07 1.79246e-07"/>
           <!-- Part sg90_3 -->
           <geom type="mesh" class="collision" pos="-0.00585 0.00585 -0.0287" quat="0.707107 0.707107 -0 0" mesh="sg90" material="sg90_material"/>
@@ -130,7 +130,7 @@
       <!-- Link shoulder_2 -->
       <body name="shoulder_2" pos="0.08662 -0.0980042 0.124699" quat="0.5 0.5 -0.5 -0.5">
         <!-- Joint from torso_assembly to shoulder_2 -->
-        <joint axis="0 0 1" name="l_shoulder_pitch" type="hinge" range="0.0 3.141592653589793"/>
+        <joint axis="0 0 1" name="l_shoulder_pitch" type="hinge" range="0 3.14159"/>
         <inertial pos="-0.00083946 -8.0508e-08 -0.00790144" mass="0.01196" fullinertia="2.38884e-06 4.54873e-06 5.38527e-06 2.1e-11 -1.01399e-07 -1.2e-11"/>
         <!-- Part shoulder_2 -->
         <geom type="mesh" class="collision" pos="0 0.012 -0.005" quat="0.707107 0.707107 -0 -0" mesh="shoulder" material="shoulder_material"/>
@@ -139,7 +139,7 @@
         <!-- Link arm_l -->
         <body name="arm_l" pos="0.01835 1.47e-10 -0.018" quat="0.707107 -0 0.707107 -0">
           <!-- Joint from shoulder_2 to arm_l -->
-          <joint axis="0 0 1" name="l_arm_roll" type="hinge" range="0.0 2.6179938779914944"/>
+          <joint axis="0 0 1" name="l_arm_roll" type="hinge" range="0 2.61799"/>
           <inertial pos="0.0191569 -0.0302804 -0.0166195" mass="0.034" fullinertia="3.25272e-05 9.17078e-06 3.524e-05 9.27198e-06 1.20037e-07 -1.79185e-07"/>
           <!-- Part arm_l -->
           <geom type="mesh" class="collision" pos="-0.0548946 -0.0429567 -0.0100139" quat="0.707107 -0.707107 0 0" mesh="arm_l" material="arm_l_material"/>
@@ -152,7 +152,7 @@
       <!-- Link thigh_mount -->
       <body name="thigh_mount" pos="-0.03458 -0.116304 0.0515301" quat="0.707107 -0.707107 0 -0">
         <!-- Joint from torso_assembly to thigh_mount -->
-        <joint axis="0 0 1" name="r_hip_roll" type="hinge" range="-0.349065850398865 0.3490658503988668"/>
+        <joint axis="0 0 -1" name="r_hip_roll" type="hinge" range="-0.349066 0.349066"/>
         <inertial pos="-0.0127608 1.9518e-08 0.0197739" mass="0.01049" fullinertia="3.90801e-06 4.40946e-06 1.43144e-06 -0 -1.24994e-07 4e-12"/>
         <!-- Part thigh_mount -->
         <geom type="mesh" class="collision" pos="0 0 0.0364" quat="0.5 -0.5 -0.5 -0.5" mesh="thigh_mount" material="thigh_mount_material"/>
@@ -161,7 +161,7 @@
         <!-- Link thigh -->
         <body name="thigh" pos="-0.024 0 0.0182" quat="0.5 0.5 0.5 0.5">
           <!-- Joint from thigh_mount to thigh -->
-          <joint axis="0 0 1" name="r_hip_pitch" type="hinge" range="-1.5707963267948966 1.5707963267948966"/>
+          <joint axis="0 0 1" name="r_hip_pitch" type="hinge" range="-1.5708 1.5708"/>
           <inertial pos="0.0211469 4.30366e-05 -0.0184847" mass="0.07791" fullinertia="1.42377e-05 3.44422e-05 2.97987e-05 -5.036e-08 -2.05053e-07 -1.883e-09"/>
           <!-- Part thigh -->
           <geom type="mesh" class="collision" pos="0.05 0.0001 -0.0365" quat="0.5 0.5 0.5 -0.5" mesh="thigh" material="thigh_material"/>
@@ -176,7 +176,7 @@
           <!-- Link calf -->
           <body name="calf" pos="0.0679996 0.0001 0" quat="0.707107 -0 0 0.707107">
             <!-- Joint from thigh to calf -->
-            <joint axis="0 0 1" name="r_knee_pitch" type="hinge" range="-1.3962634015954636 1.3962634015954636"/>
+            <joint axis="0 0 1" name="r_knee_pitch" type="hinge" range="-1.39626 1.39626"/>
             <inertial pos="-4.03016e-05 -0.0352186 -0.0184607" mass="0.1274" fullinertia="8.67109e-05 2.01094e-05 8.24486e-05 -0 3.428e-09 0"/>
             <!-- Part calf_v2 -->
             <geom type="mesh" class="collision" pos="-0.0001 -0.0223372 -0.0363" quat="0.707107 0 0.707107 -0" mesh="calf_v2" material="calf_v2_material"/>
@@ -197,7 +197,7 @@
             <!-- Link foot_r -->
             <body name="foot_r" pos="-0 -0.0704372 -0" quat="0 -1 0 -0">
               <!-- Joint from calf to foot_r -->
-              <joint axis="0 0 1" name="r_ankle_pitch" type="hinge" range="-0.7853981633974483 0.5235987755982988"/>
+              <joint axis="0 0 -1" name="r_ankle_pitch" type="hinge" range="-0.523599 0.785398"/>
               <inertial pos="-0.000860473 0.0112425 0.0151488" mass="0.0571" fullinertia="2.20946e-05 5.47289e-05 4.09756e-05 3.2625e-08 1.3548e-07 -5.99195e-07"/>
               <!-- Part foot_shell_r -->
               <geom type="mesh" class="collision" pos="0.00788644 0.018 0.0157007" quat="1 0 0 -0" mesh="foot_shell_r" material="foot_shell_r_material"/>
@@ -214,7 +214,7 @@
       <!-- Link thigh_mount_2 -->
       <body name="thigh_mount_2" pos="-0.00858003 -0.116304 0.0515301" quat="0.5 -0.5 0.5 0.5">
         <!-- Joint from torso_assembly to thigh_mount_2 -->
-        <joint axis="0 0 1" name="l_hip_roll" type="hinge" range="-0.3490658503988659 0.3490658503988659"/>
+        <joint axis="0 0 -1" name="l_hip_roll" type="hinge" range="-0.349066 0.349066"/>
         <inertial pos="-1.9518e-08 -0.0127608 0.0197739" mass="0.01049" fullinertia="4.40946e-06 3.90801e-06 1.43144e-06 0 -4e-12 -1.24994e-07"/>
         <!-- Part thigh_mount_2 -->
         <geom type="mesh" class="collision" pos="-0 0 0.0364" quat="0.707107 0 -0.707107 0" mesh="thigh_mount" material="thigh_mount_material"/>
@@ -223,7 +223,7 @@
         <!-- Link thigh_2 -->
         <body name="thigh_2" pos="-0 -0.024 0.0182" quat="0.5 -0.5 -0.5 -0.5">
           <!-- Joint from thigh_mount_2 to thigh_2 -->
-          <joint axis="0 0 1" name="l_hip_pitch" type="hinge" range="-1.5707963267948966 1.5707963267948966"/>
+          <joint axis="0 0 -1" name="l_hip_pitch" type="hinge" range="-1.5708 1.5708"/>
           <inertial pos="-4.30367e-05 0.0211469 -0.0184847" mass="0.07791" fullinertia="3.44422e-05 1.42377e-05 2.97987e-05 5.036e-08 1.883e-09 -2.05053e-07"/>
           <!-- Part thigh_2 -->
           <geom type="mesh" class="collision" pos="-0.0001 0.05 -0.0365" quat="0.707107 0 0.707107 0" mesh="thigh" material="thigh_material"/>
@@ -238,7 +238,7 @@
           <!-- Link calf_2 -->
           <body name="calf_2" pos="-0.0001 0.0679996 -0.0364" quat="0 0.707107 0.707107 0">
             <!-- Joint from thigh_2 to calf_2 -->
-            <joint axis="0 0 1" name="l_knee_pitch" type="hinge" range="-1.3962634015954636 1.3962634015954636"/>
+            <joint axis="0 0 1" name="l_knee_pitch" type="hinge" range="-1.39626 1.39626"/>
             <inertial pos="0.0352186 4.03016e-05 -0.0167393" mass="0.1274" fullinertia="2.01094e-05 8.67109e-05 8.24486e-05 -0 0 3.428e-09"/>
             <!-- Part calf_v2_2 -->
             <geom type="mesh" class="collision" pos="0.0223372 0.0001 0.0011" quat="0.5 0.5 -0.5 0.5" mesh="calf_v2" material="calf_v2_material"/>
@@ -259,7 +259,7 @@
             <!-- Link foot_l -->
             <body name="foot_l" pos="0.0704372 0 -0.0352" quat="0.707107 -0 0 -0.707107">
               <!-- Joint from calf_2 to foot_l -->
-              <joint axis="0 0 1" name="l_ankle_pitch" type="hinge" range="-0.7853981633974483 0.5235987755982988"/>
+              <joint axis="0 0 1" name="l_ankle_pitch" type="hinge" range="-0.523599 0.785398"/>
               <inertial pos="0.000860485 0.0112425 0.0151478" mass="0.0571" fullinertia="2.20942e-05 5.47296e-05 4.09767e-05 -3.2535e-08 -1.34484e-07 -5.99524e-07"/>
               <!-- Part foot_shell_l -->
               <geom type="mesh" class="collision" pos="-0.00788644 0.018 0.0157007" quat="0 -0 0 1" mesh="foot_shell_l" material="foot_shell_l_material"/>
