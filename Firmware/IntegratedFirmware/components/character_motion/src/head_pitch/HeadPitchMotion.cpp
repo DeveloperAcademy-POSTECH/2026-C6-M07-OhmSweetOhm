@@ -33,7 +33,7 @@ const HeadPitchKeyFrame happyFrames[] = {
 };
 
 const HeadPitchKeyFrame surprisedFrames[] = {
-    {NegativeLimit, timing::surprised[0].moveMs, timing::surprised[0].holdMs, MotionEasing::EaseInOut},
+    {PositiveLimit, timing::surprised[0].moveMs, timing::surprised[0].holdMs, MotionEasing::EaseInOut},
     {Neutral, timing::surprised[1].moveMs, timing::surprised[1].holdMs, MotionEasing::EaseInOut},
 };
 
@@ -44,18 +44,18 @@ const HeadPitchKeyFrame questionedFrames[] = {
 };
 
 const HeadPitchKeyFrame disappointedFrames[] = {
-    {PositiveLimit, timing::disappointed[0].moveMs, timing::disappointed[0].holdMs, MotionEasing::EaseInOut},
+    {NegativeLimit, timing::disappointed[0].moveMs, timing::disappointed[0].holdMs, MotionEasing::EaseInOut},
     {Neutral, timing::disappointed[1].moveMs, timing::disappointed[1].holdMs, MotionEasing::EaseInOut},
 };
 
 const HeadPitchKeyFrame angryFrames[] = {
-    {PositiveLimit, timing::angry[0].moveMs, timing::angry[0].holdMs, MotionEasing::EaseInOut},
+    {NegativeLimit, timing::angry[0].moveMs, timing::angry[0].holdMs, MotionEasing::EaseInOut},
     {Neutral, timing::angry[1].moveMs, timing::angry[1].holdMs, MotionEasing::EaseInOut},
 };
 
 const HeadPitchKeyFrame offerHandFrames[] = {
     {Neutral, timing::offerHand[0].moveMs, timing::offerHand[0].holdMs, MotionEasing::EaseInOut},
-    {PositiveSmall, timing::offerHand[1].moveMs, timing::offerHand[1].holdMs, MotionEasing::EaseInOut},
+    {Neutral, timing::offerHand[1].moveMs, timing::offerHand[1].holdMs, MotionEasing::EaseInOut},
     {Neutral, timing::offerHand[2].moveMs, timing::offerHand[2].holdMs, MotionEasing::EaseInOut},
 };
 
