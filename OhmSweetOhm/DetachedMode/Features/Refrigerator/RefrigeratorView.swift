@@ -32,7 +32,7 @@ struct RefrigeratorView: View {
         if isPreparingSelectedSnack {
             return seedStore.availableSeeds.first { $0.id == selectedSeedID }
         }
-        return seedStore.availableSeeds.first { $0.id == selectedSeedID } ?? seedStore.availableSeeds.last
+        return seedStore.availableSeeds.first { $0.id == selectedSeedID } ?? seedStore.availableSeeds.first
     }
 
     var body: some View {
@@ -86,16 +86,15 @@ struct RefrigeratorView: View {
                                              onFeed: { if let seed = selectedSeed { _ = feed(seed.id) } },
                                              onDrop: { location in
                                                  guard let seed = selectedSeed else { return false }
-                                                 let local = CGPoint(x: location.x - characterStageFrame.minX,
-                                                                     y: location.y - characterStageFrame.minY)
-                                                 guard SelectedSnackDropArea.rect(in: characterStageFrame.size).contains(local) else { return false }
-                                                 return feed(seed.id)
+                                                 return dropSnack(seed.id, at: location)
                                              })
                         .zIndex(1)
                 } else {
                     RefrigeratorSnackPicker(selectedSeedID: $selectedSeedID,
-                                            onExpand: { showsSnackArchive = true }, onFeed: feed)
+                                            onExpand: { showsSnackArchive = true }, onFeed: feed,
+                                            onDrop: { dropSnack($0, at: $1) })
                         .frame(height: max(210, min(260, geometry.size.height * 0.27)))
+                        .zIndex(1)
                 }
             }
             .coordinateSpace(name: "selected-feeding-stage")
@@ -156,6 +155,14 @@ struct RefrigeratorView: View {
         feedingCount += 1
         risingMemories.append(seed)
         return true
+    }
+
+    private func dropSnack(_ id: UUID, at location: CGPoint) -> Bool {
+        guard characterStageFrame.width > 0, characterStageFrame.height > 0 else { return false }
+        let local = CGPoint(x: location.x - characterStageFrame.minX,
+                            y: location.y - characterStageFrame.minY)
+        guard SelectedSnackDropArea.rect(in: characterStageFrame.size).contains(local) else { return false }
+        return feed(id)
     }
 
     private func prepareFeeding(_ id: UUID) -> Bool {

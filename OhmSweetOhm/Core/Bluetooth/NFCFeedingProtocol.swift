@@ -29,8 +29,9 @@ nonisolated enum NFCFeedingProtocol {
         return nil
     }
     static func feed(sequence: UInt32, emotion: Emotion) -> Data? {
-        // Never silently map expectation to happy or send an eye-only expression.
-        guard emotion.rawValue <= 6 else { return nil }
-        return Data([1, 0x21] + sequenceBytes(sequence) + [emotion.rawValue])
+        // Keep the stored emotion for the eyes. The body's existing codes support
+        // expectation via happy; eye-only expressions use the happy feeding motion.
+        let bodyEmotion = emotion.firmwareCode ?? Emotion.happy.rawValue
+        return Data([1, 0x21] + sequenceBytes(sequence) + [bodyEmotion])
     }
 }

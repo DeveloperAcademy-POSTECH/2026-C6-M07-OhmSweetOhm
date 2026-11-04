@@ -32,15 +32,20 @@ struct HomeFeedingGuideView: View {
                     .accessibilityIdentifier("home-feeding-guide-character")
                 }
 
-                Text("아이폰에서도 양파카를\n터치해 간식을 줄 수 있어요")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 24)
-                    .frame(maxWidth: geometry.size.width - 32)
-                    .position(x: geometry.size.width / 2, y: geometry.size.height * 0.24)
-                    .allowsHitTesting(false)
-                    .accessibilityIdentifier("home-feeding-guide-message")
+                Button(action: onCharacterTapped) {
+                    Text("아이폰에서도 양파카를\n터치해 간식을 줄 수 있어요")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 24)
+                        .padding(.vertical, 12)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .frame(maxWidth: geometry.size.width - 32)
+                .position(x: geometry.size.width / 2, y: geometry.size.height * 0.24)
+                .accessibilityHint("누르면 간식 창고 목록이 열려요")
+                .accessibilityIdentifier("home-feeding-guide-message")
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
             .task(id: geometry.size) {

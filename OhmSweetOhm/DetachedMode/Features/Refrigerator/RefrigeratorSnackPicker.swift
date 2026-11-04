@@ -1,11 +1,11 @@
 import SwiftUI
-import UIKit
 
 struct RefrigeratorSnackPicker: View {
     @EnvironmentObject private var seedStore: SeedStore
     @Binding var selectedSeedID: UUID?
     var onExpand: () -> Void
     var onFeed: (UUID) -> Bool
+    var onDrop: (UUID, CGPoint) -> Bool
     private let snackOrder: [SnackKind] = [.carrot, .onion, .hay]
 
     var body: some View {
@@ -36,8 +36,8 @@ struct RefrigeratorSnackPicker: View {
             HStack(spacing: 14) {
                 ForEach(snackOrder, id: \.self) { snack in
                     let available = seedStore.availableSeeds.filter { $0.snack == snack }
-                    // Retain the chosen memory; otherwise offer the newest of this kind.
-                    let seed = available.first { $0.id == selectedSeedID } ?? available.last
+                    // Retain the chosen memory; otherwise offer the oldest of this kind.
+                    let seed = available.first { $0.id == selectedSeedID } ?? available.first
                     Button {
                         selectedSeedID = seed?.id
                     } label: {
@@ -74,13 +74,10 @@ struct RefrigeratorSnackPicker: View {
     private func snackCell(_ snack: SnackKind, seed: Seed?, count: Int) -> some View {
         Group {
             if let seed {
-                snackImage(snack)
-                    .contentShape(.dragPreview, SnackDragOutline(assetName: snack.assetName))
-                    .draggable(seed.id.uuidString) {
-                        snackImage(snack)
-                            .frame(width: 88, height: 88)
-                            .contentShape(.dragPreview, SnackDragOutline(assetName: snack.assetName))
-                    }
+                SelectedFeedingSnack(seed: seed,
+                                     onFeed: { _ = onFeed(seed.id) },
+                                     onDrop: { onDrop(seed.id, $0) },
+                                     imageSize: 88, minimumPressDuration: 0.2)
             } else {
                 snackImage(snack).opacity(0.3)
             }
@@ -97,6 +94,7 @@ struct RefrigeratorSnackPicker: View {
     private func snackImage(_ snack: SnackKind) -> some View {
         Image(snack.assetName)
             .resizable()
+            .interpolation(.high)
             .scaledToFit()
             .frame(height: 88)
             .accessibilityHidden(true)
@@ -118,56 +116,5 @@ private struct SnackCountBadge: View {
         }
         .font(.system(size: 20, weight: .heavy, design: .rounded))
         .accessibilityHidden(true)
-    }
-}
-
-/// The system's lifted preview follows the PNG alpha instead of its rectangular bounds.
-struct SnackDragOutline: Shape {
-    let assetName: String
-
-    private static let outlines: [String: Path] = {
-        var outlines: [String: Path] = [:]
-        for name in ["SnackCarrot", "SnackHay", "SnackOnion"] {
-            guard let image = UIImage(named: name)?.cgImage else { continue }
-            let size = 96
-            var pixels = [UInt8](repeating: 0, count: size * size * 4)
-            let path: Path? = pixels.withUnsafeMutableBytes { bytes in
-                guard let context = CGContext(data: bytes.baseAddress, width: size, height: size,
-                                              bitsPerComponent: 8, bytesPerRow: size * 4,
-                                              space: CGColorSpaceCreateDeviceRGB(),
-                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-                // Match scaledToFit, including the asset's transparent margins.
-                let scale = min(CGFloat(size) / CGFloat(image.width), CGFloat(size) / CGFloat(image.height))
-                let width = CGFloat(image.width) * scale
-                let height = CGFloat(image.height) * scale
-                context.translateBy(x: 0, y: CGFloat(size))
-                context.scaleBy(x: 1, y: -1)
-                context.draw(image, in: CGRect(x: (CGFloat(size) - width) / 2,
-                                              y: (CGFloat(size) - height) / 2, width: width, height: height))
-                let data = bytes.bindMemory(to: UInt8.self)
-                var path = Path()
-                for y in 0..<size {
-                    var x = 0
-                    while x < size {
-                        guard data[(y * size + x) * 4 + 3] > 8 else { x += 1; continue }
-                        let start = x
-                        while x < size && data[(y * size + x) * 4 + 3] > 8 { x += 1 }
-                        path.addRect(CGRect(x: CGFloat(start) / CGFloat(size), y: CGFloat(y) / CGFloat(size),
-                                            width: CGFloat(x - start) / CGFloat(size), height: 1 / CGFloat(size)))
-                    }
-                }
-                return path
-            }
-            outlines[name] = path
-        }
-        return outlines
-    }()
-
-    func path(in rect: CGRect) -> Path {
-        let side = min(rect.width, rect.height)
-        return (Self.outlines[assetName] ?? Path()).applying(
-            CGAffineTransform(scaleX: side, y: side)
-                .concatenating(CGAffineTransform(translationX: rect.midX - side / 2,
-                                               y: rect.midY - side / 2)))
     }
 }
