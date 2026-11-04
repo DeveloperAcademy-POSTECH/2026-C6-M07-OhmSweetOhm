@@ -1,4 +1,5 @@
 #include "CharacterController.h"
+#include "NFCBridge.h"
 #include "PhoneAttachmentSensor.h"
 #include "arm/ArmController.h"
 #include "ble/BLEController.h"
@@ -67,6 +68,10 @@ extern "C" void app_main() {
         ESP_LOGE(TAG, "BLE initialization failed");
     }
 
+    if (!NFCBridge::start()) {
+        ESP_LOGE(TAG, "NFC task creation failed");
+    }
+
     while (true) {
         phoneAttachmentSensor.update();
         const PhoneAttachmentSensor::State phoneAttachmentState =
@@ -82,7 +87,10 @@ extern "C" void app_main() {
         }
 
         CharacterCommand command{};
-        if (bleController.pollCommand(command)) {
+        uint8_t nfcEmotion = 0;
+        if (NFCBridge::pollEmotion(nfcEmotion)) {
+            character.play(static_cast<Emotion>(nfcEmotion));
+        } else if (bleController.pollCommand(command)) {
             if (command.type == CharacterCommandType::Emotion && isValidEmotion(command.value)) {
                 character.play(static_cast<Emotion>(command.value));
             } else if (

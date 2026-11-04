@@ -11,7 +11,7 @@ public:
         ATTACHED,
     };
 
-    explicit PhoneAttachmentSensor(gpio_num_t gpio = GPIO_NUM_18);
+    explicit PhoneAttachmentSensor(gpio_num_t gpio = GPIO_NUM_3);
 
     bool begin();
     void update();
