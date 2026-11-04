@@ -30,7 +30,6 @@ struct ContentView: View {
     @State private var nfcFeedingMessage: String?
     @State private var showsNFCRecovery = false
     @State private var sessionSnapshot: InteractionSessionSnapshot?
-    @State private var rewardSummary: InteractionRewardSummary?
     @State private var requestsRefrigerator = false
     @State private var requestsSnackHistory = false
     @State private var requestsFeedingTutorialAfterHistory = false
@@ -70,8 +69,8 @@ struct ContentView: View {
                     onPreviewEyes: requestManualPreview,
                     onReset: onReset
                 )
-                .environment(\.decorativeScenesPaused, showsAttachmentGuide || showsMemoryPrompt || showsStoneReward || recalledSnack != nil || rewardSummary != nil)
-                .accessibilityHidden(showsAttachmentGuide || rewardSummary != nil || showsMemoryPrompt || showsStoneReward || recalledSnack != nil)
+                .environment(\.decorativeScenesPaused, showsAttachmentGuide || showsMemoryPrompt || showsStoneReward || recalledSnack != nil)
+                .accessibilityHidden(showsAttachmentGuide || showsMemoryPrompt || showsStoneReward || recalledSnack != nil)
                 .allowsHitTesting(!showsAttachmentGuide && !showsMemoryPrompt && !showsStoneReward && recalledSnack == nil)
             }
 
@@ -90,10 +89,12 @@ struct ContentView: View {
             }
 
             if showsStoneReward {
-                StoryStoneRewardView {
+                StoryStoneRewardView(closeLabel: hasCompletedUT ? "닫고 홈으로 돌아가기" : "기억이 담긴 간식 보기") {
                     showsStoneReward = false
-                    recalledSnack = sessionMemorySnack
-                    if sessionMemorySnack == nil { completeBOnboarding() }
+                    if !hasCompletedUT {
+                        recalledSnack = sessionMemorySnack
+                        if sessionMemorySnack == nil { completeBOnboarding() }
+                    }
                 }
             }
 
@@ -130,14 +131,6 @@ struct ContentView: View {
                 })
             }
 
-            if let rewardSummary {
-                InteractionRewardView(summary: rewardSummary, onClose: {
-                    self.rewardSummary = nil
-                }, onOpenRefrigerator: {
-                    self.rewardSummary = nil
-                    requestsRefrigerator = true
-                })
-            }
         }
         // @Published immediately sends the manager's current value when this
         // view appears, then every decoded BLE attachment notification.
@@ -317,7 +310,6 @@ struct ContentView: View {
     private func enterEyes(mode: EyeDisplayMode) {
         guard mode.showsEyes else { return }
         sessionSnapshot = InteractionSessionSnapshot(seeds: seedStore.seeds)
-        rewardSummary = nil
         eyeDisplayMode = mode
         requestLandscapeOrientation()
     }
@@ -335,7 +327,7 @@ struct ContentView: View {
     private func finishInteractionSession() {
         guard eyeDisplayMode.showsEyes, let snapshot = sessionSnapshot else { return }
 
-        // Consume the snapshot before publishing the summary so duplicate
+        // Consume the snapshot before presenting the memory so duplicate
         // DETACHED notifications cannot finish the same session twice.
         sessionSnapshot = nil
         eyeDisplayMode = .normal
@@ -346,7 +338,6 @@ struct ContentView: View {
             } else {
                 sessionMemorySnack = earned.last(where: { $0.snack == .carrot }) ?? earned.last
             }
-            rewardSummary = nil
             showsStoneReward = true
             requestPortraitOrientation()
             return
@@ -356,11 +347,11 @@ struct ContentView: View {
             aSessionStoryID = summary.earned.last(where: { $0.source == .story })?.id
             aSessionEatenCarrotID = summary.eaten.last(where: { $0.snack == .carrot })?.id
             hasShownPostInteractionStory = true
-            rewardSummary = nil
             showsPostInteractionStory = true
             InterfaceOrientationCoordinator.shared.lockPortrait()
         } else {
-            rewardSummary = snapshot.summary(current: seedStore.seeds)
+            sessionMemorySnack = nil
+            showsStoneReward = true
             requestPortraitOrientation()
         }
     }

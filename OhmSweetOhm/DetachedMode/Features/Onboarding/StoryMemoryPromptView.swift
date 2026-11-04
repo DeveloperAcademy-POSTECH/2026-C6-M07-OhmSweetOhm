@@ -87,6 +87,7 @@ struct StoryMemoryPromptView: View {
 }
 
 struct StoryStoneRewardView: View {
+    var closeLabel = "기억이 담긴 간식 보기"
     var onClose: () -> Void
 
     var body: some View {
@@ -117,7 +118,7 @@ struct StoryStoneRewardView: View {
                     }
                     .buttonStyle(.plain)
                     .padding(12)
-                    .accessibilityLabel("기억이 담긴 간식 보기")
+                    .accessibilityLabel(closeLabel)
                     .accessibilityIdentifier("story-stone-close")
                 }
             }
