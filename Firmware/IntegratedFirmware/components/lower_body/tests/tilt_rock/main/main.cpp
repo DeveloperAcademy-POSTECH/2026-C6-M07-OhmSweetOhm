@@ -124,18 +124,15 @@ std::int64_t s_cycle_us = 0;
 std::uint32_t s_print_divider = 0;
 std::int64_t s_boot_us = 0;
 
-// Servo motion settings (diagnostics). Acceleration register 41: 0 is meant to
-// disable the ramp; speed is the sync-write goal speed (0 = firmware default).
-// 254 = fastest. Register 85 (acceleration limit, factory 50 = ~435 deg/s^2)
-// caps register 41, so both are written.
-constexpr std::uint8_t kAccOptions[] = {254, 150, 100, 50};
+// Position packets include register 41. Zero requests maximum acceleration.
+constexpr std::uint8_t kAccOptions[] = {0, 254, 150, 100, 50};
 constexpr std::uint16_t kSpeedOptions[] = {0, 3400, 2000, 1000};
 std::size_t s_acc_index = 0;
 std::size_t s_speed_index = 0;
 constexpr std::uint8_t kAddressPresentVoltage = 62;
 constexpr std::uint8_t kAddressAccelerationReg = 41;
 constexpr std::uint8_t kAddressAccelerationLimit = 85;
-constexpr std::uint8_t kAddressLock = 55;
+constexpr std::uint8_t kAddressAccelerationMultiplier = 86;
 
 // Synchronized trajectory test: right pitch chain up, hold, then down.
 constexpr int kStepTestSamples = 1200 / kControlPeriodMs;
@@ -411,8 +408,8 @@ void printHelp() {
     std::printf("  X/Y/Z  flip IMU axis sign    W  swap IMU x/y             k  confirm IMU check\n");
     std::printf("  b  servo read-back on/off    p  status                   v  params\n");
     std::printf("  L  level calibration (robot standing level, keep still 1 s)\n");
-    std::printf("  T  servo step test (right leg lift, robot hung)  A  cycle acceleration (254/150/100/50)\n");
-    std::printf("  S  cycle sync speed                         U  save reg85 to servo EEPROM (permanent)\n");
+    std::printf("  T  servo step test (right leg lift, robot hung)  A  cycle acceleration (0=max, 254/150/100/50)\n");
+    std::printf("  S  cycle sync speed                         U  read acceleration registers (41/85/86)\n");
     std::printf("  r / l  one open-loop lift (right / left leg)\n");
     std::printf("  f  open-loop stepping        d  DCM stepping             x  stop -> stand\n");
     std::printf("  + / -  lift +-1deg           [ / ]  touchdown_inside -+1mm\n");
@@ -621,7 +618,8 @@ void armServos() {
         vTaskDelay(pdMS_TO_TICKS(3));
     }
     esp_err_t result =
-        s_bus.syncWritePositions(tilt::SERVO_ID, ticks.data(), kJointCount, 0, 0);
+        s_bus.syncWritePositions(tilt::SERVO_ID, ticks.data(), kJointCount,
+                                 0, 0, kAccOptions[s_acc_index]);
     if (result == ESP_OK) result = s_bus.setTorqueAll(tilt::SERVO_ID, kJointCount, true);
     if (result != ESP_OK) {
         std::printf("arm failed: %s\n", esp_err_to_name(result));
@@ -720,51 +718,26 @@ void adjust(T& value, T delta, T low, T high, const char* name) {
     printParams();
 }
 
-// Write then read back (writeRegister does not wait for the status reply, so
-// a write can be lost on the half-duplex bus). Returns true when it sticks.
-bool writeVerified(std::uint8_t id, std::uint8_t address, std::uint8_t value,
-                   std::uint8_t& read_back) {
-    read_back = 0xFF;
-    for (int attempt = 0; attempt < 5; ++attempt) {
-        s_bus.writeRegister(id, address, &value, 1);
-        vTaskDelay(pdMS_TO_TICKS(2));
-        if (s_bus.readRegister(id, address, &read_back, 1) == ESP_OK && read_back == value) {
-            return true;
+void printAccelerationRegisters() {
+    std::printf("acceleration readback (selected reg41=%u)\n",
+                static_cast<unsigned>(kAccOptions[s_acc_index]));
+    for (std::size_t j = 0; j < kJointCount; ++j) {
+        const std::uint8_t id = tilt::SERVO_ID[j];
+        std::printf("  %s id%u:", tilt::JOINT_NAME[j], static_cast<unsigned>(id));
+        for (const auto address : {kAddressAccelerationReg, kAddressAccelerationLimit,
+                                   kAddressAccelerationMultiplier}) {
+            std::uint8_t value = 0;
+            std::uint8_t status = 0;
+            const esp_err_t result = s_bus.readRegister(id, address, &value, 1, &status);
+            std::printf(" reg%u=", static_cast<unsigned>(address));
+            if (result == ESP_OK) {
+                std::printf("%u", static_cast<unsigned>(value));
+            } else {
+                std::printf("READ_ERROR(%s, status=0x%02X)", esp_err_to_name(result),
+                            static_cast<unsigned>(status));
+            }
         }
-        vTaskDelay(pdMS_TO_TICKS(2));
-    }
-    return false;
-}
-
-// Writes registers 85 (acceleration limit) and 41 (acceleration) on every
-// servo and prints what was read back. RAM only: lost when servo power is cut.
-void applyAcceleration() {
-    const std::uint8_t acc = kAccOptions[s_acc_index];
-    std::printf("acceleration <- %u (reg85 limit + reg41)\n", static_cast<unsigned>(acc));
-    for (std::size_t j = 0; j < kJointCount; ++j) {
-        const std::uint8_t id = tilt::SERVO_ID[j];
-        std::uint8_t r85 = 0xFF, r41 = 0xFF, r86 = 0xFF;
-        const bool ok85 = writeVerified(id, kAddressAccelerationLimit, acc, r85);
-        const bool ok41 = writeVerified(id, kAddressAccelerationReg, acc, r41);
-        s_bus.readRegister(id, 86, &r86, 1);
-        std::printf("  %s id%u: reg85=%u%s reg41=%u%s reg86=%u\n", tilt::JOINT_NAME[j], id, r85,
-                    ok85 ? "" : " (NOT WRITTEN)", r41, ok41 ? "" : " (NOT WRITTEN)", r86);
-    }
-}
-
-// Saves reg85 to the servo EEPROM (unlock, write, lock). Permanent until
-// changed again; use only if the RAM write above does not stick.
-void persistAccelerationLimit() {
-    const std::uint8_t acc = kAccOptions[s_acc_index];
-    std::printf("PERSIST reg85 = %u to servo EEPROM\n", static_cast<unsigned>(acc));
-    for (std::size_t j = 0; j < kJointCount; ++j) {
-        const std::uint8_t id = tilt::SERVO_ID[j];
-        std::uint8_t lock_rb = 0xFF, r85 = 0xFF;
-        const bool unlocked = writeVerified(id, kAddressLock, 0, lock_rb);
-        const bool ok85 = writeVerified(id, kAddressAccelerationLimit, acc, r85);
-        const bool locked = writeVerified(id, kAddressLock, 1, lock_rb);
-        std::printf("  %s id%u: unlock=%s reg85=%u%s lock=%s\n", tilt::JOINT_NAME[j], id,
-                    unlocked ? "ok" : "FAIL", r85, ok85 ? "" : " (NOT WRITTEN)", locked ? "ok" : "FAIL");
+        std::printf("\n");
     }
 }
 
@@ -1079,20 +1052,17 @@ void handleInput(std::uint8_t input) {
             break;
         case 'T': startStepTest(); break;
         case 'A':
-            if (!idleForEdit() || s_state == ControllerState::kUnarmed) {
-                if (s_state == ControllerState::kUnarmed) std::printf("arm first ('o')\n");
-                break;
-            }
+            if (!idleForEdit()) break;
             s_acc_index = (s_acc_index + 1) % (sizeof(kAccOptions) / sizeof(kAccOptions[0]));
-            applyAcceleration();
+            printServoSettings();
             break;
         case 'U':
             if (!idleForEdit()) break;
-            if (s_state == ControllerState::kUnarmed) {
-                std::printf("arm first ('o')\n");
+            if (s_state == ControllerState::kMovingToStand) {
+                std::printf("wait for STANDING\n");
                 break;
             }
-            persistAccelerationLimit();
+            printAccelerationRegisters();
             break;
         case 'S':
             if (!idleForEdit()) break;
@@ -1380,7 +1350,7 @@ void writeCommand() {
         }
     }
     if (s_bus.syncWritePositions(tilt::SERVO_ID, ticks.data(), kJointCount,
-                                 kSpeedOptions[s_speed_index], 0) != ESP_OK) {
+                                 kSpeedOptions[s_speed_index], 0, kAccOptions[s_acc_index]) != ESP_OK) {
         emergencyStop("sync write failure");
     }
 }
@@ -1461,7 +1431,7 @@ void initializeServos() {
         vTaskDelay(pdMS_TO_TICKS(5));
     }
     s_bus.setTorqueAll(tilt::SERVO_ID, kJointCount, false);
-    applyAcceleration();  // reg85 + reg41 = 254 (RAM), verified
+    printServoSettings();
 }
 
 }  // namespace

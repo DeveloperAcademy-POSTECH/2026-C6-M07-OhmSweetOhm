@@ -35,8 +35,8 @@ USB 단일 키, IMU/추정기, open-loop/DCM, CSV, 서보 진단을 유지하고
 | stand (roll, hip, knee, ankle) | 양쪽 `[0,+20,-40,+20]°` |
 | walk path | **foot-space** |
 | lift | **vertical 8°**, 현재 모델 기준 약 7.9 mm 상승 |
-| rise / advance / lower / settle | **150 / 250 / 150 / 50 ms** |
-| hold / lift 시작 간격 | 400 / 600 ms (한 주기 약 1200 ms) |
+| rise / advance / lower / settle | **150 / 100 / 150 / 50 ms** |
+| hold / lift 시작 간격 | 250 / 450 ms (한 주기 약 900 ms) |
 | 전후 stride | 0 mm, `F/B` 목표는 실행 사이에 유지, 4 mm/s로 ramp |
 | trim / amplitude / damping / phase sync / start ramp | OFF |
 
@@ -67,9 +67,11 @@ idf.py -p /dev/cu.usbmodemXXXX flash monitor
 
 1. 첫 실행은 몸통을 지지하거나 매단 상태에서 `o` → `s`, `i`로 자세와 IMU를 확인한다.
    필요하면 **몸통을 실제 수평·정지로 고정한 상태에서만** `L`을 수행한다.
-2. `v`에서 `path=foot-space`, vertical 8°, period 600 ms를 확인한다.
+2. `v`에서 `path=foot-space`, vertical 8°, period 450 ms를 확인한다.
 3. `r/l`로 단발 상승·하강을 확인한다. 이 두 명령은 저장된 stride와 무관하게 제자리 진단을 한다.
-4. `f`로 stride 0 시험을 하고 `g`로 PATH phase·foot_x·명령/엔코더 FK를 확인한다.
+4. `f`로 stride 0에서 몇 스텝만 시험한다. 첫 스텝 이후 `EVT … SWING`의 간격은 약
+   450 ms다. `g`로 PATH phase·foot_x·명령/엔코더 FK를 확인한다.
+   비교가 필요하면 정지 후 기본값에서 `}`를 15번 눌러 hold 400 ms, period 600 ms로 되돌린다.
 5. `F` 두 번으로 +4 mm를 요청하고 몇 주기 관찰한다. 이후 `B`를 네 번 누르면 −4 mm가 된다.
    숫자의 부호와 cmd/meas x 움직임이 함께 바뀌는지 확인한다. `F/B`는 실행 전에도 설정할 수 있다.
 6. `x`는 stride를 0으로 줄이고 발을 가운데로 모아 내린 뒤 stand를 유지한다.
@@ -115,7 +117,12 @@ IK가 도달 불가이거나 관절 제한 밖이면 해당 다리와 원인을 
 | `L` | 수평·정지 상태에서 IMU mounting/gyro bias 보정 |
 | `X/Y/Z`, `W`, `k` | IMU 축 부호 / XY 교환 / 축 검증 확인 |
 | `T` | 매단 상태에서 pitch chain t50/t90 진단. foot-space 재구성 전 원래 fold를 측정 |
-| `A` / `S`, `U` | 서보 가속도 / 속도 순환, 가속도 제한 reg85 EEPROM 저장 |
+| `A` / `S` | 가속도(0 → 254 → 150 → 100 → 50) / 속도 순환 |
+| `U` | 정지 상태에서 서보의 reg41(가속도), reg85(한도), reg86(배율) 읽기 |
+
+부팅 시 가속도 기본값은 `0`(서보의 최대 가속도 요청)입니다. 선택한 가속도는
+위치 명령에 포함됩니다. `o`로 arm한 뒤 `U`를 누르면 서보별 적용값을 확인할 수
+있습니다. 읽기 실패는 레지스터 값 대신 `READ_ERROR`로 표시합니다.
 
 rise/lower는 20–400 ms, hold는 `rise + 100` 이상–500 ms,
 period는 `hold + lower + 50` 이상–1200 ms다. 큰 설정을 넣으면 hold/period도 필요한 만큼 늘어난다.
@@ -124,7 +131,7 @@ phase sync는 안정된 좌우 위상을 학습해 정해진 창 안에서 lift 
 전체 주기를 자동 탐색하지 않는다. Foot-space는 순차 착지로 사용하며 crossfade는 켜지 않는다.
 
 **런타임 gait·IMU·학습값은 재부팅하면 사라진다.** 확정값은 `main/TestConfig.h`,
-IMU 보정은 `main/ImuMounting.h`에 반영한다. `U`는 gait 저장 키가 아니다.
+IMU 보정은 `main/ImuMounting.h`에 반영한다.
 
 ## 검증
 

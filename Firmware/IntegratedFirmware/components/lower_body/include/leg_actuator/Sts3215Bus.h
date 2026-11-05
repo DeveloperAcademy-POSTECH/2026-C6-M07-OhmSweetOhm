@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 
 #include "driver/gpio.h"
 #include "driver/uart.h"
@@ -70,11 +71,13 @@ public:
                             std::uint16_t position_ticks,
                             std::uint16_t speed = 0,
                             std::uint16_t move_time = 0);
+    // Include register 41 in the position packet when acceleration is supplied.
     esp_err_t syncWritePositions(const std::uint8_t* ids,
                                  const std::uint16_t* position_ticks,
                                  std::size_t servo_count,
                                  std::uint16_t speed = 0,
-                                 std::uint16_t move_time = 0);
+                                 std::uint16_t move_time = 0,
+                                 std::optional<std::uint8_t> acceleration = std::nullopt);
 
     static std::uint16_t clampPosition(std::int32_t position_ticks);
     static float ticksToDegrees(std::uint16_t position_ticks);

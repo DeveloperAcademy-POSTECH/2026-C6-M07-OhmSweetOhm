@@ -13,6 +13,7 @@ namespace tilt_rock_test {
 namespace gait = tilt::dcm_gait;
 inline constexpr bool kReversePitch = true;
 inline constexpr float kTwoPi = 6.28318530718f;
+inline constexpr std::uint32_t kMinAdvanceMs = 100;
 
 inline gait::Params defaultGaitParams() {
     gait::Params p;
@@ -21,10 +22,10 @@ inline gait::Params defaultGaitParams() {
     p.lift_mode = gait::LiftMode::kVertical;
     p.lift_rise_ms = p.lift_fall_ms = 150;
     p.landing_settle_ms = 50;
-    p.open_hold_ms = p.start_hold_ms = 400;
-    p.open_period_ms = 600;
-    p.swing_min_ms = 400;
-    p.swing_max_ms = 550;
+    p.open_hold_ms = p.lift_rise_ms + kMinAdvanceMs;
+    p.open_period_ms = p.open_hold_ms + p.lift_fall_ms + p.landing_settle_ms;
+    p.start_hold_ms = p.swing_min_ms = p.open_hold_ms;
+    p.swing_max_ms = p.swing_min_ms + 150;
     p.touchdown_dcm_inside_mm = 16.0f;
     p.auto_first_swing = true;
     p.max_double_fallbacks = 3;
@@ -59,7 +60,7 @@ inline void normalizeTiming(gait::Params& p) {
     p.lift_rise_ms = std::clamp<std::uint32_t>(p.lift_rise_ms, 20u, 400u);
     p.lift_fall_ms = std::clamp<std::uint32_t>(p.lift_fall_ms, 20u, 400u);
     // Reserve at least 100 ms for the horizontal swing after foot clearance.
-    p.open_hold_ms = std::clamp<std::uint32_t>(p.open_hold_ms, p.lift_rise_ms + 100u, 500u);
+    p.open_hold_ms = std::clamp<std::uint32_t>(p.open_hold_ms, p.lift_rise_ms + kMinAdvanceMs, 500u);
     p.start_hold_ms = p.open_hold_ms;
     p.landing_settle_ms = 50;
     p.swing_min_ms = p.open_hold_ms;

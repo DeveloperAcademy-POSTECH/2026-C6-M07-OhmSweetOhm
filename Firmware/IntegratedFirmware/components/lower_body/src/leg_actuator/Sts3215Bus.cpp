@@ -484,24 +484,28 @@ esp_err_t Sts3215Bus::syncWritePositions(
     const std::uint16_t* position_ticks,
     std::size_t servo_count,
     std::uint16_t speed,
-    std::uint16_t move_time) {
-    constexpr std::size_t kBytesPerServo = 7;
-    constexpr std::size_t kMaxServoCount =
-        (kMaxParameterCount - 2) / kBytesPerServo;
+    std::uint16_t move_time,
+    std::optional<std::uint8_t> acceleration) {
+    const bool include_acceleration = acceleration.has_value();
+    const std::uint8_t data_bytes = include_acceleration ? 7 : 6;
+    const std::size_t max_servo_count = (kMaxParameterCount - 2) / (1 + data_bytes);
     if (ids == nullptr || position_ticks == nullptr || servo_count == 0 ||
-        servo_count > kMaxServoCount) {
+        servo_count > max_servo_count || acceleration == 255) {
         return ESP_ERR_INVALID_ARG;
     }
 
     std::array<std::uint8_t, kMaxParameterCount> parameters{};
     std::size_t offset = 0;
-    parameters[offset++] = kAddressGoalPosition;
-    parameters[offset++] = 6;
+    parameters[offset++] = include_acceleration ? kAddressAcceleration : kAddressGoalPosition;
+    parameters[offset++] = data_bytes;
     for (std::size_t index = 0; index < servo_count; ++index) {
         if (!isServoId(ids[index]) || position_ticks[index] > kPositionMax) {
             return ESP_ERR_INVALID_ARG;
         }
         parameters[offset++] = ids[index];
+        if (include_acceleration) {
+            parameters[offset++] = *acceleration;
+        }
         parameters[offset++] = lowByte(position_ticks[index]);
         parameters[offset++] = highByte(position_ticks[index]);
         parameters[offset++] = lowByte(move_time);
