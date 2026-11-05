@@ -38,7 +38,7 @@ constexpr std::uint32_t kControlPeriodMs = 10;
 constexpr std::int64_t kControlPeriodUs = kControlPeriodMs * 1000;
 constexpr float kDt = kControlPeriodMs / 1000.0f;
 constexpr std::uint32_t kStandTransitionMs = 2000;
-constexpr float kEmergencyTiltRad = 35.0f * tilt::DEG2RAD;
+constexpr float kEmergencyTiltRad = 60.0f * tilt::DEG2RAD;
 constexpr float kGaitStopTiltRad = 20.0f * tilt::DEG2RAD;
 constexpr std::size_t kJointCount = tilt::NUM_JOINTS;
 constexpr float kRadToDeg = 57.2957795f;
@@ -1368,7 +1368,7 @@ void controlTask(void*) {
             const float tilt_rad = std::max(std::fabs(s_imu_sample.roll_rad),
                                             std::fabs(s_imu_sample.pitch_rad));
             if (tilt_rad > kEmergencyTiltRad) {
-                emergencyStop("IMU tilt > 35 deg");
+                emergencyStop("IMU tilt > 60 deg");
             } else if (s_state == ControllerState::kStepping && tilt_rad > kGaitStopTiltRad) {
                 s_gait.stop(gait::StopReason::kTilt);
                 s_feedback.revertToLastGood();  // Do not start the next run with what the fall taught.
