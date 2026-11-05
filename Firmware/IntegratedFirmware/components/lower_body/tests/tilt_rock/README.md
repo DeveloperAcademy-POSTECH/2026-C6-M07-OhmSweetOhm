@@ -133,6 +133,10 @@ phase sync는 안정된 좌우 위상을 학습해 정해진 창 안에서 lift 
 **런타임 gait·IMU·학습값은 재부팅하면 사라진다.** 확정값은 `main/TestConfig.h`,
 IMU 보정은 `main/ImuMounting.h`에 반영한다.
 
+## MuJoCo 재생
+
+실물의 `c` 로그를 Yangpaca와 BAM STS3215 모델로 재생하려면 [시뮬레이션 사용법](sim/README.md)을 참고한다.
+
 ## 검증
 
 lower_body 루트에서:
