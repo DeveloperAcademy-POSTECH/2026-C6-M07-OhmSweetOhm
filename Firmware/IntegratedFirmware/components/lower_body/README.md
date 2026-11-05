@@ -8,9 +8,11 @@
 | 영역 | 역할 |
 |---|---|
 | include/config | 핀, 관절 순서, 영점, 부호, 제한 등 공통 설정 |
-| leg_actuator | STS3215 다리 서보 통신 |
+| leg_actuator | STS3215 통신과 JointActuatorGroup 다축 관절 입출력 |
 | motor_driver | TB6612 바퀴 모터 출력, 가감속, 정지 |
-| imu | MPU6050 읽기와 상보 필터 |
+| imu | MPU6050 읽기, ImuProcessor 장착 보정·수평 캘리브레이션, 상보 필터 |
+| runtime | LowerBodyRuntime 장치 수명주기·1회 실행과 LowerBodyController 상태·보행 계산 |
+| diagnostics | 호출자가 제공한 저장소에 제어 시각·추종 데이터를 기록 |
 | kinematics | 다리 FK/IK와 기구 모델 |
 | pose | 자세 보간, 관절 변환, 몸통 위치 제어 |
 | gait | Rocking 및 DCM 보행 알고리즘 |
@@ -20,6 +22,38 @@
 파일명·C++ 네임스페이스·제어 계산·캘리브레이션 값은 기존 TILT 코드를 유지합니다.
 헤더는 imu/tilt_mpu6050.h처럼 역할 디렉토리부터 포함합니다.
 PosePlayer, PoseTable, JointMap과 BodyPoseController는 테스트에서 꺼낸 공용 코드입니다.
+JointActuatorGroup도 src/leg_actuator와 include/leg_actuator에서 관리합니다.
+하체 제어 구현과 하드웨어 의존성은 src/include가 담당하고, tests는 공용 API를 호출합니다.
+
+JointActuatorGroup은 호출자가 소유한 Sts3215Bus를 참조하며 UART나 태스크를 추가 생성하지 않습니다.
+관절 변환·제한은 기존 JointMap과 tilt_config를 사용하고, 유효한 8축 목표를 한 SYNC_WRITE로 보냅니다.
+readPositions는 축별 오류·응답 완료 시각을 반환하며 실패 각도는 NaN입니다. 실제 측정 시각은
+서보 내부에서 제공되지 않으므로 완료 시각을 동시 샘플링 시각으로 해석하지 않습니다.
+holdMeasured는 모든 읽기가 성공했을 때만 측정된 raw tick을 그대로 보내며 torque를 켜지 않습니다.
+측정 실패 시 추정값을 사용할지, 정지할지는 호출자의 정책입니다. tilt_rock은 기존 fallback을 유지합니다.
+lowerBodyBusConfig는 HardwareConfig의 UART 설정을 공유합니다.
+
+LowerBodyRuntime은 하나의 Sts3215Bus와 JointActuatorGroup, ImuProcessor를 소유합니다.
+initialize는 UART 초기화 → 8축 ping → torque OFF 요청 → 선택적 IMU 초기화를 수행합니다.
+UART·ping·torque OFF 요청 중 하나라도 실패하면 Fault로 남고 arm을 허용하지 않습니다.
+IMU 초기화 실패는 서보 arm과 stand를 막지 않으며, 보행 시작 제한은 실행 앱에서 적용합니다.
+arm은 전체 관절 측정 → 측정 tick hold → torque ON 순서로 실행합니다. hold 또는 torque ON이
+실패하면 torque OFF를 요청하고 원래 오류와 cleanup 오류를 각각 반환합니다. cleanup 요청이
+실패한 Fault에서는 시작 점검을 다시 통과하기 전까지 재arm할 수 없습니다. 송신 성공이 실제
+서보의 torque 상태 확인을 뜻하지는 않습니다.
+beginStand/advanceStand는 주어진 시작·목표 자세 사이를 기존 5차 보간으로 계산합니다.
+advanceStand는 명령을 자동 송신하지 않으며, 실행 앱이 피드백을 적용한 뒤 writePositions를 호출합니다.
+IMU 장착 값은 호출자가 주입합니다. ImuProcessor는 축 변환·bias·장착 회전·필터·100표본 수평
+캘리브레이션을 담당하며 ESP-IDF나 콘솔에 의존하지 않습니다.
+LowerBodyController는 명령·측정 상태, 추정기, gait·feedback·walk 조합, arm 후 초기화,
+보행 중단과 정지 정책을 담당하며 ESP-IDF·UART·콘솔에 의존하지 않습니다. 읽기 실패는
+횟수가 아닌 누적 시간(기본 50ms)으로 판단합니다. 추정기의 기존 목표각 fallback은 유지하지만,
+측정 기록에는 raw 값과 축별 valid mask를 따로 남깁니다.
+LowerBodyRuntime::step(dt_ms)는 외부 호출 시 IMU → 읽기 → 계산 → 송신을 한 번 수행하고
+단계별 소프트웨어 시각과 결과를 반환합니다. 스케줄러나 태스크를 생성하지 않습니다.
+시스템 전체의 BLE·NFC·상체·센서·액추에이터 실행 순서와 주기는 상위 앱의 책임입니다.
+독립 테스트의 TimingExperiment는 tests/tilt_rock/main에만 있고 공용 컴포넌트 소스에 등록하지 않습니다.
+모든 하체 제어 로직은 src/include에 두고, 테스트는 입력·출력과 측정용 실행 시계만 연결합니다.
 
 ## 빌드
 
@@ -37,7 +71,14 @@ cmake --build build/host_test
 ctest --test-dir build/host_test --output-on-failure
 ~~~
 
-기존 테스트 7개와 역방향 rocking·발끝 궤적 회귀 테스트 2개를 사용합니다.
+기존 테스트 7개, 역방향 rocking·발끝 궤적 회귀 테스트 2개, 관절 입출력·runtime·IMU 처리 테스트 3개, 제어기·분석기 테스트 2개를 사용합니다.
+관절 입출력 테스트는 해당 타깃 전용 SDK 헤더 stub과 버스 fake로 실제 JointActuatorGroup.cpp를
+컴파일해 관절 매핑, 부분 읽기 실패, 잘못된 목표의 송신 차단과 측정 자세 hold를 검증합니다.
+runtime 테스트는 시작 점검 실패, arm 순서, 실패 cleanup, Fault 재arm 차단과 기존 stand 보간을
+확인합니다. IMU 처리 테스트는 축·bias·장착 회전·캘리브레이션·포화를 확인합니다.
+제어기는 기존 10ms foot-space 경로와의 목표각·위상 회귀, 주기별 50ms 실패 정책과 정지를 검증합니다.
+분석기 테스트는 누락된 덤프 거부·알려진 추종 지연과 실제 TimingExperiment 출력의 스키마를 검증합니다.
+실행 시계 adapter의 테스트는 알림이 여러 개 쌓였을 때의 경과 시간과 주기 변경도 검증합니다.
 시뮬레이션 비교용 두 테스트와 참조 데이터는 제외했습니다.
 
 ### 독립 ESP-IDF 프로젝트

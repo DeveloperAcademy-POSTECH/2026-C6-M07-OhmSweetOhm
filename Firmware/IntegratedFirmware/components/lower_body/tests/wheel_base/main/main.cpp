@@ -14,7 +14,7 @@
 #include "sdkconfig.h"
 #include "config/HardwareConfig.h"
 #include "config/WheelConfig.h"
-#include "leg_actuator/Sts3215Bus.h"
+#include "leg_actuator/JointActuatorGroup.h"
 #include "motor_driver/Tb6612Driver.h"
 #include "config/tilt_config.h"
 
@@ -25,6 +25,7 @@
 namespace {
 
 using JointArray = tilt::wheel_base::JointArray;
+using tilt::pose::withinLimits;
 namespace wheel_config = tilt::config::wheel;
 
 constexpr std::size_t kJointCount = tilt::NUM_JOINTS;
@@ -69,19 +70,6 @@ enum class DriveIntent {
 enum class InputState { kNormal, kEscape, kCsi };
 enum class ArrowKey { kUp, kDown, kLeft, kRight };
 
-tilt::sts3215::BusConfig makeBusConfig() {
-    tilt::sts3215::BusConfig config;
-    config.uart_port = tilt::config::hardware::kServoUartPort;
-    config.tx_pin = tilt::config::hardware::kServoUartTxPin;
-    config.rx_pin = tilt::config::hardware::kServoUartRxPin;
-    config.baud_rate = tilt::config::hardware::kServoUartBaudRate;
-    config.response_timeout_ms =
-        tilt::config::hardware::kServoResponseTimeoutMs;
-    config.rx_buffer_size = tilt::config::hardware::kServoRxBufferSize;
-    config.tx_buffer_size = tilt::config::hardware::kServoTxBufferSize;
-    return config;
-}
-
 tilt::tb6612::Config makeMotorConfig() {
     tilt::tb6612::Config config;
     config.left.pwm = tilt::config::hardware::kWheelLeftPwmPin;
@@ -100,7 +88,8 @@ tilt::tb6612::Config makeMotorConfig() {
     return config;
 }
 
-tilt::sts3215::Sts3215Bus s_bus(makeBusConfig());
+tilt::sts3215::Sts3215Bus s_bus(tilt::actuator::lowerBodyBusConfig());
+tilt::actuator::JointActuatorGroup s_joints(s_bus);
 tilt::tb6612::Tb6612Driver s_motor(makeMotorConfig());
 tilt::wheel_base::BodyPoseController s_body;
 
@@ -160,40 +149,6 @@ float smoothstep5(float value) {
     return s * s * s * (10.0f + s * (-15.0f + 6.0f * s));
 }
 
-bool withinLimits(const JointArray& command, int& bad_joint) {
-    for (int joint = 0; joint < tilt::NUM_JOINTS; ++joint) {
-        const tilt::JointLimit& limit = tilt::jointLimit(joint);
-        if (!std::isfinite(command[joint]) ||
-            command[joint] < limit.minimum_rad ||
-            command[joint] > limit.maximum_rad) {
-            bad_joint = joint;
-            return false;
-        }
-    }
-    bad_joint = -1;
-    return true;
-}
-
-bool radToTick(int joint, float radians, std::uint16_t& tick) {
-    if (!std::isfinite(radians)) return false;
-    const float raw = static_cast<float>(tilt::ZERO_TICK[joint]) +
-        static_cast<float>(tilt::JOINT_SIGN[joint]) *
-            radians / tilt::RAD_PER_TICK;
-    const long rounded = std::lround(raw);
-    if (rounded < tilt::SERVO_POS_MIN || rounded > tilt::SERVO_POS_MAX) {
-        return false;
-    }
-    tick = static_cast<std::uint16_t>(rounded);
-    return true;
-}
-
-float tickToRad(int joint, std::uint16_t tick) {
-    return static_cast<float>(tilt::JOINT_SIGN[joint]) *
-        static_cast<float>(static_cast<int>(tick) -
-                           static_cast<int>(tilt::ZERO_TICK[joint])) *
-        tilt::RAD_PER_TICK;
-}
-
 bool systemArmed() {
     return s_state == SystemState::kHolding ||
            s_state == SystemState::kPoseTransition ||
@@ -203,7 +158,7 @@ bool systemArmed() {
 void emergencyStop(const char* reason) {
     const esp_err_t motor_result = s_motor.emergencyStop();
     const esp_err_t servo_result =
-        s_bus.emergencyStop(tilt::SERVO_ID, kJointCount);
+        s_joints.emergencyStop();
     s_drive_intent = DriveIntent::kStop;
     s_state = SystemState::kEmergencyStop;
     std::printf("\n!! EMERGENCY STOP: %s | motor=%s servo=%s !!\n",
@@ -330,26 +285,17 @@ void armSystem() {
     }
 
     s_motor.emergencyStop();
-    std::array<std::uint16_t, kJointCount> ticks{};
-    JointArray measured{};
-    for (int joint = 0; joint < tilt::NUM_JOINTS; ++joint) {
-        const esp_err_t result =
-            s_bus.readPosition(tilt::SERVO_ID[joint], ticks[joint]);
-        if (result != ESP_OK) {
-            std::printf("arm rejected: %s (ID %u) read failed: %s\n",
-                        tilt::JOINT_NAME[joint], tilt::SERVO_ID[joint],
-                        esp_err_to_name(result));
-            return;
-        }
-        measured[joint] = tickToRad(joint, ticks[joint]);
-        vTaskDelay(pdMS_TO_TICKS(3));
+    const auto readback = s_joints.readPositions({3, true});
+    if (!readback.complete()) {
+        const int joint = readback.firstFailedJoint();
+        std::printf("arm rejected: %s (ID %u) read failed: %s\n",
+                    tilt::JOINT_NAME[joint], tilt::SERVO_ID[joint],
+                    esp_err_to_name(readback.error[joint]));
+        return;
     }
-
-    esp_err_t result = s_bus.syncWritePositions(
-        tilt::SERVO_ID, ticks.data(), kJointCount, 0, 0);
-    if (result == ESP_OK) {
-        result = s_bus.setTorqueAll(tilt::SERVO_ID, kJointCount, true);
-    }
+    const JointArray& measured = readback.position_rad;
+    esp_err_t result = s_joints.holdMeasured(readback);
+    if (result == ESP_OK) result = s_joints.setTorque(true);
     if (result == ESP_OK) result = s_motor.enable();
     if (result != ESP_OK) {
         std::printf("arm failed: %s\n", esp_err_to_name(result));
@@ -502,21 +448,9 @@ void parseInput(std::uint8_t input) {
 
 bool writeServoCommand(const JointArray& command) {
     int bad_joint = -1;
-    if (!withinLimits(command, bad_joint)) {
-        emergencyStop(bad_joint >= 0 ? tilt::JOINT_NAME[bad_joint]
-                                     : "invalid joint command");
-        return false;
-    }
-    std::array<std::uint16_t, kJointCount> ticks{};
-    for (int joint = 0; joint < tilt::NUM_JOINTS; ++joint) {
-        if (!radToTick(joint, command[joint], ticks[joint])) {
-            emergencyStop(tilt::JOINT_NAME[joint]);
-            return false;
-        }
-    }
-    if (s_bus.syncWritePositions(tilt::SERVO_ID, ticks.data(),
-                                 kJointCount, 0, 0) != ESP_OK) {
-        emergencyStop("servo sync write failure");
+    const esp_err_t result = s_joints.writePositions(command, {}, &bad_joint);
+    if (result != ESP_OK) {
+        emergencyStop(bad_joint >= 0 ? tilt::JOINT_NAME[bad_joint] : "servo sync write failure");
         return false;
     }
     return true;
@@ -591,7 +525,7 @@ void probeServosAndDisableTorque() {
         vTaskDelay(pdMS_TO_TICKS(5));
     }
     const esp_err_t result =
-        s_bus.setTorqueAll(tilt::SERVO_ID, kJointCount, false);
+        s_joints.setTorque(false);
     std::printf("[SERVO] startup torque OFF: %s\n",
                 esp_err_to_name(result));
 }

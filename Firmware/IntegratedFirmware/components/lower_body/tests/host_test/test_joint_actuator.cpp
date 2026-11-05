@@ -1,0 +1,212 @@
+#include <array>
+#include <cmath>
+#include <cstdio>
+#include <limits>
+#include <optional>
+
+#include "config/HardwareConfig.h"
+#include "leg_actuator/JointActuatorGroup.h"
+
+namespace {
+using namespace tilt;
+using namespace tilt::actuator;
+
+struct FakeBus {
+    JointTicks ticks{};
+    std::array<esp_err_t, NUM_JOINTS> errors{};
+    std::array<std::uint8_t, NUM_JOINTS> read_ids{};
+    std::array<std::uint8_t, NUM_JOINTS> written_ids{};
+    JointTicks written_ticks{};
+    int reads = 0;
+    int writes = 0;
+    int torque_calls = 0;
+    int stop_calls = 0;
+    std::uint16_t speed = 0;
+    std::uint16_t move_time = 0;
+    std::optional<std::uint8_t> acceleration;
+    esp_err_t write_result = ESP_OK;
+    bool torque = false;
+} fake;
+std::int64_t now_us = 0;
+int failures = 0;
+
+#define CHECK(condition) do { if (!(condition)) { \
+    std::printf("FAIL line %d: %s\n", __LINE__, #condition); ++failures; \
+} } while (false)
+
+void reset() {
+    fake = {};
+    for (int joint = 0; joint < NUM_JOINTS; ++joint) fake.ticks[joint] = ZERO_TICK[joint];
+    now_us = 1000;
+}
+
+void testReadback(JointActuatorGroup& joints) {
+    reset();
+    // Distinct raw positions expose joint ordering and mirrored signs.
+    for (int joint = 0; joint < NUM_JOINTS; ++joint) fake.ticks[joint] += 11 * (joint + 1);
+    const auto measured = joints.readPositions();
+    CHECK(measured.complete());
+    CHECK(fake.reads == NUM_JOINTS);
+    for (int joint = 0; joint < NUM_JOINTS; ++joint) {
+        CHECK(fake.read_ids[joint] == SERVO_ID[joint]);
+        CHECK(measured.position_ticks[joint] == fake.ticks[joint]);
+        const float expected = JOINT_SIGN[joint] * (11 * (joint + 1)) * RAD_PER_TICK;
+        CHECK(std::fabs(measured.position_rad[joint] - expected) < 1.0e-6f);
+        CHECK(measured.read_completed_us[joint] >= measured.started_us);
+        CHECK(measured.read_completed_us[joint] <= measured.finished_us);
+    }
+    CHECK(measured.finished_us > measured.started_us);
+    CHECK(fake.writes == 0 && fake.torque_calls == 0);
+}
+
+void testPartialFailure(JointActuatorGroup& joints) {
+    reset();
+    fake.errors[L_KNEE_PITCH] = ESP_ERR_TIMEOUT;
+    const auto measured = joints.readPositions();
+    CHECK(!measured.complete());
+    CHECK(measured.firstFailedJoint() == L_KNEE_PITCH);
+    CHECK(fake.reads == NUM_JOINTS);
+    CHECK(std::isnan(measured.position_rad[L_KNEE_PITCH]));
+    CHECK(measured.error[L_KNEE_PITCH] == ESP_ERR_TIMEOUT);
+    CHECK(measured.error[R_ANKLE_PITCH] == ESP_OK);
+    CHECK(joints.holdMeasured(measured) == ESP_ERR_TIMEOUT);
+    CHECK(fake.writes == 0 && fake.torque_calls == 0);
+
+    reset();
+    fake.errors[L_HIP_PITCH] = ESP_FAIL;
+    const auto stopped = joints.readPositions({3, true});
+    CHECK(fake.reads == 2);
+    CHECK(stopped.firstFailedJoint() == L_HIP_PITCH);
+    CHECK(stopped.error[L_KNEE_PITCH] == ESP_ERR_INVALID_STATE);
+    CHECK(stopped.read_completed_us[L_KNEE_PITCH] == 0);
+    CHECK(std::isnan(stopped.position_rad[L_KNEE_PITCH]));
+    CHECK(joints.holdMeasured(JointReadback{}) == ESP_ERR_INVALID_STATE);
+    CHECK(fake.writes == 0);
+}
+
+void testCommandAndOptions(JointActuatorGroup& joints) {
+    reset();
+    JointArray command{};
+    int bad_joint = 99;
+    CHECK(joints.writePositions(command, {2000, 150, 0}, &bad_joint) == ESP_OK);
+    CHECK(bad_joint == -1);
+    CHECK(fake.writes == 1);
+    CHECK(fake.speed == 2000 && fake.move_time == 150);
+    CHECK(fake.acceleration.has_value() && *fake.acceleration == 0);
+    for (int joint = 0; joint < NUM_JOINTS; ++joint) {
+        CHECK(fake.written_ids[joint] == SERVO_ID[joint]);
+        CHECK(fake.written_ticks[joint] == ZERO_TICK[joint]);
+    }
+    CHECK(joints.writePositions(command) == ESP_OK);
+    CHECK(!fake.acceleration.has_value());
+    for (int joint = 0; joint < NUM_JOINTS; ++joint) {
+        command[joint] = (joint % 2 == 0 ? -5.0f : 10.0f) * DEG2RAD;
+    }
+    CHECK(joints.writePositions(command, {3400, 0, 254}) == ESP_OK);
+    for (int joint = 0; joint < NUM_JOINTS; ++joint) {
+        const auto expected = static_cast<std::uint16_t>(std::lround(
+            ZERO_TICK[joint] + JOINT_SIGN[joint] * command[joint] / RAD_PER_TICK));
+        CHECK(fake.written_ticks[joint] == expected);
+    }
+    CHECK(fake.acceleration == 254);
+    fake.write_result = ESP_ERR_TIMEOUT;
+    CHECK(joints.writePositions(command) == ESP_ERR_TIMEOUT);
+    CHECK(fake.torque_calls == 0);  // Application, not the group, chooses the fault policy.
+}
+
+void testRejectsBeforeSending(JointActuatorGroup& joints) {
+    reset();
+    JointArray command{};
+    command[R_ANKLE_PITCH] = jointLimit(R_ANKLE_PITCH).maximum_rad + DEG2RAD;
+    int bad_joint = -1;
+    CHECK(joints.writePositions(command, {}, &bad_joint) == ESP_ERR_INVALID_ARG);
+    CHECK(bad_joint == R_ANKLE_PITCH && fake.writes == 0);
+    command = {};
+    command[L_HIP_PITCH] = std::numeric_limits<float>::quiet_NaN();
+    CHECK(joints.writePositions(command, {}, &bad_joint) == ESP_ERR_INVALID_ARG);
+    CHECK(bad_joint == L_HIP_PITCH && fake.writes == 0);
+}
+
+void testMeasuredHoldAndTorque(JointActuatorGroup& joints) {
+    reset();
+    // Arming must hold measured raw ticks even if a manually moved joint is
+    // outside its logical gait limit. Do not round-trip or clamp this position.
+    fake.ticks[L_HIP_ROLL] = SERVO_POS_MAX;
+    const auto measured = joints.readPositions();
+    CHECK(measured.complete());
+    CHECK(joints.holdMeasured(measured, {0, 0, 0}) == ESP_OK);
+    CHECK(fake.written_ticks[L_HIP_ROLL] == SERVO_POS_MAX);
+    CHECK(fake.torque_calls == 0);
+    CHECK(joints.setTorque(true) == ESP_OK);
+    CHECK(fake.torque_calls == 1 && fake.torque);
+    CHECK(joints.emergencyStop() == ESP_OK);
+    CHECK(fake.stop_calls == 1 && !fake.torque);
+}
+}  // namespace
+
+// Link-time fake replaces UART access; production JointActuatorGroup.cpp is
+// compiled unchanged, using the real Sts3215Bus public declaration.
+std::int64_t esp_timer_get_time() { return ++now_us; }
+void vTaskDelay(TickType_t ticks) { now_us += ticks * 10000; }
+
+namespace tilt::sts3215 {
+Sts3215Bus::Sts3215Bus(const BusConfig& config) : config_(config) {}
+Sts3215Bus::~Sts3215Bus() = default;
+esp_err_t Sts3215Bus::ping(std::uint8_t, std::uint8_t*) { return ESP_OK; }
+esp_err_t Sts3215Bus::readRegister(std::uint8_t, std::uint8_t, std::uint8_t*, std::size_t, std::uint8_t*) {
+    return ESP_FAIL;
+}
+esp_err_t Sts3215Bus::readPosition(std::uint8_t id, std::uint16_t& tick) {
+    const int joint = fake.reads++;
+    fake.read_ids[joint] = id;
+    now_us += 350;
+    tick = fake.ticks[joint];
+    return fake.errors[joint];
+}
+esp_err_t Sts3215Bus::syncWritePositions(const std::uint8_t* ids,
+    const std::uint16_t* ticks, std::size_t count, std::uint16_t speed,
+    std::uint16_t move_time, std::optional<std::uint8_t> acceleration) {
+    CHECK(count == NUM_JOINTS);
+    ++fake.writes;
+    for (std::size_t joint = 0; joint < count; ++joint) {
+        fake.written_ids[joint] = ids[joint];
+        fake.written_ticks[joint] = ticks[joint];
+    }
+    fake.speed = speed;
+    fake.move_time = move_time;
+    fake.acceleration = acceleration;
+    return fake.write_result;
+}
+esp_err_t Sts3215Bus::setTorqueAll(const std::uint8_t* ids, std::size_t count, bool enabled) {
+    CHECK(count == NUM_JOINTS);
+    for (std::size_t joint = 0; joint < count; ++joint) CHECK(ids[joint] == SERVO_ID[joint]);
+    ++fake.torque_calls;
+    fake.torque = enabled;
+    return ESP_OK;
+}
+esp_err_t Sts3215Bus::emergencyStop(const std::uint8_t* ids, std::size_t count) {
+    CHECK(count == NUM_JOINTS);
+    for (std::size_t joint = 0; joint < count; ++joint) CHECK(ids[joint] == SERVO_ID[joint]);
+    ++fake.stop_calls;
+    fake.torque = false;
+    return ESP_OK;
+}
+}  // namespace tilt::sts3215
+
+int main() {
+    const auto config = lowerBodyBusConfig();
+    CHECK(config.uart_port == tilt::config::hardware::kServoUartPort);
+    CHECK(config.tx_pin == tilt::config::hardware::kServoUartTxPin);
+    CHECK(config.rx_pin == tilt::config::hardware::kServoUartRxPin);
+    CHECK(config.baud_rate == tilt::config::hardware::kServoUartBaudRate);
+    CHECK(config.response_timeout_ms == tilt::config::hardware::kServoResponseTimeoutMs);
+    tilt::sts3215::Sts3215Bus bus(config);
+    JointActuatorGroup joints(bus);
+    testReadback(joints);
+    testPartialFailure(joints);
+    testCommandAndOptions(joints);
+    testRejectsBeforeSending(joints);
+    testMeasuredHoldAndTorque(joints);
+    std::printf("Joint actuator tests: %d failure(s)\n", failures);
+    return failures == 0 ? 0 : 1;
+}

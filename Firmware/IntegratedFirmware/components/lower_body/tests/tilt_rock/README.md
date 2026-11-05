@@ -151,3 +151,76 @@ ctest --test-dir build/host_test --output-on-failure
 상승·착지 중 x 고정, 수평 궤적 연속성, 실행 중 방향 전환, 착지 dwell,
 유한 보행·정지 시 중심 복귀, IK 실패 시 양쪽 출력의 원자적 거부를 확인한다.
 기존 기본 경로의 회귀 테스트도 유지한다. 실물 보행 안정성은 별도 검증 대상이다.
+
+## 공용 실행 모듈
+
+서보 시작 점검과 arm, torque 해제, stand 보간 및 IMU 처리는 lower_body의
+src/runtime·include/runtime와 src/imu·include/imu에서 구현합니다.
+main.cpp는 LowerBodyRuntime을 통해 이를 호출하며 UART 버스 객체를 직접 만들지 않습니다.
+시작 점검에서 UART·서보 ping·torque OFF 요청이 실패하면 원인을 출력하고 테스트 시작을 중단합니다.
+arm 중 hold 또는 torque ON이 실패하면 공용 모듈이 torque OFF를 요청합니다. 이 요청까지 실패하면
+Fault로 남아 재arm을 거부하므로 통신·전원을 확인한 뒤 재시작해야 합니다.
+
+## 제어주기 측정 준비
+
+시스템 전체 스케줄러는 이 테스트에서 정의하지 않습니다. LowerBodyController는 시간과 관측값을
+받아 계산하고, LowerBodyRuntime::step(dt_ms)는 하체의 한 번의 입출력·계산을 수행합니다.
+통합 앱의 NFC·BLE·상체 루프는 변경하지 않습니다. 여기서 얻은 결과는 단독 하체 시험 결과이며,
+통합 펌웨어의 동시 부하에 대한 주기 보장은 별도 측정해야 합니다.
+
+TimingExperiment는 테스트 전용 ESP Timer 알림으로 10/20/5ms를 실행합니다. ESP-IDF 6.1의
+esp_timer_start_periodic_at를 사용하며 FreeRTOS tick 설정은 바꾸지 않습니다. 타이머 callback은
+태스크에 알림만 보냅니다. 쌓인 알림은 한 번에 합쳐 최신 release에 한 번 실행하며, 이전 목표를
+연속 재전송하지 않습니다. dt는 지난 release 수 × 선택 주기입니다. 동작 중 release 간격이
+50ms를 넘으면 torque 해제를 요청하고 측정 fault로 기록합니다.
+
+| 키 | 동작 |
+|---|---|
+| `8` | 정지 상태에서 10 → 20 → 5 → 10ms 선택. 화면에 실제 선택값 표시 |
+| `7` | STANDING + readback ON에서 다음 주기부터 약 8초 저장. 다시 누르면 저장 중단 |
+| `9` | 저장 종료 후 Space로 unarmed 상태를 만든 다음 TIMING 덤프 출력 |
+
+저장소는 PSRAM에 최대 2048행을 한 번 할당합니다. 저장 중에는 CSV·모니터·이벤트 출력을
+중단하고, 설정 변경 키는 받지 않습니다. `r/l/f/d/T`, `x`, Space, 저장 종료 `7`은 사용할 수 있습니다.
+새 `7` 시험은 이전 메모리 기록을 덮어쓰므로 다음 시험 전에 `9`로 덤프를 보존합니다.
+버퍼가 꽉 차면 full=1로 종료하고 순환 덮어쓰기를 하지 않습니다.
+
+### 첫 측정 순서
+
+1. 다리를 자유롭게 움직일 수 있도록 로봇을 지지하고, 동일한 전원·lift·rise/fall·stride·서보 설정을 유지합니다.
+2. IDF monitor에서 `o`, `s`로 STANDING에 도달합니다. `g`로 피드백 설정을 확인합니다.
+3. `8`을 필요한 만큼 눌러 먼저 20ms를 선택합니다. 기본 가속도 0, sync speed 0을 기준으로 고정합니다.
+4. monitor의 Ctrl+T, Ctrl+L로 파일 로깅을 켭니다.
+5. `7`로 저장을 시작하고 `r`/`l`을 번갈아 시험합니다. 각 lift가 끝나 STANDING으로 돌아온 뒤 다음 lift를 요청합니다.
+6. 약 8초 후 저장이 끝나면 Space로 torque 해제를 요청하고 `9`로 덤프합니다. `f`를 썼다면 `x`로 착지를 마친 뒤 진행합니다.
+7. 같은 조건으로 10ms, 5ms를 선택해 반복합니다. 지면 부하 시험은 매달린 시험과 별도로 기록합니다.
+
+`T`는 voltage 읽기를 추가하므로 작업 시간에 그 비용이 포함됩니다. 주기 비교의 첫 기준에는
+`r/l`을 권장합니다. rise/fall과 보행 타이밍은 ms로 유지되며, 거친 주기의 phase 전환에는 샘플링
+양자화가 생깁니다. 분석 결과의 실제 swing 시작 간격도 함께 비교합니다.
+
+### 분석
+
+lower_body 디렉터리에서 실행합니다. monitor 로그는 일반 출력과 TIMING 덤프가 섞여 있어도 됩니다.
+하나의 파일에 여러 시험 덤프가 있어도 순서대로 분석합니다.
+
+```sh
+log="$(ls -t tests/tilt_rock/log.*.txt | head -n 1)"
+python3 tools/analyze_control_timing.py "$log" --output /tmp/tilt_timing_summary.json
+```
+
+지정한 각 파일에는 완전한 TIMING 덤프가 있어야 합니다. 과거 일반 CSV 로그가 섞이지 않도록
+실제 측정 로그 파일만 지정합니다. TIMING_END가 없거나 행 수가 다르면 오류로 처리합니다.
+
+분석기는 release 지연, 전체·하체 단계별 작업 시간, 송신 호출 간격의 median/p95/p99/max,
+놓친 release와 deadline 초과, 관절별 MAE·최대 오차·추종 지연 적합값을 계산합니다.
+추종 오차는 새로 보낼 목표가 아니라 엔코더 읽기 당시 적용 중인 직전 hold 목표와 비교합니다.
+읽기 실패는 valid mask와 NaN으로 제외합니다. pitch 세 관절 오차 합도 좌우별로 제공합니다.
+추종 지연 적합값은 0~300ms를 탐색한 근사치이며, 통신 지연만을 뜻하지 않습니다.
+
+송신 시각은 UART 파형 시각이 아닌 write 호출 시작·완료이고, read_at은 엔코더 내부 표본 시각이
+아닌 응답 완료 시각입니다. 수집 중 출력은 없으며 기록된 task_end에는 버퍼 복사 비용도 포함됩니다.
+메타데이터의 설정 차이, full, fault, write 오류, 놓친 release를 먼저 확인한 뒤 추종 성능을 비교합니다.
+5ms가 실제로 안정적인지는 측정 결과로 판단하며, 이 준비 작업만으로 최적 주기를 정하지 않습니다.
+
+TIMING은 주기 평가용 형식입니다. 기존 MuJoCo replay용 CSV가 필요하면 별도 실행에서 `c`로 기록합니다.

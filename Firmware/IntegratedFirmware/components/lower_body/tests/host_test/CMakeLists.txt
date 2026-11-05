@@ -80,3 +80,58 @@ add_executable(test_foot_space_walk
 )
 target_include_directories(test_foot_space_walk PRIVATE "../../include")
 add_test(NAME test_foot_space_walk COMMAND test_foot_space_walk)
+
+# Hardware headers and link-time bus fake are private to this target.
+add_executable(test_joint_actuator
+    "test_joint_actuator.cpp"
+    "../../src/leg_actuator/JointActuatorGroup.cpp"
+)
+target_include_directories(test_joint_actuator PRIVATE "stubs" "../../include")
+add_test(NAME test_joint_actuator COMMAND test_joint_actuator)
+
+add_executable(test_lower_body_runtime
+    "test_lower_body_runtime.cpp"
+    "../../src/runtime/LowerBodyRuntime.cpp"
+    "../../src/runtime/LowerBodyController.cpp"
+    "../../src/gait/DcmStepping.cpp"
+    "../../src/gait/GaitFeedback.cpp"
+    "../../src/gait/WalkStride.cpp"
+    "../../src/estimation/DcmEstimator.cpp"
+    "../../src/estimation/CenterOfMass.cpp"
+    "../../src/kinematics/kinematics.cpp"
+    "../../src/leg_actuator/JointActuatorGroup.cpp"
+    "../../src/imu/ImuProcessor.cpp"
+    "../../src/imu/complementary.cpp"
+)
+target_include_directories(test_lower_body_runtime PRIVATE "stubs" "../../include")
+add_test(NAME test_lower_body_runtime COMMAND test_lower_body_runtime)
+
+add_executable(test_imu_processor
+    "test_imu_processor.cpp"
+    "../../src/imu/ImuProcessor.cpp"
+    "../../src/imu/complementary.cpp"
+)
+target_include_directories(test_imu_processor PRIVATE "../../include")
+add_test(NAME test_imu_processor COMMAND test_imu_processor)
+
+add_executable(test_lower_body_controller
+    "test_lower_body_controller.cpp"
+    "../../src/runtime/LowerBodyController.cpp"
+    "../../src/gait/DcmStepping.cpp"
+    "../../src/gait/GaitFeedback.cpp"
+    "../../src/gait/WalkStride.cpp"
+    "../../src/estimation/DcmEstimator.cpp"
+    "../../src/estimation/CenterOfMass.cpp"
+    "../../src/kinematics/kinematics.cpp"
+)
+target_include_directories(test_lower_body_controller PRIVATE "../../include")
+add_test(NAME test_lower_body_controller COMMAND test_lower_body_controller)
+
+add_executable(test_timing_experiment
+    "test_timing_experiment.cpp"
+    "../tilt_rock/main/TimingExperiment.cpp"
+)
+target_include_directories(test_timing_experiment PRIVATE "stubs" "../../include")
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
+add_test(NAME test_control_timing_analysis
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_control_timing_analysis.py" "$<TARGET_FILE:test_timing_experiment>")
