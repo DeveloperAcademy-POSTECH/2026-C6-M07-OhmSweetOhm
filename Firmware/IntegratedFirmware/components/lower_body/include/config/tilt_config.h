@@ -31,7 +31,7 @@ inline constexpr float YAW_SINGULARITY_EPS_MM = 1.0f; // 얜 뭐지?
 
 inline constexpr int IMU_I2C_PORT = 0;
 inline constexpr int IMU_SDA_PIN = 8;
-inline constexpr int IMU_SCL_PIN = 9;
+inline constexpr int IMU_SCL_PIN = 10;
 inline constexpr std::uint8_t IMU_I2C_ADDR = 0x68;
 inline constexpr float IMU_FILTER_ALPHA = 0.98f;
 inline constexpr std::uint32_t IMU_SAMPLE_PERIOD_MS = 10;
@@ -71,7 +71,7 @@ inline constexpr const char* JOINT_NAME[NUM_JOINTS] = {
     "LHR", "LHP", "LKP", "LAP", "RHR", "RHP", "RKP", "RAP",
 };
 
-// 여기서 inline constexpr 
+// 여기서 inline constexpr
 inline constexpr int SERVO_TICKS_PER_REV = 4096;
 inline constexpr int SERVO_POS_MIN = 0;
 inline constexpr int SERVO_POS_MAX = 4095;
@@ -125,7 +125,7 @@ inline constexpr int SERVO_UART_PORT = 1;
 inline constexpr int SERVO_UART_TX_PIN = 17;
 inline constexpr int SERVO_UART_RX_PIN = 18;
 inline constexpr std::uint32_t SERVO_UART_BAUD = 1'000'000;
-inline constexpr std::uint32_t CONTROL_PERIOD_MS = 10; 
+inline constexpr std::uint32_t CONTROL_PERIOD_MS = 10;
 
 struct JointLimit {
     float minimum_rad;
@@ -139,13 +139,13 @@ struct JointLimit {
 inline constexpr JointLimit JOINT_LIMIT[2][NUM_LEG_JOINTS] = {
     {
         {   -18.8f * DEG2RAD,   +16.7f * DEG2RAD },  // L_HIP_ROLL (실측)
-        {   -92.0f * DEG2RAD,   +30.1f * DEG2RAD },  // L_HIP_PITCH (실측)
+        {   -92.0f * DEG2RAD,   +90.1f * DEG2RAD },  // L_HIP_PITCH (실측)
         {   -90.0f * DEG2RAD,   +90.0f * DEG2RAD },  // L_KNEE_PITCH (실측)
         {   -72.8f * DEG2RAD,   +72.7f * DEG2RAD },  // L_ANKLE_PITCH (실측)
     },
     {
         {   -15.6f * DEG2RAD,   +14.6f * DEG2RAD },  // R_HIP_ROLL (실측)
-        {   -90.1f * DEG2RAD,   +29.4f * DEG2RAD },  // R_HIP_PITCH (실측)
+        {   -90.1f * DEG2RAD,   +90.4f * DEG2RAD },  // R_HIP_PITCH (실측)
         {   -90.2f * DEG2RAD,   +89.8f * DEG2RAD },  // R_KNEE_PITCH (실측)
         {   -74.7f * DEG2RAD,   +75.5f * DEG2RAD },  // R_ANKLE_PITCH (실측)
     },

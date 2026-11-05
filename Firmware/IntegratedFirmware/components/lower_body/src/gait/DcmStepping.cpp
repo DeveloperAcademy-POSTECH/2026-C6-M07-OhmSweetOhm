@@ -17,13 +17,17 @@ int legIndex(Side side) { return side == Side::kLeft ? 0 : 1; }
 
 }  // namespace
 
-JointArray standPose() {
+JointArray standPose(bool reverse_pitch) {
     JointArray q{};
-    for (int j = 0; j < NUM_JOINTS; ++j) q[j] = ZERO_POSE_RAD[j];
+    for (int j = 0; j < NUM_JOINTS; ++j) {
+        const bool pitch = jointIndexInLeg(j) != 0;
+        q[j] = ZERO_POSE_RAD[j] * (reverse_pitch && pitch ? -1.0f : 1.0f);
+    }
     return q;
 }
 
-void addLift(JointArray& q, Side swing, float lift_rad, LiftMode mode) {
+void addLift(JointArray& q, Side swing, float lift_rad, LiftMode mode, bool reverse_pitch) {
+    if (reverse_pitch) lift_rad = -lift_rad;
     const int base = legIndex(swing) * NUM_LEG_JOINTS;
     if (mode == LiftMode::kVertical) {
         q[base + 1] -= lift_rad;         // Thigh forward.
@@ -91,7 +95,7 @@ float dcmInsideSwingFoot(const DcmState& state, Side swing) {
 }
 
 DcmStepping::DcmStepping(const Params& params) : params_(params) {
-    command_.position_rad = standPose();
+    command_.position_rad = standPose(params_.reverse_pitch);
 }
 
 void DcmStepping::start(const DcmState* state) {
@@ -152,7 +156,9 @@ void DcmStepping::enterDouble(Trigger trigger) {
     stop_after_landing_ = params_.max_steps > 0 && command_.steps >= params_.max_steps;
     writePose();
     // Preserve legacy immediate stop when no landing trajectory was requested.
-    if (stop_after_landing_ && params_.lift_fall_ms == 0) finish(StopReason::kStepLimit);
+    if (stop_after_landing_ && params_.lift_fall_ms == 0 && params_.landing_settle_ms == 0) {
+        finish(StopReason::kStepLimit);
+    }
 }
 
 void DcmStepping::enterOpenLoopSwing(Side swing, Trigger trigger) {
@@ -164,7 +170,7 @@ void DcmStepping::enterOpenLoopSwing(Side swing, Trigger trigger) {
 }
 
 void DcmStepping::writePose() {
-    JointArray q = standPose();
+    JointArray q = standPose(params_.reverse_pitch);
     std::array<float, 2> scale{};
     if (command_.phase == Phase::kSwing) {
         scale[legIndex(command_.swing)] =
@@ -181,7 +187,8 @@ void DcmStepping::writePose() {
     for (const Side side : {Side::kLeft, Side::kRight}) {
         const float leg_scale = scale[legIndex(side)];
         if (leg_scale > 0.0f) {
-            addLift(q, side, params_.lift_deg * DEG2RAD * leg_scale, params_.lift_mode);
+            addLift(q, side, params_.lift_deg * DEG2RAD * leg_scale, params_.lift_mode,
+                    params_.reverse_pitch);
         }
     }
     command_.lift_scale_by_leg = scale;
@@ -198,7 +205,7 @@ const Command& DcmStepping::update(const DcmState& state, std::uint32_t dt_ms) {
     // A finite step count lands through the same synchronized trajectory before
     // becoming idle. This is especially important for the single-lift commands.
     if (command_.phase == Phase::kDouble && stop_after_landing_) {
-        if (t >= params_.lift_fall_ms) {
+        if (t >= params_.lift_fall_ms + params_.landing_settle_ms) {
             finish(StopReason::kStepLimit);
         } else {
             writePose();
@@ -219,13 +226,13 @@ const Command& DcmStepping::update(const DcmState& state, std::uint32_t dt_ms) {
                 const std::uint32_t w = params_.lift_hint_window_ms;
                 const std::uint32_t early = gap > w ? gap - w : 0;
                 if (lift_hint_ == LiftHint::kNone) {
-                    if (t >= std::max(gap, params_.lift_fall_ms)) {
+                    if (t >= std::max(gap, params_.lift_fall_ms + params_.landing_settle_ms)) {
                         enterSwing(next_swing_, Trigger::kOpenLoopTimer);
                     }
                 } else if (lift_hint_ == LiftHint::kLift &&
-                           t >= std::max(early, params_.lift_fall_ms)) {
+                           t >= std::max(early, params_.lift_fall_ms + params_.landing_settle_ms)) {
                     enterSwing(next_swing_, Trigger::kPhaseSync);
-                } else if (t >= std::max(gap + w, params_.lift_fall_ms)) {
+                } else if (t >= std::max(gap + w, params_.lift_fall_ms + params_.landing_settle_ms)) {
                     enterSwing(next_swing_, Trigger::kOpenLoopTimer);
                 }
             }
@@ -291,8 +298,8 @@ const Command& DcmStepping::update(const DcmState& state, std::uint32_t dt_ms) {
     if (command_.phase == Phase::kDouble) {
         // The leg that just landed becomes the stance leg for the next swing.
         const int stance = legIndex(opposite(next_swing_));
-        const std::uint32_t double_min = std::max(params_.double_min_ms, params_.lift_fall_ms);
-        const std::uint32_t double_max = std::max(params_.double_max_ms, params_.lift_fall_ms);
+        const std::uint32_t double_min = std::max(params_.double_min_ms, params_.lift_fall_ms + params_.landing_settle_ms);
+        const std::uint32_t double_max = std::max(params_.double_max_ms, params_.lift_fall_ms + params_.landing_settle_ms);
         if (t >= double_min &&
             state.dcm_past_inner_edge_mm[stance] >= params_.lift_dcm_past_inner_mm) {
             consecutive_fallbacks_ = 0;

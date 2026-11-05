@@ -1,0 +1,8 @@
+# Local Python environment
+/.venv/
+
+# Onshape credentials
+/.env
+
+# Cached export data
+/robot.pkl

@@ -275,7 +275,7 @@ float GaitFeedback::extraLiftDegForSide(const Command& gait, Side side,
 }
 
 void GaitFeedback::apply(JointArray& q, const Command& gait, FeedbackContext context,
-                         float base_lift_deg, float scale, LiftMode lift_mode) const {
+                         float base_lift_deg, float scale, LiftMode lift_mode, bool reverse_pitch) const {
     const bool stepping = context == FeedbackContext::kStepping && gait.running;
     scale = std::clamp(scale, 0.0f, 1.0f);
     float roll = state_.applied_roll_deg * scale;
@@ -297,7 +297,7 @@ void GaitFeedback::apply(JointArray& q, const Command& gait, FeedbackContext con
             addLift(q, side,
                     extraLiftDegForSide(gait, side, base_lift_deg) *
                         lift_scale * DEG2RAD,
-                    lift_mode);
+                    lift_mode, reverse_pitch);
         }
     }
 }

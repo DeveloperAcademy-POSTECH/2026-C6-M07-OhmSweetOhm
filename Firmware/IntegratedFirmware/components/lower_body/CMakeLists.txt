@@ -6,6 +6,7 @@ idf_component_register(
         "src/imu/complementary.cpp"
         "src/kinematics/kinematics.cpp"
         "src/pose/BodyPoseController.cpp"
+        "src/pose/BootStand.cpp"
         "src/gait/RockingGait.cpp"
         "src/gait/DcmStepping.cpp"
         "src/gait/GaitFeedback.cpp"

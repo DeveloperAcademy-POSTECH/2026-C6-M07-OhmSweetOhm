@@ -1,0 +1,4 @@
+<sensor>
+  <accelerometer name="imu_accel" site="imu"/>
+  <gyro name="imu_gyro" site="imu"/>
+</sensor>

@@ -6,6 +6,7 @@ idf_component_register(
         ble_controller
         character_motion
         phone_attachment
+        lower_body
         freertos
         log
 )

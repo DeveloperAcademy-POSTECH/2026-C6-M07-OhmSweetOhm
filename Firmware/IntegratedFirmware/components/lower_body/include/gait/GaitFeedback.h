@@ -145,10 +145,10 @@ public:
     // Adds the feedback to a joint command. base_lift_deg is the pattern's lift
     // (Params::lift_deg); scale in [0, 1] fades the posture offsets in (stand
     // transition).
-    // lift_mode: the pattern's LiftMode, so the extra lift folds the same way.
+    // lift_mode/reverse_pitch must match the pattern so added lift folds the same way.
     void apply(JointArray& q, const Command& gait, FeedbackContext context,
                float base_lift_deg, float scale = 1.0f,
-               LiftMode lift_mode = LiftMode::kFlash) const;
+               LiftMode lift_mode = LiftMode::kFlash, bool reverse_pitch = false) const;
 
     // Extra lift (deg, may be negative) for the swing side: ramp + layer 2.
     // During a finite landing trajectory, this remains associated with the leg
