@@ -4,10 +4,7 @@
 
 #include "config/AppConfig.h"
 #include "core/MotionEasing.h"
-#include "core/SystemTime.h"
 #include "esp_log.h"
-
-using SystemTime::millis;
 
 namespace {
 
@@ -46,10 +43,6 @@ void HeadPitchController::update(unsigned long now) {
     }
 }
 
-void HeadPitchController::play(Emotion emotion) {
-    play(emotion, millis());
-}
-
 void HeadPitchController::play(Emotion emotion, unsigned long startedAt) {
     playMotion(getHeadPitchMotion(emotion), startedAt);
     ESP_LOGI(TAG, "Playing emotion: %u", static_cast<unsigned int>(emotion));
@@ -77,20 +70,6 @@ void HeadPitchController::playMotion(const HeadPitchMotion& motion, unsigned lon
     }
 
     startFrame(startedAt);
-}
-
-void HeadPitchController::stop() {
-    playing = false;
-    holding = false;
-    currentMotion = nullptr;
-    currentFrameIndex = 0;
-    writePose(HeadPitchPoses::Neutral);
-
-    ESP_LOGI(TAG, "Head pitch motion stopped");
-}
-
-bool HeadPitchController::isPlaying() const {
-    return playing;
 }
 
 void HeadPitchController::startFrame(unsigned long now) {

@@ -2,11 +2,8 @@
 #include "config/AppConfig.h"
 #include "arm/ArmCalibration.h"
 #include "core/MotionEasing.h"
-#include "core/SystemTime.h"
 #include "esp_log.h"
 #include <algorithm>
-
-using SystemTime::millis;
 
 namespace {
 
@@ -36,7 +33,6 @@ void ArmController::begin(
     leftArmServo = &leftArm;
     rightShoulderServo = &rightShoulder;
     rightArmServo = &rightArm;
-    currentEmotion = Emotion::Idle;
     currentMotion = nullptr;
     currentFrameIndex = 0;
 
@@ -51,19 +47,6 @@ void ArmController::begin(
     lastLogAt = 0;
 
     ESP_LOGI(TAG, "ArmController started");
-
-    if (!ArmCalibration::areLeftJointsConfirmed()) {
-        ESP_LOGW(
-            TAG,
-            "Left arm calibration is not confirmed; automatic motion disabled"
-        );
-    }
-    if (!ArmCalibration::areAllConfirmed()) {
-        ESP_LOGW(
-            TAG,
-            "Right arm automatic motion disabled until both joints are confirmed"
-        );
-    }
 }
 
 bool ArmController::ensureServosAttached() {
@@ -86,9 +69,6 @@ bool ArmController::ensureServosAttached() {
             AppConfig::SERVO_MIN_US,
             AppConfig::SERVO_MAX_US
         );
-    }
-    if (!ArmCalibration::areAllConfirmed()) {
-        return leftShoulderServo->attached() && leftArmServo->attached();
     }
     if (!rightShoulderServo->attached()) {
         rightShoulderServo->setPeriodHertz(50);
@@ -121,15 +101,6 @@ void ArmController::update(
 }
 
 void ArmController::play(
-    Emotion emotion
-) {
-    play(
-        emotion,
-        millis()
-    );
-}
-
-void ArmController::play(
     Emotion emotion,
     unsigned long startedAt
 ) {
@@ -137,12 +108,7 @@ void ArmController::play(
         return;
     }
 
-    currentEmotion = emotion;
     ESP_LOGI(TAG, "play emotion=%u", static_cast<unsigned int>(emotion));
-}
-
-void ArmController::play(CharacterAction action) {
-    play(action, millis());
 }
 
 void ArmController::play(CharacterAction action, unsigned long startedAt) {
@@ -151,15 +117,10 @@ void ArmController::play(CharacterAction action, unsigned long startedAt) {
         return;
     }
 
-    currentEmotion = Emotion::Idle;
     ESP_LOGI(TAG, "play arm action=%u", static_cast<unsigned int>(action));
 }
 
 bool ArmController::playMotion(const ArmMotion& motion, unsigned long startedAt) {
-    if (!ArmCalibration::areLeftJointsConfirmed()) {
-        ESP_LOGW(TAG, "Arm motion skipped: confirm GPIO 6 and 7 limits first");
-        return false;
-    }
     if (!AppConfig::ARM_AUTO_MOTION_ENABLED) {
         ESP_LOGW(TAG, "Arm motion skipped: combined paths need physical verification");
         return false;
@@ -197,33 +158,6 @@ bool ArmController::playMotion(const ArmMotion& motion, unsigned long startedAt)
 
     startFrame(startedAt);
     return true;
-}
-
-void ArmController::stop() {
-    const unsigned long now = millis();
-
-    playing = false;
-    holding = false;
-
-    currentEmotion = Emotion::Idle;
-    currentMotion = nullptr;
-    currentFrameIndex = 0;
-
-    writePose(
-        ArmPoses::Neutral,
-        now,
-        true
-    );
-
-    ESP_LOGI(TAG, "motion stopped");
-}
-
-bool ArmController::isPlaying() const {
-    return playing;
-}
-
-Emotion ArmController::getCurrentEmotion() const {
-    return currentEmotion;
 }
 
 void ArmController::startFrame(
@@ -401,7 +335,6 @@ void ArmController::finishMotion(
     playing = false;
     holding = false;
 
-    currentEmotion = Emotion::Idle;
     currentMotion = nullptr;
     currentFrameIndex = 0;
 
@@ -470,36 +403,30 @@ void ArmController::writePose(
     unsigned long now,
     bool forceLog
 ) {
-    ArmPose commandedPose = pose;
-    if (!ArmCalibration::areAllConfirmed()) {
-        // 오른팔 실물 확인 전에는 감정 모션이 수동으로 맞춘 자세를 바꾸지 않는다.
-        commandedPose.rightShoulder = currentPose.rightShoulder;
-        commandedPose.rightArm = currentPose.rightArm;
-    }
-    currentPose = commandedPose;
+    currentPose = pose;
 
     // 논리 관절 각도를 캘리브레이션을 통해 서보 각도로 변환
     const uint8_t leftShoulderAngle =
         ArmCalibration::toServoAngle(
-            commandedPose.leftShoulder,
+            pose.leftShoulder,
             ArmJoint::LeftShoulder
         );
 
     const uint8_t leftArmAngle =
         ArmCalibration::toServoAngle(
-            commandedPose.leftArm,
+            pose.leftArm,
             ArmJoint::LeftArm
         );
 
     const uint8_t rightShoulderAngle =
         ArmCalibration::toServoAngle(
-            commandedPose.rightShoulder,
+            pose.rightShoulder,
             ArmJoint::RightShoulder
         );
 
     const uint8_t rightArmAngle =
         ArmCalibration::toServoAngle(
-            commandedPose.rightArm,
+            pose.rightArm,
             ArmJoint::RightArm
         );
 
@@ -509,12 +436,10 @@ void ArmController::writePose(
     if (leftArmServo != nullptr && leftArmServo->attached()) {
         leftArmServo->write(leftArmAngle);
     }
-    if (ArmCalibration::areAllConfirmed() && rightShoulderServo != nullptr &&
-        rightShoulderServo->attached()) {
+    if (rightShoulderServo != nullptr && rightShoulderServo->attached()) {
         rightShoulderServo->write(rightShoulderAngle);
     }
-    if (ArmCalibration::areAllConfirmed() && rightArmServo != nullptr &&
-        rightArmServo->attached()) {
+    if (rightArmServo != nullptr && rightArmServo->attached()) {
         rightArmServo->write(rightArmAngle);
     }
 
@@ -529,16 +454,16 @@ void ArmController::writePose(
         "app=(%u,%u,%u,%u) "
         "servo=(%u,%u,%u,%u)",
         static_cast<unsigned int>(
-            commandedPose.leftShoulder
+            pose.leftShoulder
         ),
         static_cast<unsigned int>(
-            commandedPose.leftArm
+            pose.leftArm
         ),
         static_cast<unsigned int>(
-            commandedPose.rightShoulder
+            pose.rightShoulder
         ),
         static_cast<unsigned int>(
-            commandedPose.rightArm
+            pose.rightArm
         ),
         static_cast<unsigned int>(
             leftShoulderAngle

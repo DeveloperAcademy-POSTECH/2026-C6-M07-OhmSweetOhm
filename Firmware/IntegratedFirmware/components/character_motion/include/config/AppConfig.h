@@ -24,8 +24,6 @@ constexpr bool RIGHT_EAR_MIRRORED = true;
 static_assert(LEFT_EAR_SERVO_MAX_ANGLE == 110);
 static_assert(RIGHT_EAR_SERVO_MIN_ANGLE == 70);
 
-// 양쪽 팔: 어깨 관절과 그 아래 팔 관절
-constexpr bool ARM_SERVOS_ENABLED = true;
 // 자동 모션은 어깨 서보 0~180도를 사용합니다.
 // 팔 관절은 90도에서 아래를 향하며 좌우 거울 방향으로 각각 60도 움직입니다.
 constexpr bool ARM_AUTO_MOTION_ENABLED = true;

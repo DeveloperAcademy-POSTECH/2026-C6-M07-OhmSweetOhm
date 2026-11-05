@@ -19,31 +19,19 @@ public:
     );
     void update(unsigned long now);
 
-    // 단독 실행 또는 CharacterController에서 호출
-    void play(Emotion emotion);
-
     // 귀와 동일한 시작 시각을 전달할 때 사용
     void play(
         Emotion emotion,
         unsigned long startedAt
     );
 
-    void play(CharacterAction action);
     void play(CharacterAction action, unsigned long startedAt);
-
-    void stop();
-
-    bool isPlaying() const;
-
-    Emotion getCurrentEmotion() const;
 
 private:
     ServoOutput* leftShoulderServo = nullptr;
     ServoOutput* leftArmServo = nullptr;
     ServoOutput* rightShoulderServo = nullptr;
     ServoOutput* rightArmServo = nullptr;
-
-    Emotion currentEmotion = Emotion::Idle;
 
     const ArmMotion* currentMotion = nullptr;
 
