@@ -17,47 +17,45 @@ const HeadPitchKeyFrame idleFrames[] = {
     {Neutral, timing::idle[0].moveMs, timing::idle[0].holdMs, MotionEasing::EaseInOut},
 };
 
-// 고개를 두 번 가볍게 끄덕입니다.
 const HeadPitchKeyFrame greetingFrames[] = {
-    {PositiveMedium, timing::greeting[0].moveMs, timing::greeting[0].holdMs, MotionEasing::EaseInOut},
-    {NegativeLimit, timing::greeting[1].moveMs, timing::greeting[1].holdMs, MotionEasing::EaseInOut},
-    {PositiveMedium, timing::greeting[2].moveMs, timing::greeting[2].holdMs, MotionEasing::EaseInOut},
-    {NegativeLimit, timing::greeting[3].moveMs, timing::greeting[3].holdMs, MotionEasing::EaseInOut},
+    {Neutral, timing::greeting[0].moveMs, timing::greeting[0].holdMs, MotionEasing::EaseInOut},
+    {Neutral, timing::greeting[1].moveMs, timing::greeting[1].holdMs, MotionEasing::EaseInOut},
+    {Neutral, timing::greeting[2].moveMs, timing::greeting[2].holdMs, MotionEasing::EaseInOut},
+    {Neutral, timing::greeting[3].moveMs, timing::greeting[3].holdMs, MotionEasing::EaseInOut},
     {Neutral, timing::greeting[4].moveMs, timing::greeting[4].holdMs, MotionEasing::EaseInOut},
 };
 
-// 짧고 경쾌하게 두 방향으로 움직입니다.
 const HeadPitchKeyFrame happyFrames[] = {
-    {NegativeLimit, timing::happy[0].moveMs, timing::happy[0].holdMs, MotionEasing::EaseInOut},
-    {PositiveMedium, timing::happy[1].moveMs, timing::happy[1].holdMs, MotionEasing::EaseInOut},
-    {NegativeLimit, timing::happy[2].moveMs, timing::happy[2].holdMs, MotionEasing::EaseInOut},
+    {Neutral, timing::happy[0].moveMs, timing::happy[0].holdMs, MotionEasing::EaseInOut},
+    {Neutral, timing::happy[1].moveMs, timing::happy[1].holdMs, MotionEasing::EaseInOut},
+    {Neutral, timing::happy[2].moveMs, timing::happy[2].holdMs, MotionEasing::EaseInOut},
     {Neutral, timing::happy[3].moveMs, timing::happy[3].holdMs, MotionEasing::EaseInOut},
 };
 
 const HeadPitchKeyFrame surprisedFrames[] = {
-    {NegativeLimit, timing::surprised[0].moveMs, timing::surprised[0].holdMs, MotionEasing::EaseInOut},
+    {PositiveLimit, timing::surprised[0].moveMs, timing::surprised[0].holdMs, MotionEasing::EaseInOut},
     {Neutral, timing::surprised[1].moveMs, timing::surprised[1].holdMs, MotionEasing::EaseInOut},
 };
 
 const HeadPitchKeyFrame questionedFrames[] = {
-    {PositiveSmall, timing::questioned[0].moveMs, timing::questioned[0].holdMs, MotionEasing::EaseInOut},
-    {PositiveSmall, timing::questioned[1].moveMs, timing::questioned[1].holdMs, MotionEasing::EaseInOut},
+    {Neutral, timing::questioned[0].moveMs, timing::questioned[0].holdMs, MotionEasing::EaseInOut},
+    {Neutral, timing::questioned[1].moveMs, timing::questioned[1].holdMs, MotionEasing::EaseInOut},
     {Neutral, timing::questioned[2].moveMs, timing::questioned[2].holdMs, MotionEasing::EaseInOut},
 };
 
 const HeadPitchKeyFrame disappointedFrames[] = {
-    {PositiveLimit, timing::disappointed[0].moveMs, timing::disappointed[0].holdMs, MotionEasing::EaseInOut},
+    {NegativeLimit, timing::disappointed[0].moveMs, timing::disappointed[0].holdMs, MotionEasing::EaseInOut},
     {Neutral, timing::disappointed[1].moveMs, timing::disappointed[1].holdMs, MotionEasing::EaseInOut},
 };
 
 const HeadPitchKeyFrame angryFrames[] = {
-    {PositiveMedium, timing::angry[0].moveMs, timing::angry[0].holdMs, MotionEasing::EaseInOut},
+    {NegativeLimit, timing::angry[0].moveMs, timing::angry[0].holdMs, MotionEasing::EaseInOut},
     {Neutral, timing::angry[1].moveMs, timing::angry[1].holdMs, MotionEasing::EaseInOut},
 };
 
 const HeadPitchKeyFrame offerHandFrames[] = {
     {Neutral, timing::offerHand[0].moveMs, timing::offerHand[0].holdMs, MotionEasing::EaseInOut},
-    {PositiveSmall, timing::offerHand[1].moveMs, timing::offerHand[1].holdMs, MotionEasing::EaseInOut},
+    {Neutral, timing::offerHand[1].moveMs, timing::offerHand[1].holdMs, MotionEasing::EaseInOut},
     {Neutral, timing::offerHand[2].moveMs, timing::offerHand[2].holdMs, MotionEasing::EaseInOut},
 };
 

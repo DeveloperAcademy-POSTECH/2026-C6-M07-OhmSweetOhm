@@ -125,6 +125,11 @@ void ServoOutput::write(int angle) {
     } else if (attachedPin == AppConfig::RIGHT_ARM_PIN) {
         minimumAngle = AppConfig::RIGHT_ARM_SERVO_MIN_ANGLE;
         maximumAngle = AppConfig::RIGHT_ARM_SERVO_MAX_ANGLE;
+    } else if (attachedPin == AppConfig::HEAD_PITCH_PIN) {
+        minimumAngle = static_cast<int>(AppConfig::HEAD_PITCH_CENTER_ANGLE) +
+            static_cast<int>(AppConfig::HEAD_PITCH_MIN_OFFSET);
+        maximumAngle = static_cast<int>(AppConfig::HEAD_PITCH_CENTER_ANGLE) +
+            static_cast<int>(AppConfig::HEAD_PITCH_MAX_OFFSET);
     }
     const int safeAngle = std::clamp(
         angle,

@@ -1,21 +1,6 @@
 #pragma once
 
-// TILT mk.2 leg kinematics (hip roll -> hip pitch -> knee pitch -> ankle pitch).
-//
-// The chain constants come from include/tilt/kinematics/RobotModel.h, which is
-// generated from model/tilt.urdf by model/tools/generate_robot_model.py.
-// Do not hand-edit link lengths here; regenerate the model instead.
-//
-// Ankle (2026-10-13): the URDF does not have the ankle joint yet. Until it is
-// regenerated, the ankle is modelled on top of the URDF leg chain:
-//   * axis parallel to the knee axis, on the calf CALF_LENGTH_MM from the knee
-//   * the sole reference is directly below that axis by FOOT_LENGTH_MM when the
-//     sole is flat, and
-//   * the foot rotates about it by ankle_pitch + (ANKLE_FIXED_RAD -
-//     model::SOLE_PITCH_AT_ZERO_RAD), so that ankle_pitch = 0 gives a sole that
-//     is flat when the leg is straight (tilt_config.h).
-//   Link masses are the URDF ones (the ankle servo is not in the CoM yet).
-//
+// Yangpaca leg kinematics from the generated RobotModel.h.
 // Frames and units
 //   * Base frame B: torso axes (+x forward, +y left, +z up). Origin at the
 //     midpoint of the two hip points H (where each leg's hip-roll and
@@ -26,9 +11,8 @@
 //       hip_pitch +  leg swings backward
 //       knee_pitch + knee flexes
 //       ankle_pitch + toes down
-//   * The "sole" point is the foot-pad centre on its contact plane. Its frame
-//     has z up and x forward when the foot
-//     is flat (hip_pitch + knee_pitch + ankle_pitch = -ANKLE_FIXED_RAD = 0).
+//   * The sole frame is at the center of the foot-pad contact surface.
+//     At joint zero it is oriented with +x forward and +z up in B.
 
 #include "config/tilt_config.h"
 #include "kinematics/RobotModel.h"
@@ -75,15 +59,18 @@ LegFrames fk_leg(Leg leg, const float theta[NUM_LEG_JOINTS]);
 // Sole point in B.
 Vec3 fk_foot(Leg leg, const float theta[NUM_LEG_JOINTS]);
 
-// Sole pitch about +y relative to the torso (0 = sole parallel to the torso's
-// xy plane; positive = toes down). Equals the sole frame's pitch in fk_leg.
+// Sole pitch in the leg's sagittal plane, after removing hip roll.
+// The analytic IK uses the sum of the three pitch angles (positive = toes down).
 float sole_pitch_rad(const float theta[NUM_LEG_JOINTS]);
 
 // Closed-form inverse kinematics for the sole point with a given sole pitch
-// (default 0 = sole parallel to the torso). Uses the knee-flexed branch
-// (knee_pitch > ~2 deg). Out-of-reach targets are projected onto the
+// (default 0 = sole parallel to the torso). Defaults to the positive-knee
+// branch; kNegative explicitly selects the opposite bend for reversed poses.
+// Out-of-reach targets are projected onto the
 // workspace boundary, the angles stay finite and reachable is false.
-IkResult ik_foot(Leg leg, const Vec3& sole_target, float sole_pitch = 0.0f);
+enum class KneeBranch { kPositive, kNegative };
+IkResult ik_foot(Leg leg, const Vec3& sole_target, float sole_pitch = 0.0f,
+                 KneeBranch branch = KneeBranch::kPositive);
 
 // Sagittal IK with hip roll and hip pitch held at caller-selected values.
 // Knee and ankle pitch are solved so the sole contact point reaches x/z;

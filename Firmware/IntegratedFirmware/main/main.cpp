@@ -1,4 +1,5 @@
 #include "CharacterController.h"
+#include "NFCBridge.h"
 #include "PhoneAttachmentSensor.h"
 #include "arm/ArmController.h"
 #include "ble/BLEController.h"
@@ -9,6 +10,7 @@
 #include "ear/EarController.h"
 #include "hardware/ServoOutput.h"
 #include "head_pitch/HeadPitchController.h"
+#include "pose/BootStand.h"
 
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
@@ -37,6 +39,11 @@ ServoOutput rightArm;
 extern "C" void app_main() {
     // 서보 전원이 안정화될 때까지 기다립니다.
     vTaskDelay(pdMS_TO_TICKS(500));
+
+    const esp_err_t standResult = tilt::pose::standOnBoot();
+    if (standResult != ESP_OK) {
+        ESP_LOGW(TAG, "Boot stand skipped or aborted: %s", esp_err_to_name(standResult));
+    }
 
     // 왼쪽 어깨 채널을 먼저 확보합니다. 실제 각도는 모션 시작 시 출력합니다.
     leftShoulder.setPeriodHertz(50);
@@ -67,6 +74,10 @@ extern "C" void app_main() {
         ESP_LOGE(TAG, "BLE initialization failed");
     }
 
+    if (!NFCBridge::start()) {
+        ESP_LOGE(TAG, "NFC task creation failed");
+    }
+
     while (true) {
         phoneAttachmentSensor.update();
         const PhoneAttachmentSensor::State phoneAttachmentState =
@@ -82,7 +93,10 @@ extern "C" void app_main() {
         }
 
         CharacterCommand command{};
-        if (bleController.pollCommand(command)) {
+        uint8_t nfcEmotion = 0;
+        if (NFCBridge::pollEmotion(nfcEmotion)) {
+            character.play(static_cast<Emotion>(nfcEmotion));
+        } else if (bleController.pollCommand(command)) {
             if (command.type == CharacterCommandType::Emotion && isValidEmotion(command.value)) {
                 character.play(static_cast<Emotion>(command.value));
             } else if (

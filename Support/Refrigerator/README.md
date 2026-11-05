@@ -1,0 +1,25 @@
+# Refrigerator selection and feeding
+
+Opening a snack in `SnackArchiveView` shows `SeedStoryView`. Its “이 간식 주기” confirmation calls `onPrepareFeeding`, validates that the exact seed is still available, records its ID in RefrigeratorView, and dismisses the archive. This step does not call `SeedStore.consume`.
+
+RefrigeratorView then displays the selected-snack feeding layout: character and thought bubble, the selected snack's date card containing the draggable snack PNG, and an orange “간식 냉장고 보기” button. Browsing again opens the archive and does not consume or replace a snack until another selection is confirmed. The selected view never silently substitutes a different seed after the selected item is eaten.
+
+The PNG starts in the bottom card and uses a local drag gesture and the original transparent PNG, with high-quality image interpolation. Only the image follows the finger, without an operating-system rectangular drag preview. `SelectedSnackDropArea` matches the existing character drop region after the character view's padding. The character stage frame and drag locations share the refrigerator coordinate space, so a drag from the tray can reach the character across the guidance area. Dropping outside that region or cancelling the gesture resets its GestureState offset and leaves inventory unchanged. VoiceOver has a “양파카에게 주기” alternative action.
+
+On a valid drop, RefrigeratorView validates the selected ID and calls the existing atomic consume operation once. A successful save removes the item from available inventory, queues the memory ascension animation, triggers the character reaction, and retains the consumed record for GardenBoard history. Storage failures preserve the snack. The three-kind picker uses the same PNG-only local drag after a 0.2-second press. Both paths share the measured character-stage drop region. The old 96×96 scanline alpha mask and native drag snapshot were removed to avoid jagged or fragmented image edges.
+
+Before moving the drag origin into the bottom card, simulator verification used temporary inventory with a carrot and an onion: confirming the carrot opened the focused layout with both seeds still uneaten; dragging the large carrot onto the character consumed only the carrot and launched its saved story. The original simulator inventory was restored after verification. Existing SeedStore and SnackHistory checks cover one-time consumption, persistence and history grouping.
+
+When `availableSeeds` is empty (including when historical consumed records remain), RefrigeratorView replaces the picker/focused tray with EmptyRefrigeratorView. It shows the hungry-carrot thought bubble, guiding text, help button and a white explanation panel. “양파카와 함께 놀러가기” dismisses RefrigeratorView and requests the existing landscape AttachedMode through InterfaceOrientationCoordinator. The question-mark sheet explains earning snacks and the shared daily limit. No inventory is awarded by viewing this empty state. Build and last-snack/history regression checks pass; simulator touch verification of this empty-state revision was unavailable because the computer-use bridge returned `noWindowsAvailable` on coordinate input.
+
+The bottom-card drag-origin revision passes the iOS Simulator build; its coordinate conversion uses the measured character-stage frame.
+
+## NFC feeding and shared history
+
+A registered carrot NFC tag is a feeding trigger for the oldest available snack across carrot, onion and hay. `SeedStore.availableSeeds` orders by acquisition time, retaining ledger insertion order for ties; the archive uses this same order and labels its first item “NFC 다음 간식”. Picker defaults also use the oldest item of each kind. Explicitly selected memories remain available for screen feeding.
+
+`reserveOldestSnack` persists one reservation before transmission, excluding that seed from screen feeding and blocking another NFC reservation. A positive firmware acknowledgement records `consumedAt` through `finishHardwareFeeding` and replays the seed's original emotion in AttachedMode. This is firmware acceptance, not confirmation of completed physical motion. Rejection returns the item to its original queue position. An ambiguous disconnect retains the reservation to prevent duplicate consumption. NFC feeding shows no status banner, debug tag notice or confirmation popup; feeding, history persistence and emotion playback run without a notification.
+
+Both screen consumption and NFC acceptance retain the original seed, emotion, story and harvest date in the same ledger. `SnackHistoryView` reads records with `consumedAt`, so either path removes the snack from available inventory and adds it to the existing history page without navigating away from AttachedMode. Reservations alone do not appear in history.
+
+The body uses `Emotion.firmwareCode` (including expectation → happy); eye-only emotions use the body's happy feeding motion. Stored emotions and eye expressions are never replaced by this body mapping. `Support/Tests/run_nfc_checks.sh` covers mixed-kind FIFO, rejection, persisted shared history, story/emotion retention, duplicate acceptance and screen/NFC exclusion.

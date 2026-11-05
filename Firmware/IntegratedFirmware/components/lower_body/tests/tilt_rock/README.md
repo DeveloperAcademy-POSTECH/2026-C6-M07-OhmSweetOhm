@@ -1,0 +1,142 @@
+# lower_body tilt_rock — 역방향 stand와 발끝 궤적 보행
+
+TILT mk.2의 `firmware/tests/tilt_rock`을 이관한 독립 ESP-IDF 테스트다.
+USB 단일 키, IMU/추정기, open-loop/DCM, CSV, 서보 진단을 유지하고 공용 lower_body를 사용한다.
+
+## 이번 보행 방식
+
+기존 `joint-delta` 방식은 lift 관절각 위에 stand 기준 IK 각도 차이를 더했다.
+역방향 flash에는 lift 자체의 후방 이동이 있고, swing 시작에 수평 위치가 바뀌며,
+하강 중에도 stance sweep이 시작되어 실제 착지 위치와 F/B 보정이 섞였다.
+
+기본값을 **foot-space** 방식으로 변경했다. 발끝 목표를 정한 뒤 양쪽 다리 IK를 직접 푼다.
+
+1. **lift**: 발이 올라가는 동안 양쪽 발의 수평 위치를 유지한다.
+2. **advance**: 공중의 발을 목표 방향으로 옮기고, 지지발은 반대 방향으로 보내 몸통을 이동시킨다.
+3. **lower**: 두 발의 수평 위치를 고정한 채 스윙 발을 내려놓는다.
+4. **settle**: 양발을 내린 명령을 50 ms 유지한 뒤 반대발을 든다.
+
+양의 stride는 스윙 발이 앞으로, 지지발이 뒤로 이동하는 명령이며 음수는 반대다.
+수평 이동은 5차 smoothstep으로 보간한다. 한 스텝의 목표는 시작 시 고정하므로
+도중 F/B를 바꿔도 현재 착지점은 갑자기 바뀌지 않고 다음 스텝부터 반영된다.
+
+수직 높이는 기존 lift와 IMU amplitude 보정으로 계산하되, lift 자체의 앞뒤 이동을 제거한다.
+따라서 stride 0이면 flash/vertical 어느 모드에서도 발끝 x는 posture 기준점에 유지된다.
+몸통 trim/damping은 같은 기준 자세에 포함하며, sole pitch와 음의 무릎 IK branch를 유지한다.
+`C`로 기존 joint-delta 방식과 비교할 수 있다. 다른 테스트의 API 기본값은 기존 방식 그대로다.
+
+실제 접지는 센서로 확인하지 않는다. lower/settle은 명령 타이밍이며, 좌우 균형은 기존 rocking에
+의존한다. 이 변경은 실물 전진 성공·미끄럼 방지·동적 안정성을 보장하지 않으므로 실물 검증이 필요하다.
+
+## 기본값
+
+| 항목 | 값 |
+|---|---|
+| stand (roll, hip, knee, ankle) | 양쪽 `[0,+20,-40,+20]°` |
+| walk path | **foot-space** |
+| lift | **vertical 8°**, 현재 모델 기준 약 7.9 mm 상승 |
+| rise / advance / lower / settle | **150 / 250 / 150 / 50 ms** |
+| hold / lift 시작 간격 | 400 / 600 ms (한 주기 약 1200 ms) |
+| 전후 stride | 0 mm, `F/B` 목표는 실행 사이에 유지, 4 mm/s로 ramp |
+| trim / amplitude / damping / phase sync / start ramp | OFF |
+
+`hold`는 rise와 advance를 합친 시간이다. `period`는 다음 발의 lift 시작까지의 간격이다.
+stand와 원래 pitch fold는 `hip + knee + ankle = 0`을 유지한다. 몸통 pitch 보정을 켜면
+그 보정에 해당하는 sole pitch도 유지한다. `reverse_pitch=true`는 이 테스트만 선택한다.
+서보 영점·부호·관절 제한·핀·질량 모델·IMU 축은 이 보행 변경에서 수정하지 않는다.
+사용자가 실측해 갱신한 JOINT_LIMIT도 그대로 사용한다.
+
+CoM은 현재 관절각에서 계산하지만 발목 서보 질량 누락 등 기존 모델 근사는 남아 있다.
+`e`의 `w=sqrt(g/h)`는 DCM 모델 계수이며 phase sync의 `2π/T`와 구분한다.
+
+## 빌드
+
+```sh
+source ~/esp/esp-idf/export.sh
+# 이 README가 있는 components/lower_body/tests/tilt_rock에서 실행
+idf.py build
+# 실제 보드 시험을 시작할 때:
+idf.py -p /dev/cu.usbmodemXXXX flash monitor
+```
+
+`../../sdkconfig.defaults`의 ESP32-S3-N16R8 설정(16MB flash, Octal PSRAM, USB Serial/JTAG)을
+사용한다. 다른 보드 프로필은 `idf.py -D SDKCONFIG_DEFAULTS=/absolute/path/to/board.defaults build`로
+선택한다. 운영 앱이나 BLE를 함께 실행하지 않는다.
+
+## 첫 시험
+
+1. 첫 실행은 몸통을 지지하거나 매단 상태에서 `o` → `s`, `i`로 자세와 IMU를 확인한다.
+   필요하면 **몸통을 실제 수평·정지로 고정한 상태에서만** `L`을 수행한다.
+2. `v`에서 `path=foot-space`, vertical 8°, period 600 ms를 확인한다.
+3. `r/l`로 단발 상승·하강을 확인한다. 이 두 명령은 저장된 stride와 무관하게 제자리 진단을 한다.
+4. `f`로 stride 0 시험을 하고 `g`로 PATH phase·foot_x·명령/엔코더 FK를 확인한다.
+5. `F` 두 번으로 +4 mm를 요청하고 몇 주기 관찰한다. 이후 `B`를 네 번 누르면 −4 mm가 된다.
+   숫자의 부호와 cmd/meas x 움직임이 함께 바뀌는지 확인한다. `F/B`는 실행 전에도 설정할 수 있다.
+6. `x`는 stride를 0으로 줄이고 발을 가운데로 모아 내린 뒤 stand를 유지한다.
+   두 번째 `x`는 즉시 stand 복귀, **Space는 즉시 torque OFF**다.
+7. 동일 조건에서 비교하려면 정지 후 `C`로 legacy joint-delta를 선택한다.
+   lift나 주기를 조절할 때는 한 항목씩 바꾸며 CSV로 실제 응답을 확인한다.
+
+`g`의 `SOLE cmd/meas x/z`는 torso 기준 명령과 엔코더로 계산한 위치이며 세계 좌표 이동량은 아니다.
+CSV 끝에 `walk_path,foot_stage,stride_target`이 추가된다. 기존 `foot_x_L/R`은 posture 기준 수평 목표다.
+IK가 도달 불가이거나 관절 제한 밖이면 해당 다리와 원인을 출력하고 E-STOP한다.
+한쪽 다리만 이전 출력으로 남기거나 F/B를 조용히 무시하지 않는다.
+
+## 조작 키
+
+대소문자를 구분한다. `?` 또는 `h`로 전체 도움말을 볼 수 있다.
+
+| 키 | 기능 |
+|---|---|
+| `o` → `s` | 현재 위치에서 torque ON → 2초 stand 이동 |
+| **Space** | 즉시 torque OFF |
+| `x` | 감속·발 중심 복귀·착지 후 stand 유지, 다시 누르면 즉시 복귀 |
+| `f` / `d` | open-loop / DCM 시작. DCM도 수평 이동이 끝난 뒤 착지 조건을 적용 |
+| `r` / `l` | 오른발 / 왼발 단발 lift, stride 0 진단 |
+| `F` / `B` | 목표 stride +/−2 mm, 실행 전·실행 중 설정 가능, 다음 실행에도 유지 |
+| `C` | foot-space / legacy joint-delta 전환, 정지 후 |
+| `V` | 높이 계산에 사용할 flash / vertical fold 전환, 정지 후 |
+| `-` / `+` | lift −/+1°, 정지 후 |
+| `,` / `.` | lift 시작 간격 −/+10 ms, 정지 후 |
+| `{` / `}` | hold −/+10 ms (rise + advance), 정지 후 |
+| `(` / `)` | rise −/+10 ms, 정지 후 |
+| `<` / `>` | lower −/+10 ms, 정지 후 |
+| `O` / `P`, `R` | phase 기준 full cycle −/+20 ms / `2 × period`로 동기화, 정지 후 |
+| `1` / `5`, `u` / `j` | 공통 trim / pitch trim ON·OFF, 목표 pitch +/−0.5° |
+| `2`, `t` / `y` | amplitude ON·OFF, 목표 roll 진폭 +/−0.5° |
+| `3`, `Q` / `z`, `q` / `a` | damping ON·OFF, roll gain +/−0.005, pitch +/−0.01 |
+| `6`, `w` | phase sync ON·OFF, 창 20/30/40/60 ms (창 변경은 정지 후) |
+| `4` | 시작 lift ramp 0/3 steps |
+| `[` / `]`, `;` / `'` | DCM touchdown_inside −/+1 mm / lift_past_inner −/+1 mm, 정지 후 |
+| `n` / `m` | max_steps −/+2, 0은 무제한, 정지 후. 유한 보행은 마지막 스텝에 발 중심 복귀 |
+| `i` / `e` / `c` | IMU / 추정기 / CSV ON·OFF |
+| `v` / `g` / `p` | 설정 / PATH·피드백·발 위치 / 상태 |
+| `0` | 학습 trim·lift·phase 초기화, 정지 후 |
+| `L` | 수평·정지 상태에서 IMU mounting/gyro bias 보정 |
+| `X/Y/Z`, `W`, `k` | IMU 축 부호 / XY 교환 / 축 검증 확인 |
+| `T` | 매단 상태에서 pitch chain t50/t90 진단. foot-space 재구성 전 원래 fold를 측정 |
+| `A` / `S`, `U` | 서보 가속도 / 속도 순환, 가속도 제한 reg85 EEPROM 저장 |
+
+rise/lower는 20–400 ms, hold는 `rise + 100` 이상–500 ms,
+period는 `hold + lower + 50` 이상–1200 ms다. 큰 설정을 넣으면 hold/period도 필요한 만큼 늘어난다.
+타이밍 변경은 학습값을 초기화하며 period 변경은 phase 기준도 `2 × period`에 맞춘다.
+phase sync는 안정된 좌우 위상을 학습해 정해진 창 안에서 lift 시점을 보정한다.
+전체 주기를 자동 탐색하지 않는다. Foot-space는 순차 착지로 사용하며 crossfade는 켜지 않는다.
+
+**런타임 gait·IMU·학습값은 재부팅하면 사라진다.** 확정값은 `main/TestConfig.h`,
+IMU 보정은 `main/ImuMounting.h`에 반영한다. `U`는 gait 저장 키가 아니다.
+
+## 검증
+
+lower_body 루트에서:
+
+```sh
+cmake -S tests/host_test -B build/host_test
+cmake --build build/host_test
+ctest --test-dir build/host_test --output-on-failure
+```
+
+`test_foot_space_walk`은 양방향 stride, flash/vertical, feedback 조합의 실제 FK 목표 추종,
+상승·착지 중 x 고정, 수평 궤적 연속성, 실행 중 방향 전환, 착지 dwell,
+유한 보행·정지 시 중심 복귀, IK 실패 시 양쪽 출력의 원자적 거부를 확인한다.
+기존 기본 경로의 회귀 테스트도 유지한다. 실물 보행 안정성은 별도 검증 대상이다.
