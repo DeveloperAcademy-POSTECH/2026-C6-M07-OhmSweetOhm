@@ -1,7 +1,7 @@
 // FistGestureRule.swift
 // 손가락 좌표로 주먹 여부를 확인하고 강한 휘두르기·빠른 접근을 판정합니다.
 // 한 프레임의 좌표 튐을 오인하지 않도록 짧은 시간의 여러 샘플과 중간 이동 경로를 함께 확인합니다.
-// 거리·속도·크기 증가 기준과 3초 재반응 간격은 기존 감지 민감도를 유지하는 값입니다.
+// 조금 짧고 느린 주먹 동작도 허용하되, 경로 확인과 3초 재반응 간격은 유지합니다.
 
 import Foundation
 import CoreGraphics
@@ -86,7 +86,7 @@ nonisolated struct FistGestureRule {
     private static func isFastSwing(from previous: Sample, to current: Sample,
                                     travel: CGFloat, duration: TimeInterval,
                                     intermediates: [Sample]) -> Bool {
-        guard travel >= 0.24, travel / duration >= 1.6 else { return false }
+        guard travel >= 0.20, travel / duration >= 1.35 else { return false }
         for middle in intermediates {
             let dx = current.center.x - previous.center.x
             let dy = current.center.y - previous.center.y
@@ -105,7 +105,7 @@ nonisolated struct FistGestureRule {
         guard previous.area >= 0.001, current.area >= 0.004,
               current.area - previous.area >= 0.003 else { return false }
         let areaRatio = current.area / previous.area
-        guard areaRatio >= 2.6, (sqrt(areaRatio) - 1) / duration >= 3 else { return false }
+        guard areaRatio >= 2.2, (sqrt(areaRatio) - 1) / duration >= 2.5 else { return false }
         for middle in intermediates {
             if middle.area >= previous.area * 1.2 && current.area >= middle.area * 1.2 {
                 return true

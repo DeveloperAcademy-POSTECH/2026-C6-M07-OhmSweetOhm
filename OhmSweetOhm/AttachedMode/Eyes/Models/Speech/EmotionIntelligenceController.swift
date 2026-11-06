@@ -191,7 +191,7 @@ final class EmotionIntelligenceController: ObservableObject {
     private var immediateFeeling: (id: UInt64, text: String, emotion: Emotion)?
     private var queuedStoryCandidate: Speech?
     private var lastStorySubmission: (id: UInt64, text: String, at: TimeInterval)?
-    private var pendingStorySummary: (id: UInt64, text: String, summary: String)?
+    private var pendingStorySummary: (id: UInt64, text: String, summary: String, emotion: Emotion?, evidence: String)?
     private var onListeningReaction: (@MainActor (ListeningDecision) -> Void)?
     private var speechSequence: UInt64 = 0
     private var displayedEmotion: Emotion = .idle
@@ -370,6 +370,9 @@ final class EmotionIntelligenceController: ObservableObject {
             }
             if let pendingStorySummary, pendingStorySummary.id == id, pendingStorySummary.text == text {
                 storyConversation.updateSummary(pendingStorySummary.summary, at: time)
+                if let emotion = pendingStorySummary.emotion {
+                    onAcceptedStory?(id, emotion, pendingStorySummary.evidence)
+                }
             }
             pendingStorySummary = nil
         }
@@ -409,8 +412,9 @@ final class EmotionIntelligenceController: ObservableObject {
         // window as inference; queueing must not silently erase it after 3s.
         guard let latest = recentSpeech, time - latest.time <= gate.lifetime,
               immediateSpeechID != latest.id else { return }
-        // Apple AI는 0.5초 무발화로 확정된 문장을 판단한다. 250ms 미리보기는 표시용이다.
-        guard !requiresExactSpeechMatch || latest.isFinal else { return }
+        // Production story reactions wait for finalized text and actual speech to stop.
+        guard !requiresExactSpeechMatch || allowsSpeechPreviews || latest.isFinal else { return }
+        guard !requiresExactSpeechMatch || allowsSpeechPreviews || !userIsSpeaking else { return }
         let text: String
         if latest.isFinal {
             guard SpeechPhrasePolicy.canCommit(latest.text) || SpeechPhrasePolicy.canInterpretDuringSpeech(latest.text),
@@ -944,8 +948,12 @@ final class EmotionIntelligenceController: ObservableObject {
     }
 
     private func matches(_ request: Request, speech: Speech) -> Bool {
-        // Apple AI 실험에서는 입력이 한 글자라도 달라졌다면 이전 결과를 표시하지 않습니다.
+        // Final judgments require an exact match; previews may retain an unchanged stable prefix.
         if requiresExactSpeechMatch {
+            if allowsSpeechPreviews, !request.speechFinal, let text = request.speechText {
+                return request.speechID == speech.id && speech.text.hasPrefix(text)
+                    && listeningFlow.preserves(text, id: speech.id)
+            }
             return request.speechID == speech.id && request.speechText == speech.text
         }
         if usesListeningReactions, let id = request.speechID, let text = request.speechText {
@@ -964,6 +972,11 @@ final class EmotionIntelligenceController: ObservableObject {
               let speech = recentSpeech, matches(request, speech: speech) else {
             isAwaitingReaction = false
             finishTrace(request, "일상 반응 폐기 · 발화 진행 / 맥락 변경 / 불완전 문장")
+            return
+        }
+        if requiresExactSpeechMatch, !allowsSpeechPreviews, decision.scope == .story, userIsSpeaking {
+            heldDecision = (request, reaction)
+            recordTrace(request, "일상 감정 보류 · 사용자 발화 종료 대기", phase: .speech)
             return
         }
         if requiresExactSpeechMatch, decision.storyEmotion == nil && decision.directEmotion == nil {
@@ -1013,7 +1026,7 @@ final class EmotionIntelligenceController: ObservableObject {
                 } else if !speech.isFinal, let id = request.speechID, let text = request.speechText {
                     // A provisional recap becomes memory only after this exact
                     // phrase is finalized, without a duplicate inference request.
-                    pendingStorySummary = (id, text, decision.summary)
+                    pendingStorySummary = (id, text, decision.summary, decision.storyEmotion, evidence)
                 }
             }
             status = "일상 표정 · \(decision.storyEmotion?.modelName ?? "idle")"

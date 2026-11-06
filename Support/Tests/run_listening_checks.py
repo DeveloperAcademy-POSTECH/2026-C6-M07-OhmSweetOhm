@@ -24,7 +24,7 @@ CHECKS = (
     "InteractionRewardChecks",
     "SeedStoreChecks",
     "IdleVoiceChecks", "AppleContextChecks", "SpeechCompletionChecks", "LocalEmotionChecks", "InteractionRoutingChecks", "FistGestureChecks", "OfferhandGestureChecks", "SurpriseGestureChecks",
-    "StreamingListeningChecks", "StoryListeningChecks", "EmotionIntelligenceChecks",
+    "StreamingListeningChecks", "SpeechEyeChecks", "StoryListeningChecks", "EmotionIntelligenceChecks",
     "EmotionAgreementChecks", "ConversationEyeChecks", "EyeMotionChecks",
     "EyeTransitionChecks", "EyeExpressionChecks", "LivingInteractionChecks", "EmotionVoiceChecks",
 )

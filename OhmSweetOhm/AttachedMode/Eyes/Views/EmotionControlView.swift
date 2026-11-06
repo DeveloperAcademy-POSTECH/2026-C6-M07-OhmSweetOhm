@@ -260,6 +260,7 @@ struct EmotionControlView: View {
             // The screen owns the shared presenter. A child renderer or sheet
             // must not stop it while speech callbacks remain active.
             if scenePhase == .active {
+                presentationController.defersListeningReactionsDuringSpeech = true
                 presentationController.start(reducesMotion: reducesMotion)
                 presentationController.presentWakeUp()
             }
@@ -325,6 +326,7 @@ struct EmotionControlView: View {
                         if active { idleVoicePlayer.stop() }
                         presentationController.setSpeechActive(active)
                     },
+                    onVoiceScale: { presentationController.setSpeechIrisScale($0) },
                     onListeningTranscript: { text, isFinal in
                         if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             idleVoiceSchedule.observeTranscript()
@@ -421,7 +423,10 @@ struct EmotionControlView: View {
             if !visible, scenePhase == .active { presentationController.start(reducesMotion: reducesMotion) }
         }
         .onChange(of: presentationController.speechIsActive) { _, active in
-            if active { emotionSoundPlayer.stop() }
+            if active {
+                emotionSoundPlayer.stop()
+                listeningSoundPlayer.stop()
+            }
         }
         .onChange(of: presentationController.displayedEmotion) { _, emotion in
             greetingInteractionController.intelligence.updateDisplayedEmotion(emotion)
@@ -442,8 +447,11 @@ struct EmotionControlView: View {
         .onChange(of: presentationController.listeningSoundCueID) { _, _ in
             guard scenePhase == .active, !showsSoundSettings, !idleVoicePlayer.isSpeaking,
                   !presentationController.speechIsActive else { return }
-            // This brief non-speech cue leaves the microphone and transcript live.
-            listeningSoundPlayer.play()
+            // Keep inference and the recognition generation alive while excluding
+            // the voiced acknowledgement and its short speaker tail from input.
+            listeningSoundPlayer.play { active in
+                greetingInteractionController.speech.setAcknowledgementPlaying(active)
+            }
         }
     }
 
@@ -597,7 +605,7 @@ private struct SoundLevelView: View {
     }
 
     private var idleVoiceSection: some View {
-        Section("Idle 음성 · 3초 간격") {
+        Section("Idle 음성 · 8초 간격") {
             Text("자동 재생은 Idle 상태가 이어질 때만 나와요. 아래 버튼으로 음원을 바로 확인할 수 있어요.")
             ForEach(IdleVoicePhrase.allCases, id: \.self) { phrase in
                 Button("\(phrase.rawValue) 미리듣기") {
@@ -629,12 +637,12 @@ private struct SoundLevelView: View {
                         Text("기기 볼륨: \(Int(listeningPlayer.systemVolume * 100))% · \(listeningPlayer.outputRouteDescription)")
                         Text(listeningPlayer.calibrationStatus).font(.caption)
                     }
-                    Button("경청 확인음 재생") {
+                    Button("음꾸… · 잘 들었어") {
                         idlePlayer.stop()
                         player.stop()
                         listeningMeasured = ""
                         listeningResult = ""
-                        listeningPlayer.play(isPreview: true)
+                        listeningPlayer.play(isPreview: true, onActivityChanged: onActivityChanged)
                     }
                     .disabled(presentation.speechIsActive)
                     Text(listeningPlayer.status).font(.caption)
@@ -728,6 +736,26 @@ private struct SpeechTranscriptView: View {
                             .foregroundStyle(.secondary)
                         OpenSettingsButton()
                     }
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Picker("받아쓰기 방식", selection: Binding(
+                            get: { speech.selectedEngine },
+                            set: { speech.selectEngine($0) }
+                        )) {
+                            ForEach(GreetingSpeechController.RecognitionEngine.allCases, id: \.self) { engine in
+                                Text(engine.rawValue).tag(engine)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        Toggle("주변 잡음 줄이기", isOn: Binding(
+                            get: { speech.noiseReductionEnabled },
+                            set: { speech.setNoiseReduction($0) }
+                        ))
+                        Text(speech.recognitionStatus)
+                        Text(speech.noiseReductionStatus)
+                    }
+                    .font(.caption)
+                    .accessibilityIdentifier("speech-recognition-options")
 
                     transcriptSection(
                         "음성 인식 원문",

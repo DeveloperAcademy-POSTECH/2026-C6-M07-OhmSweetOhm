@@ -16,6 +16,7 @@ struct YangpacaEyesView: View, Animatable {
     var sourcePose: EyePose? = nil
     var attentionWeight: CGFloat = 0
     var acknowledgementProgress: CGFloat = 0
+    var speechIrisScale: CGFloat = 1
     var gazeLockWeight: CGFloat = 0
     var listeningGazeWeight: CGFloat = 0
     var listeningGazeTime: TimeInterval = 0
@@ -30,10 +31,10 @@ struct YangpacaEyesView: View, Animatable {
 
     typealias EyeAnimation = AnimatablePair<AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<CGFloat, CGFloat>>, CGFloat>
     typealias ExistingAnimation = AnimatablePair<EyeAnimation, AnimatablePair<CGFloat, CGFloat>>
-    var animatableData: AnimatablePair<ExistingAnimation, CGFloat> {
+    var animatableData: AnimatablePair<ExistingAnimation, AnimatablePair<CGFloat, CGFloat>> {
         get { AnimatablePair(ExistingAnimation(EyeAnimation(AnimatablePair(AnimatablePair(transitionProgress, attentionWeight),
                              AnimatablePair(acknowledgementProgress, gazeLockWeight)), listeningWeight),
-                             AnimatablePair(listeningTransitionProgress, winkProgress)), listeningGazeWeight) }
+                             AnimatablePair(listeningTransitionProgress, winkProgress)), AnimatablePair(listeningGazeWeight, speechIrisScale)) }
         set {
             let data = newValue.first.first
             transitionProgress = data.first.first.first
@@ -43,7 +44,8 @@ struct YangpacaEyesView: View, Animatable {
             listeningWeight = data.second
             listeningTransitionProgress = newValue.first.second.first
             winkProgress = newValue.first.second.second
-            listeningGazeWeight = newValue.second
+            listeningGazeWeight = newValue.second.first
+            speechIrisScale = newValue.second.second
         }
     }
     var transitionProgress: CGFloat = 1
@@ -66,10 +68,14 @@ struct YangpacaEyesView: View, Animatable {
             let pose = (sourcePose ?? EyePose(emotion: .idle)).interpolated(
                 to: EyePose(emotion: emotion), progress: progress
             )
-            let configuration = pose.renderConfiguration(attention: attentionWeight, acknowledgement: acknowledgementProgress,
+            let configuration: EyeConfiguration = {
+                var configuration = pose.renderConfiguration(attention: attentionWeight, acknowledgement: acknowledgementProgress,
                                                          listeningIntent: listeningIntent, listeningWeight: listeningWeight,
                                                          listeningEmotion: listeningEmotion, listeningSourcePose: listeningSourcePose,
                                                          listeningTransitionProgress: listeningTransitionProgress)
+                configuration.irisAssemblyScale *= speechIrisScale
+                return configuration
+            }()
             let gazeAttention = tracksPerson ? gazeLockWeight : max(attentionWeight, gazeLockWeight)
             let attendedGaze = ListeningGaze.offset(
                 from: gazeOffset, attention: gazeAttention, listening: listeningGazeWeight,
@@ -141,6 +147,7 @@ struct AnimatedEyesView: View {
                 sourcePose: presentationController.sourcePose,
                 attentionWeight: presentationController.attentionWeight,
                 acknowledgementProgress: presentationController.isAcknowledging ? presentationController.socialBlinkProgress : 0,
+                speechIrisScale: accessibilityReduceMotion ? 1 : presentationController.speechIrisScale,
                 gazeLockWeight: presentationController.gazeLockWeight,
                 listeningGazeWeight: presentationController.isReacting ? 0 : presentationController.listeningGazeWeight,
                 listeningGazeTime: accessibilityReduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate,

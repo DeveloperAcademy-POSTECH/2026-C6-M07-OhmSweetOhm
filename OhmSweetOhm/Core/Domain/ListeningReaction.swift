@@ -188,7 +188,7 @@ nonisolated enum ImmediateFeelingRule {
         let clause = String(text[start...]).trimmingCharacters(in: .whitespacesAndNewlines)
         guard clause.count <= 64 else { return nil }
         let compact = clause.filter { !$0.isWhitespace && !".!。！…,，".contains($0) }
-        let pattern = #"^(?:나|나는|난|지금은|지금|이제는|이제|오늘|진짜|정말|너무|아주|조금|좀)*(행복해|행복했어|기뻐|기뻤어|슬퍼|슬펐어|화나|화났어|속상해|속상했어|서운해|걱정돼|놀랐어|궁금해|기대돼|설레|창피해|창피했어|괜찮아졌어)(?:요)?$"#
+        let pattern = #"^(?:나|나는|난|지금은|지금|이제는|이제|오늘|진짜|정말|너무|아주|조금|좀)*(행복해|행복했어|기뻐|기뻤어|슬퍼|슬펐어|화나|화났어|속상해|속상했어|서운해|걱정돼|놀랐어|궁금해|기대돼|설레|창피해|창피했어|괜찮아졌어|후회돼|후회되네|후회된다|후회됐어|후회되더라|후회해|후회스러워)(?:요)?$"#
         guard let expression = try? NSRegularExpression(pattern: pattern),
               let match = expression.firstMatch(in: compact, range: NSRange(compact.startIndex..., in: compact)),
               let range = Range(match.range(at: 1), in: compact) else { return nil }
@@ -196,7 +196,8 @@ nonisolated enum ImmediateFeelingRule {
         switch String(compact[range]) {
         case "행복해", "행복했어", "기뻐", "기뻤어", "괜찮아졌어": emotion = .happy
         case "화나", "화났어": emotion = .angry
-        case "슬퍼", "슬펐어", "속상해", "속상했어", "서운해", "걱정돼", "창피해", "창피했어": emotion = .disappointed
+        case "슬퍼", "슬펐어", "속상해", "속상했어", "서운해", "걱정돼", "창피해", "창피했어",
+             "후회돼", "후회되네", "후회된다", "후회됐어", "후회되더라", "후회해", "후회스러워": emotion = .disappointed
         case "놀랐어": emotion = .surprised
         case "궁금해": emotion = .questioned
         case "기대돼", "설레": emotion = .expectation

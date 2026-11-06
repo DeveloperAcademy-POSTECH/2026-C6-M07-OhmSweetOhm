@@ -23,6 +23,8 @@ import Foundation
     }
 
     @MainActor static func main() async throws {
+        try await checkAppleCommitsDuringSpeech()
+        try await checkStoriesWaitForSpeechEnd()
         checkStableMeaning()
         checkRelevance()
         try await checkCompatibleResponseDuringQueue()
@@ -39,6 +41,99 @@ import Foundation
         try await checkGroundingAndExpiry()
         try await checkDirectInteractionDeferral()
         print("PASS: stable prefixes during continuous speech, normal extensions/resumption preserve empathy, meaning revisions cancel, grounded partial empathy, superseded/expired/unfinished/unfounded responses drop; current slower results remain eligible, direct interactions still wait")
+    }
+
+    @MainActor static func checkAppleCommitsDuringSpeech() async throws {
+        let reasoner = StreamingReasoner()
+        var hardware: [Emotion] = []
+        var decisions: [ListeningDecision] = []
+        var accepted: [Emotion] = []
+        let eyes = EmotionPresentationController(onEmotionRequested: { hardware.append($0) })
+        eyes.start(reducesMotion: true)
+        eyes.setSpeechActive(true)
+        let controller = EmotionIntelligenceController(
+            allowsSpeechPreviews: true, usesHandContext: false, usesListeningReactions: true,
+            minimumListeningInterval: 0,
+            inferListening: { try await reasoner.infer($0) },
+            usesLocalFeelingRules: { false }, requiresExactSpeechMatch: true)
+        controller.onAcceptedStory = { _, emotion, _ in accepted.append(emotion) }
+        controller.start(onEmotion: { _ in }, onListeningReaction: {
+            decisions.append($0)
+            eyes.presentListeningReaction($0)
+        })
+        let phrase = "오늘 발표하다가 말을 까먹어서 너무 창피했어"
+        controller.receiveSpeech(phrase, at: now, isFinal: false, utteranceID: 700)
+        try await settle(260)
+        assert(reasoner.requests.count == 1, "Apple mode must judge stable speech before final")
+        reasoner.reply(evidence: "너무 창피했어", petEmotion: "disappointed")
+        try await settle()
+        assert(eyes.listeningEmotion == .disappointed && eyes.listeningReactionWeight == 1)
+        assert(hardware == [.disappointed] && eyes.soundCueID == 0, "A grounded mid-speech decision commits the existing hardware emotion immediately")
+        controller.receiveSpeech(phrase, at: now, isFinal: true, utteranceID: 700)
+        try await settle()
+        assert(reasoner.requests.isEmpty, "Finalizing the same text must not judge or send the emotion twice")
+        assert(eyes.listeningReactionWeight == 1, "The committed emotion keeps its full expression")
+        assert(hardware == [.disappointed], "Finalization must not duplicate the committed hardware command")
+        assert(accepted == [.disappointed], "Finalization must still record the accepted story without another inference")
+        eyes.invalidateListeningTranscript()
+        assert(eyes.listeningReactionWeight == 0)
+        controller.stop()
+        eyes.stop()
+    }
+
+    @MainActor static func checkStoriesWaitForSpeechEnd() async throws {
+        for local in [false, true] {
+            let model = StreamingReasoner()
+            var reactions: [ListeningDecision] = []
+            let brain = EmotionIntelligenceController(
+                allowsSpeechPreviews: false, usesHandContext: false,
+                minimumListeningInterval: 0, inferListening: model.infer,
+                usesLocalFeelingRules: { local }, requiresExactSpeechMatch: true)
+            brain.start(onEmotion: { _ in fatalError("A story is not a direct interaction") },
+                        onListeningReaction: { reactions.append($0) })
+            brain.receiveVoiceActivity(true, utteranceID: 800)
+            brain.receiveSpeech("나 슬퍼", at: now, isFinal: false, utteranceID: 800)
+            try await settle(250)
+            assert(reactions.isEmpty && model.requests.isEmpty, "Partial stories must not trigger local feelings or inference")
+            brain.receiveSpeech("나 슬퍼", at: now, isFinal: true, utteranceID: 800)
+            try await settle(100)
+            assert(reactions.isEmpty && model.requests.isEmpty, "Final text still waits for active speech to stop")
+            brain.receiveVoiceActivity(false, utteranceID: 800)
+            try await settle(100)
+            assert(model.requests.count == 1)
+            model.reply(evidence: "나 슬퍼", petEmotion: "disappointed")
+            try await settle()
+            assert(reactions.count == 1 && reactions[0].storyEmotion == .disappointed)
+            brain.stop()
+        }
+        let model = StreamingReasoner()
+        var reactions: [ListeningDecision] = []
+        let brain = EmotionIntelligenceController(
+            usesHandContext: false, minimumListeningInterval: 0, inferListening: model.infer,
+            usesLocalFeelingRules: { false }, requiresExactSpeechMatch: true)
+        brain.start(onEmotion: { _ in }, onListeningReaction: { reactions.append($0) })
+        brain.receiveSpeech("오늘 발표가 너무 창피했어", at: now, isFinal: true, utteranceID: 801)
+        try await settle(100)
+        brain.receiveVoiceActivity(true, utteranceID: 801)
+        model.reply(evidence: "너무 창피했어", petEmotion: "disappointed")
+        try await settle()
+        assert(reactions.isEmpty, "A result arriving after speech resumes must be held")
+        brain.receiveVoiceActivity(false, utteranceID: 801)
+        try await settle()
+        assert(reactions.count == 1)
+        brain.stop()
+
+        let eyes = EmotionPresentationController()
+        eyes.defersListeningReactionsDuringSpeech = true
+        eyes.start(reducesMotion: true)
+        eyes.setSpeechActive(true)
+        eyes.presentListeningReaction(.init(scope: .story, intent: .concern, intensity: 1,
+            confidence: 1, petEmotion: "disappointed", summary: "", evidence: "서운했어"))
+        assert(eyes.listeningReactionWeight == 0)
+        eyes.setSpeechActive(false)
+        try await settle(100)
+        assert(eyes.listeningReactionWeight == 1)
+        eyes.stop()
     }
 
     static func checkStableMeaning() {
@@ -379,7 +474,7 @@ import Foundation
         assert(reactions.count == 1 && eyes.speechIsActive)
         assert(eyes.listeningReactionWeight > 0 && eyes.listeningReactionWeight <= 1)
         assert(commands == [eyes.listeningEmotion!] && eyes.soundCueID == 0,
-               "A displayed streaming speech emotion reaches hardware without an emotional sound")
+               "Grounded streaming emotions commit hardware without an emotional sound")
         brain.receiveVoiceActivity(false, utteranceID: 1)
         eyes.setSpeechActive(false)
         brain.receiveVoiceActivity(true, utteranceID: 1)
@@ -471,7 +566,7 @@ import Foundation
         try await settle()
         brain.receiveSpeech(phrase, at: now, utteranceID: 1)
         try await settle()
-        assert(model.requests.isEmpty, "Finalizing an identical prefix must not duplicate inference")
+        assert(model.requests.isEmpty, "Finalizing the committed emotion must not duplicate inference")
         brain.receiveSpeech("다음 이야기를 할게", at: now, utteranceID: 2)
         try await settle()
         let input = try JSONSerialization.jsonObject(with: Data(model.requests[0].0.utf8)) as! [String: Any]

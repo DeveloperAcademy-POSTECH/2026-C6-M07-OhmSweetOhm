@@ -23,7 +23,8 @@ nonisolated enum AppPreferences {
         for key in [yampacaNameKey, hasCompletedNamingKey, firstMeetingDateKey, hasCompletedUTKey, selectedUTModeKey,
                     hasCompletedBInteractionGuideKey, hasCompletedBFeedingIntroKey,
                     "personGazeNeutralX", "personGazeNeutralY",
-                    "yampaca.audio.50cm.calibration.v5", "yampaca.audio.listening.50cm.v5"] {
+                    "yampaca.audio.50cm.calibration.v5", "yampaca.audio.listening.50cm.v5",
+                    "yampaca.audio.listening.50cm.v6"] {
             defaults.removeObject(forKey: key)
         }
     }

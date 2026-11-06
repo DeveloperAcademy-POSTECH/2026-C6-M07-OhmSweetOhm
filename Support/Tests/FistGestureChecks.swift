@@ -39,7 +39,15 @@ struct FistGestureChecks {
                 return (t, Optional(hand(0.5, 0.01 * pow(1 + 7.5 * t, 2))))
             }
             precondition(replay(thrust), "Forceful thrust must trigger")
+            let moderateFrames = Int(ceil(Double(fps) * 0.2))
+            let moderateSwing = (0...moderateFrames).map { frame in
+                let t = Double(frame) / Double(fps)
+                return (t, Optional(hand(0.2 + 1.4 * t)))
+            }
+            precondition(replay(moderateSwing), "A slightly slower, shorter punch must trigger at supported tracking rates")
         }
+        precondition(replay([(0, hand(0.5, 0.01)), (0.075, hand(0.5, 0.015)), (0.15, hand(0.5, 0.023))]),
+                     "A less pronounced thrust must trigger with consistent intermediate growth")
         precondition(!replay([(0, hand()), (0.067, hand()), (0.134, hand(0.9, 0.05))]),
                      "One landmark jump must not trigger")
         precondition(!replay([(0, hand(0.5, 0.0001)), (0.067, hand(0.5, 0.0004)), (0.134, hand(0.5, 0.001))]),

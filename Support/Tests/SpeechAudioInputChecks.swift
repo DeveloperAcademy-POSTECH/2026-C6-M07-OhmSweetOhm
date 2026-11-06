@@ -13,6 +13,10 @@ struct SpeechAudioInputChecks {
         let first = SFSpeechAudioBufferRecognitionRequest()
         input.route(to: first, generation: 1)
         precondition(input.append(buffer) == 1)
+        input.setSuppressed(true)
+        precondition(input.append(buffer) == nil)
+        input.setSuppressed(false)
+        precondition(input.append(buffer) == 1, "Acknowledgement playback must preserve the current recognition generation")
         // A cue mutes the tap before cancellation. No buffer reaches the old
         // request during playback, although the capture engine remains running.
         input.mute()
