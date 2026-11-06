@@ -38,7 +38,11 @@ bool decodeSetAction(
     }
 
     const uint8_t candidate = data[2];
-    if (candidate != offerHandAction && candidate != dizzyAction) {
+    if (
+        candidate != offerHandAction &&
+        candidate != dizzyAction &&
+        candidate != nodAction
+    ) {
         return false;
     }
 
