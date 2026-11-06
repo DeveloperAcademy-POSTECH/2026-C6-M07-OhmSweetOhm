@@ -22,3 +22,4 @@ struct HeadPitchMotion {
 
 const HeadPitchMotion& getHeadPitchMotion(Emotion emotion);
 const HeadPitchMotion& getHeadPitchActionMotion(CharacterAction action);
+const HeadPitchMotion& getHeadPitchNoddingMotion();

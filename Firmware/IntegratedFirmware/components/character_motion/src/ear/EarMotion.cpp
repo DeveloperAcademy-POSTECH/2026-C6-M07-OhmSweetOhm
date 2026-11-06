@@ -167,6 +167,8 @@ const EarMotion& getEarActionMotion(CharacterAction action) {
             return offerHandMotion;
         case CharacterAction::Dizzy:
             return dizzyMotion;
+        case CharacterAction::Nod:
+            return idleMotion;
     }
 
     return idleMotion;

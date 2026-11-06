@@ -28,6 +28,10 @@ void CharacterController::play(CharacterAction action) {
     }
 
     const unsigned long startedAt = millis();
+    if (action == CharacterAction::Nod) {
+        headPitch.playNodding(startedAt);
+        return;
+    }
     ears.play(action, startedAt);
     arms.play(action, startedAt);
     headPitch.play(action, startedAt);
