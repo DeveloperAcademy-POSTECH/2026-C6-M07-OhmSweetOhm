@@ -64,10 +64,11 @@ const HeadPitchKeyFrame dizzyFrames[] = {
 };
 
 const HeadPitchKeyFrame noddingFrames[] = {
-    {{-3}, timing::nodding[0].moveMs, timing::nodding[0].holdMs, MotionEasing::EaseInOut},
-    {{+4}, timing::nodding[1].moveMs, timing::nodding[1].holdMs, MotionEasing::EaseInOut},
-    {{-3}, timing::nodding[2].moveMs, timing::nodding[2].holdMs, MotionEasing::EaseInOut},
-    {+1, timing::nodding[3].moveMs, timing::nodding[3].holdMs, MotionEasing::EaseInOut},
+    {{-4}, timing::nodding[0].moveMs, timing::nodding[0].holdMs, MotionEasing::EaseInOut},
+    {{+6}, timing::nodding[1].moveMs, timing::nodding[1].holdMs, MotionEasing::EaseInOut},
+    {{-4}, timing::nodding[2].moveMs, timing::nodding[2].holdMs, MotionEasing::EaseInOut},
+    {{+6}, timing::nodding[3].moveMs, timing::nodding[3].holdMs, MotionEasing::EaseInOut},
+    {Neutral, timing::nodding[4].moveMs, timing::nodding[4].holdMs, MotionEasing::EaseInOut},
 };
 
 static_assert(arraySize(idleFrames) == arraySize(timing::idle), "Head pitch idle frame count mismatch");
