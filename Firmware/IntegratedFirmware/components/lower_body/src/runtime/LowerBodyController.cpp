@@ -166,17 +166,31 @@ ControllerEvents LowerBodyController::step(const estimation::ImuSample& imu,
     output_ = command_;
     const float lift = gait_.params().lift_deg;
     if (stepping) {
-        feedback_.apply(output_, g, gait::FeedbackContext::kStepping, lift, 1.0f,
-                        gait_.params().lift_mode, gait_.params().reverse_pitch);
-        walk_.update(g, gait_.params(), dt_ms);
-        if (walk_.params().path == gait::WalkPath::kFootSpace) {
+        const auto& params = gait_.params();
+        const bool foot_space = walk_.params().path == gait::WalkPath::kFootSpace;
+        const bool vertical_single_lift = foot_space && single_lift_ &&
+            params.mode == gait::Mode::kOpenLoop && params.lift_mode == gait::LiftMode::kVertical;
+        if (!vertical_single_lift) {
+            feedback_.apply(output_, g, gait::FeedbackContext::kStepping, lift, 1.0f,
+                            params.lift_mode, params.reverse_pitch);
+        }
+        walk_.update(g, params, dt_ms);
+        if (foot_space) {
             auto posture = gait::standPose(config_.gait.reverse_pitch);
             const auto& fb = feedback_.state();
             for (int leg = 0; leg < 2; ++leg) {
                 posture[leg * NUM_LEG_JOINTS] += (fb.applied_roll_deg + fb.damp_roll_deg) * DEG2RAD;
                 posture[leg * NUM_LEG_JOINTS + 1] += (fb.applied_pitch_deg + fb.damp_pitch_deg) * DEG2RAD;
             }
-            if (!walk_.applyFootSpace(output_, posture)) {
+            bool reachable;
+            if (vertical_single_lift) {
+                output_ = posture;
+                const float lift_rad = (lift + feedback_.extraLiftDeg(g, lift)) * DEG2RAD;
+                reachable = walk_.applyVerticalLift(output_, g.swing, lift_rad, g.lift_scale);
+            } else {
+                reachable = walk_.applyFootSpace(output_, posture);
+            }
+            if (!reachable) {
                 events.fault = ControlFault::kFootSpace; emergencyStop(); return events;
             }
         } else walk_.apply(output_);

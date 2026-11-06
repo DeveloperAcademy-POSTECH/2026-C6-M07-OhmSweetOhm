@@ -3,6 +3,7 @@
 #include <cstdio>
 #include "runtime/LowerBodyController.h"
 #include "diagnostics/ControlMeasurement.h"
+#include "kinematics/tilt_kinematics.h"
 #include "../tilt_rock/main/TestConfig.h"
 
 namespace {
@@ -77,6 +78,47 @@ void testElapsedFailurePolicy() {
         CHECK(controller.readFailures() == (50 + dt - 1) / dt);
     }
 }
+void testVerticalSingleLift() {
+    const auto c = config();
+    LowerBodyController controller(c);
+    reachStand(controller, 10);
+    controller.nudgeStride(8.0f);
+    const auto stand = gait::standPose(c.gait.reverse_pitch);
+    estimation::ImuSample imu{};
+    imu.valid = true;
+    for (const auto side : {gait::Side::kLeft, gait::Side::kRight}) {
+        const bool left = side == gait::Side::kLeft;
+        const auto leg = left ? Leg::LEFT : Leg::RIGHT;
+        const int swing = left ? 0 : NUM_LEG_JOINTS;
+        const int stance = left ? NUM_LEG_JOINTS : 0;
+        const auto start = fk_foot(leg, stand.data() + swing);
+        auto peak = stand;
+        gait::addLift(peak, side, c.gait.lift_deg * DEG2RAD, c.gait.lift_mode,
+                      c.gait.reverse_pitch);
+        const float height = fk_foot(leg, peak.data() + swing).z - start.z;
+        CHECK(height > 0.0f);
+        CHECK(controller.startStepping(gait::Mode::kOpenLoop, 1, side, true, true));
+        bool reached_top = false;
+        for (unsigned t = 0; t < c.gait.open_period_ms; t += 10) {
+            const auto events = controller.step(imu, 10);
+            const auto& q = controller.output();
+            const auto foot = fk_foot(leg, q.data() + swing);
+            const float progress = controller.gait().command().lift_scale;
+            reached_top |= progress == 1.0f;
+            CHECK(events.fault == ControlFault::kNone);
+            CHECK(std::fabs(foot.x - start.x) < 0.01f);
+            CHECK(std::fabs(foot.y - start.y) < 0.01f);
+            CHECK(std::fabs(foot.z - (start.z + height * progress)) < 0.01f);
+            CHECK(std::fabs(sole_pitch_rad(q.data() + swing) -
+                            sole_pitch_rad(stand.data() + swing)) < 1e-5f);
+            for (int axis = 0; axis < NUM_LEG_JOINTS; ++axis)
+                CHECK(q[stance + axis] == stand[stance + axis]);
+        }
+        CHECK(reached_top);
+        CHECK(controller.state() == ControllerState::kStanding);
+        CHECK(controller.output() == stand);
+    }
+}
 void testTiltAndFiniteLift() {
     LowerBodyController controller(config());
     reachStand(controller, 10);
@@ -115,7 +157,8 @@ void testCaptureBoundaries() {
 }
 }
 int main() {
-    testReferenceTrajectory(); testElapsedFailurePolicy(); testTiltAndFiniteLift(); testCaptureBoundaries();
+    testReferenceTrajectory(); testElapsedFailurePolicy(); testVerticalSingleLift();
+    testTiltAndFiniteLift(); testCaptureBoundaries();
     std::printf("Controller and capture tests: %d failure(s)\n", failures);
     return failures == 0 ? 0 : 1;
 }

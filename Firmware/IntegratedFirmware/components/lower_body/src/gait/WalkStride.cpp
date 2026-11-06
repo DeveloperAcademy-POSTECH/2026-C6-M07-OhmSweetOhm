@@ -159,4 +159,27 @@ bool WalkStride::applyFootSpace(JointArray& q, const JointArray& posture) {
     return true;
 }
 
+bool WalkStride::applyVerticalLift(JointArray& posture, Side swing, float lift_rad,
+                                   float progress) const {
+    if (progress <= 0.0f || lift_rad == 0.0f) return true;
+    const int leg = swing == Side::kLeft ? 0 : 1;
+    const int base = leg * NUM_LEG_JOINTS;
+    const auto which = toLeg(leg);
+    const auto* angles = posture.data() + base;
+    auto sole = fk_foot(which, angles);
+
+    // Preserve the existing lift knob's peak height while making the path
+    // vertical at every intermediate target.
+    auto lifted = posture;
+    addLift(lifted, swing, lift_rad, LiftMode::kVertical, reverse_pitch_);
+    const float lifted_z = fk_foot(which, lifted.data() + base).z;
+    sole.z += progress * (lifted_z - sole.z);
+
+    const auto knee_branch = reverse_pitch_ ? KneeBranch::kNegative : KneeBranch::kPositive;
+    const auto solution = ik_foot(which, sole, sole_pitch_rad(angles), knee_branch);
+    if (!solution.reachable) return false;
+    std::copy_n(solution.theta, NUM_LEG_JOINTS, posture.data() + base);
+    return true;
+}
+
 }  // namespace tilt::dcm_gait
