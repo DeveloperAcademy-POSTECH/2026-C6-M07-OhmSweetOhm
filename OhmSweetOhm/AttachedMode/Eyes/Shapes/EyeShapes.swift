@@ -515,7 +515,7 @@ struct FigmaBlinkEyelidShape: Shape {
             open = layer == .upper
                 ? -76.00017547607422
                 : 42.00011444091797
-        case .transition:
+        case .transition, .nod:
             open = 0
         }
 

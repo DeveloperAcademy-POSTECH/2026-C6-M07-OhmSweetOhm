@@ -64,6 +64,8 @@ final class EmotionPresentationController: ObservableObject {
     @Published private(set) var listeningFeedbackTiming = "아직 표시한 경청 반응이 없어요."
 
     private var pendingExpression: CharacterExpressionRequest?
+    private var storyReactionAfterNod: ListeningDecision?
+    private var noddedStoryUtterances: [UInt64] = []
     private var presenceTask: Task<Void, Never>?
     private var listeningCues = ListeningCueScheduler()
     private var listeningReactionTask: Task<Void, Never>?
@@ -283,12 +285,26 @@ final class EmotionPresentationController: ObservableObject {
     }
 
     func invalidateListeningTranscript() {
+        cancelStoryNod()
         lastPresentedListeningRequestID = nil
         listeningCues.invalidateTranscript()
         // A recognition correction invalidates emotion, not receipt of speech.
         cancelPendingListeningReaction()
         cancelListeningReaction()
         listeningReactionStatus = "표시 취소 · 발화 내용 수정/이야기 전환"
+    }
+
+    private func cancelStoryNod() {
+        if storyReactionAfterNod != nil {
+            storyReactionAfterNod = nil
+            cancelPendingListeningReaction()
+            invalidateCurrentSequence()
+            sourcePose = EyePose(emotion: restingEmotion)
+            publishDisplayedEmotion(restingEmotion)
+            transitionProgress = 1
+            resetTransientState()
+            beginIdleBlinkLoop()
+        }
     }
 
     func presentListeningReaction(_ decision: ListeningDecision) {
@@ -304,6 +320,37 @@ final class EmotionPresentationController: ObservableObject {
         guard now <= (decision.validUntil ?? .infinity) else {
             listeningReactionStatus = "표시 보류 · 판단 유효 시간 만료"
             return
+        }
+        if decision.isValid, decision.scope != .story || decision.meaning != .clear
+            || decision.confidence < 0.7 || decision.intent == .deferReaction {
+            cancelStoryNod()
+        }
+        if decision.isValid, decision.scope == .story, decision.meaning == .clear,
+           decision.confidence >= 0.7,
+           decision.intent == .listen || decision.storyEmotion != nil,
+           let utteranceID = decision.utteranceID {
+            if let active = storyReactionAfterNod {
+                if active.utteranceID == utteranceID {
+                    // A final revision replaces the reaction without repeating the nod.
+                    storyReactionAfterNod = decision
+                } else {
+                    queueListeningReaction(decision, at: now)
+                }
+                return
+            }
+            if speechIsActive, !noddedStoryUtterances.contains(utteranceID) {
+                guard !isReacting, displayedEmotion == .idle, !isTransitioning,
+                      now >= max(attentionProtectedUntil, careProtectedUntil) else {
+                    queueListeningReaction(decision, at: now)
+                    return
+                }
+                presentImmediately(.action(.nod))
+                storyReactionAfterNod = decision
+                noddedStoryUtterances.append(utteranceID)
+                if noddedStoryUtterances.count > 128 { noddedStoryUtterances.removeFirst() }
+                listeningReactionStatus = "이야기 경청 · 끄덕임 후 표정 표시"
+                return
+            }
         }
         guard decision.isValid, let intent = decision.expressiveIntent, let emotion = decision.storyEmotion else {
             listeningReactionStatus = decision.nonExpressiveStatus
@@ -332,7 +379,8 @@ final class EmotionPresentationController: ObservableObject {
                     self.listeningSourcePose = nil
                     self.updateAttention()
                     let cueAt = ProcessInfo.processInfo.systemUptime
-                    if cueAt <= (decision.validUntil ?? .infinity), self.requestListeningNod(at: cueAt) {
+                    let alreadyNodded = decision.utteranceID.map { self.noddedStoryUtterances.contains($0) } ?? false
+                    if !alreadyNodded, cueAt <= (decision.validUntil ?? .infinity), self.requestListeningNod(at: cueAt) {
                         self.listeningReactionStatus = "중립 경청 · 시선·끄덕임 반응"
                     }
                 }
@@ -425,7 +473,8 @@ final class EmotionPresentationController: ObservableObject {
                         return
                     }
                     if !self.isReacting, self.displayedEmotion == .idle, !self.isTransitioning,
-                       !self.defersListeningReactionsDuringSpeech || !self.speechIsActive,
+                       !self.defersListeningReactionsDuringSpeech || !self.speechIsActive
+                        || (current.scope == .story && current.utteranceID.map { !self.noddedStoryUtterances.contains($0) } == true),
                        time >= self.attentionProtectedUntil {
                         self.pendingListeningReaction = nil
                         self.pendingListeningTask = nil
@@ -690,6 +739,8 @@ final class EmotionPresentationController: ObservableObject {
     }
 
     func stop(reason: String = "unspecified", file: StaticString = #fileID, line: UInt = #line) {
+        storyReactionAfterNod = nil
+        noddedStoryUtterances.removeAll()
         traceLifecycle("stop_\(reason)", file: file, line: line)
         LatencyAudit.record("eye_screen_stopped")
         listeningGazeReleaseTask?.cancel()
@@ -752,6 +803,7 @@ final class EmotionPresentationController: ObservableObject {
             debugPresentation("표시 거부 · 돌봄 표정 보호 중 · remaining=\(careProtectedUntil - ProcessInfo.processInfo.systemUptime)")
             return
         }
+        storyReactionAfterNod = nil
         cancelPendingListeningReaction()
         cancelWink()
         if !isActive {
@@ -771,6 +823,19 @@ final class EmotionPresentationController: ObservableObject {
         transitionProgress = 0
         cancelSocialCue(preservingBlink: true)
         pendingExpression = request
+        if request == .action(.nod) {
+            pendingExpression = nil
+            let token = generation
+            // Commit once at the start of the existing action trigger path.
+            requestHardwareExpression(request, fromHardware: fromHardware)
+            let startedAt = clock.now
+            let previousEmotion = displayedEmotion
+            presentationTask = Task { [weak self] in
+                await self?.runNodSequence(token: token, startedAt: startedAt,
+                                          returningTo: currentPose, emotion: previousEmotion)
+            }
+            return
+        }
         let startedAt = clock.now
         logTimeline(event: "emotion_requested", emotion: emotion, source: .explicitRequest)
         // Preserve the current expression and eyelid position until closed,
@@ -788,6 +853,50 @@ final class EmotionPresentationController: ObservableObject {
                 idleDestination: request == .action(.offerHand) ? .idle : nil
             )
         }
+    }
+
+    /// Mirrors firmware's 320+60 / 360+60 ms beats twice, then 400 ms neutral.
+    /// Move the eyelid covers; show Closed Down Fast only at full closure.
+    private func runNodSequence(
+        token: UInt64,
+        startedAt: ContinuousClock.Instant,
+        returningTo pose: EyePose,
+        emotion: Emotion
+    ) async {
+        do {
+            try ensureCurrent(token)
+            isTransitioning = true
+            blinkProgress = 0
+            sourcePose = pose
+            publishDisplayedEmotion(emotion)
+            transitionProgress = 0
+            let blink = BlinkSwapMotionSpec.nod
+            blinkPresentationPhase = .nod
+            for beat in [0.0, 0.8] {
+                let closeStart = startedAt.advanced(by: .seconds(beat + 0.24))
+                let closedAt = closeStart.advanced(by: .seconds(blink.closeDuration))
+                let openStart = closedAt.advanced(by: .seconds(blink.closedHoldDuration))
+                let openedAt = openStart.advanced(by: .seconds(blink.openDuration))
+                try await sleep(until: closeStart, token: token)
+                animateBlink(to: 1, duration: remainingDuration(until: closedAt, maximum: blink.closeDuration), curve: .easeIn)
+                try await sleep(until: closedAt, token: token)
+                try await sleep(until: openStart, token: token)
+                animateBlink(to: 0, duration: remainingDuration(until: openedAt, maximum: blink.openDuration), curve: .easeOut)
+                try await sleep(until: openedAt, token: token)
+                recordCompletedBlink()
+            }
+            try await sleep(until: startedAt.advanced(by: .seconds(2)), token: token)
+            publishDisplayedEmotion(restingEmotion)
+            sourcePose = EyePose(emotion: restingEmotion)
+            transitionProgress = 1
+            isTransitioning = false
+            resetTransientState()
+            beginIdleBlinkLoop(reusing: token)
+            if let decision = pendingListeningReaction ?? storyReactionAfterNod {
+                storyReactionAfterNod = nil
+                presentListeningReaction(decision)
+            }
+        } catch { /* A newer expression or lifecycle event owns the eyes. */ }
     }
 
     private func runEmotionSequence(

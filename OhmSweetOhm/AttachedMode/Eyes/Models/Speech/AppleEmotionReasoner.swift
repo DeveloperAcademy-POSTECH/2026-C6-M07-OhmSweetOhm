@@ -156,7 +156,7 @@ final class AppleEmotionReasoner: ObservableObject {
     func makeController() -> EmotionIntelligenceController {
         EmotionIntelligenceController(
             unavailableReason: { [weak self] in self?.unavailableReason },
-            allowsSpeechPreviews: false,
+            allowsSpeechPreviews: true,
             usesHandContext: false, usesListeningReactions: true,
             minimumListeningInterval: 1.5,
             inferListening: { [weak self] prompt in

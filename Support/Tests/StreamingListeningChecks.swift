@@ -66,9 +66,10 @@ import Foundation
         try await settle(260)
         assert(reasoner.requests.count == 1, "Apple mode must judge stable speech before final")
         reasoner.reply(evidence: "너무 창피했어", petEmotion: "disappointed")
-        try await settle()
+        try await settle(2200)
+        assert(decisions.first?.utteranceID == 700)
         assert(eyes.listeningEmotion == .disappointed && eyes.listeningReactionWeight == 1)
-        assert(hardware == [.disappointed] && eyes.soundCueID == 0, "A grounded mid-speech decision commits the existing hardware emotion immediately")
+        assert(hardware == [.disappointed] && eyes.soundCueID == 0, "A grounded mid-speech decision commits the existing hardware emotion after the nod")
         controller.receiveSpeech(phrase, at: now, isFinal: true, utteranceID: 700)
         try await settle()
         assert(reasoner.requests.isEmpty, "Finalizing the same text must not judge or send the emotion twice")
@@ -235,7 +236,7 @@ import Foundation
             eyes.presentListeningReaction($0)
         })
         _ = brain.observeListeningTranscript("정말 행복해", utteranceID: 1, at: now)
-        try await settle(350)
+        try await settle(2400)
         assert(model.requests.count == 1 && reactions == 1 && eyes.listeningEmotion == .happy,
                "Explicit happiness must appear before the network reply")
         model.reply(intent: .celebrate, evidence: "행복해", petEmotion: "happy")
@@ -268,7 +269,7 @@ import Foundation
             eyes.setSpeechActive(true)
             brain.start(onEmotion: { _ in fatalError() }, onListeningReaction: { eyes.presentListeningReaction($0) })
             _ = brain.observeListeningTranscript(text, utteranceID: 1, at: now)
-            try await settle(250)
+            try await settle(2400)
             assert(eyes.listeningEmotion == expected && eyes.listeningReactionWeight == 1,
                    "Natural transcription variants must react locally even with failed network inference: \(text)")
             brain.stop(); eyes.stop()
@@ -291,7 +292,7 @@ import Foundation
         _ = brain.observeListeningTranscript(text, utteranceID: 1, at: now)
         try await settle(250)
         assert(eyes.listeningReactionWeight == 0 && eyes.listeningReactionStatus.contains("표시 대기"))
-        try await settle(2700)
+        try await settle(4800)
         assert(eyes.listeningEmotion == .disappointed && eyes.listeningReactionWeight == 1,
                "The first local feeling must appear after greeting without a second transcript or API response")
         brain.stop(); eyes.stop()
@@ -320,7 +321,7 @@ import Foundation
         try await settle(220)
         assert(reactions.map(\.storyEmotion) == [.disappointed])
         assert(reactions[0].evidence == "너무 창피했어" && reactions[0].timing?.requestID == 0)
-        try await settle(1300)
+        try await settle(3300)
         assert(eyes.listeningReactionWeight == 1, "Empathy must survive the old 1.2-second cue timeout during continued speech")
 
         func observe(_ text: String) {
@@ -429,7 +430,7 @@ import Foundation
         try await settle(650)
         assert(model.requests.count == 1)
         model.reply(evidence: "속상했어")
-        try await settle()
+        try await settle(2200)
         assert(eyes.listeningIntent == .concern)
         _ = brain.observeListeningTranscript(first + " 정말 행복했어", utteranceID: 1, at: now)
         try await settle(650)
@@ -470,7 +471,7 @@ import Foundation
         assert(input["speechFinal"] as? Bool == false)
         assert((input["utterance"] as! String).hasPrefix(prefix))
         model.reply(evidence: "말을 까먹었어")
-        try await settle()
+        try await settle(2200)
         assert(reactions.count == 1 && eyes.speechIsActive)
         assert(eyes.listeningReactionWeight > 0 && eyes.listeningReactionWeight <= 1)
         assert(commands == [eyes.listeningEmotion!] && eyes.soundCueID == 0,

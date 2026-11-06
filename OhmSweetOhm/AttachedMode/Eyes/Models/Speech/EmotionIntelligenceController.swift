@@ -444,6 +444,7 @@ final class EmotionIntelligenceController: ObservableObject {
             // A short direct animation (e.g. the entry greeting) may temporarily
             // occupy the eyes. Keep this grounded reaction eligible for handoff.
             decision.validUntil = time + EmotionTiming.decisionLifetime
+            decision.utteranceID = latest.id
             decision.timing = ListeningFeedbackTiming(requestID: 0, recognizedAt: latest.time,
                 startedAt: time, receivedAt: time,
                 speechStartedAt: captureTimings[latest.id]?.startedAt,
@@ -984,6 +985,7 @@ final class EmotionIntelligenceController: ObservableObject {
             status = decision.nonExpressiveStatus
             finishTrace(request, decision.nonExpressiveStatus)
             var currentDecision = decision
+            currentDecision.utteranceID = speech.id
             currentDecision.validUntil = request.ticket.deadline
             onListeningReaction?(currentDecision)
             return
@@ -1032,6 +1034,7 @@ final class EmotionIntelligenceController: ObservableObject {
             status = "일상 표정 · \(decision.storyEmotion?.modelName ?? "idle")"
             finishTrace(request, "무언 경청 판단: \(decision.intent.rawValue)")
             var currentDecision = decision
+            currentDecision.utteranceID = speech.id
             // The revision gate and relevance checks above decide whether a
             // slower result still describes the current story. Keep its original
             // bounded request deadline instead of silently dropping it at 3s.

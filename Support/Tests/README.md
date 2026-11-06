@@ -185,6 +185,15 @@ Run all offline listening and existing interaction regressions:
 python3 Support/Tests/run_listening_checks.py
 ```
 
+`NodExpressionChecks` verifies action 12, two Closed Down Fast
+blinks, one nod per speech utterance, and expired/corrected story cancellation.
+Accepted neutral and emotional stories with a speech ID nod during speech; the existing
+story emotion waits for both the two-second nod and the end of speech in production.
+Nod uses moving eyelid covers (80 ms close, 75 ms hold, 140 ms open), with the
+Closed Down Fast curve only at full closure; eye geometry does not crossfade.
+Provisional and final decisions
+share that ID and do not repeat the nod. Firmware and BLE connection setup are unchanged.
+
 The runner includes the domain/scheduler sources needed by the standalone
 Swift commands below. `StreamingListeningChecks` covers continuous transcript
 extensions without silence, prefix stability, evidence/meaning checks, in-speech

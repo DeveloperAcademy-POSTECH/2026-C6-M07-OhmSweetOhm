@@ -4,6 +4,16 @@ import SwiftUI
 @main
 struct EyeRenderChecks {
     @MainActor static func main() {
+        let nod = render(.idle, blink: 1, phase: .nod)
+        let closedDown = render(.closedDownFast)
+        for y in 0 ..< nod.pixelsHigh {
+            for x in 0 ..< nod.pixelsWide {
+                let actual = nod.colorAt(x: x, y: y)!.usingColorSpace(.deviceRGB)!
+                let expected = closedDown.colorAt(x: x, y: y)!.usingColorSpace(.deviceRGB)!
+                assert(abs(actual.redComponent - expected.redComponent) < 0.03,
+                       "Nod's fully closed frame must match Closed Down Fast")
+            }
+        }
         let closed = render(.idle, blink: 1)
         // Fully closed eyes have only their intentional white line in the
         // middle band. The old repeated sclera mask leaked a circular rim.
@@ -41,8 +51,9 @@ struct EyeRenderChecks {
     }
 
     @MainActor static func render(_ emotion: Emotion, blink: CGFloat = 0, gaze: CGSize = .zero,
-                                  wink: CGFloat = 0) -> NSBitmapImageRep {
-        let content = YangpacaEyesView(emotion: emotion, winkProgress: wink, blinkProgress: blink, gazeOffset: gaze)
+                                  wink: CGFloat = 0, phase: BlinkPresentationPhase = .transition) -> NSBitmapImageRep {
+        let content = YangpacaEyesView(emotion: emotion, winkProgress: wink, blinkProgress: blink,
+                                      blinkPresentationPhase: phase, gazeOffset: gaze)
             .frame(width: 874, height: 402).background(.black)
         let renderer = ImageRenderer(content: content)
         renderer.scale = 1
