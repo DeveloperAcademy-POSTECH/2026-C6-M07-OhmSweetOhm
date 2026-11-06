@@ -28,6 +28,11 @@ for test_name in CareExpressionChecks EyeTransitionChecks WakeUpChecks; do
     "$care_test_dir/$test_name"
 done
 
+xcrun swiftc "${compiler_flags[@]}" "${eye_sources[@]}" \
+    OhmSweetOhm/Core/Bluetooth/BinaryProtocolV1.swift \
+    Support/Tests/NodExpressionChecks.swift -o "$care_test_dir/nod"
+"$care_test_dir/nod"
+
 xcrun swiftc "${compiler_flags[@]}" \
     OhmSweetOhm/Core/Bluetooth/BluetoothGATT.swift \
     Support/Tests/BluetoothServiceChecks.swift -o "$care_test_dir/bluetooth"

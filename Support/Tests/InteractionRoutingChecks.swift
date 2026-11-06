@@ -12,7 +12,8 @@ import CoreGraphics
     func start(onWord: @escaping @MainActor (TimeInterval) -> Void,
                onUtterance: @escaping @MainActor (String, Bool, UInt64) -> Void,
                onTranscriptChanged: @escaping @MainActor (String, UInt64) -> Void,
-               onVoiceActivity: @escaping @MainActor (Bool) -> Void) async {
+               onVoiceActivity: @escaping @MainActor (Bool) -> Void,
+               onVoiceScale: @escaping @MainActor (Double) -> Void = { _ in }) async {
         self.onUtterance = onUtterance
         self.onTranscriptChanged = onTranscriptChanged
         self.onVoiceActivity = onVoiceActivity

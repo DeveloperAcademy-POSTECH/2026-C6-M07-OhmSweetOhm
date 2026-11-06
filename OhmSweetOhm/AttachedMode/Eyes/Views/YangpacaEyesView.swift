@@ -1389,11 +1389,20 @@ private struct BlinkOverlay: View, Animatable {
                 CurvedBlinkEyelidShape(layer: .lower, progress: progress)
                     .fill(.black)
                 // A closed eyelid stays visible against the black pet background.
-                ClosedEyeLine()
-                    .stroke(.white.opacity(0.85), style: StrokeStyle(
-                        lineWidth: proxy.size.height * 0.055, lineCap: .round
-                    ))
-                    .opacity(min(max((progress - 0.985) / 0.015, 0), 1))
+                Group {
+                    if phase == .nod {
+                        ClosedExpressionLine(upProgress: 0)
+                            .stroke(.white, style: StrokeStyle(
+                                lineWidth: proxy.size.height * 0.080, lineCap: .round
+                            ))
+                    } else {
+                        ClosedEyeLine()
+                            .stroke(.white.opacity(0.85), style: StrokeStyle(
+                                lineWidth: proxy.size.height * 0.055, lineCap: .round
+                            ))
+                    }
+                }
+                .opacity(min(max((progress - 0.985) / 0.015, 0), 1))
             }
         }
         .allowsHitTesting(false)

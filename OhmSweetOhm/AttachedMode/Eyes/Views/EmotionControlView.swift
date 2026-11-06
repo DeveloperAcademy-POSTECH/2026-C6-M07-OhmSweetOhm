@@ -297,6 +297,10 @@ struct EmotionControlView: View {
                     onRaisedHandsSample: { [weak greeting] hands, face, time in
                         greeting?.receiveRaisedHands(hands, face: face, at: time)
                     },
+                    onCameraCovered: { [weak greeting] time in
+                        greeting?.receiveCameraCovered(at: time)
+                        presentationController.presentImmediateEmotion(.questioned)
+                    },
                     onTrackingReset: { [weak greeting] in
                         greeting?.resetHand()
                     }

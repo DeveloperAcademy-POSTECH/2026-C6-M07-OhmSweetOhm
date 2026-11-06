@@ -39,6 +39,7 @@ enum BlinkPresentationPhase: Sendable {
     case generalClosing
     case generalOpening
     case transition
+    case nod
 }
 
 enum EmotionEnterTransitionStyle: Sendable {
@@ -73,6 +74,7 @@ struct BlinkSwapMotionSpec: Sendable {
     static let angry = BlinkSwapMotionSpec(closeDuration: 0.10, closedHoldDuration: 0.10, openDuration: 0.19)
     static let dizzy = BlinkSwapMotionSpec(closeDuration: 0.12, closedHoldDuration: 0.12, openDuration: 0.28)
     static let explicitIdle = BlinkSwapMotionSpec(closeDuration: 0.10, closedHoldDuration: 0.075, openDuration: 0.20)
+    static let nod = BlinkSwapMotionSpec(closeDuration: 0.08, closedHoldDuration: 0.075, openDuration: 0.14)
 
 }
 

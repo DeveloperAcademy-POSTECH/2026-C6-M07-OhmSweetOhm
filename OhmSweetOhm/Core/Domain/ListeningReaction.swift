@@ -77,6 +77,8 @@ nonisolated struct ListeningDecision: Codable, Sendable {
     /// 앱이 정하는 표현 유효 기한. AI 입력·출력 JSON에는 포함하지 않는다.
     var validUntil: TimeInterval? = nil
     var timing: ListeningFeedbackTiming? = nil
+    /// Local speech identity shared by provisional and final decisions; never model JSON.
+    var utteranceID: UInt64? = nil
     // 로컬 유효 기한과 계측값은 직렬화 대상에서 제외한다.
     private enum CodingKeys: String, CodingKey {
         case scope, intent, intensity, confidence, petEmotion, summary, meaning, evidence
