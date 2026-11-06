@@ -61,6 +61,7 @@ inline constexpr auto& disappointed = Ear::disappointed;
 inline constexpr auto& angry = Arm::angry;
 inline constexpr auto& offerHand = Ear::offerHand;
 inline constexpr auto& dizzy = Ear::dizzy;
+constexpr Beat nodding[] = {{320, 60}, {360, 60}, {320, 60}, {360, 60}, {400, 0}};
 
 }  // namespace HeadPitch
 

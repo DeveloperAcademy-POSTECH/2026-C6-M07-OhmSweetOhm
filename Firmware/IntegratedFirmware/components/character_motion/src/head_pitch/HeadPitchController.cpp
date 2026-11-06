@@ -57,6 +57,11 @@ void HeadPitchController::play(CharacterAction action, unsigned long startedAt) 
     ESP_LOGI(TAG, "Playing head pitch action: %u", static_cast<unsigned int>(action));
 }
 
+void HeadPitchController::playNodding(unsigned long startedAt) {
+    playMotion(getHeadPitchNoddingMotion(), startedAt);
+    ESP_LOGI(TAG, "Playing listening nod");
+}
+
 void HeadPitchController::playMotion(const HeadPitchMotion& motion, unsigned long startedAt) {
     currentMotion = &motion;
     currentFrameIndex = 0;

@@ -63,6 +63,14 @@ const HeadPitchKeyFrame dizzyFrames[] = {
     {Neutral, timing::dizzy[0].moveMs, timing::dizzy[0].holdMs, MotionEasing::EaseInOut},
 };
 
+const HeadPitchKeyFrame noddingFrames[] = {
+    {{-4}, timing::nodding[0].moveMs, timing::nodding[0].holdMs, MotionEasing::EaseInOut},
+    {{+6}, timing::nodding[1].moveMs, timing::nodding[1].holdMs, MotionEasing::EaseInOut},
+    {{-4}, timing::nodding[2].moveMs, timing::nodding[2].holdMs, MotionEasing::EaseInOut},
+    {{+6}, timing::nodding[3].moveMs, timing::nodding[3].holdMs, MotionEasing::EaseInOut},
+    {Neutral, timing::nodding[4].moveMs, timing::nodding[4].holdMs, MotionEasing::EaseInOut},
+};
+
 static_assert(arraySize(idleFrames) == arraySize(timing::idle), "Head pitch idle frame count mismatch");
 static_assert(arraySize(greetingFrames) == arraySize(timing::greeting), "Head pitch greeting frame count mismatch");
 static_assert(arraySize(happyFrames) == arraySize(timing::happy), "Head pitch happy frame count mismatch");
@@ -72,6 +80,7 @@ static_assert(arraySize(disappointedFrames) == arraySize(timing::disappointed), 
 static_assert(arraySize(angryFrames) == arraySize(timing::angry), "Head pitch angry frame count mismatch");
 static_assert(arraySize(offerHandFrames) == arraySize(timing::offerHand), "Head pitch offerHand frame count mismatch");
 static_assert(arraySize(dizzyFrames) == arraySize(timing::dizzy), "Head pitch dizzy frame count mismatch");
+static_assert(arraySize(noddingFrames) == arraySize(timing::nodding), "Head pitch nodding frame count mismatch");
 
 const HeadPitchMotion idleMotion {idleFrames, arraySize(idleFrames)};
 const HeadPitchMotion greetingMotion {greetingFrames, arraySize(greetingFrames)};
@@ -82,6 +91,7 @@ const HeadPitchMotion disappointedMotion {disappointedFrames, arraySize(disappoi
 const HeadPitchMotion angryMotion {angryFrames, arraySize(angryFrames)};
 const HeadPitchMotion offerHandMotion {offerHandFrames, arraySize(offerHandFrames)};
 const HeadPitchMotion dizzyMotion {dizzyFrames, arraySize(dizzyFrames)};
+const HeadPitchMotion noddingMotion {noddingFrames, arraySize(noddingFrames)};
 
 }  // namespace
 
@@ -111,7 +121,13 @@ const HeadPitchMotion& getHeadPitchActionMotion(CharacterAction action) {
             return offerHandMotion;
         case CharacterAction::Dizzy:
             return dizzyMotion;
+        case CharacterAction::Nod:
+            return noddingMotion;
     }
 
     return idleMotion;
+}
+
+const HeadPitchMotion& getHeadPitchNoddingMotion() {
+    return noddingMotion;
 }

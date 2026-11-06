@@ -15,6 +15,7 @@ public:
 
     void play(Emotion emotion, unsigned long startedAt);
     void play(CharacterAction action, unsigned long startedAt);
+    void playNodding(unsigned long startedAt);
 
 private:
     ServoOutput servo;
