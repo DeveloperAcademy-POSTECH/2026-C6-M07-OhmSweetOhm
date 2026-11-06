@@ -55,3 +55,25 @@ nonisolated struct VoiceActivityDetector {
         return nil
     }
 }
+
+/// A live microphone envelope, independent of transcription or emotion inference.
+/// Smooth both the microphone envelope and the final scale to soften syllable edges.
+nonisolated struct SpeechEyeEnvelope {
+    private var amplitude = 0.0
+    private var engagement = 0.0
+    private var previousTime: TimeInterval?
+    private(set) var scale = 1.0
+
+    mutating func receive(decibels: Double, speaking: Bool, at time: TimeInterval) -> Double {
+        guard decibels.isFinite, time.isFinite else { return scale }
+        let dt = min(max(time - (previousTime ?? (time - 0.02)), 0), 0.1)
+        previousTime = time
+        let level = speaking ? min(max((decibels + 52) / 36, 0), 1) : 0
+        amplitude += (level - amplitude) * (1 - exp(-dt / (level > amplitude ? 0.14 : 0.28)))
+        engagement += ((speaking ? 1.0 : 0) - engagement) * (1 - exp(-dt / 0.18))
+        let expressiveScale = 0.96 + 0.12 * pow(amplitude, 0.85)
+        let target = 1 + engagement * (expressiveScale - 1)
+        scale += (target - scale) * (1 - exp(-dt / 0.10))
+        return scale
+    }
+}

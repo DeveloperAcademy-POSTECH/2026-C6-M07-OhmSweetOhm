@@ -1,6 +1,14 @@
+## Listening acknowledgement — 음꾸…
+
+`OhmSweetOhm/Resources/Audio/YampacaListening_acknowledgement.wav` is derived directly from the existing `YampacaVoice_closed-up_1.wav`. A slightly slower, progressively descending resample and soft edge fades retain the existing creature timbre. Duration is about 0.445 seconds, mono 44.1kHz PCM16, RMS 0.16 with peak headroom.
+
+Regenerate only this asset with `python3 Support/Audio/generate_listening_acknowledgement.py`. Preview in **소리 설정 → 음꾸… · 잘 들었어**. Automatic playback requires a confirmed utterance, a pause, and pending emotion judgment. Existing conversation/cooldown guards prevent repeated acknowledgements during a long story; a result that is already ready does not wait for this sound.
+
+This file replaces the previous synthesized listening tone in actual playback. It uses its own gentle source level, calibration v6 and a peak ceiling of 0.8; the large emotion-audio boost is not applied. The previous tone synthesis remains only for existing PCM checks. During playback and a 120ms acoustic tail, microphone delivery is suppressed without cancelling recognition, the transcript, or emotion inference. The separate preview uses the existing pet-playback guard. Emotion sounds, idle calls and firmware packets remain unchanged.
+
 ## Idle Korean calls
 
-While the eye screen stays idle for 3 seconds, the app randomly plays one of:
+While the eye screen stays idle for 8 seconds, the app randomly plays one of:
 
 - `OhmSweetOhm/Resources/Audio/YampacaIdle_yangpa.wav` — 양파?
 - `OhmSweetOhm/Resources/Audio/YampacaIdle_paka.wav` — 파카?

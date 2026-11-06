@@ -38,9 +38,11 @@ final class EmotionPresentationController: ObservableObject {
     @Published private(set) var gazeLockWeight: CGFloat = 0
     @Published private(set) var isReacting = false
     @Published private(set) var speechIsActive = false
+    @Published private(set) var speechIrisScale: CGFloat = 1
     @Published private(set) var listeningGazeWeight: CGFloat = 0
     @Published private(set) var listeningSoundCueID: UInt64 = 0
     private var listeningSoundPolicy = ListeningSoundPolicy()
+    private var listeningUtteranceConfirmed = false
     private var listeningGazeReleaseTask: Task<Void, Never>?
     @Published private(set) var awaitingReaction = false
     @Published private(set) var listeningNodOffset: CGFloat = 0
@@ -65,6 +67,7 @@ final class EmotionPresentationController: ObservableObject {
     private var presenceTask: Task<Void, Never>?
     private var listeningCues = ListeningCueScheduler()
     private var listeningReactionTask: Task<Void, Never>?
+    var defersListeningReactionsDuringSpeech = false
     private var pendingListeningReaction: ListeningDecision?
     private var pendingListeningTask: Task<Void, Never>?
     private var lastListeningReactionAt: TimeInterval = -.infinity
@@ -166,7 +169,10 @@ final class EmotionPresentationController: ObservableObject {
 
     func setReducesMotion(_ reducesMotion: Bool) {
         self.reducesMotion = reducesMotion
-        if reducesMotion { cancelSocialCue() }
+        if reducesMotion {
+            cancelSocialCue()
+            speechIrisScale = 1
+        }
     }
 
     /// Called once per attached-screen appearance, independently of scene resumes.
@@ -223,9 +229,20 @@ final class EmotionPresentationController: ObservableObject {
         }
     }
 
+    func setSpeechIrisScale(_ scale: Double) {
+        let value: CGFloat = isActive && !reducesMotion && scale.isFinite
+            ? CGFloat(min(max(scale, 0.96), 1.08)) : 1
+        if abs(speechIrisScale - value) >= 0.0003 || value == 1 {
+            withAnimation(.easeOut(duration: reducesMotion || !isActive ? 0 : 0.10)) {
+                speechIrisScale = value
+            }
+        }
+    }
+
     func setSpeechActive(_ active: Bool) {
         guard speechIsActive != active else { return }
         speechIsActive = active
+        if active { listeningUtteranceConfirmed = false }
         lastEngagementAt = ProcessInfo.processInfo.systemUptime
         listeningCues.observeSpeech(active, at: lastEngagementAt)
         listeningSoundPolicy.observeSpeech(active, at: lastEngagementAt)
@@ -241,6 +258,7 @@ final class EmotionPresentationController: ObservableObject {
     }
 
     func observeListeningTranscript(_ text: String, isFinal: Bool) {
+        listeningUtteranceConfirmed = isFinal
         lastEngagementAt = ProcessInfo.processInfo.systemUptime
         if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             listeningSoundPolicy.observeTranscript(text, at: lastEngagementAt)
@@ -322,6 +340,7 @@ final class EmotionPresentationController: ObservableObject {
             return
         }
         guard !isReacting, displayedEmotion == .idle, !isTransitioning,
+              !defersListeningReactionsDuringSpeech || !speechIsActive,
               now >= attentionProtectedUntil else {
             queueListeningReaction(decision, at: now)
             return
@@ -406,6 +425,7 @@ final class EmotionPresentationController: ObservableObject {
                         return
                     }
                     if !self.isReacting, self.displayedEmotion == .idle, !self.isTransitioning,
+                       !self.defersListeningReactionsDuringSpeech || !self.speechIsActive,
                        time >= self.attentionProtectedUntil {
                         self.pendingListeningReaction = nil
                         self.pendingListeningTask = nil
@@ -676,6 +696,7 @@ final class EmotionPresentationController: ObservableObject {
         listeningGazeReleaseTask = nil
         listeningGazeWeight = 0
         listeningSoundPolicy = ListeningSoundPolicy()
+        listeningUtteranceConfirmed = false
         cancelPendingListeningReaction()
         cancelWink()
         careProtectedUntil = 0
@@ -697,6 +718,7 @@ final class EmotionPresentationController: ObservableObject {
         cancelSocialCue()
         immediateAttentionTask?.cancel()
         speechIsActive = false
+        speechIrisScale = 1
         awaitingReaction = false
         attentionProtectedUntil = 0
         attentionWeight = 0
@@ -1120,7 +1142,8 @@ final class EmotionPresentationController: ObservableObject {
                 if self.listeningCues.takeOpportunity(at: now) {
                     self.requestListeningNod(at: now)
                 }
-                if !self.isReacting, !self.isTransitioning, self.winkTask == nil,
+                if self.awaitingReaction, self.listeningUtteranceConfirmed,
+                   !self.isReacting, !self.isTransitioning, self.winkTask == nil,
                    now >= self.attentionProtectedUntil,
                    self.listeningSoundPolicy.takeOpportunity(at: now) {
                     self.listeningSoundCueID &+= 1

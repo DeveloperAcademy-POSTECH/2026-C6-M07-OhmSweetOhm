@@ -205,9 +205,11 @@ final class ListeningSoundPlayer: NSObject, ObservableObject, AVAudioPlayerDeleg
         let verified: Bool
     }
     // A changed waveform requires a fresh acoustic measurement.
-    private let calibrationKey = "yampaca.audio.listening.50cm.v5"
+    private let calibrationKey = "yampaca.audio.listening.50cm.v6"
     private var calibration: Calibration?
     private var player: AVAudioPlayer?
+    private var onActivityChanged: (@MainActor (Bool) -> Void)?
+    private var completionTask: Task<Void, Never>?
     var isPlaying: Bool { player?.isPlaying == true }
     private var preview: (correction: Double, volume: Float, route: String, completed: Bool)?
     @Published private(set) var status = "50cm · 50~60dBA 목표 · 실측 보정 전"
@@ -240,21 +242,41 @@ final class ListeningSoundPlayer: NSObject, ObservableObject, AVAudioPlayerDeleg
         }
     }
 
-    func play(isPreview: Bool = false) {
+    func play(isPreview: Bool = false, onActivityChanged: @escaping @MainActor (Bool) -> Void = { _ in }) {
         stop()
         do {
             try LandscapeAudioSession.prepare()
             let applied = correction
-            let audio = try AVAudioPlayer(data: ListeningVoiceCue.waveData(correctionDB: applied))
+            guard let url = Bundle.main.url(forResource: ListeningVoiceCue.resource, withExtension: "wav") else {
+                throw CocoaError(.fileNoSuchFile)
+            }
+            let file = try AVAudioFile(forReading: url)
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat,
+                                                frameCapacity: AVAudioFrameCount(file.length)) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            try file.read(into: buffer)
+            guard let channel = buffer.floatChannelData?[0] else { throw CocoaError(.fileReadCorruptFile) }
+            let source = Array(UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength)))
+            let samples = ListeningVoiceCue.acknowledgementSamples(source, correctionDB: applied)
+            let audio = try AVAudioPlayer(data: AudioPCM.waveData(samples: samples,
+                sampleRate: buffer.format.sampleRate, channels: 1))
             audio.delegate = self
             audio.volume = 1
             audio.prepareToPlay()
+            self.onActivityChanged = onActivityChanged
+            onActivityChanged(true)
             guard audio.play() else { throw CocoaError(.fileReadUnknown) }
             player = audio
+            completionTask = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(audio.duration + 0.8)) } catch { return }
+                guard let self, self.player === audio else { return }
+                self.stop()
+            }
             LatencyAudit.record(isPreview ? "listening_sound_preview_start" : "listening_sound_playback_start")
             LatencyAudit.record("listening_sound_system_volume_\(Int(systemVolume * 100))")
             if isPreview { preview = (applied, systemVolume, route, false) }
-            status = "경청 확인음 +20dB 증폭 · 앱 피크 제한 해제 · 출력 왜곡 가능"
+            status = "경청 확인음 · 음꾸…"
         } catch {
             stop()
             status = "경청 확인음을 재생할 수 없어요."
@@ -281,9 +303,14 @@ final class ListeningSoundPlayer: NSObject, ObservableObject, AVAudioPlayerDeleg
     }
 
     func stop() {
+        completionTask?.cancel()
+        completionTask = nil
         player?.stop()
         player = nil
         preview = nil
+        let callback = onActivityChanged
+        onActivityChanged = nil
+        callback?(false)
     }
 
     nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
@@ -291,6 +318,14 @@ final class ListeningSoundPlayer: NSObject, ObservableObject, AVAudioPlayerDeleg
             guard let self, self.player === player else { return }
             self.preview?.completed = flag
             self.player = nil
+            self.completionTask?.cancel()
+            self.completionTask = Task { [weak self] in
+                do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
+                guard let self else { return }
+                let callback = self.onActivityChanged
+                self.onActivityChanged = nil
+                callback?(false)
+            }
         }
     }
 

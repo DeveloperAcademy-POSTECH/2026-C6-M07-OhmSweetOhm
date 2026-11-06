@@ -906,9 +906,9 @@ and live Gemini timing still need iPhone verification. No live API probe is used
 
 ## Forceful fist reaction sensitivity
 
-Angry's local camera rule now requires a closed fist moving at least 24% of the
-image at 1.6 normalized units/second, or a thrust with palm-scale area growth of
-at least 2.6x and relative linear growth of 3/second. Both must occur within
+Angry's local camera rule now requires a closed fist moving at least 20% of the
+image at 1.35 normalized units/second, or a thrust with palm-scale area growth of
+at least 2.2x and relative linear growth of 2.5/second. Both must occur within
 80–240 ms with an intermediate frame confirming motion. Thrusts also need a
 minimum palm scale and absolute growth, rejecting distant landmark noise.
 Ordinary approach, slow movement, one-frame jumps, and gestures interrupted by
@@ -1079,3 +1079,13 @@ The temporary `debug-return-to-portrait` button is attached in ContentView. It p
 swiftc -module-cache-path /tmp/oso-swift-module-cache -target arm64-apple-macos26.0 OhmSweetOhm/Core/Services/CharacterAssetStore.swift OhmSweetOhm/Core/DesignSystem/SceneCameraStyle.swift OhmSweetOhm/DetachedMode/Features/Home/HomeGardenScene.swift OhmSweetOhm/DetachedMode/Features/Home/GardenCaretaker.swift OhmSweetOhm/DetachedMode/Features/Home/GardenWalkingPath.swift OhmSweetOhm/DetachedMode/Features/Home/HeldWateringCan.swift OhmSweetOhm/DetachedMode/Features/Home/GardenAnimationBudget.swift OhmSweetOhm/DetachedMode/Features/Home/GardenCameraBounds.swift Support/Tests/GardenSceneOwnershipChecks.swift -o /tmp/oso-garden-scene-ownership-checks
 /tmp/oso-garden-scene-ownership-checks
 ```
+
+### 한국어 받아쓰기와 잡음 제거 연결
+
+`python3 Support/Tests/run_speech_recognition_checks.py`
+
+한국어 중간 전사의 시간 범위 교체·부정 정정, 마이크 버퍼 복사, 모노/스테레오 오디오 형식 변환과 인식 회차별 마이크 전달을 검증합니다. 음성 인식 모델의 정확도와 잡음 제거 효과는 실기기에서 비교해야 합니다. 사용법은 `Documentation/SpeechRecognitionUpgrade.md`에 있습니다.
+
+### 발화에 반응하는 눈동자
+
+`SpeechEyeChecks`는 실제 마이크 크기에서 계산하는 확대·축소 범위(0.96~1.08배), 음절 사이의 축소, 침묵 후 기본 크기 복귀, 동작 줄이기와 화면 종료, 하드웨어 감정 요청이 없는 것을 검사합니다. `run_listening_checks.py`에 포함되어 있습니다.

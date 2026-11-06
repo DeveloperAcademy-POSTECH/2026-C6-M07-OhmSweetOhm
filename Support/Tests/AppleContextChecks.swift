@@ -89,12 +89,18 @@ struct AppleContextChecks {
             let wrongNeutral = judgment(.idle, evidence: "", state: state)
             for (phrase, expected) in [("나 행복해", Emotion.happy), ("나는 행복해요", .happy),
                                        ("난 정말 행복해", .happy), ("나 슬퍼", .disappointed),
-                                       ("나 화나", .angry), ("나 기대돼", .expectation)] {
+                                       ("나 화나", .angry), ("나 기대돼", .expectation),
+                                       ("후회되네", .disappointed), ("후회되네요", .disappointed),
+                                       ("나 정말 후회돼", .disappointed), ("후회된다", .disappointed),
+                                       ("후회됐어", .disappointed), ("후회되더라", .disappointed),
+                                       ("후회해", .disappointed), ("후회스러워", .disappointed)] {
                 let corrected = wrongNeutral.listeningDecision(for: input(phrase))
                 precondition(corrected.storyEmotion == expected && corrected.meaning == .clear, phrase)
                 precondition(corrected.evidence == phrase)
             }
-            for phrase in ["나는 안 행복해", "친구가 행복해", "나 행복해?", "나 행복해 근데", "나 행복해. 사실은 슬퍼"] {
+            for phrase in ["나는 안 행복해", "친구가 행복해", "나 행복해?", "나 행복해 근데", "나 행복해. 사실은 슬퍼",
+                           "후회하지 않아", "안 후회돼", "친구가 후회되네", "후회되네?",
+                           "친구가 ‘후회되네’라고 했어", "후회되네 근데", "후회되네. 지금은 괜찮아"] {
                 precondition(wrongNeutral.completedFeeling(for: input(phrase)) == nil, phrase)
             }
             let partialHappy = EmotionContext(requestID: 1, utterance: "나 행복해", latestSegment: "나 행복해",
@@ -150,6 +156,12 @@ struct AppleContextChecks {
             confidence: 0.9, petEmotion: "disappointed", summary: "")
         precondition(lowConfidence.nonExpressiveStatus.contains("확신 기준 미달"))
         precondition(lowIntensity.nonExpressiveStatus.contains("강도 기준 미달"))
+
+        let regretPreview = EmotionContext(requestID: 1, utterance: "후회되네", latestSegment: "후회되네",
+            speechFinal: false, previousTurns: [], currentPetEmotion: "idle")
+        precondition(judgment(.idle, evidence: "후회되네", state: .neutral)
+            .listeningDecision(for: regretPreview).storyEmotion == nil,
+            "Regret correction must still wait for finalized speech")
 
         // 중립 결과도 실제 표시 경로에서 시선 반응과 요청 번호를 남긴다.
         let neutralEyes = EmotionPresentationController()

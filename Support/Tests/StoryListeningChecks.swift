@@ -112,11 +112,13 @@ import Foundation
         try await Task.sleep(for: .milliseconds(180))
         assert(eyes.listeningSoundCueID == initialSound, "No sound during speech")
         eyes.setSpeechActive(false)
+        eyes.observeListeningTranscript("오늘 발표했어", isFinal: true)
+        eyes.setAwaitingReaction(true)
         let limit = ProcessInfo.processInfo.systemUptime + 1
         while eyes.listeningSoundCueID == initialSound, ProcessInfo.processInfo.systemUptime < limit {
             try await Task.sleep(for: .milliseconds(20))
         }
-        assert(eyes.listeningSoundCueID == initialSound + 1, "The first pause emits one listening cue")
+        assert(eyes.listeningSoundCueID == initialSound + 1, "The confirmed pause awaiting a judgment emits one listening cue")
         assert(eyes.soundCueID == 0, "Listening feedback never emits an emotional sound or motor cue")
         eyes.stop()
         assert(eyes.listeningGazeWeight == 0, "Leaving the eye screen releases pupil attention")

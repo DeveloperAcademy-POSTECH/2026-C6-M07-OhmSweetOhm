@@ -82,6 +82,18 @@ nonisolated enum VoiceLevel {
 /// A nonverbal acknowledgement, not an emotion judgement or a spoken word.
 /// Digital amplitude is only a starting level; 50cm SPL requires a sound meter.
 nonisolated enum ListeningVoiceCue {
+    static let resource = "YampacaListening_acknowledgement"
+
+    /// File-based acknowledgement keeps its gentle source level; no emotion boost.
+    static func acknowledgementSamples(_ source: [Float], correctionDB: Double) -> [Float] {
+        guard !source.isEmpty, source.allSatisfy(\.isFinite), correctionDB.isFinite else { return [] }
+        let peak = Double(source.map { abs($0) }.max() ?? 0)
+        guard peak > 0 else { return source }
+        let gain = min(pow(10, min(max(correctionDB, -24), 24) / 20), 0.8 / peak)
+        return source.map { $0 * Float(gain) }
+    }
+
+    // Previous synthesized tone is retained for existing PCM regression checks.
     static let duration = 0.22
     static let sampleRate = 44_100.0
     static let targetDBA = 55.0
