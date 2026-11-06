@@ -31,6 +31,7 @@ final class PersonTrackingController: ObservableObject {
     private var onHandSample: (@MainActor (CGPoint?, TimeInterval) -> Void)?
     private var onRaisedHandsSample: (@MainActor ([HandTrackingTarget.Candidate], CGPoint?, TimeInterval) -> Void)?
     private var onFistSample: (@MainActor (HandTrackingTarget.Candidate?, TimeInterval) -> Void)?
+    private var onCameraCovered: (@MainActor (TimeInterval) -> Void)?
     private var onTrackingReset: (@MainActor () -> Void)?
 
     init() {
@@ -58,6 +59,7 @@ final class PersonTrackingController: ObservableObject {
         onHandSample: @escaping @MainActor (CGPoint?, TimeInterval) -> Void = { _, _ in },
         onFistSample: @escaping @MainActor (HandTrackingTarget.Candidate?, TimeInterval) -> Void = { _, _ in },
         onRaisedHandsSample: @escaping @MainActor ([HandTrackingTarget.Candidate], CGPoint?, TimeInterval) -> Void = { _, _, _ in },
+        onCameraCovered: @escaping @MainActor (TimeInterval) -> Void = { _ in },
         onTrackingReset: @escaping @MainActor () -> Void = {}
     ) async {
         stop()
@@ -65,6 +67,7 @@ final class PersonTrackingController: ObservableObject {
         self.onFistSample = onFistSample
         self.onRaisedHandsSample = onRaisedHandsSample
         self.onTrackingReset = onTrackingReset
+        self.onCameraCovered = onCameraCovered
         let token = generation
         cameraMessage = nil
         trackingStatus = "얼굴 찾는 중"
@@ -116,6 +119,8 @@ final class PersonTrackingController: ObservableObject {
                     if !self.canCalibrate { self.canCalibrate = true }
                     self.motion.receive(target, at: ProcessInfo.processInfo.systemUptime)
                     if self.cameraMessage != nil { self.cameraMessage = nil }
+                case .cameraCovered:
+                    self.onCameraCovered?(ProcessInfo.processInfo.systemUptime)
                 case .orientationChanged:
                     self.onTrackingReset?()
                     self.lastFaceTime = nil
@@ -176,6 +181,7 @@ final class PersonTrackingController: ObservableObject {
         onFistSample = nil
         onRaisedHandsSample = nil
         onTrackingReset = nil
+        onCameraCovered = nil
         generation += 1
         displayLink?.invalidate()
         displayLink = nil
@@ -212,6 +218,7 @@ nonisolated private final class PersonCapture: NSObject, AVCaptureVideoDataOutpu
     enum Event: Sendable {
         case sample(face: CGPoint?, hand: HandTrackingTarget.Candidate?, hands: [HandTrackingTarget.Candidate])
         case orientationChanged
+        case cameraCovered
         case unavailable
     }
 
@@ -222,6 +229,7 @@ nonisolated private final class PersonCapture: NSObject, AVCaptureVideoDataOutpu
     private var rotationObservation: NSKeyValueObservation?
     private var rotationAngle: CGFloat?
     private let onEvent: @Sendable (Event) -> Void
+    private var coverageRule = CameraCoverageRule()
     private var handTarget = HandTrackingTarget()
     private var faceTarget = PersonTrackingTarget()
     private let faceRequest = VNDetectFaceRectanglesRequest()
@@ -325,6 +333,7 @@ nonisolated private final class PersonCapture: NSObject, AVCaptureVideoDataOutpu
                   connection.isVideoRotationAngleSupported(angle) else { return }
             connection.videoRotationAngle = angle
             // Old bounding boxes belonged to a different image coordinate space.
+            coverageRule = CameraCoverageRule()
             handTarget = HandTrackingTarget()
             faceTarget = PersonTrackingTarget()
             onEvent(.orientationChanged)
@@ -411,6 +420,45 @@ nonisolated private final class PersonCapture: NSObject, AVCaptureVideoDataOutpu
                                               } ?? false)
     }
 
+    /// Estimate lens obstruction from dark regions or blurred, red light through a finger.
+    /// This is an image heuristic; a camera frame cannot measure physical lens coverage.
+    private static func coveredFraction(in buffer: CVPixelBuffer) -> Double {
+        guard CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_32BGRA,
+              CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess else { return 0 }
+        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(buffer) else { return 0 }
+        let bytes = base.assumingMemoryBound(to: UInt8.self)
+        let width = CVPixelBufferGetWidth(buffer)
+        let height = CVPixelBufferGetHeight(buffer)
+        let stride = CVPixelBufferGetBytesPerRow(buffer)
+        var covered = 0
+        let grid = 20
+        for row in 0..<grid {
+            for column in 0..<grid {
+                var dark = 0
+                var red = 0
+                var sum = 0.0
+                var squares = 0.0
+                for y in 0..<4 {
+                    for x in 0..<4 {
+                        let px = min(width - 1, (column * 4 + x) * width / (grid * 4))
+                        let py = min(height - 1, (row * 4 + y) * height / (grid * 4))
+                        let offset = py * stride + px * 4
+                        let b = Double(bytes[offset]), g = Double(bytes[offset + 1]), r = Double(bytes[offset + 2])
+                        let luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+                        if luminance <= 35 { dark += 1 }
+                        if r > 45 && r > g * 1.45 && r > b * 1.45 { red += 1 }
+                        sum += luminance
+                        squares += luminance * luminance
+                    }
+                }
+                let variance = max(0, squares / 16 - pow(sum / 16, 2))
+                if dark >= 15 || (red >= 15 && variance <= 100) { covered += 1 }
+            }
+        }
+        return Double(covered) / Double(grid * grid)
+    }
+
     func captureOutput(
         _ output: AVCaptureOutput,
         didOutput sampleBuffer: CMSampleBuffer,
@@ -425,6 +473,11 @@ nonisolated private final class PersonCapture: NSObject, AVCaptureVideoDataOutpu
         guard now - lastFrameTime >= interval - 0.001,
               let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         lastFrameTime = now
+
+        let coverage = Self.coveredFraction(in: pixelBuffer)
+        if coverageRule.receive(coveredFraction: coverage, at: now) {
+            onEvent(.cameraCovered)
+        }
 
         let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: .up)
         let faces: [PersonTrackingTarget.Candidate]

@@ -296,6 +296,14 @@ final class GreetingInteractionController: ObservableObject {
         )
     }
 
+    func receiveCameraCovered(at time: TimeInterval) {
+        resetHand()
+        motionProtectedUntil = time + 2
+        intelligence.invalidateSpeech(reason: "카메라 가림 · 이전 판단 취소")
+        intelligence.protectImmediateEmotion(.questioned, at: time)
+        status = "카메라 90% 이상 가림 · questioned"
+    }
+
     func resetHand() {
         surpriseRule.resetHand()
         fistRule.resetHand()
