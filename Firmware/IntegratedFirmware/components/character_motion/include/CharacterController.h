@@ -6,13 +6,15 @@
 class EarController;
 class ArmController;
 class HeadPitchController;
+class LegController;
 
 class CharacterController {
 public:
     CharacterController(
         EarController& ears,
         ArmController& arms,
-        HeadPitchController& headPitch
+        HeadPitchController& headPitch,
+        LegController& legs
     );
 
     void play(Emotion emotion);
@@ -23,4 +25,5 @@ private:
     EarController& ears;
     ArmController& arms;
     HeadPitchController& headPitch;
+    LegController& legs;
 };
