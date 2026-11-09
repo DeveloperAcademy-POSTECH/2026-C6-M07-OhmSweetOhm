@@ -20,7 +20,7 @@ THIGH, CALF = 68.0, 70.431           # mm, tilt_config.h
 D = math.radians
 
 
-def load_model(servo_kp=30.0, torque_limit=2.9, bam=True):
+def load_model(servo_kp=50.0, torque_limit=2.9, bam=True):
     """bam=True: leg actuators become torque motors driven by BAM feetech_sts3215_7_4V/m6
     (same conversion as tilt_rock/sim/run.py). bam=False: ideal MJCF position servos."""
     sc = ET.parse(MD / "scene.xml"); rb = ET.parse(MD / "yangpaca.xml")
@@ -85,16 +85,24 @@ class GaitParams:
     push_max: float = 8.0
 
 
+def _ms(seconds):
+    return int(round(seconds * 1000))
+
+
 class RockingGait:
-    """Phases per step: PUSH -> SWING -> LAND -> DSP, then mirror."""
+    """Phases per step: PUSH -> SWING -> LAND -> DSP, then mirror.
+
+    Time is handled in integer milliseconds so the firmware port
+    (tests/sim2real/main/RockingStepper.cpp) makes identical phase decisions.
+    """
     def __init__(self, p: GaitParams, start_stance="L"):
-        self.p = p; self.stance = start_stance; self.phase = "SETTLE"; self.t0 = 0.0
+        self.p = p; self.stance = start_stance; self.phase = "SETTLE"; self.t0 = 0
         self.legs = {"L": [STAND_X, STAND_Z, 0.0], "R": [STAND_X, STAND_Z, 0.0]}  # x, z, hip_roll
-        self.from_ = None; self.to = None; self.T = 1.0; self.steps = 0; self.log = []
+        self.from_ = None; self.to = None; self.T = 1; self.tm = 0; self.steps = 0; self.log = []
         self.peak = 0.0; self.push_now = p.push_ext; self.peaks = []
 
     def _move(self, t, targets, T):
-        self.from_ = {k: list(v) for k, v in self.legs.items()}; self.to = targets; self.T = T; self.tm = t
+        self.from_ = {k: list(v) for k, v in self.legs.items()}; self.to = targets; self.T = max(1, T); self.tm = t
 
     def _interp(self, t):
         if self.to is None: return
@@ -103,38 +111,39 @@ class RockingGait:
             self.legs[k] = [a + (b - a) * s for a, b in zip(self.from_[k], self.to[k])]
 
     def _enter(self, ph, t):
-        self.phase, self.t0 = ph, t; self.log.append((t, ph, self.stance))
+        self.phase, self.t0 = ph, t; self.log.append((t / 1000, ph, self.stance))
 
     def update(self, t, roll_deg, rate_dps=None):
-        """roll_deg > 0 = left side down (body tilted onto the left foot)."""
+        """t in seconds (rounded to ms). roll_deg > 0 = left side down (body tilted onto the left foot)."""
+        t = _ms(t)
         p = self.p; st = self.stance; sw = "R" if st == "L" else "L"
         toward = roll_deg if st == "L" else -roll_deg      # tilt toward stance foot
         trate = None if rate_dps is None else (rate_dps if st == "L" else -rate_dps)
         el = t - self.t0
         if self.phase in ("PUSH", "SWING", "LAND"): self.peak = max(self.peak, toward)
         if self.phase == "SETTLE":
-            if el > 0.5: self._enter("PUSH", t); self._push(t)
+            if el > 500: self._enter("PUSH", t); self._push(t)
         elif self.phase == "PUSH":
-            if toward > p.roll_trig or el > p.timeout:
+            if toward > p.roll_trig or el > _ms(p.timeout):
                 self._enter("SWING", t)
                 tgt = {k: list(v) for k, v in self.legs.items()}
                 tgt[sw] = [STAND_X + p.stride / 2, STAND_Z + p.lift, D(p.hip_roll_swing) * (1 if sw == "L" else -1)]
                 tgt[st] = [STAND_X - p.stride / 2, STAND_Z, 0.0]   # stance back to nominal height + sweep
-                self._move(t, tgt, p.t_lift)
+                self._move(t, tgt, _ms(p.t_lift))
         elif self.phase == "SWING":
             if p.land_mode == 'rate' and trate is not None: cond = trate < p.rate_land
             elif p.land_mode == 'level': cond = toward < p.roll_land
             else: cond = self.peak - toward > p.land_drop
-            if (el > p.t_swing_min and cond) or el > p.timeout:
+            if (el > _ms(p.t_swing_min) and cond) or el > _ms(p.timeout):
                 self._enter("LAND", t)
                 tgt = {k: list(v) for k, v in self.legs.items()}
                 tgt[sw] = [STAND_X + p.stride / 2, STAND_Z, 0.0]
-                self._move(t, tgt, p.t_land)
+                self._move(t, tgt, _ms(p.t_land))
         elif self.phase == "LAND":
-            if el > p.t_land:
+            if el > _ms(p.t_land):
                 self._enter("DSP", t)
         elif self.phase == "DSP":
-            if el > p.t_dsp:
+            if el > _ms(p.t_dsp):
                 self.stance = sw; self.steps += 1
                 self.peaks.append(self.peak)
                 if p.roll_target > 0:
@@ -148,7 +157,7 @@ class RockingGait:
         tgt = {k: list(v) for k, v in self.legs.items()}
         tgt[sw][1] = STAND_Z - self.push_now   # longer
         tgt[st][1] = STAND_Z + p.push_sink     # shorter
-        self._move(t, tgt, p.t_push)
+        self._move(t, tgt, _ms(p.t_push))
 
     def joints(self):
         q = []
