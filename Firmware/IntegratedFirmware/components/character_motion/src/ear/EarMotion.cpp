@@ -44,7 +44,7 @@ constexpr EarKeyFrame happyFrames[] = {
 };
 
 constexpr EarKeyFrame surprisedFrames[] = {
-    tremble({EarPose::Perked, EarPose::Perked}, timing::surprised[0], EarEasing::EaseInOut, 8, 80, 1000),
+    tremble({EarPose::Perked, EarPose::Perked}, timing::surprised[0], EarEasing::EaseInOut, 8, 80, 640),
     {{EarPose::Neutral, EarPose::Neutral}, timing::surprised[1].moveMs, timing::surprised[1].holdMs, EarEasing::EaseInOut},
 };
 

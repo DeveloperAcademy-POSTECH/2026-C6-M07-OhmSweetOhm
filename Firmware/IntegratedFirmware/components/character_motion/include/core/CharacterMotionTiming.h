@@ -20,7 +20,7 @@ constexpr Beat greeting[] = {
 constexpr Beat happy[] = {
     {450, 150}, {350, 150}, {350, 150}, {600, 0}
 };
-constexpr Beat surprised[] = {{250, 1370}, {400, 0}};
+constexpr Beat surprised[] = {{350, 1270}, {400, 0}};
 constexpr Beat questioned[] = {{350, 500}, {350, 500}, {400, 0}};
 constexpr Beat disappointed[] = {{1800, 1000}, {500, 0}};
 constexpr Beat angry[] = {
@@ -55,7 +55,7 @@ namespace HeadPitch {
 inline constexpr auto& idle = Ear::idle;
 inline constexpr auto& greeting = Ear::greeting;
 inline constexpr auto& happy = Ear::happy;
-inline constexpr auto& surprised = Ear::surprised;
+constexpr Beat surprised[] = {{350, 1270}, {400, 0}};
 inline constexpr auto& questioned = Ear::questioned;
 inline constexpr auto& disappointed = Ear::disappointed;
 inline constexpr auto& angry = Arm::angry;
