@@ -9,6 +9,7 @@ struct CharacterStageView: View {
     let addedAt: Date?
     let detachedAt: Date?
     let isPlaying: Bool
+    let showsCompletedMemory: Bool
     @StateObject private var behavior = CharacterBehaviorController()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -37,16 +38,9 @@ struct CharacterStageView: View {
     private func updateBehavior() {
         behavior.tick(now: Date(), addedAt: addedAt, detachedAt: detachedAt, visible: isPlaying)
     }
-    private var recentMemory: Memory? {
-        memories.filter { !$0.isExample && (0..<7200).contains(Date().timeIntervalSince($0.addedAt ?? $0.date)) }
-            .max { ($0.addedAt ?? $0.date) < ($1.addedAt ?? $1.date) }
-    }
-    private var behaviorPhotoMemory: Memory? {
-        if let recent = recentMemory { return recent }
-        #if DEBUG
-        if behavior.isPreviewing { return memories.first(where: { MemoryPhotoStorage.image(for: $0) != nil }) }
-        #endif
-        return nil
+    private var latestPhotoMemory: Memory? {
+        memories.sorted { ($0.addedAt ?? $0.date) > ($1.addedAt ?? $1.date) }
+            .first { MemoryPhotoStorage.image(for: $0) != nil }
     }
     private func characterStage(scale: CGFloat, ox: CGFloat, oy: CGFloat) -> some View {
         let placement = CharacterPlacement(actorX: behavior.actorX)
@@ -55,7 +49,7 @@ struct CharacterStageView: View {
         let groundY = oy + placement.groundY * scale
         let side = 640 * unit * scale
         let centerY = groundY - (600.0 - 320) * unit * scale
-        let photo = behaviorPhotoMemory.flatMap { MemoryPhotoStorage.image(for: $0) }
+        let photo = latestPhotoMemory.flatMap { MemoryPhotoStorage.image(for: $0) }
         // A permanent world object, drawn IN FRONT of the actor at the home spot.
         // Fitted to the idle/murmur clips: the paw rests on the sphere and the clips'
         // prop-cut edges stay hidden behind the glass (canvas sphere (515, 485), r 108).
@@ -77,7 +71,7 @@ struct CharacterStageView: View {
             .position(x: ox + placement.x * scale, y: centerY)
             .allowsHitTesting(false)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: behavior.playbackID)
-            MainMemoryOrbView(photo: photo, showsPhoto: behavior.action == .photo)
+            MainMemoryOrbView(photo: photo, showsPhoto: showsCompletedMemory, isPlaying: isPlaying)
                 .frame(width: 305.3 * scale, height: 333.9 * scale)
                 .position(x: ox + orbWorldX * scale, y: oy + orbWorldY * scale)
                 .allowsHitTesting(false)

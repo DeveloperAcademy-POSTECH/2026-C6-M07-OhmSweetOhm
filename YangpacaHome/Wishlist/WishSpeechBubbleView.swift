@@ -1,51 +1,32 @@
 import SwiftUI
 
-/// The title badge and navigation triangle are baked into the PNG; only mission copy is overlaid.
-/// The entire card (including the triangle) opens the related wishlist, with one accessible tap target.
 struct WishSpeechBubbleView: View {
     let wish: WarpWish?
     let onOpen: () -> Void
 
-    private var question: String {
-        guard let wish else { return "새로운 즐거움 함께 찾아보기" }
-        return wish.question
-    }
-    private var thought: String {
-        wish?.thought ?? "다음에 만나면 꼭 해보고 싶어"
-    }
-
     var body: some View {
         Button(action: onOpen) {
-            GeometryReader { geometry in
-                let width = geometry.size.width
-                let height = geometry.size.height
-                ZStack {
-                    Image("MissionSpeechLargeType").resizable().scaledToFit()
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(question)
-                            .font(.system(size: 15, weight: .regular, design: .rounded))
-                            .lineLimit(1).truncationMode(.tail)
-                            .foregroundStyle(Palette.ink)
-                        Text(thought)
-                            .font(.system(size: 15, weight: .regular, design: .rounded))
-                            .foregroundStyle(Palette.ink.opacity(0.8))
-                            .lineLimit(1).minimumScaleFactor(0.9)
-                    }
-                    .multilineTextAlignment(.leading)
-                    .frame(width: width * 0.72, alignment: .leading)
-                    .position(x: width * 0.43, y: height * 0.56)
-
-                }
-                .frame(width: width, height: height)
+            VStack(alignment: .leading, spacing: 16) {
+                Text("양파카의 위시리스트")
+                    .font(.jua(size: 17)).foregroundStyle(.white)
+                    .padding(.horizontal, 13).padding(.vertical, 9)
+                    .background(Color(red: 1, green: 0.45, blue: 0), in: Capsule())
+                    .padding(.top, -18)
+                Text("~!@#!~!@#$!~\n" + (wish?.question ?? "오늘은 어떤 즐거움이 있을까?") + "\n" + (wish?.thought ?? "다음에 만나면 함께 찾아보고 싶어."))
+                    .font(.jua(size: 16)).lineSpacing(3)
+                    .lineLimit(3).truncationMode(.tail)
+                    .padding(.horizontal, 16)
+                HStack { Spacer(); Image(systemName: "play.fill").font(.system(size: 14)).foregroundStyle(Palette.settingsIcon) }
+                    .padding(.trailing, 10)
             }
-            .aspectRatio(1944.0 / 809, contentMode: .fit)
+            .padding(.horizontal, 15).padding(.bottom, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.setting.opacity(0.86), in: RoundedRectangle(cornerRadius: 30))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("양파카의 위시리스트, \(question) \(thought)")
-        .accessibilityHint("위시리스트를 엽니다")
+        .foregroundStyle(Palette.ink).buttonStyle(.plain)
+        .accessibilityLabel("양파카의 위시리스트, \(wish?.title ?? "새로운 즐거움 찾기")")
+        .accessibilityHint("오늘의 위시리스트를 엽니다")
         .accessibilityIdentifier("homeWishBubble")
     }
 }

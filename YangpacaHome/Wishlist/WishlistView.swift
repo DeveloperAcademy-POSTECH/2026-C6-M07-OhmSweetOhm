@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The supplied 574×811 artwork includes the heading, subtitle, rules and arrows.
+/// The supplied 2296×3244 artwork uses a quarter-size 574×811 layout canvas.
 /// Text coordinates share its original canvas so every row stays on its printed rule.
 private struct WishlistCardLayout {
     static let canvas = CGSize(width: 574, height: 811)
@@ -12,10 +12,11 @@ private struct WishlistCardLayout {
                     (available.height - 40) / Self.canvas.height)
     }
     func rowCenter(_ index: Int) -> CGPoint {
-        CGPoint(x: 252.5 * scale, y: (327.5 + 64 * CGFloat(index)) * scale)
+        let rows: [CGFloat] = [358, 421, 484, 550, 615]
+        return CGPoint(x: 264 * scale, y: rows[index] * scale)
     }
     var closeInsets: EdgeInsets {
-        EdgeInsets(top: size.height * 0.17, leading: 0, bottom: 0, trailing: size.width * 0.14)
+        EdgeInsets(top: size.height * 0.125, leading: 0, bottom: 0, trailing: size.width * 0.14)
     }
 }
 
@@ -23,6 +24,7 @@ private struct WishlistCardLayout {
 struct WishlistView: View {
     let completedIDs: Set<String>
     var onClose: () -> Void
+    var onSelect: (WarpWish) -> Void = { _ in }
 
     var body: some View {
         GeometryReader { geometry in
@@ -30,10 +32,12 @@ struct WishlistView: View {
             IllustratedCard(size: layout.size, contentInsets: EdgeInsets()) {
                 ZStack(alignment: .topLeading) {
                     ForEach(Array(WarpWish.all.enumerated()), id: \.element.id) { index, wish in
-                        Text(wish.question)
-                            .font(.system(size: 20 * layout.scale, weight: .regular, design: .rounded))
+                        Button { onSelect(wish) } label: { Text(wish.title)
+                            .font(.jua(size: 20 * layout.scale, weight: .regular, design: .rounded))
                             .lineLimit(1).minimumScaleFactor(0.85)
                             .frame(width: 285 * layout.scale, height: 44 * layout.scale, alignment: .leading)
+                            }
+                            .buttonStyle(.plain)
                             .position(layout.rowCenter(index))
                             .accessibilityIdentifier("wishlistRow-" + wish.id)
                             .accessibilityValue(completedIDs.contains(wish.id) ? "완료" : "다음에 함께할 위시")
@@ -42,7 +46,7 @@ struct WishlistView: View {
                 .frame(width: layout.size.width, height: layout.size.height)
             }
             .overlay(alignment: .topTrailing) {
-                PageIconButton(symbol: "xmark", label: "위시리스트 닫기", identifier: "closeWishlist", action: onClose)
+                PageIconButton(symbol: "", label: "위시리스트 닫기", identifier: "closeWishlist", action: onClose)
                     .foregroundStyle(Palette.ink.opacity(0.36))
                     .padding(layout.closeInsets)
             }

@@ -7,28 +7,40 @@
 	objects = {
 
 /* Begin PBXContainerItemProxy section */
-        A00000000000000000000001 = {isa = PBXContainerItemProxy; containerPortal = 000000000000000000000000; proxyType = 1; remoteGlobalIDString = 000000000000000100000000; remoteInfo = YangpacaHome; };
+		A00000000000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 000000000000000000000000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 000000000000000100000000;
+			remoteInfo = YangpacaHome;
+		};
 /* End PBXContainerItemProxy section */
-/* Begin PBXTargetDependency section */
-        A00000000000000000000002 = {isa = PBXTargetDependency; target = 000000000000000100000000; targetProxy = A00000000000000000000001; };
-/* End PBXTargetDependency section */
+
 /* Begin PBXFileReference section */
-        A00000000000000000000003 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = YangpacaHomeUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		000000000000000000000120 /* YangpacaHome.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = YangpacaHome.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A00000000000000000000003 /* YangpacaHomeUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = YangpacaHomeUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-        A00000000000000000000004 = {isa = PBXFileSystemSynchronizedRootGroup; path = YangpacaHomeUITests; sourceTree = "<group>"; };
 		000000000000000000000010 /* YangpacaHome */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = YangpacaHome;
 			sourceTree = "<group>";
 		};
+		A00000000000000000000004 /* YangpacaHomeUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = YangpacaHomeUITests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
-        A00000000000000000000008 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		000000000000000130000000 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+			);
+		};
+		A00000000000000000000008 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			files = (
 			);
@@ -40,7 +52,7 @@
 			isa = PBXGroup;
 			children = (
 				000000000000000000000010 /* YangpacaHome */,
-                A00000000000000000000004,
+				A00000000000000000000004 /* YangpacaHomeUITests */,
 				000000000000000000000020 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -49,7 +61,7 @@
 			isa = PBXGroup;
 			children = (
 				000000000000000000000120 /* YangpacaHome.app */,
-                A00000000000000000000003,
+				A00000000000000000000003 /* YangpacaHomeUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -57,19 +69,6 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-        A00000000000000000000005 = {
-            isa = PBXNativeTarget;
-            buildConfigurationList = A00000000000000000000006;
-            buildPhases = (A00000000000000000000007, A00000000000000000000008, A00000000000000000000009);
-            buildRules = ();
-            dependencies = (A00000000000000000000002);
-            fileSystemSynchronizedGroups = (A00000000000000000000004);
-            name = YangpacaHomeUITests;
-            productName = YangpacaHomeUITests;
-            productReference = A00000000000000000000003;
-            productType = "com.apple.product-type.bundle.ui-testing";
-        };
-
 		000000000000000100000000 /* YangpacaHome */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 000000000000000110000000 /* Build configuration list for PBXNativeTarget "YangpacaHome" */;
@@ -87,6 +86,27 @@
 			productName = MyApp;
 			productReference = 000000000000000000000120 /* YangpacaHome.app */;
 			productType = "com.apple.product-type.application";
+		};
+		A00000000000000000000005 /* YangpacaHomeUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A00000000000000000000006 /* Build configuration list for PBXNativeTarget "YangpacaHomeUITests" */;
+			buildPhases = (
+				A00000000000000000000007 /* Sources */,
+				A00000000000000000000008 /* Frameworks */,
+				A00000000000000000000009 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A00000000000000000000002 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				A00000000000000000000004 /* YangpacaHomeUITests */,
+			);
+			name = YangpacaHomeUITests;
+			productName = YangpacaHomeUITests;
+			productReference = A00000000000000000000003 /* YangpacaHomeUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
 		};
 /* End PBXNativeTarget section */
 
@@ -117,15 +137,19 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-                A00000000000000000000005,
+				A00000000000000000000005 /* YangpacaHomeUITests */,
 				000000000000000100000000 /* YangpacaHome */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-        A00000000000000000000009 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		000000000000000140000000 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+		A00000000000000000000009 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			files = (
 			);
@@ -133,18 +157,27 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-        A00000000000000000000007 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		000000000000000120000000 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+		A00000000000000000000007 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			files = (
 			);
 		};
 /* End PBXSourcesBuildPhase section */
 
-/* Begin XCBuildConfiguration section */
-        A00000000000000000000010 = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_STYLE = Automatic; DEVELOPMENT_TEAM = L4W47L66KY; GENERATE_INFOPLIST_FILE = YES; IPHONEOS_DEPLOYMENT_TARGET = 18.0; PRODUCT_BUNDLE_IDENTIFIER = com.yangpaca.home.uitests; PRODUCT_NAME = "$(TARGET_NAME)"; SDKROOT = iphoneos; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = 1; TEST_TARGET_NAME = YangpacaHome;}; name = Debug; };
-        A00000000000000000000011 = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_STYLE = Automatic; DEVELOPMENT_TEAM = L4W47L66KY; GENERATE_INFOPLIST_FILE = YES; IPHONEOS_DEPLOYMENT_TARGET = 18.0; PRODUCT_BUNDLE_IDENTIFIER = com.yangpaca.home.uitests; PRODUCT_NAME = "$(TARGET_NAME)"; SDKROOT = iphoneos; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = 1; TEST_TARGET_NAME = YangpacaHome;}; name = Release; };
+/* Begin PBXTargetDependency section */
+		A00000000000000000000002 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 000000000000000100000000 /* YangpacaHome */;
+			targetProxy = A00000000000000000000001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
+/* Begin XCBuildConfiguration section */
 		000000000000000011000000 /* Debug configuration for PBXProject "YangpacaHome" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -361,11 +394,43 @@
 			};
 			name = Release;
 		};
+		A00000000000000000000010 /* Debug configuration for PBXNativeTarget "YangpacaHomeUITests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = L4W47L66KY;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.yangpaca.home.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = YangpacaHome;
+			};
+			name = Debug;
+		};
+		A00000000000000000000011 /* Release configuration for PBXNativeTarget "YangpacaHomeUITests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = L4W47L66KY;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.yangpaca.home.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = YangpacaHome;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-        A00000000000000000000006 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000010, A00000000000000000000011); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
-
 		000000000000000010000000 /* Build configuration list for PBXProject "YangpacaHome" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -379,6 +444,14 @@
 			buildConfigurations = (
 				000000000000000111000000 /* Debug configuration for PBXNativeTarget "YangpacaHome" */,
 				000000000000000112000000 /* Release configuration for PBXNativeTarget "YangpacaHome" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		A00000000000000000000006 /* Build configuration list for PBXNativeTarget "YangpacaHomeUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A00000000000000000000010 /* Debug configuration for PBXNativeTarget "YangpacaHomeUITests" */,
+				A00000000000000000000011 /* Release configuration for PBXNativeTarget "YangpacaHomeUITests" */,
 			);
 			defaultConfigurationName = Release;
 		};

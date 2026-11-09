@@ -24,7 +24,8 @@ struct OrbView: View {
                     .frame(width: diameter, height: diameter)
                     .allowsHitTesting(false)
             }
-            .frame(width: geometry.size.width, height: geometry.size.height)
+            .frame(width: diameter, height: diameter)
+            .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
         }
         .overlay(alignment: .bottomTrailing) {
             if memory.isSpecial && showsSpecialBadge {

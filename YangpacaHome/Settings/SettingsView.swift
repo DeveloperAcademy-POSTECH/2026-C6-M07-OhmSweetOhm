@@ -59,21 +59,21 @@ private struct DeviceConnectionSettingsView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 22) {
-                Image(systemName: "antenna.radiowaves.left.and.right").font(.system(size: 42, weight: .light))
+                Image(systemName: "antenna.radiowaves.left.and.right").font(.jua(size: 42, weight: .light))
                     .foregroundStyle(Palette.orange).frame(width: 92, height: 92)
                     .background(Palette.cream, in: RoundedRectangle(cornerRadius: 26))
                     .accessibilityHidden(true).padding(.top, 26)
                 Text(deviceName ?? "연결된 기기가 없어요")
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .font(.jua(size: 20, weight: .bold, design: .rounded))
                 Text(onConnect == nil ? "기기 연결 기능을 준비하고 있어요." : "양파카의 전원을 켜고 가까이에 두세요.")
-                    .font(.system(size: 14)).foregroundStyle(Palette.ink.opacity(0.55))
+                    .font(.jua(size: 14)).foregroundStyle(Palette.ink.opacity(0.55))
                 Button("기기 연결") { onConnect?() }
                     .padding(.horizontal, 34).padding(.vertical, 14).buttonStyle(OrangeButton())
                     .disabled(onConnect == nil).opacity(onConnect == nil ? 0.45 : 1)
                 if permissions.bluetooth != .allowed {
                     Button(permissions.bluetooth == .denied ? "iPhone 설정에서 블루투스 허용" : "블루투스 허용") {
                         Task { await permissions.request(.bluetooth) }
-                    }.font(.system(size: 13)).disabled(permissions.requesting || permissions.bluetooth == .restricted)
+                    }.font(.jua(size: 13)).disabled(permissions.requesting || permissions.bluetooth == .restricted)
                 }
             }
             .multilineTextAlignment(.center).padding(24).frame(maxWidth: .infinity)

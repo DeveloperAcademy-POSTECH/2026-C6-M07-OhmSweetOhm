@@ -6,7 +6,7 @@ final class PresentationTests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         app = XCUIApplication()
-        app.launchArguments = ["--skip-splash", "--skip-onboarding"]
+        app.launchArguments = ["--skip-onboarding"]
         app.launch()
     }
 
@@ -16,8 +16,8 @@ final class PresentationTests: XCTestCase {
             let close = app.buttons["closeWishlist"]
             XCTAssertTrue(close.waitForExistence(timeout: 3))
             XCTAssertEqual(app.scrollViews.count, 0, "The wishlist is a fixed layout")
-            let first = app.staticTexts["wishlistRow-greeting"]
-            let last = app.staticTexts["wishlistRow-secret"]
+            let first = app.buttons["wishlistRow-greeting"]
+            let last = app.buttons["wishlistRow-secret"]
             XCTAssertTrue(first.exists)
             XCTAssertTrue(last.exists)
             XCTAssertGreaterThan(first.frame.minY, close.frame.maxY)
@@ -35,6 +35,9 @@ final class PresentationTests: XCTestCase {
     func testCabinetAndSettingsStillReturnHome() {
         app.buttons["openCabinetButton"].tap()
         XCTAssertTrue(app.buttons["closeCabinet"].waitForExistence(timeout: 3))
+        app.buttons["cabinetHelp"].tap()
+        XCTAssertTrue(app.alerts["구슬보관함"].waitForExistence(timeout: 3))
+        app.alerts["구슬보관함"].buttons["확인"].tap()
         app.buttons["closeCabinet"].tap()
         app.buttons["settingsButton"].tap()
         XCTAssertTrue(app.switches["notificationsToggle"].waitForExistence(timeout: 3))
@@ -42,17 +45,42 @@ final class PresentationTests: XCTestCase {
         XCTAssertTrue(app.buttons["openWishlistButton"].waitForExistence(timeout: 3))
     }
 
-    func testJournalKeepsItsHeaderWhileContentScrolls() {
+    func testOrangeAndDayBackgroundToggle() {
         app.terminate()
-        app.launchArguments.append("--preview-journal")
+        app.launchArguments.append("--home-background=skyWall")
         app.launch()
-        let title = app.staticTexts["양파카의 구슬"]
-        XCTAssertTrue(title.waitForExistence(timeout: 3))
+        let toggle = app.buttons["backgroundPreviewToggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 3))
+        XCTAssertTrue(toggle.label.contains("밝은 낮"))
+        toggle.tap()
+        XCTAssertTrue(toggle.label.contains("주황"))
+        toggle.tap()
+        XCTAssertTrue(toggle.label.contains("밝은 낮"))
+        app.buttons["homeWishBubble"].tap()
+        XCTAssertTrue(app.buttons["closeWishlistGuide"].waitForExistence(timeout: 3))
+        app.buttons["continueWishlistGuide"].tap()
+        XCTAssertTrue(app.alerts["양파카에 부착해주세요"].waitForExistence(timeout: 3))
+        app.alerts.buttons["확인"].tap()
+    }
+
+    func testMemoryDetailsUsePopupAndNavigate() {
+        app.terminate()
+        app.launchArguments += ["--preview-collection", "--cabinet-grid"]
+        app.launch()
+        let record = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "memoryRecord-")).firstMatch
+        XCTAssertTrue(record.waitForExistence(timeout: 3))
+        record.tap()
+        let close = app.buttons["closeJournal"]
+        XCTAssertTrue(close.waitForExistence(timeout: 3))
+        let title = app.staticTexts["detailMemoryTitle"]
+        let original = title.label
         let origin = title.frame.origin
-        app.scrollViews.firstMatch.swipeUp()
+        app.scrollViews["detailNotes"].swipeUp()
         XCTAssertEqual(title.frame.origin.y, origin.y, accuracy: 1)
-        XCTAssertTrue(app.staticTexts["성공한 위시리스트"].exists)
-        app.buttons["closeJournal"].tap()
-        XCTAssertTrue(app.buttons["openWishlistButton"].waitForExistence(timeout: 3))
+        app.buttons["nextMemory"].tap()
+        XCTAssertNotEqual(title.label, original)
+        close.tap()
+        XCTAssertTrue(app.buttons["closeCabinet"].waitForExistence(timeout: 3))
+        XCTAssertTrue(record.exists)
     }
 }

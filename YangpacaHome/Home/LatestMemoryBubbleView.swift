@@ -8,25 +8,26 @@ enum HomeBubbleContent {
     case memory(Memory?)
 }
 
-/// A quiet rounded speech bubble. Touching the character never changes its content.
+/// Supplied cloud artwork with one three-line text block.
 struct LatestMemoryBubbleView: View {
     let content: HomeBubbleContent
     /// Card width, shared by text measurement and layout.
     let width: CGFloat
     let onSelectMemory: (Memory) -> Void
     let onSelectMission: () -> Void
-    private static let padH: CGFloat = 18, padV: CGFloat = 16, lineSpacing: CGFloat = 3
+    private static let lineSpacing: CGFloat = 3
+    private var textWidth: CGFloat { width * 0.78 }
     private static func rounded(_ size: CGFloat, _ weight: UIFont.Weight) -> UIFont {
         let base = UIFont.systemFont(ofSize: size, weight: weight)
         return base.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: size) } ?? base
     }
-    private static let font = rounded(13, .semibold)
+    private static let font = UIFont(name: "BMJUA", size: 15) ?? rounded(15, .semibold)
     private static let alien = "~!@#@!~@#####"
 
     /// Saved content only: the longest whole-sentence summary ("…다...") that fits the 2 lines remaining below the alien text.
     private func note(_ memory: Memory?) -> String {
         let candidates = memory?.bubbleCandidates ?? ["너와의 첫 기억을 기다리고 있어."]
-        let textWidth = max(1, width - Self.padH * 2)
+        let textWidth = max(1, self.textWidth)
         let style = NSMutableParagraphStyle(); style.lineSpacing = Self.lineSpacing
         let limit = Self.font.lineHeight * 2 + Self.lineSpacing + 1
         return candidates.first { text in
@@ -38,19 +39,22 @@ struct LatestMemoryBubbleView: View {
 
     var body: some View {
         Button(action: select) {
-            // The same horizontal inset is used by sentence measurement above.
-            Text(verbatim: displayText)
-                .font(Font(Self.font))
-                .lineSpacing(Self.lineSpacing)
-                .lineLimit(3)
-                .truncationMode(.tail)
-                .fixedSize(horizontal: false, vertical: true)
-            .multilineTextAlignment(.leading)
-            .padding(.horizontal, Self.padH).padding(.vertical, Self.padV)
-            .frame(width: width)
-            .background(.white.opacity(0.88), in: YangpacaSpeechBubble())
-            .shadow(color: .brown.opacity(0.06), radius: 8, y: 3)
-            .contentShape(YangpacaSpeechBubble())
+            let height = width * 552 / 1384
+            ZStack(alignment: .topLeading) {
+                Image("CabinetSpeech").resizable().scaledToFit()
+                    .frame(width: width, height: height)
+                    .accessibilityHidden(true)
+                Text(verbatim: displayText)
+                    .font(Font(Self.font))
+                    .lineSpacing(Self.lineSpacing)
+                    .lineLimit(3)
+                    .truncationMode(.tail)
+                    .multilineTextAlignment(.leading)
+                    .frame(width: textWidth, height: height * 0.70, alignment: .leading)
+                    .position(x: width * 0.49, y: height * 0.42)
+            }
+            .frame(width: width, height: height)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain).disabled(isEmptyMemory)
         .accessibilityLabel(accessibilityText)
@@ -88,25 +92,3 @@ struct LatestMemoryBubbleView: View {
     }
 }
 
-private struct YangpacaSpeechBubble: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        let r: CGFloat = 22
-        let x = rect.minX + rect.width * 0.36
-        path.move(to: CGPoint(x: rect.minX + r, y: rect.minY))
-        path.addLine(to: CGPoint(x: rect.maxX - r, y: rect.minY))
-        path.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.minY + r), control: CGPoint(x: rect.maxX, y: rect.minY))
-        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - r))
-        path.addQuadCurve(to: CGPoint(x: rect.maxX - r, y: rect.maxY), control: CGPoint(x: rect.maxX, y: rect.maxY))
-        path.addLine(to: CGPoint(x: x + 29, y: rect.maxY))
-        path.addQuadCurve(to: CGPoint(x: x + 7, y: rect.maxY + 15),
-                          control: CGPoint(x: x + 20, y: rect.maxY + 11))
-        path.addQuadCurve(to: CGPoint(x: x, y: rect.maxY), control: CGPoint(x: x + 1, y: rect.maxY + 8))
-        path.addLine(to: CGPoint(x: rect.minX + r, y: rect.maxY))
-        path.addQuadCurve(to: CGPoint(x: rect.minX, y: rect.maxY - r), control: CGPoint(x: rect.minX, y: rect.maxY))
-        path.addLine(to: CGPoint(x: rect.minX, y: rect.minY + r))
-        path.addQuadCurve(to: CGPoint(x: rect.minX + r, y: rect.minY), control: CGPoint(x: rect.minX, y: rect.minY))
-        path.closeSubpath()
-        return path
-    }
-}

@@ -6,6 +6,7 @@ struct CharacterGIFView: UIViewRepresentable {
     var action: CharacterBehavior = .idle
     var reduceMotion: Bool
     var isPlaying: Bool
+    var resourceOverride: String? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator() }
     func makeUIView(context: Context) -> UIView {
@@ -28,7 +29,7 @@ struct CharacterGIFView: UIViewRepresentable {
         return container
     }
     func updateUIView(_ image: UIView, context: Context) {
-        context.coordinator.configure(resource: action.resource, playing: isPlaying && !reduceMotion)
+        context.coordinator.configure(resource: resourceOverride ?? action.resource, playing: isPlaying && !reduceMotion)
     }
     static func dismantleUIView(_ image: UIView, coordinator: Coordinator) { coordinator.stop() }
 

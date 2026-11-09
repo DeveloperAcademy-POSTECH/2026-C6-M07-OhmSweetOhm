@@ -5,9 +5,9 @@ enum AppLayout {
     static let contentInset: CGFloat = 24
     static let sectionSpacing: CGFloat = 24
     static let cornerRadius: CGFloat = 27
-    static let controlSize: CGFloat = 44
+    static let controlSize: CGFloat = 48
     static let popupAnimation = Animation.easeOut(duration: 0.18)
-    static let pageTitle = Font.system(size: 27, weight: .bold, design: .rounded)
+    static let pageTitle = Font.jua(size: 27, weight: .bold, design: .rounded)
 }
 
 /// Shared accessible close/back control, with an optional circular fill.
@@ -70,7 +70,6 @@ extension View {
 enum ArtworkCache {
     private static var wishlist: UIImage?
     static var wishlistFrame: UIImage? { wishlist ?? UIImage(named: "WishlistPopupFrame") }
-
     static func prepareWishlist() async {
         guard wishlist == nil, let source = UIImage(named: "WishlistPopupFrame") else { return }
         wishlist = await source.byPreparingForDisplay() ?? source

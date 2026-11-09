@@ -1,14 +1,13 @@
 import SwiftUI
 
-/// All four supplied exports are 96×95. Use one shared scale without cropping
-/// or resizing their visible artwork independently.
+/// Preserve the supplied artwork's aspect ratio inside a shared square slot.
 struct StickerIconView: View {
     let asset: String
     let width: CGFloat
 
     var body: some View {
         Image(asset).resizable().scaledToFit()
-            .frame(width: width, height: width * 95 / 96)
+            .frame(width: width, height: width)
             .accessibilityHidden(true)
     }
 }
