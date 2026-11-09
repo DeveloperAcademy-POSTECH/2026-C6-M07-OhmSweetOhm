@@ -255,6 +255,7 @@ void testIoAndSoftStart() {
 
 std::int64_t esp_timer_get_time() { return ++clock_us; }
 void vTaskDelay(TickType_t ticks) { clock_us += ticks * 10000; }
+void esp_rom_delay_us(std::uint32_t us) { clock_us += us; }
 namespace tilt {
 bool imu_init() { fake.events.push_back(400); return fake.imu_available; }
 bool imu_read_raw(ImuRaw& raw) { raw = fake.raw; return fake.imu_read_ok; }
@@ -301,7 +302,10 @@ esp_err_t Sts3215Bus::syncWriteGoalPositions(const std::uint8_t* ids, const std:
 esp_err_t Sts3215Bus::syncWriteTorque(const std::uint8_t* ids, std::size_t n, bool enabled) {
     return setTorqueAll(ids, n, enabled);
 }
-esp_err_t Sts3215Bus::writeRegister(std::uint8_t id, std::uint8_t addr, const std::uint8_t* data, std::size_t n) {
+esp_err_t Sts3215Bus::writeRegister(std::uint8_t id, std::uint8_t addr, const std::uint8_t* data, std::size_t n,
+    std::uint8_t* status, WriteAck ack, std::uint32_t) {
+    CHECK(ack == WriteAck::kRequire);
+    if (status) *status = 0;
     CHECK(n == 1 && addr != 55);
     int j = jointForId(id); ++fake.register_writes;
     fake.events.push_back(500 + j);

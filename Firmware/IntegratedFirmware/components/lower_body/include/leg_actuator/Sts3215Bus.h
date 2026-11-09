@@ -17,6 +17,8 @@ constexpr std::uint16_t kPositionMin = 0;
 constexpr std::uint16_t kPositionMax = 4095;
 constexpr std::uint32_t kDefaultBaudRate = 1'000'000;
 
+enum class WriteAck { kRequire, kOptional };
+
 struct BusConfig {
     uart_port_t uart_port = UART_NUM_1;
     gpio_num_t tx_pin = GPIO_NUM_17;
@@ -56,10 +58,16 @@ public:
                            std::size_t data_length,
                            std::uint8_t* status_error = nullptr,
                            std::uint32_t timeout_us = 0);
+    // Unicast consumes the WRITE status before another transaction may start.
+    // Optional tolerates an absent ACK only; transmission errors still fail.
+    // timeout_us=0 uses response_timeout_ms. Broadcast never waits for an ACK.
     esp_err_t writeRegister(std::uint8_t id,
                             std::uint8_t address,
                             const std::uint8_t* data,
-                            std::size_t data_length);
+                            std::size_t data_length,
+                            std::uint8_t* status_error = nullptr,
+                            WriteAck ack = WriteAck::kRequire,
+                            std::uint32_t timeout_us = 0);
 
     esp_err_t setTorque(std::uint8_t id, bool enabled);
     esp_err_t setTorqueAll(const std::uint8_t* ids,

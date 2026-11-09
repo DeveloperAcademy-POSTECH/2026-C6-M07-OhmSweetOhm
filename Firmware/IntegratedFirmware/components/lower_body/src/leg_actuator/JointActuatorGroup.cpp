@@ -3,6 +3,7 @@
 #include <limits>
 #include <utility>
 #include "leg_actuator/Sts3215Protocol.h"
+#include "esp_rom_sys.h"
 
 #include "config/HardwareConfig.h"
 #include "esp_timer.h"
@@ -183,10 +184,16 @@ esp_err_t JointActuatorGroup::writeVolatile(int joint, std::uint8_t address, std
     auto result = readRegister(joint, 55, &locked, 1, &status);
     if (result != ESP_OK) return result;
     if (locked != 1 || status != 0) return ESP_ERR_INVALID_STATE;
-    result = bus_.writeRegister(SERVO_ID[joint], address, &value, 1);
+    result = bus_.writeRegister(SERVO_ID[joint], address, &value, 1,
+                               &status, sts3215::WriteAck::kRequire);
     if (result != ESP_OK) return result;
+    if (status != 0) return ESP_ERR_INVALID_RESPONSE;
     std::uint8_t applied = 0;
     result = readRegister(joint, address, &applied, 1, &status);
+    if (result == ESP_ERR_TIMEOUT) {
+        esp_rom_delay_us(200);
+        result = readRegister(joint, address, &applied, 1, &status);
+    }
     if (result != ESP_OK) return result;
     // reg41 may be clamped by reg85; snapshots report the actual applied value.
     return status == 0 && (address == 41 || applied == value) ? ESP_OK : ESP_ERR_INVALID_RESPONSE;

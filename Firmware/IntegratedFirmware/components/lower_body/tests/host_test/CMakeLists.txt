@@ -140,6 +140,8 @@ add_executable(test_sts3215_protocol test_sts3215_protocol.cpp)
 target_include_directories(test_sts3215_protocol PRIVATE "../../include")
 add_test(NAME test_sts3215_protocol COMMAND test_sts3215_protocol)
 
-add_executable(test_sts3215_bus test_sts3215_bus.cpp "../../src/leg_actuator/Sts3215Bus.cpp")
+add_executable(test_sts3215_bus test_sts3215_bus.cpp
+    "../../src/leg_actuator/Sts3215Bus.cpp"
+    "../../src/leg_actuator/JointActuatorGroup.cpp")
 target_include_directories(test_sts3215_bus PRIVATE "stubs" "../../include")
 add_test(NAME test_sts3215_bus COMMAND test_sts3215_bus)

@@ -197,6 +197,7 @@ void testModernAndConfiguration(JointActuatorGroup& joints) {
 // compiled unchanged, using the real Sts3215Bus public declaration.
 std::int64_t esp_timer_get_time() { return ++now_us; }
 void vTaskDelay(TickType_t ticks) { now_us += ticks * 10000; }
+void esp_rom_delay_us(std::uint32_t us) { now_us += us; }
 
 namespace tilt::sts3215 {
 Sts3215Bus::Sts3215Bus(const BusConfig& config) : config_(config) {}
@@ -235,7 +236,10 @@ esp_err_t Sts3215Bus::syncWriteTorque(const std::uint8_t* ids, std::size_t n, bo
     ++fake.sync_torque_calls;
     return fake.sync_torque_result == ESP_OK ? setTorqueAll(ids, n, enabled) : fake.sync_torque_result;
 }
-esp_err_t Sts3215Bus::writeRegister(std::uint8_t id, std::uint8_t addr, const std::uint8_t* data, std::size_t n) {
+esp_err_t Sts3215Bus::writeRegister(std::uint8_t id, std::uint8_t addr, const std::uint8_t* data, std::size_t n,
+    std::uint8_t* status, WriteAck ack, std::uint32_t) {
+    CHECK(ack == WriteAck::kRequire);
+    if (status) *status = 0;
     CHECK(n == 1 && addr != 55);
     ++fake.register_writes;
     for (int j = 0; j < NUM_JOINTS; ++j) if (SERVO_ID[j] == id) {

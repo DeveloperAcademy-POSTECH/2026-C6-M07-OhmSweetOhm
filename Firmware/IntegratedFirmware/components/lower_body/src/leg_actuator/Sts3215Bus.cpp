@@ -22,6 +22,7 @@ constexpr std::uint8_t kAddressTorqueEnable = 40;
 constexpr std::uint8_t kAddressAcceleration = 41;
 constexpr std::uint8_t kAddressGoalPosition = 42;
 constexpr std::uint8_t kAddressPresentPosition = 56;
+constexpr std::uint32_t kFallbackWriteAckTimeoutUs = 1000;
 
 constexpr std::size_t kMaxParameterCount = 253;
 constexpr std::size_t kMaxPacketSize = kMaxParameterCount + 6;
@@ -317,7 +318,11 @@ esp_err_t Sts3215Bus::readRegister(std::uint8_t id,
 esp_err_t Sts3215Bus::writeRegister(std::uint8_t id,
                                     std::uint8_t address,
                                     const std::uint8_t* data,
-                                    std::size_t data_length) {
+                                    std::size_t data_length,
+                                    std::uint8_t* status_error,
+                                    WriteAck ack,
+                                    std::uint32_t timeout_us) {
+    if (status_error != nullptr) *status_error = 0;
     if (!isWritableId(id) || data == nullptr || data_length == 0 ||
         data_length > 252) {
         return ESP_ERR_INVALID_ARG;
@@ -330,10 +335,14 @@ esp_err_t Sts3215Bus::writeRegister(std::uint8_t id,
     if (result != ESP_OK) {
         return result;
     }
-    result = sendInstructionUnlocked(id,
-                                     kInstructionWrite,
-                                     parameters.data(),
-                                     data_length + 1);
+    if (id == kBroadcastId) {
+        result = sendInstructionUnlocked(id, kInstructionWrite,
+                                         parameters.data(), data_length + 1);
+    } else {
+        result = transactForStatusUnlocked(id, kInstructionWrite,
+            parameters.data(), data_length + 1, nullptr, 0, status_error, timeout_us);
+        if (result == ESP_ERR_TIMEOUT && ack == WriteAck::kOptional) result = ESP_OK;
+    }
     unlock();
     return result;
 }
@@ -350,12 +359,15 @@ esp_err_t Sts3215Bus::setTorqueAll(const std::uint8_t* ids,
         return ESP_ERR_INVALID_ARG;
     }
     esp_err_t first_error = ESP_OK;
+    const std::uint8_t value = enabled ? 1 : 0;
     for (std::size_t index = 0; index < id_count; ++index) {
-        const esp_err_t result = setTorque(ids[index], enabled);
+        // This is also the emergency-stop fallback. Drain a delayed ACK, but
+        // keep trying other IDs promptly when a servo's response level is zero.
+        const esp_err_t result = writeRegister(ids[index], kAddressTorqueEnable,
+            &value, 1, nullptr, WriteAck::kOptional, kFallbackWriteAckTimeoutUs);
         if (first_error == ESP_OK && result != ESP_OK) {
             first_error = result;
         }
-        vTaskDelay(pdMS_TO_TICKS(2));
     }
     return first_error;
 }
