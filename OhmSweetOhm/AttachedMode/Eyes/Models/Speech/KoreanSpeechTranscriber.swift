@@ -116,7 +116,7 @@ final class KoreanSpeechTranscriber {
                 do { output = try converter.convert(item.buffer) }
                 catch { onFailure(); return }
                 if output.frameLength > 0,
-                   case .dropped = input.continuation.yield(AnalyzerInput(buffer: output)) {
+                   case .dropped = input.continuation.yield(AnalyzerInput(buffer: output)) {   
                     onFailure(); return
                 }
             }

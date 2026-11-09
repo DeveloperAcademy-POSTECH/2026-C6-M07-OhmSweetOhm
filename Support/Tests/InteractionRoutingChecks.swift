@@ -8,26 +8,31 @@ import CoreGraphics
     let captureTiming = SpeechCaptureTiming(startedAt: nil, endedAt: nil)
     private var onUtterance: ((String, Bool, UInt64) -> Void)?
     private var onTranscriptChanged: ((String, UInt64) -> Void)?
+    private var onDiaryTranscript: ((String, Bool, UInt64) -> Void)?
     private var onVoiceActivity: ((Bool) -> Void)?
     func start(onWord: @escaping @MainActor (TimeInterval) -> Void,
                onUtterance: @escaping @MainActor (String, Bool, UInt64) -> Void,
                onTranscriptChanged: @escaping @MainActor (String, UInt64) -> Void,
                onVoiceActivity: @escaping @MainActor (Bool) -> Void,
-               onVoiceScale: @escaping @MainActor (Double) -> Void = { _ in }) async {
+               onVoiceScale: @escaping @MainActor (Double) -> Void = { _ in },
+               onDiaryTranscript: @escaping @MainActor (String, Bool, UInt64) -> Void = { _, _, _ in }) async {
         self.onUtterance = onUtterance
         self.onTranscriptChanged = onTranscriptChanged
         self.onVoiceActivity = onVoiceActivity
+        self.onDiaryTranscript = onDiaryTranscript
     }
     func utter(_ text: String, id: UInt64, isFinal: Bool = true) {
         utteranceID = id
+        onDiaryTranscript?(text, isFinal, id)
         onTranscriptChanged?(text, id)
         onUtterance?(text, isFinal, id)
     }
     func preview(_ text: String, id: UInt64) {
         utteranceID = id
+        onDiaryTranscript?(text, false, id)
         onTranscriptChanged?(text, id)
     }
-    func stop() { onUtterance = nil; onTranscriptChanged = nil; onVoiceActivity = nil }
+    func stop() { onUtterance = nil; onTranscriptChanged = nil; onVoiceActivity = nil; onDiaryTranscript = nil }
 }
 
 @main struct InteractionRoutingChecks {
@@ -331,10 +336,13 @@ import CoreGraphics
         precondition(!PetNameRule.isCall("아무 말", name: ".*"))
 
         var output: [Emotion] = []
+        var observation = AttachedObservationTranscript()
         let interaction = GreetingInteractionController(
             petName: { AppPreferences.petName(defaults: defaults) })
         await interaction.start(onGreeting: { output.append(.greeting) },
-                                onEmotion: { output.append($0) })
+                                onEmotion: { output.append($0) },
+                                onDiaryTranscript: { observation.record($0, isFinal: $1, utteranceID: $2) },
+                                onSeed: { observation.recordEvent($0) })
         interaction.speech.preview("양파카야 안녕", id: 1)
         interaction.speech.utter("양파카야 안녕", id: 1, isFinal: false)
         interaction.speech.utter("양파카야 안녕", id: 1)
@@ -351,6 +359,13 @@ import CoreGraphics
         interaction.speech.preview("초코야", id: 5)
         interaction.speech.utter("초코야", id: 5)
         precondition(output == [.happy, .happy, .happy], "renamed calls reach production Happy output")
+        let draft = observation.draft()
+        let nameSummary = ObservationInteractionNarration.summaries(events: draft.events).filter { $0.source == .nameCall }
+        precondition(nameSummary.count == 1 && nameSummary[0].emotion == .happy && nameSummary[0].count == 3)
+        precondition(draft.utterances.count == 5 && draft.text.contains("초코야"))
+        precondition(draft.storyText == "양파카\n초코우유", "Unclassified speech is kept; known name calls are narrated as interactions")
+        let diary = ObservationInteractionNarration.paragraphs(events: draft.events, dizzyEvents: [], variation: 0).joined()
+        precondition(diary.contains("내 이름을 많이 불러줘서 행복했다"))
         interaction.stop()
         await interaction.start(onGreeting: {}, onEmotion: { output.append($0) })
         interaction.speech.utter("초코", id: 5)

@@ -56,6 +56,7 @@ final class GreetingInteractionController: ObservableObject {
         onVoiceActivity: @escaping @MainActor (Bool) -> Void = { _ in },
         onVoiceScale: @escaping @MainActor (Double) -> Void = { _ in },
         onListeningTranscript: @escaping @MainActor (String, Bool) -> Void = { _, _ in },
+        onDiaryTranscript: @escaping @MainActor (String, Bool, UInt64) -> Void = { _, _, _ in },
         onListeningInvalidated: @escaping @MainActor () -> Void = {},
         onListeningReaction: @escaping @MainActor (ListeningDecision) -> Void = { _ in },
         onSeed: @escaping @MainActor (SeedEvent) -> Void = { _ in },
@@ -107,7 +108,8 @@ final class GreetingInteractionController: ObservableObject {
                 onVoiceActivity(active)
                 self.intelligence.receiveVoiceActivity(active, utteranceID: self.speech.utteranceID)
             },
-            onVoiceScale: onVoiceScale
+            onVoiceScale: onVoiceScale,
+            onDiaryTranscript: onDiaryTranscript
         )
     }
 
