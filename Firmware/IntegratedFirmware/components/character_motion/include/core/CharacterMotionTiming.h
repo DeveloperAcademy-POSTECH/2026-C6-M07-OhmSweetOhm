@@ -3,7 +3,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// 귀·팔·머리 피치는 모션별 총 길이를 맞추되, 키프레임 수와 시간은 독립적으로 정한다.
+// 귀·팔·목은 모션별 총 길이를 맞추고, 다리는 관절 속도 제한에 맞춰 복귀 시간을 정한다.
 namespace CharacterMotionTiming {
 
 struct Beat {
@@ -20,7 +20,7 @@ constexpr Beat greeting[] = {
 constexpr Beat happy[] = {
     {450, 150}, {350, 150}, {350, 150}, {600, 0}
 };
-constexpr Beat surprised[] = {{250, 1370}, {400, 0}};
+constexpr Beat surprised[] = {{350, 1270}, {400, 0}};
 constexpr Beat questioned[] = {{350, 500}, {350, 500}, {400, 0}};
 constexpr Beat disappointed[] = {{1800, 1000}, {500, 0}};
 constexpr Beat angry[] = {
@@ -55,7 +55,7 @@ namespace HeadPitch {
 inline constexpr auto& idle = Ear::idle;
 inline constexpr auto& greeting = Ear::greeting;
 inline constexpr auto& happy = Ear::happy;
-inline constexpr auto& surprised = Ear::surprised;
+constexpr Beat surprised[] = {{350, 1270}, {400, 0}};
 inline constexpr auto& questioned = Ear::questioned;
 inline constexpr auto& disappointed = Ear::disappointed;
 inline constexpr auto& angry = Arm::angry;
@@ -64,6 +64,14 @@ inline constexpr auto& dizzy = Ear::dizzy;
 constexpr Beat nodding[] = {{320, 60}, {360, 60}, {320, 60}, {360, 60}, {400, 0}};
 
 }  // namespace HeadPitch
+
+namespace Leg {
+
+constexpr Beat neutral[] = {{1800, 0}};
+constexpr Beat surprised[] = {{1250, 370}, {1800, 0}};
+constexpr Beat disappointed[] = {{1800, 1000}, {1800, 0}};
+
+}  // namespace Leg
 
 template <size_t N>
 constexpr uint32_t totalMs(const Beat (&beats)[N], size_t index = 0) {
@@ -91,6 +99,16 @@ static_assert(totalMs(Ear::disappointed) == totalMs(HeadPitch::disappointed), "H
 static_assert(totalMs(Ear::angry) == totalMs(HeadPitch::angry), "Head pitch angry timing mismatch");
 static_assert(totalMs(Ear::offerHand) == totalMs(HeadPitch::offerHand), "Head pitch offerHand timing mismatch");
 static_assert(totalMs(Ear::dizzy) == totalMs(HeadPitch::dizzy), "Head pitch dizzy timing mismatch");
+
+static_assert(Leg::disappointed[0].moveMs == Ear::disappointed[0].moveMs,
+              "Leg and ear disappointed descent timing mismatch");
+static_assert(Leg::disappointed[0].holdMs == Ear::disappointed[0].holdMs,
+              "Leg and ear disappointed hold timing mismatch");
+static_assert(
+    Leg::surprised[0].moveMs + Leg::surprised[0].holdMs ==
+        Ear::surprised[0].moveMs + Ear::surprised[0].holdMs,
+    "Leg and ear surprised return start timing mismatch"
+);
 
 
 }  // namespace CharacterMotionTiming

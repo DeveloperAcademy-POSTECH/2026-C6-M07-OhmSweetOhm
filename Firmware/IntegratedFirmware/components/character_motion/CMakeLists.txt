@@ -17,9 +17,14 @@ idf_component_register(
         "src/head_pitch/HeadPitchController.cpp"
         "src/head_pitch/HeadPitchMotion.cpp"
 
+        "src/leg/LegController.cpp"
+        "src/leg/LegMotion.cpp"
+
         "src/hardware/ServoOutput.cpp"
 
     INCLUDE_DIRS "include"
+
+    REQUIRES lower_body
 
     PRIV_REQUIRES
         esp_timer

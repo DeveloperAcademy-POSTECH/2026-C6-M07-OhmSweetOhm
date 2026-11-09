@@ -10,6 +10,7 @@
 #include "ear/EarController.h"
 #include "hardware/ServoOutput.h"
 #include "head_pitch/HeadPitchController.h"
+#include "leg/LegController.h"
 #include "pose/BootStand.h"
 
 #include "esp_log.h"
@@ -25,7 +26,8 @@ constexpr char TAG[] = "IntegratedFirmware";
 EarController ears;
 ArmController arms;
 HeadPitchController headPitch;
-CharacterController character(ears, arms, headPitch);
+LegController legs;
+CharacterController character(ears, arms, headPitch, legs);
 BLEController bleController;
 PhoneAttachmentSensor phoneAttachmentSensor;
 
@@ -43,6 +45,8 @@ extern "C" void app_main() {
     const esp_err_t standResult = tilt::pose::standOnBoot();
     if (standResult != ESP_OK) {
         ESP_LOGW(TAG, "Boot stand skipped or aborted: %s", esp_err_to_name(standResult));
+    } else if (!legs.begin()) {
+        ESP_LOGW(TAG, "Leg emotion motion unavailable; continuing with upper body");
     }
 
     // 왼쪽 어깨 채널을 먼저 확보합니다. 실제 각도는 모션 시작 시 출력합니다.

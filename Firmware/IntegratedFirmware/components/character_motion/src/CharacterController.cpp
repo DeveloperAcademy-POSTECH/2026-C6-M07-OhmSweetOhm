@@ -4,15 +4,17 @@
 #include "core/SystemTime.h"
 #include "ear/EarController.h"
 #include "head_pitch/HeadPitchController.h"
+#include "leg/LegController.h"
 
 using SystemTime::millis;
 
 CharacterController::CharacterController(
     EarController& ears,
     ArmController& arms,
-    HeadPitchController& headPitch
+    HeadPitchController& headPitch,
+    LegController& legs
 )
-    : ears(ears), arms(arms), headPitch(headPitch) {
+    : ears(ears), arms(arms), headPitch(headPitch), legs(legs) {
 }
 
 void CharacterController::play(Emotion emotion) {
@@ -20,6 +22,7 @@ void CharacterController::play(Emotion emotion) {
     ears.play(emotion, startedAt);
     arms.play(emotion, startedAt);
     headPitch.play(emotion, startedAt);
+    legs.play(emotion, startedAt);
 }
 
 void CharacterController::play(CharacterAction action) {
@@ -30,15 +33,18 @@ void CharacterController::play(CharacterAction action) {
     const unsigned long startedAt = millis();
     if (action == CharacterAction::Nod) {
         headPitch.playNodding(startedAt);
+        legs.play(action, startedAt);
         return;
     }
     ears.play(action, startedAt);
     arms.play(action, startedAt);
     headPitch.play(action, startedAt);
+    legs.play(action, startedAt);
 }
 
 void CharacterController::update(unsigned long now) {
     ears.update(now);
     arms.update(now);
     headPitch.update(now);
+    legs.update(now);
 }
