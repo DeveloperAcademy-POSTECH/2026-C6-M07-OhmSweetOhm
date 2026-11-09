@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <optional>
 
 #include "ImuMounting.h"
 #include "TestConfig.h"
@@ -92,9 +93,11 @@ std::int64_t s_readback_us = 0;
 std::int64_t s_cycle_us = 0;
 std::int64_t s_boot_us = 0;
 
-// Position packets include register 41. Zero requests maximum acceleration.
+// The standard preset sends register 41 with each position packet.
 constexpr std::uint8_t kAccOptions[] = {0, 254, 150, 100, 50};
+constexpr std::size_t kLegacyAccelerationIndex = 1;
 constexpr std::uint16_t kSpeedOptions[] = {0, 3400, 2000, 1000};
+bool s_legacy_rocking = false;
 std::size_t s_acc_index = 0;
 std::size_t s_speed_index = 0;
 constexpr std::uint8_t kAddressPresentVoltage = 62;
@@ -188,8 +191,10 @@ void printParams() {
         static_cast<unsigned long>(p.max_double_fallbacks), p.auto_first_swing ? "on" : "off",
         static_cast<unsigned long>(p.open_hold_ms),
         static_cast<unsigned long>(p.open_period_ms));
-    std::printf("walk path=%s target=%+.0f mm | lift/advance=%lu/%lu ms lower/settle=%lu/%lu ms\n",
-        walkPathName(), static_cast<double>(s_walk.params().stride_target_mm),
+    std::printf("preset=%s path=%s target=%+.0f mm | lift/%s=%lu/%lu ms lower/settle=%lu/%lu ms\n",
+                s_legacy_rocking ? "legacy-rocking" : "standard",
+                walkPathName(), static_cast<double>(s_walk.params().stride_target_mm),
+                s_legacy_rocking ? "hold-after-rise" : "advance",
         static_cast<unsigned long>(p.lift_rise_ms),
         static_cast<unsigned long>(p.open_hold_ms > p.lift_rise_ms ? p.open_hold_ms - p.lift_rise_ms : 0),
         static_cast<unsigned long>(p.lift_fall_ms), static_cast<unsigned long>(p.landing_settle_ms));
@@ -269,6 +274,7 @@ void printHelp() {
     std::printf("\nlower_body tilt_rock: REVERSED stand [0,+20,-40,+20] deg; foot-space walking\n");
     std::printf("  8  standalone period 10/20/5 ms (stationary only)\n");
     std::printf("  7  capture 8 s quietly / stop capture   9  dump TIMING CSV (torque off)\n");
+    std::printf("  K  load legacy FLASH rocking / standard defaults (torque off)\n");
     std::printf("  o  arm at measured pose      s  move to stand (2 s)      SPACE  E-STOP\n");
     std::printf("  i  IMU monitor (10 Hz)       e  estimator monitor        c  CSV 100 Hz\n");
     std::printf("  X/Y/Z  flip IMU axis sign    W  swap IMU x/y             k  confirm IMU check\n");
@@ -468,12 +474,38 @@ void printArmResult(const tilt::runtime::ArmResult& armed) {
     }
 }
 
+void armServos() {
+    const auto requested = kAccOptions[s_acc_index];
+    // The hold-at-measured-pose packet sets reg41 before torque is enabled.
+    const auto armed = s_runtime.arm({0, 0, requested});
+    if (s_legacy_rocking && armed.error == ESP_OK) {
+        for (int joint = 0; joint < tilt::NUM_JOINTS; ++joint) {
+            std::uint8_t applied = 0;
+            const auto error = s_runtime.readRegister(joint, kAddressAccelerationReg, &applied, 1);
+            if (error != ESP_OK) {
+                std::printf("legacy arm: %s reg41 read failed: %s\n",
+                            tilt::JOINT_NAME[joint], esp_err_to_name(error));
+                printStopResult("legacy acceleration readback failed", s_runtime.disarm());
+                return;
+            }
+            std::printf("legacy acceleration %s: requested=%u reg41=%u\n",
+                        tilt::JOINT_NAME[joint], unsigned(requested), unsigned(applied));
+        }
+    }
+    printArmResult(armed);
+}
+
 void handleStartRequest(gait::Mode mode, std::uint32_t max_steps_override, gait::Side first) {
+    if (s_legacy_rocking && mode == gait::Mode::kDcm) {
+        if (!s_capture.recording()) std::printf("legacy rocking uses r/l/f; SPACE then K for DCM\n");
+        return;
+    }
     if (!s_controller.startStepping(mode, max_steps_override, first,
                                     s_runtime.imuAvailable(), s_imu_map.verified)) {
         if (!s_capture.recording()) std::printf("start rejected: need STANDING, ready IMU, verified DCM mapping and valid lift settings\n");
         return;
     }
+    if (s_legacy_rocking) s_walk.params().stride_target_mm = s_walk.params().stride_in_place_mm;
     s_run = RunStats{};
     s_run.start_us = esp_timer_get_time();
     s_swing_start_us = s_run.start_us;
@@ -695,8 +727,35 @@ void setPhasePeriod(std::uint32_t full_period_ms) {
     std::printf("learning reset for new timing\n");
 }
 
+void toggleRockingPreset() {
+    if (s_runtime.hardwareState() != tilt::runtime::HardwareState::kDisarmed) {
+        std::printf("torque off with SPACE before changing the rocking preset\n");
+        return;
+    }
+    if (!s_legacy_rocking && s_experiment.periodMs() != 10) {
+        const auto result = s_experiment.setPeriod(10);
+        if (result != ESP_OK) {
+            std::printf("clock setup failed: %s; restart the test\n", esp_err_to_name(result));
+            return;
+        }
+    }
+    s_legacy_rocking = !s_legacy_rocking;
+    s_params = s_legacy_rocking ? tilt_rock_test::legacyRockingGaitParams()
+                               : tilt_rock_test::defaultGaitParams();
+    s_walk.params() = s_legacy_rocking ? tilt_rock_test::legacyRockingWalkParams()
+                                      : tilt_rock_test::defaultWalkParams();
+    s_fb_params = tilt_rock_test::defaultFeedbackParams();
+    s_acc_index = s_legacy_rocking ? kLegacyAccelerationIndex : 0;
+    s_speed_index = 0;
+    s_walk.reset();
+    s_gait.setParams(s_params);
+    setPhasePeriod(2 * s_params.open_period_ms);
+    printParams();
+    printServoSettings();
+}
+
 void finishTimingEdit(std::uint32_t old_period_ms) {
-    tilt_rock_test::normalizeTiming(s_params);
+    tilt_rock_test::normalizeTiming(s_params, s_legacy_rocking);
     if (old_period_ms != s_params.open_period_ms) {
         setPhasePeriod(2 * s_params.open_period_ms);
     } else {
@@ -764,7 +823,8 @@ void handleInput(std::uint8_t input) {
     if ((s_capture.recording() || s_capture_start_pending) && std::strchr("rlfdTx", static_cast<char>(input)) == nullptr) return;
     gait::Params& p = s_params;
     switch (static_cast<char>(input)) {
-        case 'o': printArmResult(s_runtime.arm({0, 0, kAccOptions[s_acc_index]})); break;
+        case 'K': toggleRockingPreset(); break;
+        case 'o': armServos(); break;
         case 's': if (!s_runtime.beginStanding()) std::printf("stand rejected: arm first\n"); break;
         case 'x':
             if (s_controller.state() != ControllerState::kStepping) break;
@@ -782,6 +842,10 @@ void handleInput(std::uint8_t input) {
             break;
         case 'C':
             if (!idleForEdit()) break;
+            if (s_legacy_rocking) {
+                std::printf("legacy rocking uses joint-delta; SPACE then K for foot-space\n");
+                break;
+            }
             s_walk.params().path = s_walk.params().path == gait::WalkPath::kFootSpace
                 ? gait::WalkPath::kJointDelta : gait::WalkPath::kFootSpace;
             s_walk.reset();
@@ -831,6 +895,10 @@ void handleInput(std::uint8_t input) {
         case 'T': startStepTest(); break;
         case 'A':
             if (!idleForEdit()) break;
+            if (s_legacy_rocking && s_controller.active()) {
+                std::printf("legacy acceleration is set at arm; SPACE before changing it\n");
+                break;
+            }
             s_acc_index = (s_acc_index + 1) % (sizeof(kAccOptions) / sizeof(kAccOptions[0]));
             printServoSettings();
             break;
@@ -1009,14 +1077,17 @@ void toggleCapture() {
     // Explicit values only: never hash object padding or depend on mutable globals at dump time.
     std::snprintf(s_capture_metadata, sizeof(s_capture_metadata),
         "TIMING_META,capture_id_us=%lld,period_us=%lu,acc=%u,speed=%u,lift_deg=%.3f,rise_ms=%lu,fall_ms=%lu,hold_ms=%lu,gait_period_ms=%lu,settle_ms=%lu,"
-        "stride_mm=%.3f,path=%s,trim=%d,pitch_trim=%d,amp=%d,damp=%d,phase_sync=%d,ramp_steps=%lu,"
+        "stride_mm=%.3f,path=%s,preset=%s,acc_policy=%s,trim=%d,pitch_trim=%d,amp=%d,damp=%d,phase_sync=%d,ramp_steps=%lu,"
         "roll_gain=%.4f,pitch_gain=%.4f,amp_gain=%.4f,damp_roll=%.4f,damp_pitch=%.4f,"
         "roll_max=%.3f,pitch_max=%.3f,amp_max=%.3f,damp_max=%.3f,phase_omega=%.5f,"
         "pitch_target=%.3f,amp_target=%.3f,imu_verified=%d,read_failure_ms=%lu,dt_policy=elapsed_releases,read_every_cycle=1",
         (long long)esp_timer_get_time(), static_cast<unsigned long>(s_experiment.periodMs() * 1000), unsigned(kAccOptions[s_acc_index]), unsigned(kSpeedOptions[s_speed_index]),
         double(s_params.lift_deg), static_cast<unsigned long>(s_params.lift_rise_ms), static_cast<unsigned long>(s_params.lift_fall_ms),
         static_cast<unsigned long>(s_params.open_hold_ms), static_cast<unsigned long>(s_params.open_period_ms),
-        static_cast<unsigned long>(s_params.landing_settle_ms), double(s_controller.strideTarget()), walkPathName(),
+        static_cast<unsigned long>(s_params.landing_settle_ms),
+        double(s_legacy_rocking ? s_walk.params().stride_in_place_mm : s_controller.strideTarget()),
+        walkPathName(), s_legacy_rocking ? "legacy-rocking" : "standard",
+        s_legacy_rocking ? "arm-only" : "per-write",
         f.trim_enabled, f.pitch_trim_enabled, f.amp_enabled, f.damp_enabled, f.phase_sync_enabled,
         static_cast<unsigned long>(f.ramp_steps), double(f.roll_trim_gain), double(f.pitch_trim_gain), double(f.amp_gain),
         double(f.damp_roll_gain), double(f.damp_pitch_gain), double(f.roll_trim_max_deg), double(f.pitch_trim_max_deg),
@@ -1065,7 +1136,9 @@ void controlTask(void*) {
             printStopResult("experiment release gap > 50 ms", gap_stop_error);
         }
         if (s_controller.state() == ControllerState::kStepTest) updateStepTest();
-        s_runtime.setMotionOptions({kSpeedOptions[s_speed_index], 0, kAccOptions[s_acc_index]});
+        const auto acceleration = s_legacy_rocking ? std::nullopt
+            : std::optional{kAccOptions[s_acc_index]};
+        s_runtime.setMotionOptions({kSpeedOptions[s_speed_index], 0, acceleration});
         auto sample = s_runtime.step(s_model_dt_ms, s_monitor == Monitor::kEstimator);
         if (gap_stop) { sample.events.fault = tilt::runtime::ControlFault::kTimingGap; sample.stop_error = gap_stop_error; }
         s_readback_us = sample.read_done_us - sample.imu_done_us;

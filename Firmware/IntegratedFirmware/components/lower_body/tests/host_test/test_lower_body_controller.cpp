@@ -4,6 +4,7 @@
 #include "runtime/LowerBodyController.h"
 #include "diagnostics/ControlMeasurement.h"
 #include "kinematics/tilt_kinematics.h"
+#include "pose/JointMap.h"
 #include "../tilt_rock/main/TestConfig.h"
 
 namespace {
@@ -119,6 +120,45 @@ void testVerticalSingleLift() {
         CHECK(controller.output() == stand);
     }
 }
+void testLegacyRockingPreset() {
+    auto c = config();
+    c.gait = tilt_rock_test::legacyRockingGaitParams();
+    c.walk = tilt_rock_test::legacyRockingWalkParams();
+    tilt_rock_test::normalizeTiming(c.gait, true);
+    CHECK(c.gait.open_hold_ms == 150 && c.gait.open_period_ms == 300);
+    CHECK(c.gait.landing_settle_ms == 0);
+    CHECK(c.walk.path == gait::WalkPath::kJointDelta && c.walk.stride_target_mm == -2.0f);
+    LowerBodyController controller(c);
+    reachStand(controller, 10);
+    CHECK(controller.startStepping(gait::Mode::kOpenLoop, 0, gait::Side::kRight, true, true));
+    estimation::ImuSample imu{};
+    imu.valid = true;
+    for (unsigned t = 10; t <= 600; t += 10) {
+        CHECK(controller.step(imu, 10).fault == ControlFault::kNone);
+        const auto& command = controller.gait().command();
+        if (t == 120) {
+            CHECK(std::fabs(command.position_rad[R_KNEE_PITCH] / DEG2RAD + 55.0f) < 1e-4f);
+            CHECK(std::fabs(command.position_rad[R_ANKLE_PITCH] / DEG2RAD - 20.0f) < 1e-4f);
+        } else if (t == 150 || t == 450) {
+            CHECK(command.phase == gait::Phase::kDouble && command.phase_ms == 0);
+        } else if (t == 300 || t == 600) {
+            CHECK(command.phase == gait::Phase::kSwing && command.phase_ms == 0);
+            CHECK(command.swing == (t == 300 ? gait::Side::kLeft : gait::Side::kRight));
+        }
+        for (int joint = 0; joint < NUM_JOINTS; ++joint) {
+            std::uint16_t tick = 0;
+            CHECK(pose::radToTick(joint, controller.output()[joint], tick));
+        }
+    }
+    controller.stopSteppingNow();
+    CHECK(controller.startStepping(gait::Mode::kOpenLoop, 1, gait::Side::kLeft, true, true));
+    for (unsigned t = 10; t < 270; t += 10) {
+        controller.step(imu, 10);
+        CHECK(controller.state() == ControllerState::kStepping);
+    }
+    controller.step(imu, 10);
+    CHECK(controller.state() == ControllerState::kStanding);
+}
 void testTiltAndFiniteLift() {
     LowerBodyController controller(config());
     reachStand(controller, 10);
@@ -158,7 +198,7 @@ void testCaptureBoundaries() {
 }
 int main() {
     testReferenceTrajectory(); testElapsedFailurePolicy(); testVerticalSingleLift();
-    testTiltAndFiniteLift(); testCaptureBoundaries();
+    testLegacyRockingPreset(); testTiltAndFiniteLift(); testCaptureBoundaries();
     std::printf("Controller and capture tests: %d failure(s)\n", failures);
     return failures == 0 ? 0 : 1;
 }
