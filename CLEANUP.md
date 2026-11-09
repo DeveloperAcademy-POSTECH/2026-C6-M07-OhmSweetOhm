@@ -1,0 +1,76 @@
+# Refactor cleanup — 2026-11-09
+
+Only the active YangpacaHome project was cleaned. Other workspace projects, original SourceAssets and saved user memories were not changed.
+
+Deleted 70 unused/obsolete files or asset folders, 115.7 MiB:
+
+- `YangpacaHome/Assets.xcassets/GoToEarthButton.imageset`
+- `YangpacaHome/Assets.xcassets/JournalBackdrop.imageset`
+- `YangpacaHome/Assets.xcassets/JournalCenteredBackdrop.imageset`
+- `YangpacaHome/Assets.xcassets/JournalHeading.imageset`
+- `YangpacaHome/Assets.xcassets/MissionCard.imageset`
+- `YangpacaHome/Assets.xcassets/MissionSpeechDecorated.imageset`
+- `YangpacaHome/Assets.xcassets/MissionSpeechFlat.imageset`
+- `YangpacaHome/Assets.xcassets/MissionSpeechFlatNoPlanet.imageset`
+- `YangpacaHome/Assets.xcassets/MissionSpeechLinked.imageset`
+- `YangpacaHome/Assets.xcassets/SettingsDevice.imageset`
+- `YangpacaHome/Assets.xcassets/SettingsNotification.imageset`
+- `YangpacaHome/Assets.xcassets/WishSpeechBackground.imageset`
+- `YangpacaHome/Assets.xcassets/WishSpeechSquare.imageset`
+- `YangpacaHome/Assets.xcassets/WishlistBannerBackground.imageset`
+- `YangpacaHome/Assets.xcassets/WishlistPaper.imageset`
+- `YangpacaHome/Assets.xcassets/YangpacaneLogo.imageset`
+- `YangpacaHome/Assets.xcassets/YangpacaneWhiteLogo.imageset`
+- `Previews/home-no-planet-soft-arrow.png`
+- `Previews/home-rect-memory.png`
+- `Previews/home-new-icon-set.jpg`
+- `Previews/home-new-icon-set.png`
+- `Previews/home-mission-final.png`
+- `Previews/home-bottom-settings.jpg`
+- `Previews/memory-card-rect-detail.jpg`
+- `Previews/journal-fixed-scrolled.png`
+- `Previews/home-decorated-mission.png`
+- `Previews/home-settings-layout.png`
+- `Previews/wishlist-paper-five.png`
+- `Previews/home-vertical-icons.jpg`
+- `Previews/home-vertical-icons.png`
+- `Previews/journal-ordinary.png`
+- `Previews/settings-portrait.png`
+- `Previews/journal-overlapping-photos.png`
+- `Previews/home-settings-button.png`
+- `Previews/mission-card-final.png`
+- `Previews/wishlist-paper-text.png`
+- `Previews/cabinet-b-grid.png`
+- `Previews/settings-two-items.png`
+- `Previews/home-wishlist-banner-memory.png`
+- `Previews/wishlist-banner-detail.jpg`
+- `Previews/home-icons-raised.png`
+- `Previews/journal-redesign.png`
+- `Previews/home-user-bubble-ivory-logo.png`
+- `Previews/home-default-wish.png`
+- `Previews/wishlist-illustrated-popup.png`
+- `Previews/home-latest-memory.jpg`
+- `Previews/settings-overlay-symbols.png`
+- `Previews/home-yangpacane.png`
+- `Previews/home-linked-mission.png`
+- `Previews/journal-orange-scene.png`
+- `Previews/settings-landscape.png`
+- `Previews/home-square-wish.png`
+- `Previews/journal-fixed-top.png`
+- `Previews/home-three-icons.jpg`
+- `Previews/home-three-icons.png`
+- `Previews/cabinet-layout-comparison.jpg`
+- `Previews/journal-white-notebook.png`
+- `Previews/journal-notes.png`
+- `Previews/home-wishlist-banner.png`
+- `Previews/home-memory-bubble-debug.png`
+- `Previews/cabinet-a-calendar.png`
+- `Previews/home-flat-logo-wish.png`
+- `AnimationSource/GeneratedLinkedMissionBubble.md`
+- `AnimationSource/HomeFloorOrbsAssets.md`
+- `AnimationSource/GeneratedDecoratedMissionBubble.md`
+- `AnimationSource/GeneratedNoPlanetMissionBubble.md`
+- `AnimationSource/GeneratedHomeWishAssets.md`
+- `AnimationSource/GeneratedSquareWishAssets.md`
+- `AnimationSource/GeneratedUIAssets.md`
+- `AnimationSource/GeneratedWishlistPopup.md`

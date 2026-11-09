@@ -1,0 +1,56 @@
+[
+  {
+    "file": "BehaviorIdle.gif",
+    "canvas": [
+      640,
+      640
+    ],
+    "frames": 6,
+    "duration_ms": 2800
+  },
+  {
+    "file": "BehaviorMurmur.gif",
+    "canvas": [
+      640,
+      640
+    ],
+    "frames": 48,
+    "duration_ms": 2880
+  },
+  {
+    "file": "BehaviorNeck.gif",
+    "canvas": [
+      640,
+      640
+    ],
+    "frames": 7,
+    "duration_ms": 3360
+  },
+  {
+    "file": "BehaviorPeek.gif",
+    "canvas": [
+      640,
+      640
+    ],
+    "frames": 32,
+    "duration_ms": 3200
+  },
+  {
+    "file": "BehaviorStretch.gif",
+    "canvas": [
+      640,
+      640
+    ],
+    "frames": 48,
+    "duration_ms": 3380
+  },
+  {
+    "file": "BehaviorWalk.gif",
+    "canvas": [
+      640,
+      640
+    ],
+    "frames": 48,
+    "duration_ms": 1920
+  }
+]
