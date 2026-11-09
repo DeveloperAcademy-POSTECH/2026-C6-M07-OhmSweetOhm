@@ -29,6 +29,12 @@ def stats(values):
             "p99": percentile(.99), "max": values[-1]}
 
 
+def measurement_time(row, joint):
+    # SYNC_READ only provides a transaction-wide receipt interval. Use its end
+    # for lag fitting; never interpret zero per-joint timestamps as sampling time.
+    return row.get("sync_read_end_us", 0) or row[f"read_at_{joint}"]
+
+
 def read_captures(path):
     captures, meta, header, rows = [], None, None, []
     for line in Path(path).read_text(errors="replace").splitlines():
@@ -62,6 +68,19 @@ def read_captures(path):
         row = dict(zip(header, fields))
         for key in INT_FIELDS + tuple(f"read_at_{j}" for j in JOINTS):
             row[key] = int(row[key])
+        for key in ("sync_read_start_us", "sync_read_end_us"):
+            row[key] = int(row.get(key, 0))
+        for joint in JOINTS:
+            for prefix in ("servo_status", "velocity_raw"):
+                key = f"{prefix}_{joint}"
+                row[key] = int(row.get(key, 0))
+            key = f"velocity_rad_s_{joint}"
+            row[key] = float(row.get(key, "nan"))
+            if not 0 <= row[f"servo_status_{joint}"] <= 255 or not 0 <= row[f"velocity_raw_{joint}"] <= 65535:
+                raise ValueError("invalid servo status or velocity raw value")
+        if row["sync_read_start_us"] or row["sync_read_end_us"]:
+            if not row["imu_done_us"] <= row["sync_read_start_us"] <= row["sync_read_end_us"] <= row["read_done_us"]:
+                raise ValueError("invalid SYNC_READ timestamps")
         for prefix in ("held", "cmd", "meas"):
             for joint in JOINTS:
                 row[f"{prefix}_{joint}"] = float(row[f"{prefix}_{joint}"])
@@ -74,7 +93,7 @@ def read_captures(path):
             raise ValueError("non-increasing scheduled timestamps")
         for index, joint in enumerate(JOINTS):
             if row["valid_mask"] & (1 << index):
-                if not math.isfinite(row[f"meas_{joint}"]) or not row["imu_done_us"] <= row[f"read_at_{joint}"] <= row["read_done_us"]:
+                if not math.isfinite(row[f"meas_{joint}"]) or not row["imu_done_us"] <= measurement_time(row, joint) <= row["read_done_us"]:
                     raise ValueError("invalid measured joint timestamp/value")
             if not all(math.isfinite(row[f"{prefix}_{joint}"]) for prefix in ("held", "cmd")):
                 raise ValueError("non-finite command")
@@ -91,7 +110,7 @@ def tracking_lag(rows, joint):
     # mechanical/servo response and timestamp uncertainty; it is not bus latency.
     commands = [(row["end_us"], row[f"cmd_{joint}"]) for row in rows
                 if row["write_attempted"] and row["write_error"] == 0]
-    measured = [(row[f"read_at_{joint}"], row[f"meas_{joint}"]) for row in rows
+    measured = [(measurement_time(row, joint), row[f"meas_{joint}"]) for row in rows
                 if row["state"] in (4, 5) and row["valid_mask"] & (1 << JOINTS.index(joint))
                 and math.isfinite(row[f"meas_{joint}"])]
     if len(commands) < 5 or len(measured) < 5 or max(v for _, v in commands) - min(v for _, v in commands) < .5:
@@ -126,7 +145,10 @@ def summarize(meta, rows):
         errors[joint] = {"valid_samples": len(absolute),
                          "mae_deg": statistics.mean(absolute) if absolute else None,
                          "max_abs_deg": max(absolute) if absolute else None,
-                         "lag_fit": tracking_lag(rows, joint)}
+                         "lag_fit": tracking_lag(rows, joint),
+                         "servo_status_nonzero_frames": sum(row[f"servo_status_{joint}"] != 0 for row in selected),
+                         "max_abs_velocity_rad_s": max((abs(row[f"velocity_rad_s_{joint}"])
+                             for row in selected if math.isfinite(row[f"velocity_rad_s_{joint}"])), default=None)}
     swing_intervals, previous, last_start = [], None, None
     for row in rows:
         if row["state"] != 4:
@@ -156,6 +178,7 @@ def summarize(meta, rows):
         "write_errors": sum(row["write_error"] != 0 for row in rows),
         "stop_errors": sum(row["stop_error"] != 0 for row in rows),
         "fault_frames": sum(row["fault"] != 0 for row in rows),
+        "servo_status_nonzero_frames": sum(any(row[f"servo_status_{j}"] != 0 for j in JOINTS) for row in rows),
         "invalid_active_read_frames": sum(row["valid_mask"] != 255 for row in active),
         "timing_us": {
             "release_lateness": stats([row["task_start_us"] - row["due_us"] for row in rows]),

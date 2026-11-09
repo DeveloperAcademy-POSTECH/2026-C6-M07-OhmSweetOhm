@@ -14,11 +14,16 @@ analysis = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(analysis)
 
 
-def fixture():
+def fixture(modern=False):
     header = list(analysis.INT_FIELDS)
     header += [f"{prefix}_{j}" for prefix in ("held", "cmd", "meas", "read_at") for j in analysis.JOINTS]
+    if modern:
+        header += ["sync_read_start_us", "sync_read_end_us"]
+        header += [f"{prefix}_{j}" for prefix in ("servo_status", "velocity_raw", "velocity_rad_s") for j in analysis.JOINTS]
     result = io.StringIO()
     result.write("monitor noise\nTIMING_META,period_us=10000,acc=0,speed=0,capture_id_us=1\n")
+    if modern:
+        result.write("TIMING_INFO,io_path=modern,read_mode=sync,write_bytes=2,servo_timeout_us=3000\n")
     result.write("TIMING_INFO,count=120,full=0,capacity=2048\n")
     writer = csv.writer(result, lineterminator="\n")
     writer.writerow(["TIMING", *header])
@@ -36,7 +41,13 @@ def fixture():
             row[f"cmd_{joint}"] = angle(i)
             row[f"held_{joint}"] = angle(i - 1)
             row[f"meas_{joint}"] = angle(i - 11)
-            row[f"read_at_{joint}"] = base + 2000
+            row[f"read_at_{joint}"] = 0 if modern else base + 2000
+            if modern:
+                row["sync_read_start_us"] = base + 150
+                row["sync_read_end_us"] = base + 2000
+                row[f"servo_status_{joint}"] = 0x24 if i == 2 and index == 2 else 0
+                row[f"velocity_raw_{joint}"] = 0x8064
+                row[f"velocity_rad_s_{joint}"] = -0.152891
         writer.writerow(["TIMING", *[row[k] for k in header]])
     result.write("TIMING_END,count=120\n")
     return result.getvalue()
@@ -71,6 +82,22 @@ class TimingAnalysisTests(unittest.TestCase):
         self.assertEqual(summary["joint_tracking"]["LHP"]["lag_fit"]["estimated_tracking_lag_ms"], 100)
         self.assertIsNone(summary["joint_tracking"]["LHR"]["lag_fit"])
         self.assertEqual(summary["timing_us"]["swing_start_interval"]["median"], 450000)
+
+    def test_modern_columns_and_status(self):
+        meta, rows = self.parse(fixture(modern=True))[0]
+        summary = analysis.summarize(meta, rows)
+        self.assertEqual(meta["read_mode"], "sync")
+        self.assertEqual(rows[0]["read_at_LHP"], 0)
+        self.assertEqual(analysis.measurement_time(rows[0], "LHP"), 1002000)
+        self.assertEqual(rows[0]["velocity_raw_LKP"], 0x8064)
+        self.assertEqual(summary["servo_status_nonzero_frames"], 1)
+        self.assertEqual(summary["invalid_active_read_frames"], 0)
+        self.assertEqual(summary["joint_tracking"]["LKP"]["servo_status_nonzero_frames"], 1)
+        self.assertAlmostEqual(summary["joint_tracking"]["LKP"]["max_abs_velocity_rad_s"], .152891)
+        self.assertEqual(summary["joint_tracking"]["LHP"]["lag_fit"]["estimated_tracking_lag_ms"], 100)
+        _, old = self.parse(fixture())[0]
+        self.assertEqual(old[0]["servo_status_LKP"], 0)
+        self.assertTrue(math.isnan(old[0]["velocity_rad_s_LKP"]))
 
     def test_truncated_and_wrong_count(self):
         with self.assertRaises(ValueError):

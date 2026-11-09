@@ -12,6 +12,7 @@ inline constexpr gpio_num_t kServoUartTxPin = GPIO_NUM_17;
 inline constexpr gpio_num_t kServoUartRxPin = GPIO_NUM_18;
 inline constexpr std::uint32_t kServoUartBaudRate = 1'000'000;
 inline constexpr std::uint32_t kServoResponseTimeoutMs = 30;
+inline constexpr std::uint32_t kServoLoopTimeoutUs = 3000;
 inline constexpr int kServoRxBufferSize = 512;
 inline constexpr int kServoTxBufferSize = 512;
 

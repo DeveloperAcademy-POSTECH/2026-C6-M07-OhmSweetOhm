@@ -62,6 +62,9 @@ void TimingExperiment::dump() const {
                 "releases,model_dt_ms,input_bytes,state,valid_mask,read_attempted,write_attempted,write_error,stop_error,fault,phase,swing,steps");
     for (const auto* prefix : {"held", "cmd", "meas", "read_at"})
         for (int j = 0; j < tilt::NUM_JOINTS; ++j) std::printf(",%s_%s", prefix, tilt::JOINT_NAME[j]);
+    std::printf(",sync_read_start_us,sync_read_end_us");
+    for (const auto* prefix : {"servo_status", "velocity_raw", "velocity_rad_s"})
+        for (int j = 0; j < tilt::NUM_JOINTS; ++j) std::printf(",%s_%s", prefix, tilt::JOINT_NAME[j]);
     std::printf("\n");
     for (std::size_t i = 0; i < capture_.size(); ++i) {
         const auto& f = capture_[i]; const auto& c = f.cycle;
@@ -75,6 +78,10 @@ void TimingExperiment::dump() const {
         for (const auto* values : {&c.held_rad, &c.command_rad, &c.measured_rad})
             for (float value : *values) std::printf(",%.4f", double(value * 57.2957795f));
         for (auto time : c.read_completed_us) std::printf(",%lld", (long long)time);
+        std::printf(",%lld,%lld", (long long)c.sync_read_started_us, (long long)c.sync_read_finished_us);
+        for (auto value : c.servo_status) std::printf(",%u", unsigned(value));
+        for (auto value : c.velocity_raw) std::printf(",%u", unsigned(value));
+        for (auto value : c.velocity_rad_s) std::printf(",%.6f", double(value));
         std::printf("\n");
     }
     std::printf("TIMING_END,count=%u\n", unsigned(capture_.size()));

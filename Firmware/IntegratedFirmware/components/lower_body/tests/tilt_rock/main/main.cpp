@@ -93,13 +93,22 @@ std::int64_t s_readback_us = 0;
 std::int64_t s_cycle_us = 0;
 std::int64_t s_boot_us = 0;
 
-// The standard preset sends register 41 with each position packet.
+// Acceleration/speed selection applies only to the legacy I/O path.
 constexpr std::uint8_t kAccOptions[] = {0, 254, 150, 100, 50};
 constexpr std::size_t kLegacyAccelerationIndex = 1;
 constexpr std::uint16_t kSpeedOptions[] = {0, 3400, 2000, 1000};
 bool s_legacy_rocking = false;
 std::size_t s_acc_index = 0;
 std::size_t s_speed_index = 0;
+int s_reg85_set = -1; // -1: no G request this boot; actual registers are logged separately.
+std::uint8_t s_reg85_selected = 50;
+constexpr unsigned kStepVoltageEverySamples = 10;
+bool modernIo() { return s_runtime.ioPath() == tilt::runtime::IoPath::kModern; }
+const char* ioPathName() { return modernIo() ? "modern" : "legacy"; }
+bool stationary();
+void dumpServoConfiguration();
+void cycleAccelerationLimit();
+void toggleIoPath();
 constexpr std::uint8_t kAddressPresentVoltage = 62;
 constexpr std::uint8_t kAddressAccelerationReg = 41;
 constexpr std::uint8_t kAddressAccelerationLimit = 85;
@@ -280,9 +289,11 @@ void printHelp() {
     std::printf("  X/Y/Z  flip IMU axis sign    W  swap IMU x/y             k  confirm IMU check\n");
     std::printf("  b  servo read-back on/off    p  status                   v  params\n");
     std::printf("  L  level calibration (robot standing level, keep still 1 s)\n");
-    std::printf("  T  servo step test (right leg lift, robot hung)  A  cycle acceleration (0=max, 254/150/100/50)\n");
-    std::printf("  S  cycle sync speed                         U  read acceleration registers (41/85/86)\n");
+    std::printf("  T  servo step test (right leg lift, robot hung)  A  legacy I/O acceleration (0=max, 254/150/100/50)\n");
+    std::printf("  S  legacy I/O sync speed                         U  read acceleration registers (41/85/86)\n");
     std::printf("  r / l  one open-loop lift (right / left leg)\n");
+    std::printf("  G  temporary reg85: 50 -> 254 -> 0 (ARMED_HOLD/STANDING, lock=1 only)\n");
+    std::printf("  H  servo configuration dump (stationary)  J  modern/legacy I/O (stationary)\n");
     std::printf("  f  open-loop stepping        d  DCM stepping             x  stop -> stand\n");
     std::printf("  + / -  lift +-1deg           [ / ]  touchdown_inside -+1mm\n");
     std::printf("  V  reversed lift: flash (+L,-L,0) / vertical (+L,-2L,+L)\n");
@@ -478,7 +489,7 @@ void armServos() {
     const auto requested = kAccOptions[s_acc_index];
     // The hold-at-measured-pose packet sets reg41 before torque is enabled.
     const auto armed = s_runtime.arm({0, 0, requested});
-    if (s_legacy_rocking && armed.error == ESP_OK) {
+    if (!modernIo() && s_legacy_rocking && armed.error == ESP_OK) {
         for (int joint = 0; joint < tilt::NUM_JOINTS; ++joint) {
             std::uint8_t applied = 0;
             const auto error = s_runtime.readRegister(joint, kAddressAccelerationReg, &applied, 1);
@@ -564,7 +575,8 @@ void printAccelerationRegisters() {
 
 void printServoSettings() {
     if (s_capture.recording()) return;
-    std::printf("servo settings: acceleration=%u  sync speed=%u\n",
+    std::printf("servo settings: io=%s acceleration=%u  sync speed=%u (A/S legacy only)\n",
+                ioPathName(),
                 static_cast<unsigned>(kAccOptions[s_acc_index]),
                 static_cast<unsigned>(kSpeedOptions[s_speed_index]));
 }
@@ -633,10 +645,11 @@ void recordStepSample(const tilt::diagnostics::ControlCycleSample& raw) {
     auto& sample = s_step_log[s_step_sample_count++];
     sample.t_ms = s_step_prepared_ms;
     std::uint8_t voltage = 0;
-    const bool ok = s_runtime.readRegister(tilt::R_KNEE_PITCH, kAddressPresentVoltage, &voltage, 1) == ESP_OK;
+    const bool voltage_due = (s_step_sample_count - 1) % kStepVoltageEverySamples == 0;
+    const bool ok = voltage_due && s_runtime.readRegister(tilt::R_KNEE_PITCH, kAddressPresentVoltage, &voltage, 1) == ESP_OK;
     for (int axis = 0; axis < kPitchAxisCount; ++axis) {
         const int joint = kRightPitchJoint[axis];
-        sample.cmd_deg[axis] = s_command[joint] * kRadToDeg;
+        sample.cmd_deg[axis] = raw.command_rad[joint] * kRadToDeg;
         sample.meas_deg[axis] = raw.valid_mask & (1u << joint) ? raw.measured_rad[joint] * kRadToDeg : NAN;
     }
     sample.volt = ok ? voltage * 0.1f : NAN;
@@ -656,6 +669,8 @@ void printStepReport() {
     int dead[kPitchAxisCount] = {-1, -1, -1};
     int t50[kPitchAxisCount] = {-1, -1, -1};
     int t90[kPitchAxisCount] = {-1, -1, -1};
+    int cmd50[kPitchAxisCount] = {-1, -1, -1};
+    int cmd90[kPitchAxisCount] = {-1, -1, -1};
     float peak[kPitchAxisCount] = {0.0f, 0.0f, 0.0f};
     float vmin = 99.0f;
     const int sample_count = s_step_sample_count;
@@ -668,6 +683,9 @@ void printStepReport() {
                 (s_step_log[i].meas_deg[axis] - s_step_log[0].meas_deg[axis]);
             const float target = std::fabs(target_delta[axis]);
             if (time_ms < static_cast<int>(s_step_hold_ms)) {
+                const float cmd_travel = direction * (s_step_log[i].cmd_deg[axis] - s_step_baseline[kRightPitchJoint[axis]] * kRadToDeg);
+                if (cmd50[axis] < 0 && cmd_travel > 0.5f * target) cmd50[axis] = time_ms;
+                if (cmd90[axis] < 0 && cmd_travel > 0.9f * target) cmd90[axis] = time_ms;
                 if (dead[axis] < 0 && travel > 0.5f) dead[axis] = time_ms;
                 if (t50[axis] < 0 && travel > 0.5f * target) t50[axis] = time_ms;
                 if (t90[axis] < 0 && travel > 0.9f * target) t90[axis] = time_ms;
@@ -676,6 +694,8 @@ void printStepReport() {
         }
         if (std::isfinite(s_step_log[i].volt)) vmin = std::min(vmin, s_step_log[i].volt);
     }
+    std::printf("meas is read before cmd is transmitted in the same row (one-cycle offset).\n");
+    std::printf("voltage: one fresh read per %u samples; nan means not sampled/read failed.\n", kStepVoltageEverySamples);
     std::printf("t_ms  cmd_hip meas_hip  cmd_knee meas_knee  cmd_ankle meas_ankle  volt\n");
     for (int i = 0; i < sample_count; i += 2) {
         std::printf("%4d  %7.1f %8.1f  %8.1f %9.1f  %9.1f %10.1f  %4.1f\n",
@@ -688,9 +708,11 @@ void printStepReport() {
                     static_cast<double>(s_step_log[i].meas_deg[2]),
                     static_cast<double>(s_step_log[i].volt));
     }
+    if (vmin == 99.0f) vmin = NAN;
     std::printf("TRAJECTORY RESULT acc=%u speed=%u, min voltage %.1f V (-1 = not reached):\n",
                 static_cast<unsigned>(kAccOptions[s_acc_index]),
                 static_cast<unsigned>(kSpeedOptions[s_speed_index]), static_cast<double>(vmin));
+    if (!std::isfinite(vmin)) std::printf("  voltage unavailable: no successful voltage samples\n");
     int t90_min = 1000000;
     int t90_max = -1;
     int active_axes = 0;
@@ -709,6 +731,10 @@ void printStepReport() {
                         kPitchAxisName[axis], dead[axis], t50[axis], t90[axis],
                         static_cast<double>(peak[axis]),
                         static_cast<double>(std::fabs(target_delta[axis])));
+            std::printf("        cmd t50=%d ms t90=%d ms | meas-cmd delay50=%d ms delay90=%d ms\n",
+                cmd50[axis], cmd90[axis],
+                t50[axis] >= 0 && cmd50[axis] >= 0 ? t50[axis] - cmd50[axis] : -1,
+                t90[axis] >= 0 && cmd90[axis] >= 0 ? t90[axis] - cmd90[axis] : -1);
         }
     }
     if (reached_axes == active_axes) {
@@ -823,6 +849,9 @@ void handleInput(std::uint8_t input) {
     if ((s_capture.recording() || s_capture_start_pending) && std::strchr("rlfdTx", static_cast<char>(input)) == nullptr) return;
     gait::Params& p = s_params;
     switch (static_cast<char>(input)) {
+        case 'G': cycleAccelerationLimit(); break;
+        case 'H': if (stationary()) dumpServoConfiguration(); else std::printf("H: stop motion first\n"); break;
+        case 'J': toggleIoPath(); break;
         case 'K': toggleRockingPreset(); break;
         case 'o': armServos(); break;
         case 's': if (!s_runtime.beginStanding()) std::printf("stand rejected: arm first\n"); break;
@@ -894,6 +923,7 @@ void handleInput(std::uint8_t input) {
             break;
         case 'T': startStepTest(); break;
         case 'A':
+            if (modernIo()) { std::printf("A is legacy I/O only (J)\n"); break; }
             if (!idleForEdit()) break;
             if (s_legacy_rocking && s_controller.active()) {
                 std::printf("legacy acceleration is set at arm; SPACE before changing it\n");
@@ -911,6 +941,7 @@ void handleInput(std::uint8_t input) {
             printAccelerationRegisters();
             break;
         case 'S':
+            if (modernIo()) { std::printf("S is legacy I/O only (J)\n"); break; }
             if (!idleForEdit()) break;
             s_speed_index = (s_speed_index + 1) % (sizeof(kSpeedOptions) / sizeof(kSpeedOptions[0]));
             printServoSettings();
@@ -1053,6 +1084,64 @@ bool stationary() {
     return state == ControllerState::kUnarmed || state == ControllerState::kArmedHold || state == ControllerState::kStanding;
 }
 
+void toggleIoPath() {
+    const auto next = modernIo() ? tilt::runtime::IoPath::kLegacy : tilt::runtime::IoPath::kModern;
+    if (!s_runtime.setIoPath(next)) { std::printf("J: stop motion first\n"); return; }
+    printServoSettings();
+}
+
+void dumpServoConfiguration() {
+    struct Range { std::uint8_t address, length; };
+    constexpr Range ranges[] = {{0,5}, {7,2}, {16,3}, {21,3}, {26,2}, {33,6},
+                                {40,2}, {48,2}, {55,1}, {80,7}};
+    std::printf("servo configuration (read only):\n");
+    for (int j = 0; j < tilt::NUM_JOINTS; ++j) {
+        std::printf("%s id%u:", tilt::JOINT_NAME[j], unsigned(tilt::SERVO_ID[j]));
+        for (const auto range : ranges) {
+            std::uint8_t data[7]{}, status = 0;
+            const auto result = s_runtime.readRegister(j, range.address, data, range.length, &status);
+            if (result != ESP_OK) { std::printf(" r%u..%u=ERR(%s)", unsigned(range.address),
+                unsigned(range.address + range.length - 1), esp_err_to_name(result)); continue; }
+            for (int k = 0; k < range.length; ++k)
+                std::printf(" r%u=%u", unsigned(range.address + k), unsigned(data[k]));
+            if (status) std::printf(" status=0x%02X", unsigned(status));
+        }
+        std::printf("\n");
+    }
+}
+
+void cycleAccelerationLimit() {
+    const auto state = s_controller.state();
+    if (state != ControllerState::kStanding && state != ControllerState::kArmedHold) {
+        std::printf("G requires ARMED_HOLD or STANDING\n"); return;
+    }
+    const std::uint8_t next = s_reg85_selected == 50 ? 254 : s_reg85_selected == 254 ? 0 : 50;
+    const std::uint8_t policy = modernIo() ? 0 : kAccOptions[s_acc_index];
+    const auto result = s_runtime.setAccelerationLimit(next, policy);
+    // Record attempted setting even after partial failure; actual reads in
+    // TIMING_META distinguish requested from applied settings.
+    s_reg85_set = next;
+    for (int j = 0; j < tilt::NUM_JOINTS; ++j) {
+        const auto& before = result.before[j];
+        const auto& limit = result.after_limit[j];
+        const auto& after = result.after_policy[j];
+        std::printf("reg85 set (volatile, lock=1): %s id%u before lock=%u r85=%u r86=%u r41=%u [%s]",
+            tilt::JOINT_NAME[j], unsigned(tilt::SERVO_ID[j]), unsigned(before.lock), unsigned(before.r85),
+            unsigned(before.r86), unsigned(before.r41), esp_err_to_name(before.error));
+        if (limit.error == ESP_OK) std::printf(" -> lock=%u r85=%u r86=%u r41=%u",
+            unsigned(limit.lock), unsigned(limit.r85), unsigned(limit.r86), unsigned(limit.r41));
+        if (after.error == ESP_OK) std::printf(" -> policy%u lock=%u r85=%u r86=%u r41=%u",
+            unsigned(policy), unsigned(after.lock), unsigned(after.r85), unsigned(after.r86), unsigned(after.r41));
+        std::printf("\n");
+    }
+    if (result.error != ESP_OK) {
+        std::printf("G ABORT joint=%d: %s; lock must be 1; write refusal/partial result needs inspection with H\n",
+            result.failed_joint, esp_err_to_name(result.error));
+        return;
+    }
+    s_reg85_selected = next;
+}
+
 void selectTestPeriod() {
     if (!stationary() || s_capture.recording() || s_capture_start_pending) {
         std::printf("stop motion and capture before changing the standalone period\n"); return;
@@ -1087,12 +1176,32 @@ void toggleCapture() {
         static_cast<unsigned long>(s_params.landing_settle_ms),
         double(s_legacy_rocking ? s_walk.params().stride_in_place_mm : s_controller.strideTarget()),
         walkPathName(), s_legacy_rocking ? "legacy-rocking" : "standard",
-        s_legacy_rocking ? "arm-only" : "per-write",
+        modernIo() ? "position-only" : (s_legacy_rocking ? "arm-only" : "per-write"),
         f.trim_enabled, f.pitch_trim_enabled, f.amp_enabled, f.damp_enabled, f.phase_sync_enabled,
         static_cast<unsigned long>(f.ramp_steps), double(f.roll_trim_gain), double(f.pitch_trim_gain), double(f.amp_gain),
         double(f.damp_roll_gain), double(f.damp_pitch_gain), double(f.roll_trim_max_deg), double(f.pitch_trim_max_deg),
         double(f.amp_max_deg), double(f.damp_max_deg), double(f.phase_omega_rad_s), double(f.pitch_target_deg), double(f.amp_target_deg),
         s_imu_map.verified, static_cast<unsigned long>(s_controller.config().read_failure_ms));
+    auto used = std::strlen(s_capture_metadata);
+    std::snprintf(s_capture_metadata + used, sizeof(s_capture_metadata) - used,
+        ",io_path=%s,read_mode=%s,write_bytes=%u,servo_timeout_us=%lu,reg85_set=%d,soft_start_p=off",
+        ioPathName(), modernIo() ? "sync" : "sequential", modernIo() ? 2u : (s_legacy_rocking ? 6u : 7u),
+        static_cast<unsigned long>(s_runtime.servoTimeoutUs()), s_reg85_set);
+    // Capture actual values before acquisition. Colon-delimited joint order is
+    // LHR/LHP/LKP/LAP/RHR/RHP/RKP/RAP; error is explicit, never a stale value.
+    for (const unsigned address : {41u, 85u, 86u, 18u}) {
+        used = std::strlen(s_capture_metadata);
+        std::snprintf(s_capture_metadata + used, sizeof(s_capture_metadata) - used, ",reg%u=", address);
+        for (int j = 0; j < tilt::NUM_JOINTS; ++j) {
+            std::uint8_t value = 0, status = 0;
+            const auto result = s_runtime.readRegister(j, address, &value, 1, &status);
+            used = std::strlen(s_capture_metadata);
+            if (result == ESP_OK) std::snprintf(s_capture_metadata + used, sizeof(s_capture_metadata) - used,
+                "%s%u/0x%02X", j ? ":" : "", unsigned(value), unsigned(status));
+            else std::snprintf(s_capture_metadata + used, sizeof(s_capture_metadata) - used,
+                "%sERR", j ? ":" : "");
+        }
+    }
     s_experiment.setMetadata(s_capture_metadata);
     s_csv = false; s_monitor = Monitor::kOff;
     s_capture_start_pending = true;
@@ -1136,9 +1245,11 @@ void controlTask(void*) {
             printStopResult("experiment release gap > 50 ms", gap_stop_error);
         }
         if (s_controller.state() == ControllerState::kStepTest) updateStepTest();
-        const auto acceleration = s_legacy_rocking ? std::nullopt
-            : std::optional{kAccOptions[s_acc_index]};
-        s_runtime.setMotionOptions({kSpeedOptions[s_speed_index], 0, acceleration});
+        if (!modernIo()) {
+            const auto acceleration = s_legacy_rocking ? std::nullopt
+                : std::optional{kAccOptions[s_acc_index]};
+            s_runtime.setMotionOptions({kSpeedOptions[s_speed_index], 0, acceleration});
+        }
         auto sample = s_runtime.step(s_model_dt_ms, s_monitor == Monitor::kEstimator);
         if (gap_stop) { sample.events.fault = tilt::runtime::ControlFault::kTimingGap; sample.stop_error = gap_stop_error; }
         s_readback_us = sample.read_done_us - sample.imu_done_us;
@@ -1209,6 +1320,7 @@ extern "C" void app_main() {
         std::printf("lower-body startup rejected: %s\n", esp_err_to_name(startup.error));
         return;
     }
+    dumpServoConfiguration();
     if (startup.imu_available) {
         std::printf("[IMU] ready; E-STOP at %.0f deg, gait stop at %.0f deg\n",
                     kEmergencyTiltRad * kRadToDeg, kGaitStopTiltRad * kRadToDeg);

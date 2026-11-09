@@ -117,12 +117,29 @@ IK가 도달 불가이거나 관절 제한 밖이면 해당 다리와 원인을 
 | `L` | 수평·정지 상태에서 IMU mounting/gyro bias 보정 |
 | `X/Y/Z`, `W`, `k` | IMU 축 부호 / XY 교환 / 축 검증 확인 |
 | `T` | 매단 상태에서 pitch chain t50/t90 진단. foot-space 재구성 전 원래 fold를 측정 |
-| `A` / `S` | 가속도(0 → 254 → 150 → 100 → 50) / 속도 순환 |
+| `A` / `S` | **legacy I/O 전용** 가속도(0 → 254 → 150 → 100 → 50) / 속도 순환 |
+| `G` | ARMED_HOLD/STANDING에서 reg85 임시 선택 50 → 254 → 0 → 50. 모든 lock=1 확인 후 실행 |
+| `H` | 정지 상태에서 8개 서보 설정 덤프. 부팅 성공 시 한 번 자동 출력 |
+| `J` | 정지 상태에서 modern(기본: 위치 2B + SYNC_READ) / legacy(7B 또는 6B + 순차 읽기) 전환 |
 | `U` | 정지 상태에서 서보의 reg41(가속도), reg85(한도), reg86(배율) 읽기 |
 
-부팅 시 가속도 기본값은 `0`(서보의 최대 가속도 요청)입니다. 선택한 가속도는
-위치 명령에 포함됩니다. `o`로 arm한 뒤 `U`를 누르면 서보별 적용값을 확인할 수
-있습니다. 읽기 실패는 레지스터 값 대신 `READ_ERROR`로 표시합니다.
+기본 I/O는 **modern**입니다. arm과 제어 루프에서 reg42의 위치 2바이트만 쓰고,
+위치·속도는 reg56–59의 SYNC_READ 한 번으로 읽습니다. `A/S`와 JointMotionOptions는
+modern 경로에 적용되지 않습니다. `J`의 I/O 전환은 보행 `C`(foot-space/joint-delta),
+`K`(standard/legacy-rocking preset)와 독립입니다.
+
+legacy I/O는 기존 가속도·시간·속도 패킷을 유지합니다. standard preset은 선택한
+가속도(초기 0)를 매 쓰기에 포함하는 7B 경로, legacy-rocking preset은 arm에서만
+가속도를 쓰고 루프에서는 6B 경로를 사용합니다. legacy-rocking의 arm 전용 가속도를 비교할 때는
+Space 후 J로 legacy I/O를 먼저 선택하고 다시 arm합니다. `U`는 두 I/O 경로 모두에서 실제
+reg41/85/86을 확인합니다. 읽기 실패는 값 대신 `READ_ERROR`로 표시합니다.
+
+`G`는 reg55에 쓰지 않으며, 쓰기 전 **8개 모두 lock=1인지** 확인합니다. 각 쓰기 직전에도
+lock을 확인하고, reg85 읽기값이 요청값과 다르면 중단합니다. reg85 적용 후와 reg41 정책
+적용 후의 lock/85/86/41을 각각 출력합니다. modern의 reg41 정책은 0, legacy는 선택한 A 값입니다.
+일부 적용 후 실패하면 전체 원복을 가정하지 말고 `H`로 관절별 값을 확인합니다.
+**lock=0을 쓰는 영구 설정 기능은 없습니다.** reg85 쓰기 허용과 전원 차단 후 원복은 아직
+실물에서 확인하지 않았습니다. [하위 제어 검증 절차](LOWER_LEVEL_VALIDATION.md)를 따릅니다.
 
 rise/lower는 20–400 ms, hold는 `rise + 100` 이상–500 ms,
 period는 `hold + lower + 50` 이상–1200 ms다. 큰 설정을 넣으면 hold/period도 필요한 만큼 늘어난다.
@@ -158,8 +175,15 @@ ctest --test-dir build/host_test --output-on-failure
 src/runtime·include/runtime와 src/imu·include/imu에서 구현합니다.
 main.cpp는 LowerBodyRuntime을 통해 이를 호출하며 UART 버스 객체를 직접 만들지 않습니다.
 시작 점검에서 UART·서보 ping·torque OFF 요청이 실패하면 원인을 출력하고 테스트 시작을 중단합니다.
-arm 중 hold 또는 torque ON이 실패하면 공용 모듈이 torque OFF를 요청합니다. 이 요청까지 실패하면
-Fault로 남아 재arm을 거부하므로 통신·전원을 확인한 뒤 재시작해야 합니다.
+arm 중 hold·선택적 저P 설정·torque ON 또는 루프 쓰기가 실패하면 torque OFF를 요청하고
+Fault로 남습니다. torque SYNC_WRITE가 실패하면 기존 ID별 WRITE 경로로 한 번 재시도하지만,
+첫 전송 실패는 보존하여 Fault 판정을 유지합니다. 쓰기 성공은 UART 전송 완료를 뜻하며
+서보 ACK나 실제 torque OFF를 보장하지 않습니다. 통신·전원을 확인한 뒤 재시작해야 합니다.
+
+`LowerBodyRuntime::setSoftStart({true, 2})`를 disarmed 상태에서 설정하면 실측 hold 뒤 원래 P와
+lock을 읽고 임시 저P → torque ON → stand 도달 시 원래 P 복원·검증을 수행합니다.
+기본은 **OFF**이며 이 콘솔에서 켜는 키는 제공하지 않습니다. P 읽기·쓰기 실패는 arm 실패로,
+복원 실패는 Fault로 처리합니다. stand 전에 disarm해도 원래 P 복원을 시도합니다.
 
 ## 제어주기 측정 준비
 
@@ -195,7 +219,10 @@ esp_timer_start_periodic_at를 사용하며 FreeRTOS tick 설정은 바꾸지 �
 6. 약 8초 후 저장이 끝나면 Space로 torque 해제를 요청하고 `9`로 덤프합니다. `f`를 썼다면 `x`로 착지를 마친 뒤 진행합니다.
 7. 같은 조건으로 10ms, 5ms를 선택해 반복합니다. 지면 부하 시험은 매달린 시험과 별도로 기록합니다.
 
-`T`는 voltage 읽기를 추가하므로 작업 시간에 그 비용이 포함됩니다. 주기 비교의 첫 기준에는
+`T`는 **10샘플마다 한 번** RKP voltage를 추가로 읽으므로 해당 행의 작업 시간에 비용이 포함됩니다.
+나머지 행의 voltage는 NaN이며 최저값은 실제 성공한 읽기에서만 계산합니다.
+보고서는 명령 t50/t90, 실측 t50/t90과 명령의 차이를 함께 출력합니다. 같은 행의 meas는
+cmd 전송 전에 읽은 값이므로 **한 주기 차이**가 포함됩니다. 주기 비교의 첫 기준에는
 `r/l`을 권장합니다. rise/fall과 보행 타이밍은 ms로 유지되며, 거친 주기의 phase 전환에는 샘플링
 양자화가 생깁니다. 분석 결과의 실제 swing 시작 간격도 함께 비교합니다.
 
@@ -218,8 +245,24 @@ python3 tools/analyze_control_timing.py "$log" --output /tmp/tilt_timing_summary
 읽기 실패는 valid mask와 NaN으로 제외합니다. pitch 세 관절 오차 합도 좌우별로 제공합니다.
 추종 지연 적합값은 0~300ms를 탐색한 근사치이며, 통신 지연만을 뜻하지 않습니다.
 
-송신 시각은 UART 파형 시각이 아닌 write 호출 시작·완료이고, read_at은 엔코더 내부 표본 시각이
-아닌 응답 완료 시각입니다. 수집 중 출력은 없으며 기록된 task_end에는 버퍼 복사 비용도 포함됩니다.
+송신 시각은 UART 파형 시각이 아닌 write 호출 시작·완료입니다. 순차 읽기의 `read_at_*`는
+관절별 응답 완료 시각이며 엔코더 내부 표본 시각은 아닙니다. modern에서는 `read_at_*`가 0이고,
+`sync_read_start_us/end_us`가 전체 트랜잭션을 나타냅니다. 분석기는 sync 완료 시각을 근사
+측정 시각으로 사용합니다. 동시 서보 표본을 보장하지 않습니다.
+
+`servo_status_*`는 상태 패킷의 error 바이트입니다. checksum/ID/길이가 유효하면 상태가 0이
+아니어도 위치를 사용하고 read failure에 넣지 않습니다. 누락/깨진 패킷만 해당 관절을 invalid로
+표시하며 기존 `read_failure_ms` 정책을 유지합니다. `velocity_raw_*`는 bit15 부호를 포함한 원본,
+`velocity_rad_s_*`는 읽은 phase bit2와 JOINT_SIGN을 반영한 관절 속도입니다. phase를 정상적으로
+읽지 못했거나 legacy 읽기이면 환산 속도는 NaN입니다. 단위는 제조사의
+[STS 메모리 표](https://ftservo.github.io/ftservo-wiki/reference/parameter/memory-sts/)를 따릅니다.
+
+TIMING_META는 `io_path/read_mode/write_bytes/servo_timeout_us/reg85_set`과 실제 reg41/85/86/18을
+기록합니다. 레지스터 요약은 JOINT_NAME 순서로 `값/status`를 콜론으로 연결하며 통신 실패는 ERR입니다.
+`reg85_set=-1`은 이번 부팅에서 G 미시도, 그 외 값은 마지막 시도값이므로 실제 읽기와 구분합니다.
+이 필드·속도·status 열이 없는 과거 TIMING 로그도 분석할 수 있습니다. 응답 상한은
+`BusConfig::loop_timeout_us`(기본 HardwareConfig의 3000µs)로 설정하며 SYNC_READ는 전체 거래,
+legacy는 관절별 READ에 적용합니다. probe/설정 READ는 기존 30ms 상한을 유지합니다. 수집 중 출력은 없으며 기록된 task_end에는 버퍼 복사 비용도 포함됩니다.
 메타데이터의 설정 차이, full, fault, write 오류, 놓친 release를 먼저 확인한 뒤 추종 성능을 비교합니다.
 5ms가 실제로 안정적인지는 측정 결과로 판단하며, 이 준비 작업만으로 최적 주기를 정하지 않습니다.
 

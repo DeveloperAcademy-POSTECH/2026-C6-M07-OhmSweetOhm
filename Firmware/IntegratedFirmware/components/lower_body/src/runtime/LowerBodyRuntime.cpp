@@ -32,6 +32,11 @@ StartupResult LowerBodyRuntime::initialize(bool initialize_imu) {
     const int failed = result.joints.firstFailedJoint();
     result.error = failed >= 0 ? result.joints.error[failed] : result.torque_off_error;
     state_ = result.error == ESP_OK ? HardwareState::kDisarmed : HardwareState::kFault;
+    if (result.error == ESP_OK) {
+        result.error = restoreP();
+        state_ = result.error == ESP_OK ? HardwareState::kDisarmed : HardwareState::kFault;
+        joints_.cacheVelocityPhases();
+    }
     if (result.error == ESP_OK && initialize_imu) imu_available_ = imu_init();
     result.imu_available = imu_available_;
     return result;
@@ -42,20 +47,39 @@ ArmResult LowerBodyRuntime::arm(const actuator::JointMotionOptions& motion,
     ArmResult result;
     if (state_ != HardwareState::kDisarmed) return result;
     result.stage = ArmStage::kReadPositions;
-    result.measured = joints_.readPositions(read);
+    result.measured = io_path_ == IoPath::kModern ? joints_.readState() : joints_.readPositions(read);
     result.failed_joint = result.measured.firstFailedJoint();
     if (result.failed_joint >= 0) {
         result.error = result.measured.error[result.failed_joint];
         return result;
     }
     result.stage = ArmStage::kHoldMeasured;
-    result.error = joints_.holdMeasured(result.measured, motion);
+    result.error = io_path_ == IoPath::kModern ? joints_.holdMeasuredPositionOnly(result.measured)
+                                                : joints_.holdMeasured(result.measured, motion);
+    if (result.error == ESP_OK && soft_start_.enabled) {
+        result.stage = ArmStage::kSoftStart;
+        // Read every original P and lock before changing any servo.
+        for (int j = 0; j < NUM_JOINTS && result.error == ESP_OK; ++j) {
+            std::uint8_t lock = 0, status = 0;
+            result.error = joints_.readRegister(j, 55, &lock, 1, &status);
+            if (result.error == ESP_OK && (lock != 1 || status != 0)) result.error = ESP_ERR_INVALID_STATE;
+            if (result.error == ESP_OK) result.error = joints_.readRegister(j, 21, &original_p_[j], 1, &status);
+            if (result.error == ESP_OK && status != 0) result.error = ESP_ERR_INVALID_RESPONSE;
+            if (result.error != ESP_OK) result.failed_joint = j;
+        }
+        for (int j = 0; j < NUM_JOINTS && result.error == ESP_OK; ++j) {
+            restore_p_[j] = true; // A failed confirmation may still have applied P.
+            result.error = joints_.writeVolatile(j, 21, soft_start_.p);
+            if (result.error != ESP_OK) result.failed_joint = j;
+        }
+    }
     if (result.error == ESP_OK) {
         result.stage = ArmStage::kEnableTorque;
         result.error = joints_.setTorque(true);
     }
     if (result.error != ESP_OK) {
         result.cleanup_error = disarm();
+        state_ = HardwareState::kFault;
         return result;
     }
     state_ = HardwareState::kArmed;
@@ -68,7 +92,10 @@ esp_err_t LowerBodyRuntime::disarm() {
     controller_.emergencyStop();
     if (state_ == HardwareState::kUninitialized) return ESP_ERR_INVALID_STATE;
     stand_.cancel();
-    const esp_err_t result = joints_.emergencyStop();
+    esp_err_t result = joints_.emergencyStop();
+    // Restore gains only after the torque-off transmission succeeds. Preserve
+    // pending restoration for recovery if even the off request was uncertain.
+    if (result == ESP_OK) result = restoreP();
     // A failed write does not prove physical torque is off. Require startup
     // checks again before arming from this fault state.
     state_ = result == ESP_OK ? HardwareState::kDisarmed : HardwareState::kFault;
@@ -76,14 +103,15 @@ esp_err_t LowerBodyRuntime::disarm() {
 }
 
 actuator::JointReadback LowerBodyRuntime::readPositions(const actuator::JointReadOptions& options) {
-    return joints_.readPositions(options);
+    return io_path_ == IoPath::kModern ? joints_.readState() : joints_.readPositions(options);
 }
 
 esp_err_t LowerBodyRuntime::writePositions(const actuator::JointArray& command,
     const actuator::JointMotionOptions& options, int* invalid_joint) {
     if (invalid_joint != nullptr) *invalid_joint = -1;
     if (state_ != HardwareState::kArmed) return ESP_ERR_INVALID_STATE;
-    return joints_.writePositions(command, options, invalid_joint);
+    return io_path_ == IoPath::kModern ? joints_.writeGoalPositions(command, invalid_joint)
+                                      : joints_.writePositions(command, options, invalid_joint);
 }
 
 esp_err_t LowerBodyRuntime::readRegister(int joint, std::uint8_t address,
@@ -120,9 +148,16 @@ diagnostics::ControlCycleSample LowerBodyRuntime::step(std::uint32_t dt_ms, bool
         sample.stop_error = disarm();
     } else {
         if (controller_.active() ? controller_.readbackEnabled() : estimator_monitor) {
-            const auto measured = joints_.readPositions();
+            const auto measured = readPositions();
             sample.read_attempted = true;
             sample.measured_rad = measured.position_rad;
+            sample.velocity_rad_s = measured.velocity_rad_s;
+            sample.velocity_raw = measured.velocity_raw;
+            sample.servo_status = measured.servo_status;
+            if (io_path_ == IoPath::kModern) {
+                sample.sync_read_started_us = measured.started_us;
+                sample.sync_read_finished_us = measured.finished_us;
+            }
             sample.read_completed_us = measured.read_completed_us;
             for (int j = 0; j < NUM_JOINTS; ++j)
                 if (measured.error[j] == ESP_OK) sample.valid_mask |= 1u << j;
@@ -140,7 +175,15 @@ diagnostics::ControlCycleSample LowerBodyRuntime::step(std::uint32_t dt_ms, bool
     if (controller_.active()) {
         sample.write_attempted = true;
         sample.write_error = writePositions(sample.command_rad, motion_, &sample.events.invalid_joint);
-        if (sample.write_error != ESP_OK) sample.stop_error = disarm();
+        if (sample.write_error != ESP_OK) {
+            sample.stop_error = disarm(); state_ = HardwareState::kFault;
+        }
+    }
+    if (sample.events.stand_reached) {
+        const auto restored = restoreP();
+        if (restored != ESP_OK) {
+            sample.write_error = restored; sample.stop_error = disarm(); state_ = HardwareState::kFault;
+        }
     }
     sample.finished_us = esp_timer_get_time();
     sample.state = controller_.state();
@@ -148,6 +191,36 @@ diagnostics::ControlCycleSample LowerBodyRuntime::step(std::uint32_t dt_ms, bool
     sample.swing = static_cast<std::uint8_t>(controller_.gait().command().swing);
     sample.steps = controller_.gait().command().steps;
     return sample;
+}
+
+bool LowerBodyRuntime::stationary() const {
+    const auto state = controller_.state();
+    return state == ControllerState::kUnarmed || state == ControllerState::kArmedHold ||
+           state == ControllerState::kStanding;
+}
+bool LowerBodyRuntime::setIoPath(IoPath path) {
+    if (!stationary()) return false;
+    io_path_ = path; return true;
+}
+bool LowerBodyRuntime::setSoftStart(const SoftStartOptions& options) {
+    if (state_ != HardwareState::kDisarmed) return false;
+    soft_start_ = options; return true;
+}
+esp_err_t LowerBodyRuntime::restoreP() {
+    esp_err_t first = ESP_OK;
+    for (int j = 0; j < NUM_JOINTS; ++j) {
+        if (!restore_p_[j]) continue;
+        const auto result = joints_.writeVolatile(j, 21, original_p_[j]);
+        if (result == ESP_OK) restore_p_[j] = false;
+        else if (first == ESP_OK) first = result;
+    }
+    return first;
+}
+actuator::AccelerationLimitResult LowerBodyRuntime::setAccelerationLimit(std::uint8_t value, std::uint8_t policy) {
+    const auto state = controller_.state();
+    if (state_ != HardwareState::kArmed || (state != ControllerState::kStanding && state != ControllerState::kArmedHold))
+        return {};
+    return joints_.setAccelerationLimit(value, policy);
 }
 
 imu::CalibrationResult LowerBodyRuntime::updateImu(float first_dt_s) {

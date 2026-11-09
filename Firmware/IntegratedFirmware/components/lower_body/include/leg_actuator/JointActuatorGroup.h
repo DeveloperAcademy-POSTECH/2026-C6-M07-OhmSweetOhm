@@ -40,8 +40,12 @@ struct JointReadback {
 
     JointArray position_rad{};
     JointTicks position_ticks{};
+    JointTicks velocity_raw{};
+    JointArray velocity_rad_s{};
+    std::array<std::uint8_t, NUM_JOINTS> servo_status{};
     std::array<esp_err_t, NUM_JOINTS> error{};
-    // Host receipt times, not simultaneous servo-side sampling times.
+    // Host receipt times, meaningful per joint only for sequential reads.
+    // SYNC_READ exposes started_us/finished_us for the whole transaction.
     std::array<std::int64_t, NUM_JOINTS> read_completed_us{};
     std::int64_t started_us = 0;
     std::int64_t finished_us = 0;
@@ -52,6 +56,16 @@ struct JointReadback {
 
 // Applies the shared robot joint map without owning a UART, task, gait or clock.
 // The borrowed bus must outlive this group; all clients should share that bus.
+struct ServoAccelerationSnapshot {
+    std::uint8_t lock = 0, r41 = 0, r85 = 0, r86 = 0;
+    esp_err_t error = ESP_ERR_INVALID_STATE;
+};
+struct AccelerationLimitResult {
+    esp_err_t error = ESP_ERR_INVALID_STATE;
+    int failed_joint = -1;
+    std::array<ServoAccelerationSnapshot, NUM_JOINTS> before{}, after_limit{}, after_policy{};
+};
+
 class JointActuatorGroup {
 public:
     explicit JointActuatorGroup(sts3215::Sts3215Bus& bus) : bus_(bus) {}
@@ -60,6 +74,15 @@ public:
     esp_err_t readRegister(int joint, std::uint8_t address, std::uint8_t* data,
                           std::size_t size, std::uint8_t* servo_status = nullptr);
     JointReadback readPositions(const JointReadOptions& options = {});
+    JointReadback readState();
+    void cacheVelocityPhases();
+    std::uint32_t loopTimeoutUs() const { return bus_.loopTimeoutUs(); }
+    esp_err_t writeGoalPositions(const JointArray& command, int* invalid_joint = nullptr);
+    esp_err_t holdMeasuredPositionOnly(const JointReadback& measured);
+    // Writes only whitelisted temporary settings; never writes lock register 55.
+    esp_err_t writeVolatile(int joint, std::uint8_t address, std::uint8_t value);
+    ServoAccelerationSnapshot accelerationSnapshot(int joint);
+    AccelerationLimitResult setAccelerationLimit(std::uint8_t value, std::uint8_t policy = 0);
     // Validates every joint before transmitting one SYNC_WRITE. Success means
     // UART transmission completed, not servo acknowledgement or target arrival.
     esp_err_t writePositions(const JointArray& command,
@@ -74,6 +97,8 @@ public:
 
 private:
     sts3215::Sts3215Bus& bus_;
+    std::array<std::uint8_t, NUM_JOINTS> phase_{};
+    std::array<bool, NUM_JOINTS> phase_valid_{};
 };
 
 }  // namespace tilt::actuator

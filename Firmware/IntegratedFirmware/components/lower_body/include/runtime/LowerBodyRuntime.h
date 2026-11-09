@@ -7,7 +7,9 @@
 namespace tilt::runtime {
 
 enum class HardwareState { kUninitialized, kDisarmed, kArmed, kFault };
-enum class ArmStage { kReady, kReadPositions, kHoldMeasured, kEnableTorque };
+enum class ArmStage { kReady, kReadPositions, kHoldMeasured, kSoftStart, kEnableTorque };
+enum class IoPath { kModern, kLegacy };
+struct SoftStartOptions { bool enabled = false; std::uint8_t p = 2; };
 
 struct StartupResult {
     esp_err_t error = ESP_ERR_INVALID_STATE;
@@ -46,6 +48,11 @@ public:
     // model time. This method does not schedule itself or manage other devices.
     diagnostics::ControlCycleSample step(std::uint32_t dt_ms, bool estimator_monitor = false);
     const imu::CalibrationResult& lastCalibration() const { return last_calibration_; }
+    bool setIoPath(IoPath path);
+    IoPath ioPath() const { return io_path_; }
+    bool setSoftStart(const SoftStartOptions& options);
+    std::uint32_t servoTimeoutUs() const { return joints_.loopTimeoutUs(); }
+    actuator::AccelerationLimitResult setAccelerationLimit(std::uint8_t value, std::uint8_t policy = 0);
     void setMotionOptions(const actuator::JointMotionOptions& options) { motion_ = options; }
     bool beginStanding() { return state_ == HardwareState::kArmed && controller_.beginStand(); }
 
@@ -63,6 +70,12 @@ public:
     const imu::ImuProcessor& imuProcessor() const { return imu_; }
 
 private:
+    bool stationary() const;
+    esp_err_t restoreP();
+    IoPath io_path_ = IoPath::kModern;
+    SoftStartOptions soft_start_;
+    std::array<std::uint8_t, NUM_JOINTS> original_p_{};
+    std::array<bool, NUM_JOINTS> restore_p_{};
     sts3215::Sts3215Bus bus_;
     actuator::JointActuatorGroup joints_;
     imu::ImuProcessor imu_;

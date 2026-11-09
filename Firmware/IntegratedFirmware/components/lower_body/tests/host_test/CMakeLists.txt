@@ -135,3 +135,11 @@ target_include_directories(test_timing_experiment PRIVATE "stubs" "../../include
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 add_test(NAME test_control_timing_analysis
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_control_timing_analysis.py" "$<TARGET_FILE:test_timing_experiment>")
+
+add_executable(test_sts3215_protocol test_sts3215_protocol.cpp)
+target_include_directories(test_sts3215_protocol PRIVATE "../../include")
+add_test(NAME test_sts3215_protocol COMMAND test_sts3215_protocol)
+
+add_executable(test_sts3215_bus test_sts3215_bus.cpp "../../src/leg_actuator/Sts3215Bus.cpp")
+target_include_directories(test_sts3215_bus PRIVATE "stubs" "../../include")
+add_test(NAME test_sts3215_bus COMMAND test_sts3215_bus)

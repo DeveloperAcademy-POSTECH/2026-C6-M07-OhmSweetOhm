@@ -19,6 +19,10 @@ struct Fake {
     JointTicks ticks{};
     JointTicks sent{};
     std::vector<int> events;
+    std::array<std::array<std::uint8_t, 256>, NUM_JOINTS> registers{};
+    std::array<std::uint8_t, NUM_JOINTS> status{};
+    int modern_writes = 0, legacy_writes = 0, register_writes = 0;
+    int fail_p_joint = -1, fail_p_read_joint = -1;
     bool imu_available = true;
     bool imu_read_ok = true;
     ImuRaw raw = {0, 0, 8192, 0, 0, 0};
@@ -36,6 +40,7 @@ int jointForId(std::uint8_t id) {
 void reset() {
     fake = {};
     for (int j = 0; j < NUM_JOINTS; ++j) fake.ticks[j] = ZERO_TICK[j];
+    for (auto& r : fake.registers) { r[55] = 1; r[21] = 32; r[18] = 4; }
     clock_us = 1000;
 }
 void testStartup() {
@@ -112,7 +117,7 @@ void testArmOrderingAndRollback() {
         if (failure_stage == 2) fake.torque_on = ESP_FAIL;
         auto result = failing.arm();
         CHECK(result.error != ESP_OK);
-        CHECK(failing.hardwareState() == HardwareState::kDisarmed);
+        CHECK(failing.hardwareState() == (failure_stage == 0 ? HardwareState::kDisarmed : HardwareState::kFault));
         if (failure_stage == 0) {
             CHECK(result.failed_joint == L_KNEE_PITCH);
             CHECK(std::count(fake.events.begin(), fake.events.end(), 200) == 0);
@@ -184,7 +189,7 @@ void testCycleStepAndFault() {
     const auto failed = runtime.step(10);
     CHECK(failed.write_error == ESP_FAIL);
     CHECK(runtime.controller().state() == ControllerState::kUnarmed);
-    CHECK(runtime.hardwareState() == HardwareState::kDisarmed);
+    CHECK(runtime.hardwareState() == HardwareState::kFault);
 
     reset();
     LowerBodyRuntime tilted;
@@ -195,6 +200,56 @@ void testCycleStepAndFault() {
     CHECK(!cycle.read_attempted && !cycle.write_attempted);
     CHECK(tilted.hardwareState() == HardwareState::kDisarmed);
     CHECK(fake.events.size() == 1 && fake.events[0] == 40);
+}
+void testIoAndSoftStart() {
+    reset(); LowerBodyRuntime modern;
+    CHECK(modern.ioPath() == IoPath::kModern);
+    CHECK(modern.initialize(false).error == ESP_OK && modern.arm().error == ESP_OK);
+    CHECK(fake.modern_writes == 1 && fake.legacy_writes == 0 && fake.register_writes == 0);
+    fake.status[2] = 0x24;
+    const auto sample = modern.step(10);
+    CHECK(sample.valid_mask == 255 && sample.servo_status[2] == 0x24);
+    CHECK(sample.sync_read_started_us > 0 && sample.sync_read_finished_us >= sample.sync_read_started_us);
+    CHECK(sample.read_completed_us[2] == 0);
+    CHECK(modern.setIoPath(IoPath::kLegacy));
+    modern.step(10); CHECK(fake.legacy_writes == 1);
+    CHECK(modern.beginStanding());
+    CHECK(!modern.setIoPath(IoPath::kModern));
+    const int writes = fake.register_writes;
+    CHECK(modern.setAccelerationLimit(254).error == ESP_ERR_INVALID_STATE && fake.register_writes == writes);
+
+    reset(); LowerBodyRuntime soft;
+    CHECK(soft.initialize(false).error == ESP_OK && soft.setSoftStart({true,2}));
+    fake.events.clear();
+    CHECK(soft.arm().error == ESP_OK);
+    CHECK(fake.events[NUM_JOINTS] == 200 && fake.events.back() == 300);
+    CHECK(fake.register_writes == NUM_JOINTS);
+    for (const auto& r : fake.registers) CHECK(r[21] == 2 && r[55] == 1);
+    CHECK(soft.beginStanding());
+    for (int i = 0; i < 200; ++i) soft.step(10);
+    CHECK(soft.controller().state() == ControllerState::kStanding);
+    for (const auto& r : fake.registers) CHECK(r[21] == 32 && r[55] == 1);
+    CHECK(fake.register_writes == NUM_JOINTS * 2);
+
+    reset(); LowerBodyRuntime lock_error;
+    CHECK(lock_error.initialize(false).error == ESP_OK && lock_error.setSoftStart({true,2}));
+    fake.registers[7][55] = 0; fake.events.clear();
+    CHECK(lock_error.arm().error != ESP_OK && fake.register_writes == 0);
+    CHECK(std::count(fake.events.begin(), fake.events.end(), 300) == 0);
+
+    reset(); LowerBodyRuntime p_read_error;
+    CHECK(p_read_error.initialize(false).error == ESP_OK && p_read_error.setSoftStart({true,2}));
+    fake.fail_p_read_joint = 5; fake.events.clear();
+    CHECK(p_read_error.arm().error == ESP_ERR_TIMEOUT && fake.register_writes == 0);
+    CHECK(std::count(fake.events.begin(), fake.events.end(), 300) == 0 && fake.events.back() == 40);
+
+    reset(); LowerBodyRuntime p_error;
+    CHECK(p_error.initialize(false).error == ESP_OK && p_error.setSoftStart({true,2}));
+    fake.fail_p_joint = 3; fake.events.clear();
+    CHECK(p_error.arm().error != ESP_OK);
+    CHECK(std::count(fake.events.begin(), fake.events.end(), 300) == 0);
+    CHECK(p_error.hardwareState() == HardwareState::kFault);
+    for (int j = 0; j < 3; ++j) CHECK(fake.registers[j][21] == 32);
 }
 } // namespace
 
@@ -214,18 +269,50 @@ esp_err_t Sts3215Bus::ping(std::uint8_t id, std::uint8_t* status) {
     if (status) *status = fake.ping[joint] == ESP_OK ? 0 : 0x20;
     return fake.ping[joint];
 }
-esp_err_t Sts3215Bus::readPosition(std::uint8_t id, std::uint16_t& tick) {
+esp_err_t Sts3215Bus::readPosition(std::uint8_t id, std::uint16_t& tick, std::uint8_t* status, std::uint32_t) {
     int joint = jointForId(id);
+    if (status) *status = fake.status[joint];
     fake.events.push_back(100 + joint);
     tick = fake.ticks[joint];
     return fake.read[joint];
 }
-esp_err_t Sts3215Bus::readRegister(std::uint8_t, std::uint8_t, std::uint8_t*, std::size_t, std::uint8_t*) {
-    return ESP_FAIL;
+esp_err_t Sts3215Bus::readRegister(std::uint8_t id, std::uint8_t addr, std::uint8_t* out, std::size_t n, std::uint8_t* status, std::uint32_t) {
+    int j = jointForId(id);
+    if (addr == 21 && j == fake.fail_p_read_joint) return ESP_ERR_TIMEOUT;
+    if (status) *status = fake.status[j];
+    for (std::size_t i = 0; i < n; ++i) out[i] = fake.registers[j][addr + i];
+    return ESP_OK;
+}
+esp_err_t Sts3215Bus::syncRead(const std::uint8_t* ids, std::size_t count, std::uint8_t, std::uint8_t length,
+    std::uint8_t* out, esp_err_t* errors, std::uint8_t* status, std::uint32_t) {
+    for (std::size_t j = 0; j < count; ++j) {
+        std::uint16_t tick = 0;
+        errors[j] = readPosition(ids[j], tick, &status[j]);
+        out[j * length] = tick & 255; out[j * length + 1] = tick >> 8;
+    }
+    return ESP_OK;
+}
+esp_err_t Sts3215Bus::syncWriteGoalPositions(const std::uint8_t* ids, const std::uint16_t* ticks, std::size_t n) {
+    ++fake.modern_writes;
+    const auto result = syncWritePositions(ids, ticks, n);
+    --fake.legacy_writes;
+    return result;
+}
+esp_err_t Sts3215Bus::syncWriteTorque(const std::uint8_t* ids, std::size_t n, bool enabled) {
+    return setTorqueAll(ids, n, enabled);
+}
+esp_err_t Sts3215Bus::writeRegister(std::uint8_t id, std::uint8_t addr, const std::uint8_t* data, std::size_t n) {
+    CHECK(n == 1 && addr != 55);
+    int j = jointForId(id); ++fake.register_writes;
+    fake.events.push_back(500 + j);
+    if (addr == 21 && j == fake.fail_p_joint) return ESP_FAIL;
+    fake.registers[j][addr] = *data;
+    return ESP_OK;
 }
 esp_err_t Sts3215Bus::syncWritePositions(const std::uint8_t* ids, const std::uint16_t* ticks,
     std::size_t count, std::uint16_t, std::uint16_t, std::optional<std::uint8_t>) {
     CHECK(count == NUM_JOINTS);
+    ++fake.legacy_writes;
     fake.events.push_back(200);
     for (std::size_t j = 0; j < count; ++j) { CHECK(ids[j] == SERVO_ID[j]); fake.sent[j] = ticks[j]; }
     return fake.write;
@@ -244,6 +331,7 @@ int main() {
     testArmOrderingAndRollback();
     testStandAndImu();
     testCycleStepAndFault();
+    testIoAndSoftStart();
     std::printf("Runtime tests: %d failure(s)\n", failures);
     return failures == 0 ? 0 : 1;
 }

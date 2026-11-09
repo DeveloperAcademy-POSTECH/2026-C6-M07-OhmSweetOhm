@@ -9,7 +9,11 @@ namespace tilt::diagnostics {
 struct ControlCycleSample {
     std::int64_t started_us = 0, imu_done_us = 0, read_done_us = 0;
     std::int64_t compute_done_us = 0, write_begin_us = 0, finished_us = 0;
-    runtime::JointArray held_rad{}, command_rad{}, measured_rad{};
+    runtime::JointArray held_rad{}, command_rad{}, measured_rad{}, velocity_rad_s{};
+    std::array<std::uint16_t, NUM_JOINTS> velocity_raw{};
+    std::array<std::uint8_t, NUM_JOINTS> servo_status{};
+    std::int64_t sync_read_started_us = 0, sync_read_finished_us = 0;
+    // Per-joint receipt times are meaningful only in the sequential path.
     std::array<std::int64_t, NUM_JOINTS> read_completed_us{};
     std::uint32_t valid_mask = 0;
     std::int32_t write_error = 0, stop_error = 0;

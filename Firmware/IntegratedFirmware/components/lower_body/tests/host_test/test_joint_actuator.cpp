@@ -12,7 +12,7 @@ using namespace tilt;
 using namespace tilt::actuator;
 
 struct FakeBus {
-    JointTicks ticks{};
+    JointTicks ticks{}, velocities{};
     std::array<esp_err_t, NUM_JOINTS> errors{};
     std::array<std::uint8_t, NUM_JOINTS> read_ids{};
     std::array<std::uint8_t, NUM_JOINTS> written_ids{};
@@ -26,6 +26,11 @@ struct FakeBus {
     std::optional<std::uint8_t> acceleration;
     esp_err_t write_result = ESP_OK;
     bool torque = false;
+    std::array<std::array<std::uint8_t, 256>, NUM_JOINTS> registers{};
+    std::array<std::uint8_t, NUM_JOINTS> status{};
+    esp_err_t sync_torque_result = ESP_OK;
+    int sync_torque_calls = 0, register_writes = 0;
+    bool reject_limit = false;
 } fake;
 std::int64_t now_us = 0;
 int failures = 0;
@@ -37,6 +42,7 @@ int failures = 0;
 void reset() {
     fake = {};
     for (int joint = 0; joint < NUM_JOINTS; ++joint) fake.ticks[joint] = ZERO_TICK[joint];
+    for (auto& r : fake.registers) { r[55] = 1; r[85] = 50; r[86] = 1; r[18] = 4; }
     now_us = 1000;
 }
 
@@ -142,6 +148,49 @@ void testMeasuredHoldAndTorque(JointActuatorGroup& joints) {
     CHECK(joints.emergencyStop() == ESP_OK);
     CHECK(fake.stop_calls == 1 && !fake.torque);
 }
+void testModernAndConfiguration(JointActuatorGroup& joints) {
+    reset();
+    joints.cacheVelocityPhases();
+    fake.status[2] = 0x24;
+    fake.velocities[2] = 0x8064;
+    auto measured = joints.readState();
+    CHECK(measured.complete() && measured.servo_status[2] == 0x24);
+    CHECK(measured.velocity_raw[2] == 0x8064);
+    CHECK(std::fabs(measured.velocity_rad_s[2] - JOINT_SIGN[2] * -.152891f) < .0001f);
+    CHECK(measured.read_completed_us[2] == 0 && measured.finished_us >= measured.started_us);
+    CHECK(joints.holdMeasuredPositionOnly(measured) == ESP_OK && fake.writes == 1);
+    reset();
+    fake.errors[1] = ESP_ERR_TIMEOUT;
+    measured = joints.readState();
+    CHECK(!measured.complete() && measured.error[7] == ESP_OK);
+    CHECK(joints.holdMeasuredPositionOnly(measured) == ESP_ERR_TIMEOUT && fake.writes == 0);
+    reset();
+    JointArray bad{}; bad[3] = NAN;
+    CHECK(joints.writeGoalPositions(bad) == ESP_ERR_INVALID_ARG && fake.writes == 0);
+    CHECK(joints.writeGoalPositions({}) == ESP_OK && fake.writes == 1);
+    reset();
+    fake.registers[7][55] = 0;
+    CHECK(joints.setAccelerationLimit(254).error == ESP_ERR_INVALID_STATE);
+    CHECK(fake.register_writes == 0); // all-lock preflight, even for last joint
+    reset(); fake.status[6] = 1;
+    CHECK(joints.setAccelerationLimit(254).error != ESP_OK && fake.register_writes == 0);
+    reset();
+    const auto applied = joints.setAccelerationLimit(254);
+    CHECK(applied.error == ESP_OK && fake.register_writes == 16);
+    for (int j = 0; j < NUM_JOINTS; ++j) {
+        CHECK(applied.before[j].r85 == 50 && applied.after_limit[j].r85 == 254);
+        CHECK(applied.after_policy[j].r41 == 0 && fake.registers[j][55] == 1);
+    }
+    reset(); fake.reject_limit = true;
+    const auto rejected = joints.setAccelerationLimit(254);
+    CHECK(rejected.error == ESP_ERR_INVALID_RESPONSE && rejected.failed_joint == 0);
+    CHECK(fake.register_writes == 1 && rejected.after_limit[0].r85 == 50);
+    reset();
+    CHECK(joints.writeVolatile(0, 55, 0) == ESP_ERR_INVALID_ARG && fake.register_writes == 0);
+    fake.sync_torque_result = ESP_FAIL;
+    CHECK(joints.setTorque(false) == ESP_FAIL);
+    CHECK(fake.sync_torque_calls == 1 && fake.torque_calls == 1 && !fake.torque);
+}
 }  // namespace
 
 // Link-time fake replaces UART access; production JointActuatorGroup.cpp is
@@ -153,15 +202,47 @@ namespace tilt::sts3215 {
 Sts3215Bus::Sts3215Bus(const BusConfig& config) : config_(config) {}
 Sts3215Bus::~Sts3215Bus() = default;
 esp_err_t Sts3215Bus::ping(std::uint8_t, std::uint8_t*) { return ESP_OK; }
-esp_err_t Sts3215Bus::readRegister(std::uint8_t, std::uint8_t, std::uint8_t*, std::size_t, std::uint8_t*) {
+esp_err_t Sts3215Bus::readRegister(std::uint8_t id, std::uint8_t addr, std::uint8_t* out, std::size_t n, std::uint8_t* status, std::uint32_t) {
+    for (int j = 0; j < NUM_JOINTS; ++j) if (SERVO_ID[j] == id) {
+        if (status) *status = fake.status[j];
+        for (std::size_t i = 0; i < n; ++i) out[i] = fake.registers[j][addr + i];
+        return ESP_OK;
+    }
     return ESP_FAIL;
 }
-esp_err_t Sts3215Bus::readPosition(std::uint8_t id, std::uint16_t& tick) {
+esp_err_t Sts3215Bus::readPosition(std::uint8_t id, std::uint16_t& tick, std::uint8_t* status, std::uint32_t) {
     const int joint = fake.reads++;
+    if (status) *status = fake.status[joint];
     fake.read_ids[joint] = id;
     now_us += 350;
     tick = fake.ticks[joint];
     return fake.errors[joint];
+}
+esp_err_t Sts3215Bus::syncRead(const std::uint8_t* ids, std::size_t count, std::uint8_t, std::uint8_t length,
+    std::uint8_t* out, esp_err_t* errors, std::uint8_t* status, std::uint32_t) {
+    for (std::size_t j = 0; j < count; ++j) {
+        std::uint16_t tick = 0;
+        errors[j] = readPosition(ids[j], tick, &status[j]);
+        out[j * length] = tick & 255; out[j * length + 1] = tick >> 8;
+        out[j * length + 2] = fake.velocities[j] & 255; out[j * length + 3] = fake.velocities[j] >> 8;
+    }
+    return ESP_OK;
+}
+esp_err_t Sts3215Bus::syncWriteGoalPositions(const std::uint8_t* ids, const std::uint16_t* ticks, std::size_t n) {
+    return syncWritePositions(ids, ticks, n);
+}
+esp_err_t Sts3215Bus::syncWriteTorque(const std::uint8_t* ids, std::size_t n, bool enabled) {
+    ++fake.sync_torque_calls;
+    return fake.sync_torque_result == ESP_OK ? setTorqueAll(ids, n, enabled) : fake.sync_torque_result;
+}
+esp_err_t Sts3215Bus::writeRegister(std::uint8_t id, std::uint8_t addr, const std::uint8_t* data, std::size_t n) {
+    CHECK(n == 1 && addr != 55);
+    ++fake.register_writes;
+    for (int j = 0; j < NUM_JOINTS; ++j) if (SERVO_ID[j] == id) {
+        if (!(addr == 85 && fake.reject_limit)) fake.registers[j][addr] = *data;
+        return ESP_OK;
+    }
+    return ESP_FAIL;
 }
 esp_err_t Sts3215Bus::syncWritePositions(const std::uint8_t* ids,
     const std::uint16_t* ticks, std::size_t count, std::uint16_t speed,
@@ -207,6 +288,7 @@ int main() {
     testCommandAndOptions(joints);
     testRejectsBeforeSending(joints);
     testMeasuredHoldAndTorque(joints);
+    testModernAndConfiguration(joints);
     std::printf("Joint actuator tests: %d failure(s)\n", failures);
     return failures == 0 ? 0 : 1;
 }
