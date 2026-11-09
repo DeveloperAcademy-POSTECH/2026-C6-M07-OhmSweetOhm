@@ -124,7 +124,9 @@ bool LegController::playMotion(const LegMotion& motion, unsigned long startedAt)
 
 bool LegController::play(Emotion emotion, unsigned long startedAt) {
     if (!isValidEmotion(static_cast<std::uint8_t>(emotion))) return false;
-    if (emotion != Emotion::Disappointed && !playing) return false;
+    if (emotion != Emotion::Disappointed && emotion != Emotion::Surprised && !playing) {
+        return false;
+    }
     return playMotion(getLegMotion(emotion), startedAt);
 }
 

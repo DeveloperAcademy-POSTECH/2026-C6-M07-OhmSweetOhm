@@ -30,4 +30,7 @@ inline constexpr LegPose Disappointed = [] {
     return pose;
 }();
 
+// HOME과 같은 0도 자세로 양쪽 무릎을 끝까지 편다.
+inline constexpr LegPose Surprised{};
+
 }  // LegPoses 네임스페이스

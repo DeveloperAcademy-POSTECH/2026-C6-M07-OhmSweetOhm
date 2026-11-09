@@ -68,6 +68,7 @@ constexpr Beat nodding[] = {{320, 60}, {360, 60}, {320, 60}, {360, 60}, {400, 0}
 namespace Leg {
 
 constexpr Beat neutral[] = {{1800, 0}};
+constexpr Beat surprised[] = {{1250, 370}, {1800, 0}};
 constexpr Beat disappointed[] = {{1800, 1000}, {1800, 0}};
 
 }  // namespace Leg
@@ -103,6 +104,11 @@ static_assert(Leg::disappointed[0].moveMs == Ear::disappointed[0].moveMs,
               "Leg and ear disappointed descent timing mismatch");
 static_assert(Leg::disappointed[0].holdMs == Ear::disappointed[0].holdMs,
               "Leg and ear disappointed hold timing mismatch");
+static_assert(
+    Leg::surprised[0].moveMs + Leg::surprised[0].holdMs ==
+        Ear::surprised[0].moveMs + Ear::surprised[0].holdMs,
+    "Leg and ear surprised return start timing mismatch"
+);
 
 
 }  // namespace CharacterMotionTiming
