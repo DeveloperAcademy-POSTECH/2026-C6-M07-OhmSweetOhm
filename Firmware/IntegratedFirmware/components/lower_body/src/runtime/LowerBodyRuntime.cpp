@@ -17,6 +17,8 @@ StartupResult LowerBodyRuntime::initialize(bool initialize_imu) {
     if (state_ == HardwareState::kArmed) return result;
     imu_available_ = false;
     last_imu_us_ = 0;
+    last_imu_raw_ = {};
+    imu_read_ = {};
     imu_.reset();
     controller_.emergencyStop();
     stand_.cancel();
@@ -225,11 +227,19 @@ actuator::AccelerationLimitResult LowerBodyRuntime::setAccelerationLimit(std::ui
 
 imu::CalibrationResult LowerBodyRuntime::updateImu(float first_dt_s) {
     ImuRaw raw{};
-    if (!imu_available_ || !imu_read_raw(raw)) {
+    const auto started_us = esp_timer_get_time();
+    const bool succeeded = imu_available_ && imu_read_raw(raw);
+    const std::int64_t now = esp_timer_get_time();
+    imu_read_.attempted = imu_available_;
+    imu_read_.succeeded = succeeded;
+    imu_read_.read_us = imu_available_ ? now - started_us : 0;
+    imu_read_.finished_us = now;
+    if (!succeeded) {
         imu_.invalidate();
         return {};
     }
-    const std::int64_t now = esp_timer_get_time();
+    last_imu_raw_ = raw;
+    imu_read_.last_success_us = now;
     const float dt = last_imu_us_ == 0 ? first_dt_s : float(now - last_imu_us_) / 1.0e6f;
     last_imu_us_ = now;
     return imu_.process(raw, dt);

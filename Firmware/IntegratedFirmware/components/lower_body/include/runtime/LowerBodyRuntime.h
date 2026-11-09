@@ -11,6 +11,15 @@ enum class ArmStage { kReady, kReadPositions, kHoldMeasured, kSoftStart, kEnable
 enum class IoPath { kModern, kLegacy };
 struct SoftStartOptions { bool enabled = false; std::uint8_t p = 2; };
 
+// Observation of the existing updateImu read only; no extra I2C transactions.
+struct ImuReadObservation {
+    bool attempted = false;
+    bool succeeded = false;
+    std::int64_t read_us = 0;
+    std::int64_t finished_us = 0;
+    std::int64_t last_success_us = 0;
+};
+
 struct StartupResult {
     esp_err_t error = ESP_ERR_INVALID_STATE;
     esp_err_t bus_error = ESP_ERR_INVALID_STATE;
@@ -68,6 +77,8 @@ public:
     imu::CalibrationResult updateImu(float first_dt_s);
     imu::ImuProcessor& imuProcessor() { return imu_; }
     const imu::ImuProcessor& imuProcessor() const { return imu_; }
+    const ImuRaw& lastImuRaw() const { return last_imu_raw_; }
+    const ImuReadObservation& imuReadObservation() const { return imu_read_; }
 
 private:
     bool stationary() const;
@@ -82,6 +93,8 @@ private:
     HardwareState state_ = HardwareState::kUninitialized;
     bool imu_available_ = false;
     std::int64_t last_imu_us_ = 0;
+    ImuRaw last_imu_raw_{};
+    ImuReadObservation imu_read_;
     pose::JointTransition stand_;
     LowerBodyController controller_;
     actuator::JointMotionOptions motion_;

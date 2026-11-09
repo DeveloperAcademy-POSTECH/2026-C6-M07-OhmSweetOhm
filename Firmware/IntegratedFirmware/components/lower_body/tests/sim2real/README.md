@@ -3,7 +3,32 @@
 `tilt_rock`은 그대로 두고 새로 만든 독립 테스트 앱이다. 보행 알고리즘은
 `tests/tilt_rock/sim/rocking_gait.py`(MuJoCo + BAM STS3215 + 40ms 지연 + 상보필터로 검증)의
 `RockingGait`/`leg_ik`/`BASE`를 C++로 1:1 옮긴 `main/RockingStepper.*`이고,
-하드웨어 수명주기·IMU·서보 I/O·안전은 `lower_body` 컴포넌트(`LowerBodyRuntime`)를 수정 없이 쓴다.
+하드웨어 수명주기·IMU·서보 I/O·안전은 `lower_body` 컴포넌트(`LowerBodyRuntime`)를 쓴다. 공유 컴포넌트에는 기존 IMU 읽기의 원시값·시간을 관찰하는 읽기 전용 접근자만 추가했다(추가 I2C 읽기 없음).
+
+## IMU 방향 확인·수평 보정
+
+1. `SPACE`로 토크를 끄고, `i`를 눌러 실시간 값을 켠다. 다시 `i`를 누르면 출력이 멈춘다.
+2. 로봇을 손으로 천천히 약 15° 기울여 아래 부호를 확인한다.
+3. 방향이 다르면 대문자 `X/Y/Z`로 해당 로봇 축 부호를 반전하거나 `W`로 X/Y를 교환한 뒤 다시 확인한다.
+4. 로봇을 수평으로 받쳐 움직이지 않게 두고 `L`을 누른다. 약 1초 후 `Level calibrated`가 나온다.
+5. `k`로 매핑을 확인한다. `P`로 출력한 코드 블록을 `main/ImuMounting.h`에 붙여 넣으면 다음 빌드에 반영된다.
+
+| 손으로 기울이는 방향 | roll | pitch |
+|---|---|---|
+| 왼쪽이 내려감 | 음수 | 약 0 |
+| 오른쪽이 내려감 | 양수 | 약 0 |
+| 앞으로 숙임 | 약 0 | 양수 |
+| 뒤로 젖힘 | 약 0 | 음수 |
+
+좌우로 움직이는 동안 `gyro x`도 roll과 같은 부호로 변한다.
+수평 보정 후 정지 상태에서 roll/pitch·gyro가 0 부근이고 `|g|`가 1 부근인지 확인한다.
+`X/Y/Z/W/L/k/P`는 정지 상태에서만 허용한다. 매핑 수정·보정 후에는 `k`를 다시 누른다.
+
+출력은 매핑·장착 보정·bias 제거 후의 로봇 좌표계 값이다.
+
+```text
+IMU roll= +0.12 pitch= -0.05 deg | gyro[dps] x=  +0.1 y=  -0.1 z=  +0.0 | acc[g] x=+0.00 y=+0.00 z=+1.00 |g|=1.000
+```
 
 ## 보행 알고리즘 (요약)
 
@@ -36,15 +61,19 @@ idf.py build flash monitor
 | `SPACE` | torque off (E-stop) |
 | `o` | arm + **reg85=0, reg41=0 자동 적용**(volatile, lock=1 확인). BAM 모델 전제 조건 |
 | `s` | 서기 |
-| `w` | 보행 시작(첫 지지발 L) |
+| `w` | STANDING에서 보행 시작(첫 지지발 L). 유효 IMU·verified 매핑·이번 부팅의 `k` 확인 필수 |
 | `x` | 이번 걸음 뒤 보폭 0 한 걸음으로 정지 → 서기. 한 번 더 누르면 즉시 중단 후 서기로 복귀 |
 | `+` / `-` | 보폭 ±5mm (0–30, 다음 스윙부터 적용) |
 | `t` / `y` | roll 목표 ±0.5° |
 | `[` / `]` | 착지 rate 문턱 ∓5°/s |
 | `u` / `j` | 들기 ±2mm |
 | `c` | CSV 로그(`S2R,...`, 10ms마다) |
-| `i` | IMU 모니터(10Hz) |
-| `L` | IMU 수평 보정(정지 상태) |
+| `i` | 읽기 쉬운 IMU 실시간 값(10Hz) 켜기/끄기. 켜면 CSV 출력 끔 |
+| `X` / `Y` / `Z` | 해당 로봇 축 부호 반전(`flipAxis`) |
+| `W` | x↔y 교환(`swapXY`) |
+| `L` | IMU 수평 보정: 100회 성공 샘플(100Hz에서 약 1초), 완료 시 장착 roll/pitch·gyro bias·\|g\| 출력 |
+| `k` | 손 기울이기 부호표를 확인한 뒤 매핑 확인(`confirmMapping`) |
+| `P` | 현재 `ImuMounting.h`용 C++ 코드 출력(바로 복사 가능) |
 | `p` / `v` / `?` | 상태 / 파라미터 / 도움말 |
 
 ## 안전
@@ -53,9 +82,14 @@ idf.py build flash monitor
 - 보행 중 25° 넘게 기울면 보행을 중단하고 400°/s로 서기 자세로 돌아간다.
 - 관절 명령은 매 주기 `pose::withinLimits`로 검사, 실패 시 torque off.
 - 쓰기 실패, IMU 무효, 제어 주기 50ms 초과 시 torque off.
-- CSV를 켠 채 시리얼 모니터가 읽지 않으면 출력이 막혀 주기 초과로 멈출 수 있다.
+- `X/Y/Z/W/L/k/P`는 UNARMED/ARMED_HOLD/STANDING에서만 허용한다. MOVING_TO_STAND·보행·복귀 중에는 거부한다.
+- `kRequireImuCheckEachBoot = true`가 기본이다. 저장된 `kImuVerified=true`만으로는 보행할 수 없다. `X/Y/Z/W/L` 뒤에는 다시 `k`가 필요하다.
+- 수평 보정 중에는 arm/서기/보행·추가 매핑 수정을 거부한다. SPACE torque off는 항상 가능하다.
+- `ImuMounting.h`의 기존 수치는 **머리 장착 설계 변경 전인 2026-10-08 측정값**이다. 이번 변경에서 실측 없이 새 값을 추정하지 않았다.
 
 ## 첫 실물 시험 순서(권장)
+
+먼저 위의 IMU 방향 확인·수평 보정을 마치고 `k`로 확인한다.
 
 1. **보폭 0 제자리 rocking**(`w`, 매달 수 있으면 먼저 낮게 매단 상태에서 동작 확인) → `c`로 CSV 캡처.
    시뮬레이션 기준값: 최고 roll 약 7°, 걸음 주기 약 330ms, 발 들림 13–15mm.
@@ -80,3 +114,32 @@ golden 재생성: `tests/tilt_rock/sim`에서 `python make_golden_sim2real.py`.
 
 - 정지(`x`)와 중단(abort)은 Python에 없는 기능이다(보폭 0 마지막 걸음 → 서기 자세).
 - 보행 중 서보 읽기는 로그용이며 보행 결정에 쓰지 않는다(시뮬레이션과 동일).
+
+
+## 콘솔 출력
+
+부팅 안내 뒤에는 자동 주기 출력이 없다. HB는 제거했다.
+`i`를 켜면 IMU 값만 10Hz로 표시하며, 다시 누르면 멈춘다.
+켜져 있던 CSV 출력은 `i`를 켤 때 꺼진다. `c`로 CSV를 켜면 IMU 모니터가 꺼진다.
+명령 응답·오류는 필요할 때 표시한다.
+
+일반 화면에는 seq·시간 접두어·읽기 통계·칩 원시값을 출력하지 않는다.
+`P`는 헤더에 바로 붙여 넣을 C++ 코드를 출력한다.
+보행 기록용 CSV(`c`)만 기존 `S2R,seq,t_ms,walk_ms,...` 형식을 유지한다.
+
+출력 지연이 제어를 막지 않도록 USB VFS 드라이버 전환(TX 4096B/RX 256B)과
+로그 태스크(prio 1), 내부 DRAM의 512B × 64행 SPSC 큐는 유지한다.
+제어 태스크(prio 5)는 큐에 넣기만 한다.
+큐 포화·행 길이 초과 때만 `Log warning: N lines dropped`가 나온다.
+
+## 호스트 검증
+
+```sh
+cd host_test
+g++ -std=c++17 -O1 -Wall -Wextra -Werror -pthread -I../main test_diagnostic_log.cpp -o /tmp/test_sim2real_log
+/tmp/test_sim2real_log
+```
+
+기본 텍스트·CSV 형식, 큐 포화·길이 초과·FIFO·100,000행 동시 처리를 검증한다.
+로컬 SDK는 `v6.1-dev-4506-g88add2513f`(버전 매크로 6.1.0)다.
+실물 확인·플래시·모터 구동은 사용자가 수행한다.

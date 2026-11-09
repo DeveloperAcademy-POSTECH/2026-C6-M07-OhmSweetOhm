@@ -2,9 +2,10 @@
 
 // MPU6050 chip axes -> robot axes (+x forward, +y left, +z up).
 // Applied to both accelerometer and gyro before the complementary filter.
-// Determine these with the 'i' monitor (see README, "IMU check"), then set
-// kImuVerified = true so DCM stepping is allowed right after boot.
-// Then stand the robot level and press 'L' to measure the mounting tilt.
+// Historical 2026-10-08 values, before the head mounting design change.
+// Validate with 'i' and the README sign table, then L -> k -> P to export.
+// sim2real requires 'k' each boot even when kImuVerified is stored as true.
+// No replacement mounting values have been inferred without hardware checks.
 
 namespace tilt_dcm_test {
 

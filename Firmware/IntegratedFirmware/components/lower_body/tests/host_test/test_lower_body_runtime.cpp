@@ -168,6 +168,34 @@ void testStandAndImu() {
     CHECK(runtime.beginStand(from, target) == ESP_ERR_INVALID_STATE);
     CHECK(!runtime.advanceStand(10).complete);
 }
+void testImuObservation() {
+    reset();
+    LowerBodyRuntime runtime;
+    CHECK(runtime.initialize().error == ESP_OK);
+    CHECK(!runtime.imuReadObservation().attempted);
+    fake.raw = {100, -200, 8192, 10, -20, 30};
+    runtime.updateImu(0.01f);
+    const auto first = runtime.imuReadObservation();
+    CHECK(first.attempted && first.succeeded && first.read_us > 0);
+    CHECK(first.finished_us == first.last_success_us);
+    CHECK(runtime.lastImuRaw().ax == 100 && runtime.lastImuRaw().ay == -200);
+    CHECK(runtime.lastImuRaw().gx == 10 && runtime.lastImuRaw().gz == 30);
+    fake.imu_read_ok = false;
+    fake.raw = {}; // unsuccessful reads must not replace the last good chip value
+    runtime.updateImu(0.01f);
+    const auto failed = runtime.imuReadObservation();
+    CHECK(failed.attempted && !failed.succeeded && failed.read_us > 0);
+    CHECK(failed.finished_us > first.finished_us && failed.last_success_us == first.last_success_us);
+    CHECK(runtime.lastImuRaw().ax == 100 && !runtime.imuProcessor().sample().valid);
+    fake.imu_read_ok = true;
+    runtime.updateImu(0.01f);
+    CHECK(runtime.imuReadObservation().last_success_us > failed.finished_us);
+    CHECK(runtime.initialize(false).error == ESP_OK);
+    CHECK(!runtime.imuReadObservation().attempted && runtime.lastImuRaw().ax == 0);
+    runtime.updateImu(0.01f);
+    CHECK(!runtime.imuReadObservation().attempted && !runtime.imuReadObservation().succeeded);
+    CHECK(runtime.imuReadObservation().read_us == 0);
+}
 void testCycleStepAndFault() {
     reset();
     LowerBodyRuntime runtime;
@@ -334,6 +362,7 @@ int main() {
     testStartup();
     testArmOrderingAndRollback();
     testStandAndImu();
+    testImuObservation();
     testCycleStepAndFault();
     testIoAndSoftStart();
     std::printf("Runtime tests: %d failure(s)\n", failures);
