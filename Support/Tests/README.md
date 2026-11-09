@@ -218,8 +218,11 @@ A story result older than three seconds is not expressed, even if it returns
 inside the eight-second transport/decision budget.
 The local presentation deadline also applies after waiting for a nod/blink.
 
-Local nods use stable transcript boundaries and brief speech pauses. Elapsed
-speaking time alone no longer triggers a nod. Opportunities expire within 0.8 seconds;
+A continuous two-second speech segment triggers one local listening nod and action 12,
+without waiting for a transcript or emotion decision. Speech end and screen stop cancel
+the timer. Active expressions/care reactions take priority. Later story decisions reuse
+that nod rather than sending another. Boundary cues still use stable transcript boundaries
+and brief speech pauses. Opportunities expire within 0.8 seconds;
 there is no repeating idle/waiting nod timer. Successful nods are at least three
 seconds apart and move the entire eye stage down six points and back over 440 ms.
 A current grounded expression publishes immediately without an artificial 650-ms

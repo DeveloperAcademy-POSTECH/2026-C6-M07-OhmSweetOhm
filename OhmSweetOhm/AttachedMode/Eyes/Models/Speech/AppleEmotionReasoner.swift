@@ -244,6 +244,8 @@ final class AppleEmotionReasoner: ObservableObject {
     emotion: 기쁨·만족·안도·긍정적 경험=happy, 슬픔·걱정·실망·당황·후회·자책·아쉬움 공감=disappointed,
     화자의 명시적 분노=angry, 놀람=surprised, 궁금함=questioned, 기대·설렘=expectation,
     직접 인사=greeting. neutral·uncertain은 idle.
+    호칭만으로 happy를 선택하지 마세요. "양파카 내가 오늘…"처럼 이름 뒤에 이야기가 이어지면
+    호칭을 제외한 이야기 내용으로 판단하세요.
     evidence: 현재 utterance의 연속된 원문을 최대 24자로 복사하세요. 중요한 주어·부정도 포함하고,
     이전 대화 인용·원문 변경은 금지합니다. 근거가 없으면 빈 문자열입니다.
 

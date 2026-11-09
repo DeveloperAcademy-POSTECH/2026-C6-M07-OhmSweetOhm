@@ -129,8 +129,10 @@ final class GreetingInteractionController: ObservableObject {
             recordSpeechInteraction(text, id: id)
         }
         if receiveScare(text, id: id, at: time) { return }
-        if receiveNameCall(text, id: id, at: time) {
-            return
+        if PetNameRule.isCall(text, name: petName()) {
+            // A partial name can still grow into a story. Wait for commitment.
+            if !isFinal { return }
+            if receiveNameCall(text, id: id, at: time) { return }
         }
         if receiveOfferhandRequest(text, id: id, at: time) {
             return
@@ -145,9 +147,8 @@ final class GreetingInteractionController: ObservableObject {
     // 실시간 결과에서는 놀래키기·이름·인사를 먼저 처리합니다.
     private func handleTranscriptChange(_ text: String, id: UInt64, onInvalidated: () -> Void) {
         if receiveScare(text, id: id, at: ProcessInfo.processInfo.systemUptime) { return }
-        if receiveNameCall(text, id: id, at: ProcessInfo.processInfo.systemUptime) {
-            return
-        }
+        // Do not emit Happy from a partial name-only prefix.
+        if PetNameRule.isCall(text, name: petName()) { return }
         if SpeechPhrasePolicy.isOfferhandRequest(text) || SpeechPhrasePolicy.isWinkRequest(text) {
             return
         }

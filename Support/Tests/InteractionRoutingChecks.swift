@@ -333,7 +333,20 @@ import CoreGraphics
         precondition(PetNameRule.isCall("MOCHI!", name: "Mochi"))
         precondition(!PetNameRule.isCall("초코우유", name: "초코"))
         precondition(!PetNameRule.isCall("왕양파카", name: "양파카"))
+        precondition(PetNameRule.isCall(" 양파카 ", name: "양파카"))
+        precondition(!PetNameRule.isCall("양파카 내가 오늘 무슨 일이 있었냐면", name: "양파카"))
+        precondition(!PetNameRule.isCall("양파카야 안녕", name: "양파카"))
         precondition(!PetNameRule.isCall("아무 말", name: ".*"))
+
+        var longOutput: [Emotion] = []
+        let longInteraction = GreetingInteractionController(petName: { "양파카" })
+        await longInteraction.start(onGreeting: {}, onEmotion: { longOutput.append($0) })
+        longInteraction.speech.preview("양파카", id: 90)
+        longInteraction.speech.utter("양파카", id: 90, isFinal: false)
+        longInteraction.speech.preview("양파카 내가 오늘 무슨 일이 있었냐면", id: 90)
+        longInteraction.speech.utter("양파카 내가 오늘 무슨 일이 있었냐면", id: 90)
+        precondition(!longOutput.contains(.happy), "A name prefix growing into narration must not emit Happy")
+        longInteraction.stop()
 
         var output: [Emotion] = []
         var observation = AttachedObservationTranscript()
@@ -343,9 +356,10 @@ import CoreGraphics
                                 onEmotion: { output.append($0) },
                                 onDiaryTranscript: { observation.record($0, isFinal: $1, utteranceID: $2) },
                                 onSeed: { observation.recordEvent($0) })
-        interaction.speech.preview("양파카야 안녕", id: 1)
-        interaction.speech.utter("양파카야 안녕", id: 1, isFinal: false)
-        interaction.speech.utter("양파카야 안녕", id: 1)
+        interaction.speech.preview("양파카야", id: 1)
+        interaction.speech.utter("양파카야", id: 1, isFinal: false)
+        precondition(output.isEmpty, "A partial name must wait for the end of the utterance")
+        interaction.speech.utter("양파카야", id: 1)
         precondition(output == [.happy], "name calls take priority and partial/final callbacks react once")
         interaction.speech.utter("양파카", id: 2)
         precondition(output == [.happy, .happy], "a new utterance can call the name again")

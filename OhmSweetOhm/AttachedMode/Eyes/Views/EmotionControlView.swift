@@ -162,6 +162,18 @@ struct EmotionControlView: View {
             .allowsHitTesting(!hidesScreenUI)
             .accessibilityHidden(hidesScreenUI)
         }
+        .overlay(alignment: .bottomTrailing) {
+            Button("끄덕임 테스트", systemImage: "arrow.up.arrow.down") {
+                presentationController.presentImmediately(.action(.nod))
+            }
+            .font(.caption.weight(.semibold))
+            .buttonStyle(.borderedProminent)
+            .tint(.orange)
+            .frame(minHeight: 44)
+            .padding(12)
+            .accessibilityHint("눈 애니메이션과 연결된 기기의 고개 끄덕임을 실행합니다")
+            .accessibilityIdentifier("attached-nod-test")
+        }
         .overlay(alignment: .bottom) {
             if let guide = interactionGuide {
                 VStack(spacing: 10) {
