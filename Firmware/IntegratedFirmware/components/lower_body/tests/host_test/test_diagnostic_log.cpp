@@ -1,11 +1,11 @@
-#include "DiagnosticLog.h"
+#include "diagnostics/DiagnosticLog.h"
 
 #include <cassert>
 #include <cstring>
 #include <string>
 #include <thread>
 
-using sim2real::DiagnosticLog;
+using tilt::diagnostics::DiagnosticLog;
 
 bool push(DiagnosticLog& log, std::uint32_t seq, const char* format, ...) {
     std::va_list args;

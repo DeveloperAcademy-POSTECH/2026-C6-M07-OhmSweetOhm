@@ -8,10 +8,7 @@
 //    gait must move the sole the same way in tilt::fk_foot (reversed-knee stand).
 // 3. Stop / abort behaviour and joint-limit coverage.
 //
-// Build (from this folder):
-//   g++ -std=c++17 -O1 -I../main -I../../../include test_rocking_stepper.cpp
-//       ../main/RockingStepper.cpp ../../../src/kinematics/kinematics.cpp -o test_rocking_stepper
-//   ./test_rocking_stepper golden_stride0.csv golden_stride15.csv
+// Build and run via tests/host_test/CMakeLists.txt (golden data in data/).
 
 #include <cmath>
 #include <cstdio>
@@ -20,11 +17,11 @@
 #include <string>
 #include <vector>
 
-#include "RockingStepper.h"
+#include "locomotion/RockingStepper.h"
 #include "config/tilt_config.h"
 #include "kinematics/tilt_kinematics.h"
 
-using namespace sim2real;
+using namespace tilt::locomotion;
 
 namespace {
 int g_fail = 0;

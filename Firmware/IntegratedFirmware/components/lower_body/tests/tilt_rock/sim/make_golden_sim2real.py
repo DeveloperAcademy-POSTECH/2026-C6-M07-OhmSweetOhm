@@ -3,7 +3,7 @@ import pathlib, sys, numpy as np
 from rocking_gait import *
 
 # Writes into ../../sim2real/host_test/ (run from tests/tilt_rock/sim).
-OUT = str(pathlib.Path(__file__).resolve().parents[2] / "sim2real" / "host_test") + "/"
+OUT = str(pathlib.Path(__file__).resolve().parents[2] / "host_test" / "data") + "/"
 
 def record(stride, T, out):
     s = Sim(GaitParams(**BASE, stride=stride), bam=True, imu_filter=True)

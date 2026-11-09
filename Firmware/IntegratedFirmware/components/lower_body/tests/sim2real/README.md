@@ -2,8 +2,8 @@
 
 `tilt_rock`은 그대로 두고 새로 만든 독립 테스트 앱이다. 보행 알고리즘은
 `tests/tilt_rock/sim/rocking_gait.py`(MuJoCo + BAM STS3215 + 40ms 지연 + 상보필터로 검증)의
-`RockingGait`/`leg_ik`/`BASE`를 C++로 1:1 옮긴 `main/RockingStepper.*`이고,
-하드웨어 수명주기·IMU·서보 I/O·안전은 `lower_body` 컴포넌트(`LowerBodyRuntime`)를 쓴다. 공유 컴포넌트에는 기존 IMU 읽기의 원시값·시간을 관찰하는 읽기 전용 접근자만 추가했다(추가 I2C 읽기 없음).
+`RockingGait`/`leg_ik`/`BASE`를 C++로 1:1 옮긴 `include/locomotion/RockingStepper.h`·`src/locomotion/RockingStepper.cpp`이고,
+하드웨어 수명주기·IMU·서보 I/O·안전은 `lower_body` 컴포넌트(`LowerBodyRuntime`)를 쓴다. `WalkSupervisor`가 보행·안전 판단을, `LocomotionRuntime`이 기존 runtime과의 연결을, `LocomotionConsole`이 키·출력을 담당한다. 앱에는 USB·기동·제어/로그 태스크만 남는다(추가 I2C 읽기 없음).
 
 ## IMU 방향 확인·수평 보정
 
@@ -11,7 +11,7 @@
 2. 로봇을 손으로 천천히 약 15° 기울여 아래 부호를 확인한다.
 3. 방향이 다르면 대문자 `X/Y/Z`로 해당 로봇 축 부호를 반전하거나 `W`로 X/Y를 교환한 뒤 다시 확인한다.
 4. 로봇을 수평으로 받쳐 움직이지 않게 두고 `L`을 누른다. 약 1초 후 `Level calibrated`가 나온다.
-5. `k`로 매핑을 확인한다. `P`로 출력한 코드 블록을 `main/ImuMounting.h`에 붙여 넣으면 다음 빌드에 반영된다.
+5. `k`로 매핑을 확인한다. `P`로 출력한 코드 블록을 `../../include/config/ImuMountingConfig.h`에 붙여 넣으면 다음 빌드에 반영된다.
 
 | 손으로 기울이는 방향 | roll | pitch |
 |---|---|---|
@@ -73,7 +73,7 @@ idf.py build flash monitor
 | `W` | x↔y 교환(`swapXY`) |
 | `L` | IMU 수평 보정: 100회 성공 샘플(100Hz에서 약 1초), 완료 시 장착 roll/pitch·gyro bias·\|g\| 출력 |
 | `k` | 손 기울이기 부호표를 확인한 뒤 매핑 확인(`confirmMapping`) |
-| `P` | 현재 `ImuMounting.h`용 C++ 코드 출력(바로 복사 가능) |
+| `P` | 현재 `config/ImuMountingConfig.h`용 C++ 코드 출력(바로 복사 가능) |
 | `p` / `v` / `?` | 상태 / 파라미터 / 도움말 |
 
 ## 안전
@@ -85,7 +85,7 @@ idf.py build flash monitor
 - `X/Y/Z/W/L/k/P`는 UNARMED/ARMED_HOLD/STANDING에서만 허용한다. MOVING_TO_STAND·보행·복귀 중에는 거부한다.
 - `kRequireImuCheckEachBoot = true`가 기본이다. 저장된 `kImuVerified=true`만으로는 보행할 수 없다. `X/Y/Z/W/L` 뒤에는 다시 `k`가 필요하다.
 - 수평 보정 중에는 arm/서기/보행·추가 매핑 수정을 거부한다. SPACE torque off는 항상 가능하다.
-- `ImuMounting.h`의 기존 수치는 **머리 장착 설계 변경 전인 2026-10-08 측정값**이다. 이번 변경에서 실측 없이 새 값을 추정하지 않았다.
+- `config/ImuMountingConfig.h`의 기존 수치는 **머리 장착 설계 변경 전인 2026-10-08 측정값**이다. 이번 변경에서 실측 없이 새 값을 추정하지 않았다.
 
 ## 첫 실물 시험 순서(권장)
 
@@ -98,14 +98,14 @@ idf.py build flash monitor
 
 ## 호스트 테스트 (Python 기준과 동일성)
 
-`host_test/golden_*.csv`는 BAM 시뮬레이션에서 Python 보행이 받은 입력(roll, rate)과 낸 출력
+`../host_test/data/golden_*.csv`는 BAM 시뮬레이션에서 Python 보행이 받은 입력(roll, rate)과 낸 출력
 (목표 관절, 속도 제한 명령, phase, push)을 그대로 기록한 것이다. C++에 같은 입력을 넣어 비교한다.
 
 ```sh
-cd host_test
-g++ -std=c++17 -O1 -I../main -I../../../include test_rocking_stepper.cpp \
-    ../main/RockingStepper.cpp ../../../src/kinematics/kinematics.cpp -o test_rocking_stepper
-./test_rocking_stepper golden_stride0.csv golden_stride15.csv
+# lower_body 컴포넌트 디렉토리에서
+cmake -S tests/host_test -B /tmp/lower-body-host -DCMAKE_BUILD_TYPE=Debug
+cmake --build /tmp/lower-body-host
+ctest --test-dir /tmp/lower-body-host --output-on-failure
 ```
 
 golden 재생성: `tests/tilt_rock/sim`에서 `python make_golden_sim2real.py`.
@@ -135,11 +135,27 @@ golden 재생성: `tests/tilt_rock/sim`에서 `python make_golden_sim2real.py`.
 ## 호스트 검증
 
 ```sh
-cd host_test
-g++ -std=c++17 -O1 -Wall -Wextra -Werror -pthread -I../main test_diagnostic_log.cpp -o /tmp/test_sim2real_log
-/tmp/test_sim2real_log
+ctest --test-dir /tmp/lower-body-host -R 'diagnostic_log|tagged_log|imu_read_stats|walk_supervisor|locomotion' --output-on-failure
 ```
 
 기본 텍스트·CSV 형식, 큐 포화·길이 초과·FIFO·100,000행 동시 처리를 검증한다.
 로컬 SDK는 `v6.1-dev-4506-g88add2513f`(버전 매크로 6.1.0)다.
 실물 확인·플래시·모터 구동은 사용자가 수행한다.
+
+## 리팩토링 후 실물 회귀 체크리스트 (사용자가 수행)
+
+컴파일·호스트 검증만 수행했으며 플래시·모터 구동·EEPROM 쓰기는 수행하지 않았다.
+아래 순서로 리팩토링 전과 같은 동작과 출력인지 확인한다.
+
+- [ ] 부팅 `[SERVO]` 8축·`[IMU]` 결과와 도움말
+- [ ] `?`, `i` 10초: 10Hz IMU 출력, `i`로 정지 (일반 출력에는 seq 접두 없음)
+- [ ] CSV의 `S2R`/`S2R_HEADER`만 태그별 seq·시각 유지; 포화가 없을 때 seq 연속
+- [ ] `X` → `X`로 원복, `L` 완료, `k`, `P`로 새 헤더 형식 출력
+- [ ] `o`: 관절별 `reg85/reg41=0/0 (volatile)`
+- [ ] `s`: `reached STANDING (w = walk)`
+- [ ] `c` → `w`: `S2R_HEADER`와 `S2R` 행, `x`: 보폭 0 마지막 걸음 뒤 `walk end (stop)`
+- [ ] `w` → `x` `x`: `abort: slewing to stand` → `walk end (abort)`
+- [ ] SPACE: 묶음 내 다른 키보다 먼저 처리, `STOP: operator request; torque-off ...`
+
+IMU 장착 수치는 이전과 동일하며 실측 없이 바꾸지 않았다. 위 부호표·수평 보정은 매 부팅 확인한다.
+컴포넌트 API·통합 시 자원 소유권은 [lower_body README](../../README.md#locomotion-컴포넌트)를 참고한다.

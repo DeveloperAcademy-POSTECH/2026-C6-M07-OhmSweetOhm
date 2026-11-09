@@ -144,3 +144,44 @@ UART 설정은 `include/config/HardwareConfig.h`, `include/config/tilt_config.h`
 - PC 서보 설정 도구의 Python 문법 검사 통과
 - RobotModel.h와 제어 계산·캘리브레이션 값 유지
 - 보드 플래시·실물 동작·BLE 하체 명령 연결은 아직 수행하지 않음
+
+
+## locomotion 컴포넌트
+
+`tilt::locomotion`은 sim2real에서 검증한 보행을 재사용하는 추가 계층이다.
+기존 `gait/RockingGait`와 별도 알고리즘이며, 기존 `runtime`·`gait`·서보 API와 기본 동작은 변경하지 않는다.
+위의 이전 PC 테스트 목록과 별도로, 현재 `tests/host_test`는 기존 16개 + 아래 7개를 함께 실행한다.
+
+| 파일 | 책임 |
+|---|---|
+| `include/locomotion/RockingStepper.h` | Python 참조의 평면 IK·phase·속도 제한, 기존 수치 유지 |
+| `include/locomotion/WalkSupervisor.h` | 순수 안전 판단·보행/복귀/정지 상태, 하드웨어 호출 없음 |
+| `include/locomotion/LocomotionRuntime.h` | 빌린 `LowerBodyRuntime&`를 사용한 cycle·arm profile·IMU 매핑 세션 |
+| `include/locomotion/LocomotionConsole.h` | 바이트 입력·이벤트/CSV 출력, USB·stdout에 의존하지 않음 |
+| `include/diagnostics/DiagnosticLog.h`, `TaggedLog.h` | DRAM SPSC 큐·주입 시계·태그별 seq |
+| `include/diagnostics/ImuReadStats.h` | 실제 기존 IMU 읽기만 관찰하는 통계 |
+| `include/config/ImuMountingConfig.h` | 이전 sim2real 장착 상수·`defaultImuMounting()` |
+
+사용 순서는 `LowerBodyRuntime` 생성 → 명시적인
+`runtime.controller().configure(LocomotionRuntime::defaultControllerConfig())` → `runtime.initialize()`이다.
+`LocomotionRuntime` 생성 자체는 기존 runtime을 설정하거나 장치를 초기화하지 않는다.
+호출자가 10ms마다 `cycle(dt_ms)`을 호출하며, idle일 때는 기존 `runtime.step()`으로 위임한다.
+보행 중 순서는 **gap 검사 → IMU → 안전 검사 → 서보 읽기(로그용) → 보행/속도 제한/관절 검사 → 쓰기 → 완료**다.
+`WalkSupervisor::prepare/advance` 분리는 안전 검사와 읽기/시각 측정의 기존 순서를 보존한다.
+`kFinished` 결정에도 마지막 명령이 있으므로 해당 명령 쓰기 성공 뒤에만 `finish()`한다.
+
+`LocomotionRuntime`·`LocomotionConsole`·빌린 runtime은 한 제어 태스크에서만 호출한다.
+UART·I2C·태스크·USB·stdout의 생성은 기존 소유자와 앱 책임이다.
+큐는 ESP32-S3 내부 DRAM(`DRAM_ATTR`)에 두고, 부팅 로그 생산 후 제어 태스크 하나로 생산자를 넘긴다.
+일반 텍스트에는 접두를 붙이지 않으며 CSV만 `S2R,seq,t_ms,...` 형식을 유지한다.
+콘솔 입력 후 `cycleSuppressed()`가 참이면 해당 cycle을 생략해 SPACE 우선 처리를 보존한다.
+`afterCycle(report, task_release_us)`를 호출하면 IMU 모니터 10Hz를 포함한 기존 출력을 얻는다.
+
+추가 호스트 테스트는 golden 재생, 감독 로직 8개 시나리오, 큐, 태그/시계, 읽기 통계,
+실제 runtime에 연결한 버스 fake와 콘솔 회귀다. golden 데이터는 `tests/host_test/data`에 있으며
+재생성 스크립트는 `tests/tilt_rock/sim/make_golden_sim2real.py`다.
+[독립 sim2real 앱](tests/sim2real/README.md)에 조작법과 사용자 실물 회귀 체크리스트가 있다.
+
+현재 IntegratedFirmware의 시작 코드·기존 다른 앱에는 연결하지 않았다.
+후속 통합에서는 NFC/IMU I2C0 공유, `standOnBoot`·#101 `LegController`와 보행 사이의
+서보 UART 단일 소유, 보행 중 상체 정책, BLE 보행 명령을 별도로 결정해야 한다.

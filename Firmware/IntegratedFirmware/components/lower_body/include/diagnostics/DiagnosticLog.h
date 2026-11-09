@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <cstdio>
 
-namespace sim2real {
+namespace tilt::diagnostics {
 
 // One producer (app_main until task handoff, then controlTask), one consumer.
 // No heap, locks, stdout or waiting on the producer path. Full/truncated lines
@@ -61,4 +61,4 @@ private:
     std::atomic<std::uint32_t> head_{0}, tail_{0}, dropped_{0};
 };
 
-}  // namespace sim2real
+}  // namespace tilt::diagnostics

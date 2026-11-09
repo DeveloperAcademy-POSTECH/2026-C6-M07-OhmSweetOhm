@@ -1,9 +1,9 @@
-#include "RockingStepper.h"
+#include "locomotion/RockingStepper.h"
 
 #include <algorithm>
 #include <cmath>
 
-namespace sim2real {
+namespace tilt::locomotion {
 namespace {
 
 constexpr float kDegToRad = 0.01745329251994329577f;
@@ -189,16 +189,16 @@ JointArray RockingStepper::target() const {
 const JointArray& RockingStepper::limit(float dt_s) {
     const auto tgt = target();
     const float step = p_.vmax_deg_s * kDegToRad * dt_s;
-    for (int j = 0; j < kJointCount; ++j)
+    for (int j = 0; j < tilt::NUM_JOINTS; ++j)
         cmd_[j] += std::clamp(tgt[j] - cmd_[j], -step, step);
     return cmd_;
 }
 
 bool RockingStepper::commandAtTarget(float tol_rad) const {
     const auto tgt = target();
-    for (int j = 0; j < kJointCount; ++j)
+    for (int j = 0; j < tilt::NUM_JOINTS; ++j)
         if (std::fabs(tgt[j] - cmd_[j]) > tol_rad) return false;
     return true;
 }
 
-}  // namespace sim2real
+}  // namespace tilt::locomotion

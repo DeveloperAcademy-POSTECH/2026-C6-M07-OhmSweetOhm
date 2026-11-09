@@ -8,7 +8,7 @@
 // rate); time is only a timeout. Per step: PUSH -> SWING -> LAND -> DSP.
 //
 // Pure C++17: no ESP-IDF, UART or IMU dependency, so the host test can replay
-// the Python golden trajectory (host_test/). Time is integer milliseconds so
+// the Python golden trajectory (tests/host_test/data/). Time is integer milliseconds so
 // phase decisions match the Python reference exactly.
 //
 // Conventions (same as the reference):
@@ -20,11 +20,11 @@
 
 #include <array>
 #include <cstdint>
+#include "pose/JointMap.h"
 
-namespace sim2real {
+namespace tilt::locomotion {
 
-constexpr int kJointCount = 8;
-using JointArray = std::array<float, kJointCount>;
+using JointArray = tilt::pose::JointArray;
 
 enum class Leg : std::uint8_t { kLeft = 0, kRight = 1 };
 enum class Phase : std::uint8_t { kIdle = 0, kSettle, kPush, kSwing, kLand, kDsp, kStopped };
@@ -59,8 +59,8 @@ struct StepperParams {
 };
 
 // Leg geometry (tilt_config.h): thigh 68, calf 70.431 mm.
-constexpr float kThighMm = 68.0f;
-constexpr float kCalfMm = 70.431f;
+constexpr float kThighMm = tilt::THIGH_LENGTH_MM;
+constexpr float kCalfMm = tilt::CALF_LENGTH_MM;
 
 // Ankle-axis target (x forward, z up) relative to the hip-pitch axis, mm ->
 // {hip_pitch, knee_pitch, ankle_pitch} rad on the reversed-knee branch, sole
@@ -126,4 +126,4 @@ private:
     JointArray cmd_{};
 };
 
-}  // namespace sim2real
+}  // namespace tilt::locomotion

@@ -1,5 +1,10 @@
 idf_component_register(
     SRCS
+        "src/locomotion/RockingStepper.cpp"
+        "src/locomotion/WalkSupervisor.cpp"
+        "src/locomotion/LocomotionRuntime.cpp"
+        "src/locomotion/LocomotionConsole.cpp"
+        "src/diagnostics/TaggedLog.cpp"
         "src/leg_actuator/Sts3215Bus.cpp"
         "src/leg_actuator/JointActuatorGroup.cpp"
         "src/motor_driver/Tb6612Driver.cpp"
