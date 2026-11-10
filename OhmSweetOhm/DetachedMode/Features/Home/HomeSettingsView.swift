@@ -43,6 +43,13 @@ struct HomeSettingsView: View {
 #if DEBUG
                 // Temporary development shortcut; remove this section after device testing.
                 Section("디버깅") {
+                    NavigationLink {
+                        YangpacaObservationTestView()
+                    } label: {
+                        Label("양파카 관찰 일지 테스트", systemImage: "book.closed")
+                    }
+                    .accessibilityIdentifier("debug-open-observation-diary")
+
                     Button("가로모드로 돌리기", systemImage: "rotate.right") {
                         saveName()
                         onDebugAttachedMode()

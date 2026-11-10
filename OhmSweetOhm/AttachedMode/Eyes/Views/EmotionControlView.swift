@@ -8,6 +8,9 @@ import AVFoundation
 import SwiftUI
 
 struct EmotionControlView: View {
+    var onObservationTranscript: (String, Bool, UInt64) -> Void
+    var onObservationEvent: (SeedEvent) -> Void
+    var onObservationDizzy: (ObservationDizzyEvent) -> Void
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @EnvironmentObject private var deviceConnectionManager: DeviceConnectionManager
@@ -44,7 +47,12 @@ struct EmotionControlView: View {
     @StateObject private var listeningSoundPlayer = ListeningSoundPlayer()
     @StateObject private var idleVoicePlayer = IdleVoicePlayer()
 
-    init() {
+    init(onObservationTranscript: @escaping (String, Bool, UInt64) -> Void = { _, _, _ in },
+         onObservationEvent: @escaping (SeedEvent) -> Void = { _ in },
+         onObservationDizzy: @escaping (ObservationDizzyEvent) -> Void = { _ in }) {
+        self.onObservationTranscript = onObservationTranscript
+        self.onObservationEvent = onObservationEvent
+        self.onObservationDizzy = onObservationDizzy
         let reasoner = AppleEmotionReasoner()
         _appleReasoner = StateObject(wrappedValue: reasoner)
         _greetingInteractionController = StateObject(wrappedValue:
@@ -153,6 +161,18 @@ struct EmotionControlView: View {
             .opacity(hidesScreenUI ? 0 : 1)
             .allowsHitTesting(!hidesScreenUI)
             .accessibilityHidden(hidesScreenUI)
+        }
+        .overlay(alignment: .bottomTrailing) {
+            Button("끄덕임 테스트", systemImage: "arrow.up.arrow.down") {
+                presentationController.presentImmediately(.action(.nod))
+            }
+            .font(.caption.weight(.semibold))
+            .buttonStyle(.borderedProminent)
+            .tint(.orange)
+            .frame(minHeight: 44)
+            .padding(12)
+            .accessibilityHint("눈 애니메이션과 연결된 기기의 고개 끄덕임을 실행합니다")
+            .accessibilityIdentifier("attached-nod-test")
         }
         .overlay(alignment: .bottom) {
             if let guide = interactionGuide {
@@ -313,7 +333,9 @@ struct EmotionControlView: View {
                         presentationController.presentImmediateEmotion(.greeting)
                     },
                     onAngry: { presentationController.presentImmediateEmotion(.angry) },
-                    onOfferhand: { presentationController.presentImmediately(.action(.offerHand)) },
+                    onOfferhand: {
+                        presentationController.presentImmediately(.action(.offerHand))
+                    },
                     onSurprised: { presentationController.presentImmediateEmotion(.surprised) },
                     onWink: {
                         guard scenePhase == .active else { return }
@@ -338,9 +360,13 @@ struct EmotionControlView: View {
                         }
                         presentationController.observeListeningTranscript(text, isFinal: isFinal)
                     },
+                    onDiaryTranscript: onObservationTranscript,
                     onListeningInvalidated: { presentationController.invalidateListeningTranscript() },
                     onListeningReaction: { presentationController.presentListeningReaction($0) },
                     onSeed: { event in
+                        // Use the existing classification and emotion before the
+                        // inventory applies reward quotas or persistence rules.
+                        onObservationEvent(event)
                         seedStore.record(event)
                         if event.source == .story, showsLunchGuide {
                             showsLunchGuide = false
@@ -354,6 +380,7 @@ struct EmotionControlView: View {
                 deviceMotionController.start { time in
                     greeting.receiveDeviceShake(at: time)
                     presentationController.presentImmediately(.action(.dizzy))
+                    onObservationDizzy(ObservationDizzyEvent(emotion: CharacterAction.dizzy.eyeEmotion))
                 }
             } else {
                 deviceMotionController.stop()

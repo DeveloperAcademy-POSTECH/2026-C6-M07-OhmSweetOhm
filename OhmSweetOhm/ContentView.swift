@@ -30,6 +30,9 @@ struct ContentView: View {
     @State private var nfcFeedingMessage: String?
     @State private var showsNFCRecovery = false
     @State private var sessionSnapshot: InteractionSessionSnapshot?
+    @State private var observationTranscript = AttachedObservationTranscript()
+    @State private var observationSessionID = UUID()
+    @State private var observationDraft: AttachedObservationDraft?
     @State private var requestsRefrigerator = false
     @State private var requestsSnackHistory = false
     @State private var requestsFeedingTutorialAfterHistory = false
@@ -226,6 +229,16 @@ struct ContentView: View {
         }
         // Keyboard presentation must not change the mode by shrinking the content height.
         .ignoresSafeArea(.keyboard)
+        .sheet(item: $observationDraft) { draft in
+            NavigationStack {
+                YangpacaObservationTestView(attachedSession: draft)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("닫기") { observationDraft = nil }
+                        }
+                    }
+            }
+        }
     }
 
     private func resolveNFCReservation(accepted: Bool) {
@@ -237,10 +250,19 @@ struct ContentView: View {
     }
 
     private var attachedMode: some View {
-        EmotionControlView()
+        EmotionControlView(onObservationTranscript: { [sessionID = observationSessionID] text, isFinal, id in
+            guard eyeDisplayMode.showsEyes, sessionID == observationSessionID else { return }
+            observationTranscript.record(text, isFinal: isFinal, utteranceID: id)
+        }, onObservationEvent: { [sessionID = observationSessionID] event in
+            guard eyeDisplayMode.showsEyes, sessionID == observationSessionID else { return }
+            observationTranscript.recordEvent(event)
+        }, onObservationDizzy: { [sessionID = observationSessionID] event in
+            guard eyeDisplayMode.showsEyes, sessionID == observationSessionID else { return }
+            observationTranscript.recordDizzy(event)
+        })
             .overlay(alignment: .topTrailing) {
                 if eyeDisplayMode == .manualPreview {
-                    Button("눈 화면 닫기", systemImage: "xmark") {
+                    Button("이야기 마치고 일지 보기", systemImage: "book.closed") {
                         exitManualPreview()
                     }
                     .font(.callout.bold())
@@ -253,7 +275,7 @@ struct ContentView: View {
                 } else if eyeDisplayMode == .sensorTriggered {
                     // Keep the original recovery route available when the
                     // attachment sensor cannot end the session on its own.
-                    Button("세로모드로 돌리기", systemImage: "rotate.left") {
+                    Button("이야기 마치고 일지 보기", systemImage: "book.closed") {
                         finishInteractionSession()
                     }
                     .font(.caption.bold())
@@ -272,7 +294,8 @@ struct ContentView: View {
 
     private func handlePhoneAttachmentChange(_ isAttached: Bool?) {
         guard let isAttached, !showsPostInteractionStory, !showsMemoryPrompt,
-              !showsStoneReward, recalledSnack == nil, !showsAttachmentGuide else { return }
+              !showsStoneReward, recalledSnack == nil, !showsAttachmentGuide,
+              observationDraft == nil else { return }
 
         if isAttached {
             if eyeDisplayMode == .manualPreview {
@@ -309,6 +332,8 @@ struct ContentView: View {
 
     private func enterEyes(mode: EyeDisplayMode) {
         guard mode.showsEyes else { return }
+        observationTranscript = AttachedObservationTranscript()
+        observationSessionID = UUID()
         sessionSnapshot = InteractionSessionSnapshot(seeds: seedStore.seeds)
         eyeDisplayMode = mode
         requestLandscapeOrientation()
@@ -330,6 +355,7 @@ struct ContentView: View {
         // Consume the snapshot before presenting the memory so duplicate
         // DETACHED notifications cannot finish the same session twice.
         sessionSnapshot = nil
+        observationDraft = observationTranscript.draft()
         eyeDisplayMode = .normal
         if selectedUTMode == .b && !hasCompletedUT {
             let earned = snapshot.summary(current: seedStore.seeds).earned.filter { $0.consumedAt == nil }

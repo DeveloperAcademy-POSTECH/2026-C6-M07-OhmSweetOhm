@@ -55,13 +55,10 @@ nonisolated enum PetNameRule {
             escapedWords.append(escapedWord)
         }
         let escapedName = escapedWords.joined(separator: #"\s+"#)
-        // Match the name itself or a Korean vocative (초코야 / 콩아),
-        // without matching it inside a longer word such as 초코우유.
-        // 이름 앞뒤가 다른 단어에 붙어 있으면 제외합니다. 정규식의 경계 조건은 유지합니다.
-        let wordStart = #"(?<![\p{L}\p{N}_])"#
+        // Only a complete name-only utterance is a call; narration mentioning
+        // the name must continue through ordinary story interpretation.
         let optionalCallingSuffix = #"(?:\s*[야아])?"#
-        let wordEnd = #"(?![\p{L}\p{N}_])"#
-        let pattern = wordStart + escapedName + optionalCallingSuffix + wordEnd
+        let pattern = #"^\s*"# + escapedName + optionalCallingSuffix + #"[\s\p{P}]*$"#
         guard let expression = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return false }
         let text = text.precomposedStringWithCanonicalMapping
         return expression.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil

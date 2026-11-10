@@ -51,6 +51,7 @@ final class GreetingSpeechController: ObservableObject {
     private var onWord: (@MainActor (TimeInterval) -> Void)?
     private var onUtterance: (@MainActor (String, Bool, UInt64) -> Void)?
     private var onTranscriptChanged: (@MainActor (String, UInt64) -> Void)?
+    private var onDiaryTranscript: (@MainActor (String, Bool, UInt64) -> Void)?
     private var onVoiceActivity: (@MainActor (Bool) -> Void)?
     private var onVoiceScale: (@MainActor (Double) -> Void)?
     private var utteranceTask: Task<Void, Never>?
@@ -86,7 +87,8 @@ final class GreetingSpeechController: ObservableObject {
         onUtterance: @escaping @MainActor (String, Bool, UInt64) -> Void = { _, _, _ in },
         onTranscriptChanged: @escaping @MainActor (String, UInt64) -> Void = { _, _ in },
         onVoiceActivity: @escaping @MainActor (Bool) -> Void = { _ in },
-        onVoiceScale: @escaping @MainActor (Double) -> Void = { _ in }
+        onVoiceScale: @escaping @MainActor (Double) -> Void = { _ in },
+        onDiaryTranscript: @escaping @MainActor (String, Bool, UInt64) -> Void = { _, _, _ in }
     ) async {
         stop()
         guard !Task.isCancelled else { return }
@@ -113,6 +115,7 @@ final class GreetingSpeechController: ObservableObject {
         self.onWord = onWord
         self.onUtterance = onUtterance
         self.onTranscriptChanged = onTranscriptChanged
+        self.onDiaryTranscript = onDiaryTranscript
         self.onVoiceActivity = onVoiceActivity
         self.onVoiceScale = onVoiceScale
         beginRecognition()
@@ -132,6 +135,7 @@ final class GreetingSpeechController: ObservableObject {
         onWord = nil
         onUtterance = nil
         onTranscriptChanged = nil
+        onDiaryTranscript = nil
         tearDownRecognition()
         LandscapeAudioSession.usesVoiceProcessing = false
         if ownsAudioSession {
@@ -365,6 +369,9 @@ final class GreetingSpeechController: ObservableObject {
         if hasResult, !text.isEmpty, latestTranscript != text {
             LatencyAudit.record("transcript", utterance: utteranceID)
             latestTranscript = text
+            if let complete = utteranceBuffer.previewComplete(text) {
+                onDiaryTranscript?(complete, false, utteranceID)
+            }
             lastTranscriptChangedAt = ProcessInfo.processInfo.systemUptime
             completionStatus = "발화 확정 대기 · 새 전사 이후 0.5초 대기"
             lastSubmittedUtterance = nil
@@ -530,7 +537,9 @@ final class GreetingSpeechController: ObservableObject {
         } else {
             completionStatus = "발화 확정 · 0.5초 무발화 경계 통과"
         }
+        let complete = utteranceBuffer.previewComplete(latestTranscript)
         if let text = utteranceBuffer.take(latestTranscript) {
+            if let complete { onDiaryTranscript?(complete, true, utteranceID) }
             submitUtterance(text, isFinal: true)
             captureTiming = SpeechCaptureTiming(startedAt: nil, endedAt: nil)
             lastSubmittedUtterance = nil

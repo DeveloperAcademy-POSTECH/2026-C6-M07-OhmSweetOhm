@@ -66,6 +66,8 @@ final class EmotionPresentationController: ObservableObject {
     private var pendingExpression: CharacterExpressionRequest?
     private var storyReactionAfterNod: ListeningDecision?
     private var noddedStoryUtterances: [UInt64] = []
+    private var speechNodTask: Task<Void, Never>?
+    private var hasTimedSpeechNod = false
     private var presenceTask: Task<Void, Never>?
     private var listeningCues = ListeningCueScheduler()
     private var listeningReactionTask: Task<Void, Never>?
@@ -244,7 +246,23 @@ final class EmotionPresentationController: ObservableObject {
     func setSpeechActive(_ active: Bool) {
         guard speechIsActive != active else { return }
         speechIsActive = active
-        if active { listeningUtteranceConfirmed = false }
+        speechNodTask?.cancel()
+        speechNodTask = nil
+        if active {
+            listeningUtteranceConfirmed = false
+            hasTimedSpeechNod = false
+            speechNodTask = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                guard let self, self.isActive, self.speechIsActive,
+                      !self.isReacting, !self.isTransitioning,
+                      self.listeningReactionWeight == 0,
+                      ProcessInfo.processInfo.systemUptime >= self.careProtectedUntil else { return }
+                self.hasTimedSpeechNod = true
+                // A listening cue must not cancel an in-flight emotion decision.
+                self.requestListeningNod(at: ProcessInfo.processInfo.systemUptime)
+                self.requestHardwareExpression(.action(.nod))
+            }
+        }
         lastEngagementAt = ProcessInfo.processInfo.systemUptime
         listeningCues.observeSpeech(active, at: lastEngagementAt)
         listeningSoundPolicy.observeSpeech(active, at: lastEngagementAt)
@@ -337,6 +355,10 @@ final class EmotionPresentationController: ObservableObject {
                     queueListeningReaction(decision, at: now)
                 }
                 return
+            }
+            if hasTimedSpeechNod, !noddedStoryUtterances.contains(utteranceID) {
+                noddedStoryUtterances.append(utteranceID)
+                if noddedStoryUtterances.count > 128 { noddedStoryUtterances.removeFirst() }
             }
             if speechIsActive, !noddedStoryUtterances.contains(utteranceID) {
                 guard !isReacting, displayedEmotion == .idle, !isTransitioning,
@@ -739,6 +761,9 @@ final class EmotionPresentationController: ObservableObject {
     }
 
     func stop(reason: String = "unspecified", file: StaticString = #fileID, line: UInt = #line) {
+        speechNodTask?.cancel()
+        speechNodTask = nil
+        hasTimedSpeechNod = false
         storyReactionAfterNod = nil
         noddedStoryUtterances.removeAll()
         traceLifecycle("stop_\(reason)", file: file, line: line)
@@ -1463,6 +1488,11 @@ final class EmotionPresentationController: ObservableObject {
         fromHardware: Bool = false
     ) {
         guard !fromHardware else { return }
+        // An earlier story nod or emotion already acknowledged this speech.
+        if speechIsActive {
+            speechNodTask?.cancel()
+            speechNodTask = nil
+        }
         onExpressionRequested(request)
     }
 
@@ -1480,6 +1510,7 @@ final class EmotionPresentationController: ObservableObject {
     }
 
     deinit {
+        speechNodTask?.cancel()
         presentationTask?.cancel()
         socialTask?.cancel()
         attentionReleaseTask?.cancel()

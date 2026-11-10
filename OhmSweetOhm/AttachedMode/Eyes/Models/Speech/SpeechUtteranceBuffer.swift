@@ -35,6 +35,11 @@ nonisolated struct SpeechUtteranceBuffer {
     private var delivered = ""
 
     func preview(_ transcript: String) -> String? {
+        previewComplete(transcript).map { String($0.suffix(800)) }
+    }
+
+    /// Full diary transcript; the short preview above remains for live reactions.
+    func previewComplete(_ transcript: String) -> String? {
         let text = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, text != delivered else { return nil }
         let utterance: String
@@ -48,7 +53,7 @@ nonisolated struct SpeechUtteranceBuffer {
         if utterance.isEmpty {
             return nil
         }
-        return String(utterance.suffix(800))
+        return utterance
     }
 
     mutating func take(_ transcript: String) -> String? {
