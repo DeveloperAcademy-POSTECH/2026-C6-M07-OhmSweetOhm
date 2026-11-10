@@ -12,6 +12,7 @@
 
 namespace tilt::pose {
 
+// Legacy standalone helper. IntegratedFirmware uses LowerBodyService instead.
 esp_err_t standOnBoot() {
     sts3215::Sts3215Bus bus;
     esp_err_t result = bus.initialize();

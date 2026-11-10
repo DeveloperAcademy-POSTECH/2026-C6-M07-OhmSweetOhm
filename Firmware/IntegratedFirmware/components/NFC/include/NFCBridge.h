@@ -12,4 +12,6 @@ void tick();
 bool pollEmotion(uint8_t& emotion);
 // Starts a dedicated PN532 task. Default wiring: shared port 0, SDA 8 / SCL 10.
 bool start();
+void setSuspended(bool suspended);
+bool isSuspended();
 }

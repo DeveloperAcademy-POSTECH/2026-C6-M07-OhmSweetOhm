@@ -17,6 +17,10 @@ public:
     void play(CharacterAction action, unsigned long startedAt);
     void playNodding(unsigned long startedAt);
 
+    bool isPlaying() const { return playing; }
+    void release();
+    void restoreNeutral();
+
 private:
     ServoOutput servo;
     const HeadPitchMotion* currentMotion = nullptr;

@@ -157,4 +157,12 @@ CycleReport LocomotionRuntime::cycle(std::uint32_t dt_ms) {
     return report;
 }
 
+CycleReport LocomotionRuntime::cycleImuOnly(std::uint32_t dt_ms) {
+    CycleReport report;
+    report.calibration = runtime_.updateImu(dt_ms / 1000.0f);
+    observeImuRead();
+    if (report.calibration.completed) calibrating_ = false;
+    return report;
+}
+
 }  // namespace tilt::locomotion

@@ -1,0 +1,209 @@
+#include "locomotion/RobotModeMachine.h"
+#include <cmath>
+
+namespace tilt::locomotion {
+void RobotModeMachine::stage(ModeStage value, std::uint64_t now) { stage_ = value; since_ = now; }
+void RobotModeMachine::request(ServiceOp op, ModeActions& out) {
+    if (++token_ == 0) ++token_;
+    out.items[out.size++] = {ModeActionType::kService, {op, token_}};
+}
+bool RobotModeMachine::levelStill(const ModeFacts& f) const {
+    return f.imu.valid && f.now_ms >= f.imu.sample_ms &&
+        f.now_ms - f.imu.sample_ms <= config_.heartbeat_timeout_ms &&
+        std::isfinite(f.imu.roll_deg) && std::isfinite(f.imu.pitch_deg) && std::isfinite(f.imu.gyro_dps) &&
+        std::fabs(f.imu.roll_deg) <= config_.release_level_deg &&
+        std::fabs(f.imu.pitch_deg) <= config_.release_level_deg && f.imu.gyro_dps <= config_.release_still_dps;
+}
+void RobotModeMachine::stop(StopCause cause, const ModeFacts& f, ModeActions& out, bool released) {
+    if (mode_ != RobotMode::kEStop) {
+        mode_ = RobotMode::kEStop; cause_ = cause; stopped_at_ = f.now_ms;
+        still_ = manual_ = checking_ = confirm_pending_ = false;
+        out.add(ModeActionType::kReleaseUpper); out.add(ModeActionType::kIdleOff);
+        out.add(ModeActionType::kResumeNfc);
+        if (owner_ == BusOwner::kEmotion) {
+            out.add(ModeActionType::kStopLegs);
+            owner_ = BusOwner::kService;
+            request(ServiceOp::kStop, out); stage(ModeStage::kSyncStop, f.now_ms);
+        } else if (owner_ == BusOwner::kService && !released) {
+            request(ServiceOp::kStop, out); stage(ModeStage::kStopRelease, f.now_ms);
+        } else {
+            if (released) out.add(ModeActionType::kStopLegs);
+            owner_ = BusOwner::kNone; stage(ModeStage::kStable, f.now_ms);
+        }
+    } else {
+        // A second, non-tilt fault must never inherit tilt's automatic recovery.
+        if (cause != StopCause::kTilt && cause != StopCause::kNone) { cause_ = cause; manual_ = false; }
+        if (released && owner_ == BusOwner::kService) {
+            out.add(ModeActionType::kStopLegs);
+            owner_ = BusOwner::kNone; stage(ModeStage::kStable, f.now_ms);
+        }
+    }
+}
+void RobotModeMachine::emotion(const ModeFacts& f, ModeActions& out, bool begin, bool restore) {
+    owner_ = BusOwner::kEmotion; mode_ = RobotMode::kEmotion; cause_ = StopCause::kNone;
+    stage(ModeStage::kStable, f.now_ms);
+    if (begin) out.add(ModeActionType::kBeginLegs);
+    if (restore) out.add(ModeActionType::kRestoreUpper);
+    out.add(ModeActionType::kResumeNfc); out.add(ModeActionType::kIdleOn);
+    previous_ready_ = false; invalid_ = false;
+}
+void RobotModeMachine::checkMapping(const ModeFacts& f, ModeActions& out) {
+    if (imu_failures_ != f.imu.failure_count) { imu_failures_ = f.imu.failure_count; checking_ = false; }
+    const bool allowed = mode_ == RobotMode::kEmotion || stage_ == ModeStage::kBootSettle || stage_ == ModeStage::kRecoverySettle;
+    if (!allowed || !stand_known_ || f.character_busy || f.legs_playing || f.imu.calibrating || f.imu.mapping_checked || confirm_pending_) {
+        checking_ = false; return;
+    }
+    const bool good = levelStill(f) && f.imu.z_up &&
+        f.imu.gyro_dps <= config_.imu_check_still_dps &&
+        std::fabs(f.imu.roll_deg) <= config_.imu_check_level_deg && std::fabs(f.imu.pitch_deg) <= config_.imu_check_level_deg &&
+        std::isfinite(f.imu.gravity_g) && f.imu.gravity_g >= config_.imu_check_gravity_min && f.imu.gravity_g <= config_.imu_check_gravity_max;
+    if (!good || f.now_ms - stand_at_ < config_.settle_ms) { checking_ = false; return; }
+    if (!checking_) { checking_ = true; check_at_ = f.now_ms; }
+    if (f.now_ms - check_at_ >= config_.check_window_ms) {
+        // Mapping requests are independent of UART handoff transaction tokens.
+        out.items[out.size++] = {ModeActionType::kService, {ServiceOp::kConfirmMapping, 0, f.imu.failure_count}};
+        confirm_pending_ = true; checking_ = false;
+    }
+}
+void RobotModeMachine::event(const ServiceEvent& e, const ModeFacts& f, ModeActions& out) {
+    if (e.type == ServiceEventType::kEStop) { stop(e.cause, f, out, e.ok && owner_ == BusOwner::kService); return; }
+    if (e.type == ServiceEventType::kImuChecked) { confirm_pending_ = false; return; }
+    if (e.type == ServiceEventType::kConsole) {
+        switch (e.console) {
+            case ConsoleRequest::kEStop: stop(StopCause::kConsole, f, out); break;
+            case ConsoleRequest::kRecover:
+                if (mode_ == RobotMode::kEStop && stage_ == ModeStage::kStable && levelStill(f)) manual_ = true;
+                else out.add(ModeActionType::kRejected);
+                break;
+            case ConsoleRequest::kWalk:
+                if (mode_ == RobotMode::kEmotion && f.imu.valid && f.imu.mapping_checked && !f.imu.calibrating) {
+                    mode_ = RobotMode::kTransition; stage(ModeStage::kBusy, f.now_ms);
+                } else out.add(ModeActionType::kRejected);
+                break;
+            case ConsoleRequest::kStop: break; // Service handles x only while walking.
+        }
+        return;
+    }
+    if (e.type == ServiceEventType::kBootDone && mode_ == RobotMode::kBoot && stage_ == ModeStage::kBootStand) {
+        if (!e.ok) stop(StopCause::kBoot, f, out);
+        else { stand_known_ = true; stand_at_ = f.now_ms; stage(ModeStage::kBootSettle, f.now_ms); }
+        return;
+    }
+    if (e.type == ServiceEventType::kWalkFinished && mode_ == RobotMode::kWalk) {
+        mode_ = RobotMode::kTransition; request(ServiceOp::kRelease, out); stage(ModeStage::kWalkRelease, f.now_ms); return;
+    }
+    if (e.token != token_) return;
+    if (e.type == ServiceEventType::kReleased) {
+        if (!e.ok) { stop(StopCause::kProtocol, f, out); return; }
+        switch (stage_) {
+            case ModeStage::kBootRelease: emotion(f, out, true, false); break;
+            case ModeStage::kRecoveryRelease: emotion(f, out, true, true); break;
+            case ModeStage::kWalkRelease: case ModeStage::kCancelRelease: emotion(f, out, false, false); break;
+            case ModeStage::kStopRelease: case ModeStage::kSyncStop:
+                if (stage_ == ModeStage::kStopRelease) out.add(ModeActionType::kStopLegs);
+                owner_ = BusOwner::kNone; stage(ModeStage::kStable, f.now_ms); break;
+            default: break;
+        }
+    } else if (e.type == ServiceEventType::kPoseChecked && stage_ == ModeStage::kPose) {
+        if (!e.ok) { request(ServiceOp::kRelease, out); stage(ModeStage::kCancelRelease, f.now_ms); }
+        else { request(ServiceOp::kWalk, out); stage(ModeStage::kStart, f.now_ms); }
+    } else if (e.type == ServiceEventType::kWalkStarted && stage_ == ModeStage::kStart) {
+        if (!e.ok) { request(ServiceOp::kRelease, out); stage(ModeStage::kCancelRelease, f.now_ms); }
+        else { mode_ = RobotMode::kWalk; stage(ModeStage::kStable, f.now_ms); }
+    } else if (e.type == ServiceEventType::kRecoveryDone && stage_ == ModeStage::kRecovery) {
+        if (!e.ok) { mode_ = RobotMode::kTransition; stop(StopCause::kBoot, f, out); }
+        else { stand_known_ = true; stand_at_ = f.now_ms; stage(ModeStage::kRecoverySettle, f.now_ms); }
+    }
+}
+ModeActions RobotModeMachine::update(const ModeFacts& f, const ServiceEvent* events, std::size_t n) {
+    ModeActions out;
+    if (!initialized_) { initialized_ = true; started_ = since_ = heartbeat_at_ = f.now_ms; heartbeat_ = f.heartbeat; }
+    if (heartbeat_ != f.heartbeat) { heartbeat_ = f.heartbeat; heartbeat_at_ = f.now_ms; }
+    // Safety events precede all normal requests in a batch (SPACE wins over w/r).
+    bool emergency_batch = false;
+    for (std::size_t i = 0; i < n; ++i) if (events[i].type == ServiceEventType::kEStop ||
+        (events[i].type == ServiceEventType::kConsole && events[i].console == ConsoleRequest::kEStop)) {
+        event(events[i], f, out); emergency_batch = true;
+    }
+    if (!emergency_batch) for (std::size_t i = 0; i < n; ++i) event(events[i], f, out);
+    if (mode_ != RobotMode::kEStop) {
+        const auto heartbeat_limit = (stage_ == ModeStage::kBootStand || stage_ == ModeStage::kRecovery || stage_ == ModeStage::kPose)
+            ? config_.io_operation_heartbeat_ms : config_.heartbeat_timeout_ms;
+        if (f.now_ms - heartbeat_at_ > heartbeat_limit) stop(StopCause::kHeartbeat, f, out);
+        else if (f.imu.valid && (std::fabs(f.imu.roll_deg) > config_.emergency_tilt_deg ||
+                 std::fabs(f.imu.pitch_deg) > config_.emergency_tilt_deg)) stop(StopCause::kTilt, f, out);
+        else if (mode_ == RobotMode::kEmotion || mode_ == RobotMode::kWalk || mode_ == RobotMode::kTransition) {
+            if (!f.imu.valid || f.now_ms - f.imu.sample_ms > config_.heartbeat_timeout_ms) {
+                if (!invalid_) { invalid_ = true; invalid_at_ = f.now_ms; }
+                if (mode_ == RobotMode::kWalk || f.now_ms - invalid_at_ >= config_.imu_invalid_estop_ms) stop(StopCause::kImu, f, out);
+            } else invalid_ = false;
+            if (owner_ == BusOwner::kEmotion && previous_ready_ && !f.legs_ready) stop(StopCause::kServo, f, out);
+        }
+    }
+    if (f.emotion_arrived && !acceptsEmotions()) out.add(ModeActionType::kDropCommand);
+    checkMapping(f, out);
+    const auto elapsed = f.now_ms - since_;
+    if (stage_ == ModeStage::kBootRelease && elapsed >= config_.bus_ack_timeout_ms) stop(StopCause::kProtocol, f, out);
+    if (mode_ == RobotMode::kBoot && f.now_ms - started_ >= config_.boot_timeout_ms) stop(StopCause::kBoot, f, out);
+    if (stage_ == ModeStage::kBootSettle || stage_ == ModeStage::kRecoverySettle) {
+        // A failed mapping check disables walking, never blocks emotion boot.
+        if (f.now_ms - stand_at_ >= config_.settle_ms + config_.check_window_ms + config_.period_ms) {
+            const bool recovery = stage_ == ModeStage::kRecoverySettle;
+            if (!f.imu.mapping_checked) out.add(ModeActionType::kImuCheckFailed);
+            request(ServiceOp::kRelease, out);
+            stage(recovery ? ModeStage::kRecoveryRelease : ModeStage::kBootRelease, f.now_ms);
+        }
+    } else if (mode_ == RobotMode::kTransition) {
+        switch (stage_) {
+            case ModeStage::kBusy:
+                if (!f.character_busy && !f.legs_playing) {
+                    if (!config_.ear_idle_in_walk) out.add(ModeActionType::kIdleOff);
+                    out.add(ModeActionType::kRestoreUpper); out.add(ModeActionType::kSuspendNfc); stage(ModeStage::kNfc, f.now_ms);
+                } else if (elapsed >= config_.busy_timeout_ms) { emotion(f, out, false, false); out.add(ModeActionType::kRejected); }
+                break;
+            case ModeStage::kNfc:
+                if (f.nfc_suspended) {
+                    // Main stops character.update before dispatching this lease.
+                    owner_ = BusOwner::kService; request(ServiceOp::kCheckPose, out); stage(ModeStage::kPose, f.now_ms);
+                } else if (elapsed >= config_.nfc_ack_timeout_ms) { emotion(f, out, false, false); out.add(ModeActionType::kRejected); }
+                break;
+            case ModeStage::kRecovery:
+                if (elapsed >= config_.stand_timeout_ms) { mode_ = RobotMode::kTransition; stop(StopCause::kBoot, f, out); }
+                break;
+            default:
+                // Without a release acknowledgement we cannot safely resume the old writer.
+                if (elapsed >= config_.bus_ack_timeout_ms) stop(StopCause::kProtocol, f, out);
+                break;
+        }
+    }
+    if (mode_ == RobotMode::kEStop) {
+        if (levelStill(f)) { if (!still_) { still_ = true; still_at_ = f.now_ms; } }
+        else { still_ = manual_ = false; }
+        if (stage_ == ModeStage::kStable && owner_ == BusOwner::kNone &&
+            (cause_ == StopCause::kTilt || manual_) && still_ &&
+            f.now_ms - stopped_at_ >= config_.release_wait_ms && f.now_ms - still_at_ >= config_.release_hold_ms) {
+            owner_ = BusOwner::kService; mode_ = RobotMode::kTransition;
+            request(ServiceOp::kRecover, out); stage(ModeStage::kRecovery, f.now_ms);
+            manual_ = still_ = false; checking_ = confirm_pending_ = false;
+        }
+    }
+    previous_ready_ = f.legs_ready && owner_ == BusOwner::kEmotion;
+    return out;
+}
+const char* RobotModeMachine::name(RobotMode v) { switch(v) {
+    case RobotMode::kBoot:return "BOOT"; case RobotMode::kEmotion:return "EMOTION"; case RobotMode::kWalk:return "WALK";
+    case RobotMode::kTransition:return "TRANSITION"; case RobotMode::kEStop:return "E-STOP"; } return "?"; }
+const char* RobotModeMachine::name(BusOwner v) { switch(v) {
+    case BusOwner::kNone:return "none"; case BusOwner::kService:return "service"; case BusOwner::kEmotion:return "emotion"; } return "?"; }
+const char* RobotModeMachine::name(StopCause v) { switch(v) {
+    case StopCause::kNone:return "none"; case StopCause::kTilt:return "tilt"; case StopCause::kConsole:return "console";
+    case StopCause::kServo:return "servo"; case StopCause::kImu:return "IMU"; case StopCause::kHeartbeat:return "heartbeat";
+    case StopCause::kBoot:return "boot/recovery"; case StopCause::kProtocol:return "handoff/queue"; } return "?"; }
+const char* RobotModeMachine::name(ModeStage v) { switch(v) {
+#define STAGE(x) case ModeStage::k##x: return #x
+    STAGE(BootStand); STAGE(BootSettle); STAGE(BootRelease); STAGE(Stable); STAGE(Busy); STAGE(Nfc);
+    STAGE(Pose); STAGE(Start); STAGE(WalkRelease); STAGE(CancelRelease); STAGE(StopRelease); STAGE(SyncStop);
+    STAGE(Recovery); STAGE(RecoverySettle); STAGE(RecoveryRelease);
+#undef STAGE
+    } return "?"; }
+}  // namespace tilt::locomotion

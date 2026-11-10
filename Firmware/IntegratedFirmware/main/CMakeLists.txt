@@ -7,6 +7,7 @@ idf_component_register(
         character_motion
         phone_attachment
         lower_body
+        esp_driver_usb_serial_jtag
         freertos
         log
 )

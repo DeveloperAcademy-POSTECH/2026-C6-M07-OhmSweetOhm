@@ -23,6 +23,7 @@ const char* LocomotionConsole::stateName(ControllerState s) {
 
 
 void LocomotionConsole::printHelp() {
+    if (mode_sink_) log_.logLine(Tag::kHelp, "Modes: w walk | x stop walk | SPACE E-STOP | r recover (level/still only)");
     log_.logLine(Tag::kHelp, "IMU: i live values ON/OFF | SPACE torque off | ? help");
     log_.logLine(Tag::kHelp, "Direction (torque off): left side down -> roll -; right side down -> roll +");
     log_.logLine(Tag::kHelp, "Pitch: lean forward -> pitch +; lean backward -> pitch -");
@@ -44,6 +45,7 @@ void LocomotionConsole::printParams() {
 }
 
 void LocomotionConsole::printStatus() {
+    if (mode_sink_) mode_sink_->printModeStatus(log_);
     const auto& imu = runtime_.imuProcessor().sample();
     log_.logLine(Tag::kStatus, "state=%s mode=%s imu=%s roll=%.1f pitch=%.1f phase=%s stance=%c steps=%lu push=%.1f mm",
                 stateName(controller_.state()),
@@ -128,6 +130,10 @@ void LocomotionConsole::startWalking() {
         case StartResult::kControllerRejected: log_.logLine(Tag::kInfo, "walk rejected by controller"); return;
         case StartResult::kStarted: break;
     }
+    printWalkStarted();
+}
+
+void LocomotionConsole::printWalkStarted() {
     log_.logLine(Tag::kInfo, "walking: stride %.1f mm (x = stop, SPACE = torque off)", double(gait_.params().stride_mm));
     if (csv_) log_.logLine(Tag::kS2rHeader, "walk_ms,phase,stance,steps,roll_deg,rate_dps,pitch_deg,push_mm,peak_deg,"
                            "cmd_LHR,cmd_LHP,cmd_LKP,cmd_LAP,cmd_RHR,cmd_RHP,cmd_RKP,cmd_RAP,"
@@ -140,6 +146,9 @@ template <typename T> void LocomotionConsole::adjust(T& v, T d, T lo, T hi, cons
 }
 
 bool LocomotionConsole::stationaryForImuEdit() {
+    if (mode_sink_ && !mode_sink_->imuEditAllowed()) {
+        log_.logLine(Tag::kInfo, "IMU edit rejected: active motion or transition"); return false;
+    }
     const auto result = loco_.stationaryForImuEdit();
     if (result == ImuEditResult::kNotStationary) {
         log_.logLine(Tag::kInfo, "IMU edit rejected: stop in UNARMED/ARMED_HOLD/STANDING first"); return false;
@@ -153,6 +162,7 @@ bool LocomotionConsole::stationaryForImuEdit() {
 void LocomotionConsole::handleBytes(const std::uint8_t* data, std::size_t n) {
     suppress_cycle_ = false;
     for (std::size_t i = 0; i < n; ++i) suppress_cycle_ |= data[i] == ' ';
+    if (suppress_cycle_ && mode_sink_) { mode_sink_->modeRequest(ConsoleRequest::kEStop); return; }
     if (suppress_cycle_) {
         const auto stop = loco_.eStop("operator request");
         printStop(stop.reason, stop.torque_off);
@@ -163,6 +173,12 @@ void LocomotionConsole::handleBytes(const std::uint8_t* data, std::size_t n) {
 
 void LocomotionConsole::handleInput(std::uint8_t c) {
     auto& p = gait_.params();
+    if (mode_sink_) {
+        if (c == 'w') { mode_sink_->modeRequest(ConsoleRequest::kWalk); return; }
+        if (c == 'r') { mode_sink_->modeRequest(ConsoleRequest::kRecover); return; }
+        if (c == 'o' || c == 's') { log_.logLine(Tag::kInfo, "mode manager handles arm/stand"); return; }
+        if (c == 'x' && !mode_sink_->uartAllowed()) return;
+    }
     switch (c) {
         case 'o':
             if (loco_.calibrating()) log_.logLine(Tag::kInfo, "arm rejected: level calibration in progress");

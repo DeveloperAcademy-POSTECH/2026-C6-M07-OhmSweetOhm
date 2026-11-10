@@ -148,6 +148,7 @@ void ServoOutput::write(int angle) {
     if (result == ESP_OK) {
         result = ledc_update_duty(SPEED_MODE, ledcChannel);
     }
+    if (result == ESP_OK) isReleased = false;
     if (result != ESP_OK) {
         ESP_LOGE(
             TAG,
@@ -156,4 +157,11 @@ void ServoOutput::write(int angle) {
             esp_err_to_name(result)
         );
     }
+}
+
+void ServoOutput::release() {
+    if (!isAttached) return;
+    const auto result = ledc_stop(SPEED_MODE, static_cast<ledc_channel_t>(channel), 0);
+    if (result == ESP_OK) isReleased = true;
+    else ESP_LOGE(TAG, "PWM release failed: %s", esp_err_to_name(result));
 }

@@ -1,5 +1,7 @@
 idf_component_register(
     SRCS
+        "src/locomotion/RobotModeMachine.cpp"
+        "src/locomotion/LowerBodyService.cpp"
         "src/locomotion/RockingStepper.cpp"
         "src/locomotion/WalkSupervisor.cpp"
         "src/locomotion/LocomotionRuntime.cpp"

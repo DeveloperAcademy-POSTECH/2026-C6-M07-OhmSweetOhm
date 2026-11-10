@@ -27,6 +27,10 @@ public:
 
     void play(CharacterAction action, unsigned long startedAt);
 
+    bool isPlaying() const { return playing; }
+    void release();
+    void restoreNeutral();
+
 private:
     ServoOutput* leftShoulderServo = nullptr;
     ServoOutput* leftArmServo = nullptr;

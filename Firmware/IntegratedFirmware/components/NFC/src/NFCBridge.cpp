@@ -1,4 +1,5 @@
 #include "NFCBridge.h"
+#include <atomic>
 #include "NFCReader.h"
 #include "esp_timer.h"
 #include "esp_log.h"
@@ -6,6 +7,7 @@
 #include "freertos/task.h"
 
 namespace {
+std::atomic<bool> suspendRequested{false}, suspended{false};
 void scanBus(i2c_master_bus_handle_t bus) {
     ESP_LOGI("I2C_SCAN", "Scanning 7-bit addresses 0x08..0x77; expected PN532=0x24, MPU6050=0x68/0x69");
     unsigned found = 0, errors = 0;
@@ -50,10 +52,15 @@ void sensorTask(void*) {
         NFCReader reader;
         if (reader.begin(bus)) {
             while (reader.isInitialized()) {
+                if (suspendRequested.load()) {
+                    suspended.store(true);
+                    NFCBridge::tick(); vTaskDelay(pdMS_TO_TICKS(10)); continue;
+                }
+                suspended.store(false);
                 const auto generation = NFCBridge::generation();
                 reader.update();
                 NFCReader::Event event;
-                if (reader.poll(event) && generation != 0 && generation == NFCBridge::generation()) {
+                if (reader.poll(event) && !suspendRequested.load() && generation != 0 && generation == NFCBridge::generation()) {
                     NFCBridge::postTag({event.uid, event.sequence}, generation);
                 }
                 NFCBridge::tick();
@@ -65,7 +72,7 @@ void sensorTask(void*) {
     }
     if (ownsBus) i2c_del_master_bus(bus);
     // Keep expiry processing alive even if the sensor fails after a tag notification.
-    while (true) { NFCBridge::tick(); vTaskDelay(pdMS_TO_TICKS(50)); }
+    while (true) { suspended.store(suspendRequested.load()); NFCBridge::tick(); vTaskDelay(pdMS_TO_TICKS(50)); }
 }
 }
 bool NFCBridge::start() {
@@ -73,3 +80,6 @@ bool NFCBridge::start() {
 }
 
 int64_t NFCBridge::nowMs() { return esp_timer_get_time() / 1000; }
+
+void NFCBridge::setSuspended(bool value) { suspendRequested.store(value); }
+bool NFCBridge::isSuspended() { return suspended.load(); }

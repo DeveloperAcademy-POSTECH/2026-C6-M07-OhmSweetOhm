@@ -4,6 +4,7 @@
 #include "core/MotionEasing.h"
 #include "esp_log.h"
 #include <algorithm>
+#include "esp_timer.h"
 
 namespace {
 
@@ -510,4 +511,16 @@ void ArmController::logFrameStart(
             frame.holdDurationMs
         )
     );
+}
+
+void ArmController::release() {
+    playing = holding = false; currentMotion = nullptr; currentFrameIndex = 0;
+    for (auto* servo : {leftShoulderServo, leftArmServo, rightShoulderServo, rightArmServo})
+        if (servo) servo->release();
+}
+void ArmController::restoreNeutral() {
+    playing = holding = trembleSettled = false; currentMotion = nullptr; currentFrameIndex = 0;
+    // Lazy attachment is retained; attached channels are reused across every recovery.
+    if (ensureServosAttached()) writePose(ArmPoses::Neutral, static_cast<unsigned long>(esp_timer_get_time() / 1000), true);
+    frameStartPose = currentPose;
 }

@@ -1,0 +1,88 @@
+#include <cassert>
+#include <cstring>
+#include <deque>
+#include <functional>
+#include <string>
+#include "locomotion/FakeHardware.h"
+#include "locomotion/LowerBodyService.h"
+using namespace tilt::locomotion;
+using namespace tilt::diagnostics;
+struct Queue { unsigned capacity; std::size_t bytes; std::deque<std::vector<unsigned char>> items; };
+QueueHandle_t xQueueCreate(unsigned n, std::size_t bytes) { return new Queue{n,bytes,{}}; }
+int xQueueSend(QueueHandle_t handle, const void* data, unsigned) {
+    auto& q=*static_cast<Queue*>(handle); if(q.items.size()==q.capacity) return 0;
+    q.items.emplace_back(q.bytes); std::memcpy(q.items.back().data(), data,q.bytes); return 1;
+}
+int xQueueReceive(QueueHandle_t handle, void* data, unsigned) {
+    auto& q=*static_cast<Queue*>(handle); if(q.items.empty()) return 0;
+    std::memcpy(data,q.items.front().data(),q.bytes); q.items.pop_front(); return 1;
+}
+void vQueueDelete(QueueHandle_t h) { delete static_cast<Queue*>(h); }
+void (*taskEntry)(void*); void* taskArg;
+int xTaskCreatePinnedToCore(void (*fn)(void*), const char*, unsigned, void* arg, unsigned priority, TaskHandle_t* task, int core) {
+    assert(priority==5 && core==1); taskEntry=fn; taskArg=arg; *task=reinterpret_cast<void*>(1); return 1;
+}
+struct Done {};
+unsigned tickCount=0;
+std::function<void()> script;
+TickType_t xTaskGetTickCount() { return clock_us/10000; }
+void vTaskDelayUntil(TickType_t* previous, TickType_t period) {
+    clock_us += period*10000; *previous += period; ++tickCount; script();
+}
+std::string input;
+int readInput(std::uint8_t* dst,std::size_t capacity) {
+    const auto n=std::min(capacity,input.size()); std::memcpy(dst,input.data(),n); input.erase(0,n); return n;
+}
+bool anyUart(const std::vector<int>& events) {
+    for (int event:events) if (event!=400 && event!=401) return true;
+    return false;
+}
+int main() {
+    reset();
+    LowerBodyRuntime runtime;
+    DiagnosticLog buffer; TaggedLog log(buffer,esp_timer_get_time);
+    ModeConfig config;
+    LowerBodyService service(runtime,log,config,readInput);
+    assert(service.initialize().error==ESP_OK); assert(service.start());
+    bool booted=false, released=false, reacquired=false, rejected=false, stopped=false;
+    unsigned releasedAt=0;
+    script=[&] {
+        service.beatMain();
+        // Model ideal physical tracking of the previously transmitted joint targets.
+        if(fake.modern_writes) fake.ticks=fake.sent;
+        ServiceEvent e;
+        while(service.poll(e)) {
+            if(e.type==ServiceEventType::kBootDone) {
+                assert(e.ok); booted=true;
+                assert(service.send({ServiceOp::kRelease,10}));
+            } else if(e.type==ServiceEventType::kReleased && e.token==10) {
+                released=true; releasedAt=tickCount;
+                assert(service.context(RobotMode::kEmotion,ModeStage::kStable,BusOwner::kEmotion,StopCause::kNone,true));
+            } else if(e.type==ServiceEventType::kPoseChecked) {
+                assert(reacquired); rejected=true; assert(!e.ok); // mapping not yet confirmed
+                assert(service.send({ServiceOp::kRelease,12}));
+            } else if(e.type==ServiceEventType::kReleased && e.token==12) {
+                assert(service.context(RobotMode::kEmotion,ModeStage::kStable,BusOwner::kEmotion,StopCause::kNone,true));
+                input=" ";
+            } else if(e.type==ServiceEventType::kEStop) {
+                assert(e.cause==StopCause::kConsole && !e.ok); // main owns: no service UART
+                stopped=true; assert(service.send({ServiceOp::kStop,13}));
+            } else if(e.type==ServiceEventType::kReleased && e.token==13) {
+                assert(stopped); throw Done{};
+            }
+        }
+        if(released && !reacquired && tickCount>releasedAt+1) {
+            assert(!anyUart(fake.events)); // UART silent across complete emotion cycles
+            if(tickCount==releasedAt+6) {
+                input="osw"; // o/s must NOT arm/stand, w is a mode request only
+            }
+            if(tickCount>releasedAt+10) { reacquired=true; assert(service.send({ServiceOp::kCheckPose,11})); }
+        }
+        fake.events.clear();
+        DiagnosticLog::Line line; while(buffer.pop(line)) {}
+        if(tickCount>700) { assert(false); throw Done{}; }
+    };
+    try { taskEntry(taskArg); } catch(const Done&) {}
+    assert(booted && released && reacquired && rejected && stopped && failures==0);
+    std::puts("LowerBodyService: UART quiescence, handoff, console gating and E-STOP passed");
+}

@@ -9,6 +9,8 @@ public:
     int attach(uint8_t pin, int minPulseUs, int maxPulseUs);
     bool attached() const;
     void write(int angle);
+    void release();
+    bool released() const { return isReleased; }
 
 private:
     static constexpr uint8_t RESOLUTION_BITS = 14;
@@ -21,4 +23,5 @@ private:
     int minPulseUs = 500;
     int maxPulseUs = 2400;
     bool isAttached = false;
+    bool isReleased = false;
 };

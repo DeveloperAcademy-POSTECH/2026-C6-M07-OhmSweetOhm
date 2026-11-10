@@ -106,7 +106,7 @@ void EarController::update(
 ) {
     if (playing) {
         updateMotion(now);
-    } else {
+    } else if (idleEnabled) {
         updateIdle(now);
     }
 }
@@ -477,4 +477,14 @@ float EarController::applyEasing(
         default:
             return progress;
     }
+}
+
+void EarController::release() {
+    stop(); leftServo.release(); rightServo.release();
+}
+void EarController::restoreNeutral() {
+    stop();
+    // The normal write path suppresses equal angles; force the first post-release pulse.
+    leftAngle = rightAngle = UNKNOWN_ANGLE;
+    writePose(bothEars(EarPose::Neutral));
 }
