@@ -2,12 +2,14 @@ import SwiftUI
 
 /// A stays explicit so every fresh launch can start a new UT session.
 nonisolated enum UTLaunchStage {
-    case splash, selection, onboarding, naming, story, attachmentGuide, home
+    case splash, selection, tutorial, tutorialConnection, onboarding, naming, story, attachmentGuide, home
 
     var next: Self {
         switch self {
         case .splash: .selection
-        case .selection: .onboarding
+        case .selection: .tutorial
+        case .tutorial: .tutorialConnection
+        case .tutorialConnection: .attachmentGuide
         case .onboarding: .naming
         case .naming: .story
         case .story: .attachmentGuide
@@ -90,7 +92,7 @@ struct UTSelectionView: View {
                 .font(.title2.bold())
                 .foregroundStyle(Colors.Text.primary)
             Button(action: onStartA) {
-                Text("A : 핵심 경험 후 서사")
+                Text("A : 양파카 튜토리얼")
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 60)
                     .foregroundStyle(.white)
@@ -130,6 +132,7 @@ struct UTSelectionView: View {
 
 /// Illustrated dialogue cards shared by the opening and post-interaction stories.
 struct UTStoryView: View {
+    var onBack: () -> Void = {}
     var chapter = UTStoryChapter.introduction
     var onFinished: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -150,6 +153,9 @@ struct UTStoryView: View {
                     .accessibilityHidden(true)
                     .id(page)
                     .transition(.opacity)
+
+                Button(action: advance) { Color.clear.contentShape(Rectangle()) }
+                    .buttonStyle(.plain).accessibilityHidden(true)
 
                 Button(action: advance) {
                     VStack(alignment: .leading, spacing: 8) {
@@ -182,6 +188,16 @@ struct UTStoryView: View {
                 .accessibilityIdentifier("ut-story-next")
                 .padding(.horizontal, 28)
                 .padding(.bottom, max(30, geometry.safeAreaInsets.bottom + 12))
+                VStack {
+                    HStack {
+                        OnboardingBackButton(identifier: "ut-story-back") {
+                            if pageIndex > 0 { pageIndex -= 1 } else { onBack() }
+                        }
+                        Spacer()
+                    }
+                    Spacer()
+                }
+                .padding(.leading, 16).padding(.top, max(geometry.safeAreaInsets.top, 60) + 10)
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
         }

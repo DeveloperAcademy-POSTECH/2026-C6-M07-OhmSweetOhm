@@ -180,7 +180,7 @@ final class EmotionPresentationController: ObservableObject {
     }
 
     /// Called once per attached-screen appearance, independently of scene resumes.
-    func presentWakeUp() {
+    func presentWakeUp(onAwake: (@MainActor () -> Void)? = nil) {
         guard isActive else { return }
         cancelPendingListeningReaction()
         cancelListeningReaction()
@@ -226,10 +226,44 @@ final class EmotionPresentationController: ObservableObject {
                 try self.ensureCurrent(token)
                 self.isTransitioning = false
                 // Keep the existing entry greeting after the eyes have woken up.
-                self.presentEmotion(.greeting)
+                if let onAwake { onAwake() }
+                else { self.presentEmotion(.greeting) }
             } catch {
                 // Leaving the screen or a direct interaction owns the next pose.
             }
+        }
+    }
+
+    /// Keep the keepsake eyes visible, then restore the ordinary eyes at full closure.
+    func presentOnboardingMemory(onClosed: @escaping @MainActor () -> Void) {
+        guard isActive else { return }
+        cancelPendingListeningReaction()
+        cancelListeningReaction()
+        cancelWink()
+        cancelSocialCue()
+        invalidateCurrentSequence()
+        isReacting = true
+        isTransitioning = true
+        let token = generation
+        presentationTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                // Reading time stays intact when Reduce Motion shortens animations.
+                try await self.sleep(until: self.clock.now.advanced(by: .seconds(3)), token: token)
+                try await self.performBlinkSwap(spec: .emotionToIdle, token: token) {
+                    var transaction = Transaction(animation: nil)
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) {
+                        self.sourcePose = EyePose(emotion: .idle)
+                        self.publishDisplayedEmotion(.idle)
+                        self.transitionProgress = 1
+                        onClosed()
+                    }
+                }
+                self.isReacting = false
+                self.isTransitioning = false
+                self.beginIdleBlinkLoop(reusing: token)
+            } catch { }
         }
     }
 

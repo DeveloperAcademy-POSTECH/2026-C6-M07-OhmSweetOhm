@@ -22,11 +22,21 @@ struct OhmSweetOhmApp: App {
     @State private var startsInAttachedMode = false
     @State private var startsInManualPreview = false
 
-    // A UT: 스플래시 → 선택 → 인사 → 이름 짓기 → 서사 → 부착 안내 → 홈
+    // A UT: 스플래시 → 선택 → tutorial 이야기 → 연결 → 부착 → 첫 경험 → 구슬 안내
     // B UT: 인사 → 이름 짓기 → 전체 서사 9장 → 홈
+    @State private var tutorialReentryPage = 0
     @State private var launchStage = UTLaunchStage.splash
 
     init() {
+#if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--preview-return-onboarding") {
+            _memoryStore = StateObject(wrappedValue: MemoryStore(
+                defaults: UserDefaults(suiteName: "oso.return-tutorial-preview")!,
+                records: [Memory(id: "return-tutorial-preview", date: .now, title: "처음 만난 날",
+                    note: "오늘 갑자기 다른 세상에 떨어졌다. 나를 반겨주는 것 같았다.",
+                    response: "함께한 기억", artwork: "SampleMemoryPhoto", isExample: true)]))
+        }
+#endif
         DiaryFlowAudit.record("app_started", fields: ["build": "diary-no-count-20261110-v6"])
         let deviceConnectionManager = DeviceConnectionManager()
         _deviceConnectionManager = StateObject(
@@ -53,32 +63,63 @@ struct OhmSweetOhmApp: App {
                 switch launchStage {
                 case .splash:
                     SplashView {
-                        launchStage = hasCompletedUT ? .home : .selection
+#if DEBUG
+                        if ProcessInfo.processInfo.arguments.contains("--preview-return-onboarding") {
+                            launchStage = .home
+                        } else if ProcessInfo.processInfo.arguments.contains("--preview-attachment-guide") {
+                            launchStage = .attachmentGuide
+                        } else if ProcessInfo.processInfo.arguments.contains("--preview-tutorial") || ProcessInfo.processInfo.arguments.contains("--preview-tutorial-eyes") || ProcessInfo.processInfo.arguments.contains("--preview-tutorial-impact") {
+                            launchStage = .tutorial
+                        } else {
+                            launchStage = .selection
+                        }
+#else
+                        launchStage = .selection
+#endif
                     }
 
                 case .selection:
                     UTSelectionView(onStartA: {
+                        tutorialReentryPage = 0
                         selectedUTMode = .a
-                        launchStage = .onboarding
+                        hasCompletedUT = false
+                        UserDefaults.standard.set(false, forKey: AppPreferences.hasCompletedTutorialMemoryGuideKey)
+                        UserDefaults.standard.set(true, forKey: AppPreferences.hasStartedTutorialKey)
+                        launchStage = .tutorial
                     }, onStartB: {
                         selectedUTMode = .b
+                        UserDefaults.standard.set(false, forKey: AppPreferences.hasStartedTutorialKey)
                         UserDefaults.standard.set(false, forKey: AppPreferences.hasCompletedBInteractionGuideKey)
                         UserDefaults.standard.set(false, forKey: AppPreferences.hasCompletedBFeedingIntroKey)
                         launchStage = .onboarding
                     }, onSkipOnboarding: skipOnboardingForDebug)
 
+                case .tutorial:
+                    TutorialOnboardingView(initialPage: tutorialPreviewPage, onBack: { launchStage = .selection }) {
+                        if UserDefaults.standard.double(forKey: AppPreferences.firstMeetingDateKey) == 0 {
+                            UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: AppPreferences.firstMeetingDateKey)
+                        }
+                        launchStage = .tutorialConnection
+                    }
+
+                case .tutorialConnection:
+                    TutorialConnectionView(onBack: {
+                        tutorialReentryPage = 2
+                        launchStage = .tutorial
+                    }) { launchStage = .attachmentGuide }
+
                 case .onboarding:
-                    NamingOnboardingView {
+                    NamingOnboardingView(onBack: { launchStage = .selection }) {
                         launchStage = launchStage.next
                     }
 
                 case .naming:
-                    PetNamingView {
+                    PetNamingView(onBack: { launchStage = .onboarding }) {
                         launchStage = launchStage.next
                     }
 
                 case .story:
-                    UTStoryView(chapter: selectedUTMode == .b ? .fullStory : .introduction) {
+                    UTStoryView(onBack: { launchStage = .naming }, chapter: selectedUTMode == .b ? .fullStory : .introduction) {
                         if selectedUTMode == .b {
                             launchStage = .home
                         } else {
@@ -87,7 +128,7 @@ struct OhmSweetOhmApp: App {
                     }
 
                 case .attachmentGuide:
-                    AttachmentGuideView(onAttached: {
+                    AttachmentGuideView(backgroundImageName: selectedUTMode == .a ? "TutorialSky" : "StoryFirstMeeting", onBack: { launchStage = selectedUTMode == .a ? .tutorialConnection : .story }, onAttached: {
                         startsInAttachedMode = true
                         launchStage = launchStage.next
                     }, onDebugPreview: {
@@ -147,8 +188,17 @@ struct OhmSweetOhmApp: App {
         }
     }
 
+    private var tutorialPreviewPage: Int {
+#if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--preview-tutorial-eyes") { return 2 }
+        if ProcessInfo.processInfo.arguments.contains("--preview-tutorial-impact") { return 1 }
+#endif
+        return tutorialReentryPage
+    }
+
     private func skipOnboardingForDebug() {
         let defaults = UserDefaults.standard
+        defaults.set(true, forKey: AppPreferences.hasCompletedTutorialMemoryGuideKey)
         defaults.set(true, forKey: AppPreferences.hasCompletedNamingKey)
         defaults.set(true, forKey: AppPreferences.hasCompletedBInteractionGuideKey)
         defaults.set(true, forKey: AppPreferences.hasCompletedBFeedingIntroKey)

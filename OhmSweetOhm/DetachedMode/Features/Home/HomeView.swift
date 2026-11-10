@@ -4,6 +4,7 @@ struct HomeView: View {
     var onShowEyes: () -> Void = {}
     var onPreviewEyes: () -> Void = {}
     var onReset: () -> Bool = { false }
+    var returnPresentationID: UUID?
     @EnvironmentObject private var memoryStore: MemoryStore
     @EnvironmentObject private var device: DeviceConnectionManager
     @State private var showsConnection = false
@@ -12,11 +13,11 @@ struct HomeView: View {
 
     var body: some View {
         NavigationStack {
-            DetachedHomePresentation(store: memoryStore,
+            DetachedHomePresentation(store: memoryStore, returnPresentationID: returnPresentationID,
                 connectedDeviceName: connectedName,
                 onConnectDeviceRequested: { showsConnection = true },
                 onEnterAttachedMode: onShowEyes,
-                onOpenHostSettings: { showsSettings = true })
+                onOpenHostSettings: { showsSettings = true }, onReset: onReset)
                 .toolbar(.hidden, for: .navigationBar)
                 .preferredColorScheme(.light)
                 .sheet(isPresented: $showsConnection) {

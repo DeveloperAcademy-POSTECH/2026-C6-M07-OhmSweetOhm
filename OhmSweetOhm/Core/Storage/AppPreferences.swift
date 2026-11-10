@@ -10,6 +10,8 @@ nonisolated enum UTMode: String {
 }
 
 nonisolated enum AppPreferences {
+    static let pendingWishIDKey = "wishlist.pendingAttachedWishID"
+    static let userNameKey = "onboarding.userName"
     static let yampacaNameKey = "yangpaca.name"
     static let defaultPetName = "양파카"
     static let hasCompletedNamingKey = "onboarding.hasCompletedNaming"
@@ -17,11 +19,14 @@ nonisolated enum AppPreferences {
     static let selectedUTModeKey = "onboarding.selectedUTMode"
     static let hasCompletedBInteractionGuideKey = "onboarding.hasCompletedBInteractionGuide"
     static let hasCompletedBFeedingIntroKey = "onboarding.hasCompletedBFeedingIntro"
+    static let hasStartedTutorialKey = "onboarding.hasStartedFigmaTutorial"
+    static let hasCompletedTutorialMemoryGuideKey = "onboarding.hasCompletedTutorialMemoryGuide"
     static let firstMeetingDateKey = "onboarding.firstMeetingDate"
 
     static func reset(defaults: UserDefaults = .standard) {
-        for key in [yampacaNameKey, hasCompletedNamingKey, firstMeetingDateKey, hasCompletedUTKey, selectedUTModeKey,
+        for key in [pendingWishIDKey, userNameKey, yampacaNameKey, hasCompletedNamingKey, firstMeetingDateKey, hasCompletedUTKey, selectedUTModeKey,
                     hasCompletedBInteractionGuideKey, hasCompletedBFeedingIntroKey,
+                    hasStartedTutorialKey, hasCompletedTutorialMemoryGuideKey,
                     "personGazeNeutralX", "personGazeNeutralY",
                     "yampaca.audio.50cm.calibration.v5", "yampaca.audio.listening.50cm.v5",
                     "yampaca.audio.listening.50cm.v6"] {

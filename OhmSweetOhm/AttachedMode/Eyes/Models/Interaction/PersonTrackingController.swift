@@ -5,6 +5,7 @@
 // 중앙 보정값은 UserDefaults에 저장됩니다.
 
 import AVFoundation
+import CoreImage
 import Combine
 import SwiftUI
 import Vision
@@ -18,6 +19,7 @@ final class PersonTrackingController: ObservableObject {
     @Published private(set) var cameraMessage: String?
     @Published private(set) var trackingStatus = "얼굴 찾는 중"
 
+    private var onMemoryPhoto: (@MainActor (Data) -> Void)?
     private var capture: PersonCapture?
     private var generation = 0
     private var lastFaceTime: TimeInterval?
@@ -119,6 +121,10 @@ final class PersonTrackingController: ObservableObject {
                     if !self.canCalibrate { self.canCalibrate = true }
                     self.motion.receive(target, at: ProcessInfo.processInfo.systemUptime)
                     if self.cameraMessage != nil { self.cameraMessage = nil }
+                case let .memoryPhoto(data):
+                    let completion = self.onMemoryPhoto
+                    self.onMemoryPhoto = nil
+                    completion?(data)
                 case .cameraCovered:
                     self.onCameraCovered?(ProcessInfo.processInfo.systemUptime)
                 case .orientationChanged:
@@ -176,7 +182,16 @@ final class PersonTrackingController: ObservableObject {
         if trackingStatus != status { trackingStatus = status }
     }
 
+    var canCaptureMemoryPhoto: Bool { capture != nil && cameraMessage == nil }
+
+    func captureMemoryPhoto(before deadline: TimeInterval, onPhoto: @escaping @MainActor (Data) -> Void) {
+        guard let capture else { return }
+        onMemoryPhoto = onPhoto
+        capture.requestMemoryPhoto(before: deadline)
+    }
+
     func stop() {
+        onMemoryPhoto = nil
         onHandSample = nil
         onFistSample = nil
         onRaisedHandsSample = nil
@@ -219,11 +234,14 @@ nonisolated private final class PersonCapture: NSObject, AVCaptureVideoDataOutpu
         case sample(face: CGPoint?, hand: HandTrackingTarget.Candidate?, hands: [HandTrackingTarget.Candidate])
         case orientationChanged
         case cameraCovered
+        case memoryPhoto(Data)
         case unavailable
     }
 
     private let queue = DispatchQueue(label: "com.ohmsweetohm.person-tracking", qos: .userInitiated)
     private let session = AVCaptureSession()
+    private let photoContext = CIContext(options: [.cacheIntermediates: false])
+    private var memoryPhotoDeadline: TimeInterval?
     private let camera: AVCaptureDevice
     private let rotationCoordinator: AVCaptureDevice.RotationCoordinator
     private var rotationObservation: NSKeyValueObservation?
@@ -312,8 +330,16 @@ nonisolated private final class PersonCapture: NSObject, AVCaptureVideoDataOutpu
         }
     }
 
+    func requestMemoryPhoto(before deadline: TimeInterval) {
+        queue.async { [self] in
+            guard isActive, ProcessInfo.processInfo.systemUptime <= deadline else { return }
+            memoryPhotoDeadline = deadline
+        }
+    }
+
     func stop() {
         queue.async { [self] in
+            memoryPhotoDeadline = nil
             isActive = false
             rotationObservation?.invalidate()
             rotationObservation = nil
@@ -473,6 +499,18 @@ nonisolated private final class PersonCapture: NSObject, AVCaptureVideoDataOutpu
         guard now - lastFrameTime >= interval - 0.001,
               let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         lastFrameTime = now
+
+        if let deadline = memoryPhotoDeadline {
+            memoryPhotoDeadline = nil
+            // The existing output already rotates upright and mirrors the front camera.
+            // Encode one frame; never retain the live camera buffer on the main actor.
+            let image = CIImage(cvPixelBuffer: pixelBuffer)
+            if now <= deadline, let jpeg = photoContext.jpegRepresentation(of: image,
+                colorSpace: CGColorSpaceCreateDeviceRGB(),
+                options: [kCGImageDestinationLossyCompressionQuality as CIImageRepresentationOption: 0.9]) {
+                onEvent(.memoryPhoto(jpeg))
+            }
+        }
 
         let coverage = Self.coveredFraction(in: pixelBuffer)
         if coverageRule.receive(coveredFraction: coverage, at: now) {

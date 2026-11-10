@@ -42,6 +42,14 @@ struct HomeWorldView: View {
                 CharacterStageView(scale: scale, ox: ox, oy: stageOy + background.characterOffsetY * scale, memories: memories,
                                    addedAt: addedAt, detachedAt: detachedAt, isPlaying: isPlaying,
                                    showsCompletedMemory: showsCompletedMemory)
+                if let memory = memories.max(by: { $0.date < $1.date }) {
+                    Button { onSelectMemory(memory) } label: { Color.clear.contentShape(Ellipse()) }
+                        .frame(width: 305.3 * scale, height: 333.9 * scale)
+                        .position(x: ox + (CharacterPlacement.homeX + 216.5) * scale,
+                                  y: stageOy + (CharacterPlacement.homeGroundY - 91.1) * scale)
+                        .accessibilityLabel("최근 기억 구슬: \(memory.title)")
+                        .accessibilityIdentifier("mainMemoryOrb")
+                }
             }
         }
     }

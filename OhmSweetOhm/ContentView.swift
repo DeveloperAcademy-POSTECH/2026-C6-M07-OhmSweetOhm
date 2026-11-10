@@ -19,19 +19,26 @@ struct ContentView: View {
     var startsInAttachedMode = false
     var startsInManualPreview = false
     @AppStorage(AppPreferences.hasCompletedUTKey) private var hasCompletedUT = false
+    @AppStorage(AppPreferences.selectedUTModeKey) private var selectedUTMode = UTMode.a
+    @AppStorage(AppPreferences.hasCompletedBInteractionGuideKey) private var hasCompletedBInteractionGuide = false
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var deviceConnectionManager: DeviceConnectionManager
     @EnvironmentObject private var presentationController: EmotionPresentationController
     @EnvironmentObject private var seedStore: SeedStore
     @EnvironmentObject private var memoryStore: MemoryStore
     @EnvironmentObject private var diaryService: ObservationDiaryService
+    @State private var activeWishID: String?
+    @State private var completedWishID: String?
+    @State private var isAttachedOnboardingSession = false
     @State private var nfcFeedingMessage: String?
     @State private var showsNFCRecovery = false
     @State private var hasActiveInteractionSession = false
     @State private var isFinishingInteraction = false
     @State private var speechFinisher: GreetingSpeechController.DiaryFinisher?
     @State private var observationTranscript = AttachedObservationTranscript()
+    @State private var sessionPhotoFilename: String?
     @State private var observationSessionID = UUID()
+    @State private var returnPresentationID: UUID?
     @State private var eyeDisplayMode = EyeDisplayMode.normal
     @State private var orientationErrorMessage: String?
     @State private var hasConsumedInitialAttachedMode = false
@@ -44,7 +51,8 @@ struct ContentView: View {
                 HomeView(
                     onShowEyes: requestManualPreview,
                     onPreviewEyes: requestManualPreview,
-                    onReset: onReset
+                    onReset: onReset,
+                    returnPresentationID: returnPresentationID
                 )
             }
         }
@@ -104,7 +112,8 @@ struct ContentView: View {
             if accepted, let emotion { presentationController.presentCareEmotion(emotion, fromHardware: true) }
         }
         .overlay(alignment: .bottom) {
-            if let message = nfcFeedingMessage ?? (seedStore.seeds.contains(where: { $0.hardwareFeedID != nil })
+            if !(eyeDisplayMode.showsEyes && isAttachedOnboardingSession),
+               let message = nfcFeedingMessage ?? (seedStore.seeds.contains(where: { $0.hardwareFeedID != nil })
                 ? "확인되지 않은 NFC 먹이기가 있어요. 당근은 예약 보관 중이에요." : nil) {
                 VStack(spacing: 8) {
                     Text(message).font(.callout)
@@ -146,7 +155,7 @@ struct ContentView: View {
     }
 
     private var attachedMode: some View {
-        EmotionControlView(onObservationTranscript: { [sessionID = observationSessionID] text, isFinal, id in
+        EmotionControlView(wishID: activeWishID, onWishCompleted: { completedWishID = $0 }, onObservationTranscript: { [sessionID = observationSessionID] text, isFinal, id in
             guard eyeDisplayMode.showsEyes, sessionID == observationSessionID else { return }
             observationTranscript.record(text, isFinal: isFinal, utteranceID: id)
             if isFinal {
@@ -158,6 +167,11 @@ struct ContentView: View {
             observationTranscript.recordEvent(event)
             DiaryFlowAudit.record("interaction_received", session: sessionID.uuidString,
                 fields: ["source": event.source.rawValue, "eventID": event.eventID])
+        }, onMemoryPhoto: { [sessionID = observationSessionID] data in
+            guard eyeDisplayMode.showsEyes, hasActiveInteractionSession, !isFinishingInteraction,
+                  sessionID == observationSessionID, sessionPhotoFilename == nil else { return }
+            do { sessionPhotoFilename = try MemoryPhotoStorage.save(data) }
+            catch { memoryStore.storageError = error.localizedDescription }
         }, onObservationDizzy: { [sessionID = observationSessionID] event in
             guard eyeDisplayMode.showsEyes, sessionID == observationSessionID else { return }
             observationTranscript.recordDizzy(event)
@@ -228,9 +242,16 @@ struct ContentView: View {
 
     private func enterEyes(mode: EyeDisplayMode) {
         guard mode.showsEyes else { return }
+        let requestedWishID = UserDefaults.standard.string(forKey: AppPreferences.pendingWishIDKey)
+        activeWishID = AttachedWishProgress(wishID: requestedWishID)?.kind.rawValue
+        UserDefaults.standard.removeObject(forKey: AppPreferences.pendingWishIDKey)
+        completedWishID = nil
+        isAttachedOnboardingSession = activeWishID == nil && (selectedUTMode == .b ? !hasCompletedBInteractionGuide : !hasCompletedUT)
         speechFinisher = nil
         observationTranscript = AttachedObservationTranscript()
         observationSessionID = UUID()
+        if let filename = sessionPhotoFilename { MemoryPhotoStorage.remove(filename) }
+        sessionPhotoFilename = nil
         hasActiveInteractionSession = true
         DiaryFlowAudit.record("attached_session_started", session: observationSessionID.uuidString,
             fields: ["mode": String(describing: mode)])
@@ -267,9 +288,15 @@ struct ContentView: View {
                 fields: ["captureSession": observationSessionID.uuidString, "utterances": String(draft.utterances.count),
                     "finalTurns": String(draft.utterances.filter(\.isFinal).count), "characters": String(draft.text.count),
                     "unfinished": String(draft.hasUnfinishedSpeech), "events": String(draft.events.count)])
-            let saved = memoryStore.recordSession(draft)
+            let saved = memoryStore.recordSession(draft, photoFilename: sessionPhotoFilename,
+                completedWishID: completedWishID, isOnboardingSession: isAttachedOnboardingSession)
+            if !saved, let filename = sessionPhotoFilename { MemoryPhotoStorage.remove(filename) }
+            sessionPhotoFilename = nil
             DiaryFlowAudit.record("session_snapshot_saved", session: draft.id.uuidString, fields: ["success": String(saved)])
-            if saved { diaryService.generate(draft, store: memoryStore) }
+            if saved && !isAttachedOnboardingSession && (!draft.text.isEmpty || draft.hasInteractions) {
+                diaryService.generate(draft, store: memoryStore)
+            }
+            returnPresentationID = UUID()
             eyeDisplayMode = .normal
             hasCompletedUT = true
             requestPortraitOrientation()

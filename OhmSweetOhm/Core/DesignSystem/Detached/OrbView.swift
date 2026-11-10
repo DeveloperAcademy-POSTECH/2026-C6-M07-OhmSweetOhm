@@ -25,13 +25,14 @@ struct OrbView: View {
                     .allowsHitTesting(false)
             }
             .frame(width: diameter, height: diameter)
-            .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
-        }
-        .overlay(alignment: .bottomTrailing) {
-            if memory.isSpecial && showsSpecialBadge {
-                Image(systemName: "sparkle").foregroundStyle(.white).font(.caption)
-                    .padding(5).background(Palette.orange, in: Circle())
+            .overlay(alignment: .bottomTrailing) {
+                if memory.isSpecial && showsSpecialBadge {
+                    Image("WishAchievementBadge").resizable().scaledToFit()
+                        .frame(width: diameter * 0.40, height: diameter * 0.40)
+                        .offset(x: 3, y: 3)
+                }
             }
+            .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
         }
         .shadow(color: .orange.opacity(0.18), radius: 8, y: 3)
         .accessibilityHidden(true)

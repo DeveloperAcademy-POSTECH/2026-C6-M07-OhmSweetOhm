@@ -14,6 +14,14 @@ nonisolated struct OnboardingProgress {
         elapsed += delta
     }
 
+    mutating func previous() {
+        switch step {
+        case .firstMeeting: step = .greeting
+        case .finished: step = .firstMeeting
+        case .greeting: break
+        }
+    }
+
     mutating func next() {
         switch step {
         case .greeting: step = .firstMeeting

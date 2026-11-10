@@ -1,0 +1,42 @@
+import Foundation
+
+@main struct AttachedOnboardingChecks {
+    static func main() {
+        var progress = AttachedOnboardingProgress()
+        progress.receiveSpeech("안녕")
+        precondition(progress.step == .waking)
+        precondition(progress.message == nil)
+        progress.finishPresentation()
+        precondition(progress.step == .memory)
+        precondition(progress.message == "양파카가 이 순간을 기억하고 싶어해요")
+        precondition(!progress.receiveCarrot())
+        precondition(!progress.receivePrank(), "Only the prank step may force surprise")
+        progress.finishPresentation()
+        precondition(progress.message == "양파카에게 안녕이라고 인사해보세요")
+        progress.receiveSpeech("안녕")
+        precondition(progress.step == .callName)
+        progress.receiveSpeech("나는 민수야")
+        precondition(progress.step == .callName)
+        progress.receiveSpeech("양파카")
+        precondition(progress.step == .carrot)
+        var skipped = progress
+        skipped.skipCarrot()
+        precondition(skipped.step == .prank)
+        precondition(skipped.message == "양파카한테 장난 한번 쳐볼까요?")
+        precondition(!skipped.receiveCarrot())
+        precondition(progress.receiveCarrot())
+        precondition(!progress.receiveCarrot(), "Repeated tags must not replay eating")
+        precondition(progress.message == "너무 맛있다")
+        progress.finishPresentation()
+        precondition(progress.step == .prank)
+        precondition(progress.message == "양파카한테 장난 한번 쳐볼까요?")
+        precondition(progress.receivePrank())
+        precondition(progress.step == .prankReaction)
+        precondition(!progress.receivePrank(), "Repeated actions must not restart the surprise")
+        progress.finishPresentation()
+        precondition(progress.step == .finished)
+        precondition(progress.message == "아이폰을 탈착해볼까요?")
+        precondition(!progress.receivePrank(), "Normal interaction must resume after the tutorial prank")
+        print("PASS: attached onboarding order, tag deduplication, carrot skipping, prank reaction, and detachment guide")
+    }
+}

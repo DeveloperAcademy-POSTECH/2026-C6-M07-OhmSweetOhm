@@ -67,10 +67,8 @@ struct WarpWish: Identifiable {
     static let all = [
         WarpWish(id: "greeting", title: "눈을 보고 다정하게 인사하기", icon: "hand.wave"),
         WarpWish(id: "wink", title: "윙크하기", icon: "face.smiling"),
-        WarpWish(id: "hand", title: "손 잡기", icon: "hand.raised"),
-        WarpWish(id: "fist", title: "주먹질하기", icon: "hand.closed"),
-        WarpWish(id: "goodNews", title: "좋았던 일 얘기하기", icon: "bubble.left.and.bubble.right"),
-        WarpWish(id: "hideAndSeek", title: "숨바꼭질하기", icon: "eye.slash")
+        WarpWish(id: "hand", title: "손 내밀기", icon: "hand.raised"),
+        WarpWish(id: "goodNews", title: "좋았던 일 얘기하기", icon: "bubble.left.and.bubble.right")
     ]
 }
 
@@ -149,9 +147,9 @@ final class MemoryStore: ObservableObject {
     }
 
     @discardableResult
-    func recordSession(_ draft: AttachedObservationDraft?, at date: Date = .now, memoryID: String? = nil) -> Bool {
+    func recordSession(_ draft: AttachedObservationDraft?, at date: Date = .now, memoryID: String? = nil, photoFilename: String? = nil, completedWishID: String? = nil, isOnboardingSession: Bool = false) -> Bool {
         // Empty visits still inform the home animation, without inventing a memory.
-        guard let draft, !draft.text.isEmpty || draft.hasInteractions else {
+        guard let draft, isOnboardingSession || !draft.text.isEmpty || draft.hasInteractions || photoFilename != nil else {
             lastDetachedAt = date
             defaults.set(date, forKey: detachedKey)
             return true
@@ -159,16 +157,32 @@ final class MemoryStore: ObservableObject {
         guard !persistedRecords.contains(where: { Self.sessionID(for: $0) == draft.id }) else { return true }
         let paragraphs = ObservationInteractionNarration.paragraphs(events: draft.events,
             dizzyEvents: draft.dizzyEvents, variation: draft.wordingVariation)
-        let note = ([draft.text] + paragraphs).filter { !$0.isEmpty }.joined(separator: "\n\n")
-        var record = Memory(id: memoryID ?? draft.id.uuidString, date: date, title: "양파카의 관찰 일지",
+        let hasStory = isOnboardingSession || !draft.text.isEmpty || draft.hasInteractions
+        let note = hasStory ? ([draft.text] + paragraphs).filter { !$0.isEmpty }.joined(separator: "\n\n")
+            : "함께한 순간을 사진으로 남겼어요."
+        var record = Memory(id: memoryID ?? draft.id.uuidString, date: date,
+            title: hasStory ? "양파카의 관찰 일지" : "함께한 순간",
             note: note, response: "함께 교감한 기억", artwork: "", isExample: false,
             addedAt: date, heardPhrases: draft.utterances.map(\.text),
             sourceEventIDs: draft.events.map(\.eventID), rawTranscript: draft.text,
-            sessionData: try? JSONEncoder().encode(draft))
+            sessionData: hasStory ? (try? JSONEncoder().encode(draft)) : nil)
+        if isOnboardingSession {
+            let diary = "지구인이 내 이름을 불러줬다! 앞으로 더 자주 불러줬으면 좋겠다"
+            record.note = diary
+            record.observationDiary = diary
+            record.cardDiary = diary
+            record.diaryVersion = Self.currentDiaryVersion
+        }
+        if let wish = WarpWish.all.first(where: { $0.id == completedWishID }) {
+            record.isSpecial = true
+            record.response = wish.id
+            record.completedWishTitle = wish.title
+        }
+        record.photoFilename = photoFilename
         if let previousRecord = persistedRecords.first(where: { $0.id == record.id }) {
-            record.photoFilename = previousRecord.photoFilename
+            record.photoFilename = previousRecord.photoFilename ?? photoFilename
             record.missionPhotoFilename = previousRecord.missionPhotoFilename
-            record.completedWishTitle = previousRecord.completedWishTitle
+            record.completedWishTitle = record.completedWishTitle ?? previousRecord.completedWishTitle
         }
         let updated = persistedRecords.filter { $0.id != record.id } + [record]
         let previous = memories

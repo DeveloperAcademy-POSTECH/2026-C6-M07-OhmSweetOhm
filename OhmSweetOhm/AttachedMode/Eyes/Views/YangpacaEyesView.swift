@@ -22,6 +22,7 @@ struct YangpacaEyesView: View, Animatable {
     var listeningGazeTime: TimeInterval = 0
     var tracksPerson = false
     var showsCarrotGuide = false
+    var showsMemorySparkles = false
     var listeningIntent: ListeningIntent? = nil
     var listeningEmotion: Emotion? = nil
     var listeningSourcePose: EyePose? = nil
@@ -73,6 +74,7 @@ struct YangpacaEyesView: View, Animatable {
                                                          listeningIntent: listeningIntent, listeningWeight: listeningWeight,
                                                          listeningEmotion: listeningEmotion, listeningSourcePose: listeningSourcePose,
                                                          listeningTransitionProgress: listeningTransitionProgress)
+                configuration.showsMemorySparkles = showsMemorySparkles
                 configuration.irisAssemblyScale *= speechIrisScale
                 return configuration
             }()
@@ -138,6 +140,7 @@ struct AnimatedEyesView: View {
     var gazeOffset: CGSize = .zero
     var tracksPerson = false
     var showsCarrotGuide = false
+    var showsMemorySparkles = false
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 0.1,
@@ -153,6 +156,7 @@ struct AnimatedEyesView: View {
                 listeningGazeTime: accessibilityReduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate,
                 tracksPerson: tracksPerson,
                 showsCarrotGuide: showsCarrotGuide,
+                showsMemorySparkles: showsMemorySparkles,
                 listeningIntent: presentationController.listeningIntent,
                 listeningEmotion: presentationController.listeningEmotion,
                 listeningSourcePose: presentationController.listeningSourcePose,
@@ -588,18 +592,26 @@ private struct CanonicalIrisAssemblyView: View {
                 )
                 .canonicalFrame(Layout.goldenReflection)
 
-            // 5. Large Highlight: continuous even when the morph is interrupted.
-            Circle()
-                .fill(Color(red: 1, green: 0.94523984, blue: 0.90074742))
-                .canonicalFrame(Layout.largeHighlight)
-                .blur(radius: FigmaLayerBlur.radius(figmaRadius: 8.686773300170898))
-                .opacity((configuration.largeHighlightOpacity ?? (configuration.showsLargeHighlight ? 1 : 0))
-                         * (1 - configuration.dizzyOpacity))
+            if configuration.showsMemorySparkles {
+                // Cream four-point stars sit inside both irises during the first keepsake prompt.
+                SparkleShape()
+                    .fill(Color(red: 1, green: 232 / 255, blue: 198 / 255))
+                    .canonicalFrame(CGRect(x: 60, y: 20, width: 350, height: 420))
+            } else {
+                // 5. Large Highlight: continuous even when the morph is interrupted.
+                Circle()
+                    .fill(Color(red: 1, green: 0.94523984, blue: 0.90074742))
+                    .canonicalFrame(Layout.largeHighlight)
+                    .blur(radius: FigmaLayerBlur.radius(figmaRadius: 8.686773300170898))
+                    .opacity((configuration.largeHighlightOpacity ?? (configuration.showsLargeHighlight ? 1 : 0))
+                             * (1 - configuration.dizzyOpacity))
 
-            SparkleShape()
-                .fill(.white)
-                .canonicalFrame(Layout.largeHighlight.insetBy(dx: -12, dy: -12))
-                .opacity(configuration.starHighlightOpacity * (1 - configuration.dizzyOpacity))
+                SparkleShape()
+                    .fill(.white)
+                    .canonicalFrame(Layout.largeHighlight.insetBy(dx: -12, dy: -12))
+                    .opacity(configuration.starHighlightOpacity * (1 - configuration.dizzyOpacity))
+
+            }
 
             // 6. Small Highlights
             if configuration.showsSmallHighlights {

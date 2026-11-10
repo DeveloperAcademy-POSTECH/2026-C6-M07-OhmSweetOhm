@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct PetNamingView: View {
+    var onBack: () -> Void = {}
     var onFinished: () -> Void
     @AppStorage(AppPreferences.yampacaNameKey) private var petName = AppPreferences.defaultPetName
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -81,6 +82,10 @@ struct PetNamingView: View {
                 }
         }
         .preferredColorScheme(.light)
+        .overlay(alignment: .topLeading) {
+            OnboardingBackButton(identifier: "pet-naming-back", action: onBack)
+                .padding(.leading, 16).padding(.top, 10)
+        }
         .onAppear { draftName = AppPreferences.normalizedPetName(petName) }
         .task(id: canAnimate) {
             guard canAnimate else { return }

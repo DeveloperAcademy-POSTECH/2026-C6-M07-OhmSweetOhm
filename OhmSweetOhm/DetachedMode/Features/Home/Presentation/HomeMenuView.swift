@@ -21,7 +21,7 @@ struct HomeMenuView: View {
                 Spacer(minLength: 0)
                 PageIconButton(symbol: "gearshape.fill", label: "환경설정", identifier: "settingsButton",
                                fill: Palette.setting.opacity(0.50), symbolSize: 24, action: onSettings)
-                    .foregroundStyle(Palette.settingsIcon)
+                    .foregroundStyle(Palette.navigationIcon)
             }
             Spacer()
         }

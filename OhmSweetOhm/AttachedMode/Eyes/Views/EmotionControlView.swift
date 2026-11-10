@@ -8,8 +8,11 @@ import AVFoundation
 import SwiftUI
 
 struct EmotionControlView: View {
+    var onWishCompleted: (String) -> Void
+    @State private var wishProgress: AttachedWishProgress?
     var onObservationTranscript: (String, Bool, UInt64) -> Void
     var onObservationEvent: (SeedEvent) -> Void
+    var onMemoryPhoto: (Data) -> Void
     var onObservationDizzy: (ObservationDizzyEvent) -> Void
     var onSpeechFinisher: (GreetingSpeechController.DiaryFinisher?) -> Void
     @Environment(\.scenePhase) private var scenePhase
@@ -31,10 +34,10 @@ struct EmotionControlView: View {
     @State private var showsDevicePicker = false
     @State private var isLandscape = false
     @State private var hidesScreenUI = true
-    @State private var hasReceivedGreeting = false
-    @State private var showsLunchGuide = false
-    @State private var showsCarrotGuide = false
-    @State private var hasCompletedCarrotGuide = false
+    @State private var lastTutorialSpeechID: UInt64?
+    @State private var onboarding = AttachedOnboardingProgress()
+    @StateObject private var snackSoundPlayer = IdleVoicePlayer()
+    @State private var memoryPhotoSchedule = AttachedMemoryPhotoSchedule()
     @State private var lifecycleScreenID = UUID()
 
     private func traceLifecycle(_ event: String) {
@@ -48,10 +51,16 @@ struct EmotionControlView: View {
     @StateObject private var listeningSoundPlayer = ListeningSoundPlayer()
     @StateObject private var idleVoicePlayer = IdleVoicePlayer()
 
-    init(onObservationTranscript: @escaping (String, Bool, UInt64) -> Void = { _, _, _ in },
+    init(wishID: String? = nil,
+         onWishCompleted: @escaping (String) -> Void = { _ in },
+         onObservationTranscript: @escaping (String, Bool, UInt64) -> Void = { _, _, _ in },
          onObservationEvent: @escaping (SeedEvent) -> Void = { _ in },
+         onMemoryPhoto: @escaping (Data) -> Void = { _ in },
          onObservationDizzy: @escaping (ObservationDizzyEvent) -> Void = { _ in },
          onSpeechFinisher: @escaping (GreetingSpeechController.DiaryFinisher?) -> Void = { _ in }) {
+        self.onWishCompleted = onWishCompleted
+        _wishProgress = State(initialValue: AttachedWishProgress(wishID: wishID))
+        self.onMemoryPhoto = onMemoryPhoto
         self.onObservationTranscript = onObservationTranscript
         self.onObservationEvent = onObservationEvent
         self.onObservationDizzy = onObservationDizzy
@@ -63,24 +72,20 @@ struct EmotionControlView: View {
     }
 
     private var needsInteractionGuide: Bool {
-        selectedUTMode == .b ? !hasCompletedBInteractionGuide : !hasCompletedUT
+        wishProgress == nil && (selectedUTMode == .b ? !hasCompletedBInteractionGuide : !hasCompletedUT)
+    }
+
+    private var showsCarrotGuide: Bool {
+        needsInteractionGuide && onboarding.step == .carrot
     }
 
     private var interactionGuide: (message: LocalizedStringKey, identifier: String)? {
-        guard needsInteractionGuide else { return nil }
-        if hasCompletedCarrotGuide {
-            return ("아이폰을 떼어 확인해볼까요?", "eye-detachment-guide")
+        if let wishProgress {
+            return (LocalizedStringKey(wishProgress.message), "eye-wish-\(wishProgress.kind.rawValue)-\(wishProgress.step)")
         }
-        if showsCarrotGuide {
-            return ("양파카에게 당근을 줘보세요", "eye-carrot-guide")
-        }
-        if showsLunchGuide {
-            return ("양파카에게 오늘 점심 이야기를 해보세요", "eye-lunch-guide")
-        }
-        if !hasReceivedGreeting {
-            return ("양파카에게 인사해보세요", "eye-greeting-guide")
-        }
-        return nil
+        guard needsInteractionGuide || onboarding.step == .finished,
+              let message = onboarding.message else { return nil }
+        return (LocalizedStringKey(message), "eye-onboarding-\(onboarding.step)")
     }
 
     private var interactionSessionID: String {
@@ -110,7 +115,8 @@ struct EmotionControlView: View {
                 presentationController: presentationController,
                 gazeOffset: personTrackingController.gazeOffset,
                 tracksPerson: personTrackingController.gazePhase != .searching,
-                showsCarrotGuide: showsCarrotGuide
+                showsCarrotGuide: showsCarrotGuide,
+                showsMemorySparkles: needsInteractionGuide && onboarding.step == .memory
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .ignoresSafeArea()
@@ -165,56 +171,45 @@ struct EmotionControlView: View {
             .allowsHitTesting(!hidesScreenUI)
             .accessibilityHidden(hidesScreenUI)
         }
-        .overlay(alignment: .bottomTrailing) {
-            Button("끄덕임 테스트", systemImage: "arrow.up.arrow.down") {
-                presentationController.presentImmediately(.action(.nod))
-            }
-            .font(.caption.weight(.semibold))
-            .buttonStyle(.borderedProminent)
-            .tint(.orange)
-            .frame(minHeight: 44)
-            .padding(12)
-            .accessibilityHint("눈 애니메이션과 연결된 기기의 고개 끄덕임을 실행합니다")
-            .accessibilityIdentifier("attached-nod-test")
-        }
         .overlay(alignment: .bottom) {
             if let guide = interactionGuide {
-                VStack(spacing: 10) {
-                    GuidingMessageView(guide.message)
-                        .allowsHitTesting(false)
-                        .accessibilityIdentifier(guide.identifier)
-                    if showsCarrotGuide && !hasCompletedCarrotGuide {
-                        Button("당근 넘어감", action: completeCarrotGuide)
-                            .font(.system(size: 16, weight: .semibold))
-                            .buttonStyle(.borderedProminent)
-                            .tint(Colors.Orange.main)
-                            .frame(minHeight: 44)
-                            .accessibilityHint("NFC 당근 태그 없이 다음 안내로 넘어가요")
-                            .accessibilityIdentifier("skip-carrot-guide")
+                Group {
+                    if onboarding.step == .eating {
+                        Text(onboarding.message ?? "")
+                            .font(.system(size: 32, weight: .bold))
+                            .foregroundStyle(.white)
+                            .multilineTextAlignment(.center)
+                    } else {
+                        GuidingMessageView(guide.message)
                     }
                 }
+                .allowsHitTesting(false)
+                .accessibilityIdentifier(guide.identifier)
                 .padding(.horizontal, 24)
                 .padding(.bottom, hidesScreenUI ? 24 : 68)
-                .id(guide.identifier)
                 .transition(.opacity)
             }
         }
-        .animation(.easeOut(duration: reducesMotion ? 0.1 : 0.3), value: hasReceivedGreeting)
-        .animation(.easeOut(duration: reducesMotion ? 0.1 : 0.3), value: showsLunchGuide)
-        .animation(.easeOut(duration: reducesMotion ? 0.1 : 0.3), value: showsCarrotGuide)
-        .animation(.easeOut(duration: reducesMotion ? 0.1 : 0.3), value: hasCompletedCarrotGuide)
-        .onReceive(deviceConnectionManager.carrotEvents) { _ in
-            completeCarrotGuide()
+        .animation(.easeOut(duration: reducesMotion ? 0.1 : 0.3), value: onboarding.step)
+        .onReceive(deviceConnectionManager.carrotEvents) { _ in completeCarrotGuide() }
+        .onReceive(deviceConnectionManager.nfcTags) { _ in completeCarrotGuide() }
+        .task(id: "\(onboarding.step)-\(scenePhase)") {
+            guard needsInteractionGuide, scenePhase == .active else { return }
+            let step = onboarding.step
+            guard step == .eating || step == .prankReaction else { return }
+            do { try await Task.sleep(for: .seconds(step == .prankReaction ? 2 : 3)) } catch { return }
+            guard !Task.isCancelled, scenePhase == .active, onboarding.step == step else { return }
+            onboarding.finishPresentation()
+            if onboarding.step == .finished, selectedUTMode == .b { hasCompletedBInteractionGuide = true }
         }
-        .task(id: hasReceivedGreeting && scenePhase == .active) {
-            guard needsInteractionGuide, hasReceivedGreeting, scenePhase == .active, !showsLunchGuide,
-                  !showsCarrotGuide, !hasCompletedCarrotGuide else { return }
+        .task(id: "wish-\(String(describing: wishProgress?.step))-\(scenePhase)") {
+            guard scenePhase == .active, wishProgress?.step == .achieved else { return }
             do { try await Task.sleep(for: .seconds(2)) } catch { return }
-            guard !Task.isCancelled, scenePhase == .active,
-                  !showsCarrotGuide, !hasCompletedCarrotGuide else { return }
-            showsLunchGuide = true
+            guard !Task.isCancelled, scenePhase == .active else { return }
+            wishProgress?.finishCelebration()
         }
         .contentShape(Rectangle())
+        .simultaneousGesture(TapGesture().onEnded { completeOnboardingPrank() })
         .onGeometryChange(for: Bool.self) { geometry in
             geometry.size.width > geometry.size.height
         } action: { landscape in
@@ -282,6 +277,7 @@ struct EmotionControlView: View {
             onSpeechFinisher {
                 deviceMotionController.stop()
                 personTrackingController.stop()
+                snackSoundPlayer.stop()
                 idleVoicePlayer.stop()
                 emotionSoundPlayer.stop()
                 listeningSoundPlayer.stop()
@@ -293,7 +289,7 @@ struct EmotionControlView: View {
             if scenePhase == .active {
                 presentationController.defersListeningReactionsDuringSpeech = true
                 presentationController.start(reducesMotion: reducesMotion)
-                presentationController.presentWakeUp()
+                if !needsInteractionGuide { presentationController.presentWakeUp() }
             }
         }
         .task {
@@ -314,6 +310,22 @@ struct EmotionControlView: View {
 #endif
             }
         }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            while !Task.isCancelled && !memoryPhotoSchedule.hasRequested {
+                let now = ProcessInfo.processInfo.systemUptime
+                guard !memoryPhotoSchedule.hasExpired(at: now) else { return }
+                let eyesOpen = isLandscape && !presentationController.displayedEmotion.isClosedExpression
+                    && presentationController.blinkProgress < 0.1
+                    && presentationController.socialBlinkProgress < 0.1
+                if memoryPhotoSchedule.requestIfReady(at: now, eyesOpen: eyesOpen,
+                    cameraReady: personTrackingController.canCaptureMemoryPhoto) {
+                    personTrackingController.captureMemoryPhoto(before: memoryPhotoSchedule.startedAt + 10, onPhoto: onMemoryPhoto)
+                    return
+                }
+                do { try await Task.sleep(for: .milliseconds(40)) } catch { return }
+            }
+        }
         .task(id: interactionSessionID) {
             appleReasoner.refreshAvailability()
             traceLifecycle("phase_task_enter")
@@ -321,14 +333,18 @@ struct EmotionControlView: View {
             let greeting = greetingInteractionController
             if scenePhase == .active {
                 presentationController.start(reducesMotion: reducesMotion)
+                startOnboardingOpening()
                 await personTrackingController.start(
                     onFistSample: { [weak greeting] hand, time in
+                        if let hand, hand.isFist || hand.isOfferhand || hand.isRaisedHand, completeOnboardingPrank() { return }
                         greeting?.receiveFist(hand, at: time)
                     },
                     onRaisedHandsSample: { [weak greeting] hands, face, time in
+                        if hands.contains(where: { $0.isRaisedHand }), completeOnboardingPrank() { return }
                         greeting?.receiveRaisedHands(hands, face: face, at: time)
                     },
                     onCameraCovered: { [weak greeting] time in
+                        if completeOnboardingPrank() { return }
                         greeting?.receiveCameraCovered(at: time)
                         presentationController.presentImmediateEmotion(.questioned)
                     },
@@ -340,7 +356,6 @@ struct EmotionControlView: View {
                 guard !Task.isCancelled else { return }
                 await greeting.start(
                     onGreeting: {
-                        hasReceivedGreeting = true
                         presentationController.presentImmediateEmotion(.greeting)
                     },
                     onAngry: { presentationController.presentImmediateEmotion(.angry) },
@@ -355,7 +370,6 @@ struct EmotionControlView: View {
                     },
                     onEmotion: { presentationController.presentEmotion($0) },
                     onAcknowledgement: { emotion in
-                        if emotion == .greeting { hasReceivedGreeting = true }
                         presentationController.acknowledgeEmotion(emotion)
                     },
                     onVoiceActivity: { active in
@@ -372,6 +386,37 @@ struct EmotionControlView: View {
                         presentationController.observeListeningTranscript(text, isFinal: isFinal)
                     },
                     onDiaryTranscript: onObservationTranscript,
+                    consumeTutorialSpeech: { text, isFinal, id in
+                        if wishProgress != nil {
+                            if wishProgress?.receiveSpeech(text, isFinal: isFinal) == true,
+                               let wishProgress {
+                                onWishCompleted(wishProgress.kind.rawValue)
+                            }
+                            // Wait for commitment before a voiced reaction can pause recognition.
+                            // The committed turn still uses the normal wink/hand/greeting response.
+                            return !isFinal
+                        }
+                        if onboarding.step == .prank {
+                            if id != lastTutorialSpeechID, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                completeOnboardingPrank()
+                            }
+                            return true
+                        }
+                        if onboarding.step == .prankReaction { return true }
+                        guard needsInteractionGuide, onboarding.step != .finished else { return false }
+                        lastTutorialSpeechID = id
+                        if isFinal {
+                            let previous = onboarding.step
+                            onboarding.receiveSpeech(text)
+                            if previous == .greeting && onboarding.step == .callName {
+                                presentationController.presentImmediateEmotion(.greeting)
+                            } else if previous == .callName && onboarding.step == .carrot {
+                                presentationController.presentImmediateEmotion(.happy)
+
+                            }
+                        }
+                        return true
+                    },
                     onListeningInvalidated: { presentationController.invalidateListeningTranscript() },
                     onListeningReaction: { presentationController.presentListeningReaction($0) },
                     onSeed: { event in
@@ -379,16 +424,14 @@ struct EmotionControlView: View {
                         // inventory applies reward quotas or persistence rules.
                         onObservationEvent(event)
                         seedStore.record(event)
-                        if event.source == .story, showsLunchGuide {
-                            showsLunchGuide = false
-                            showsCarrotGuide = true
-                        }
+
                     },
                     currentEmotion: presentationController.displayedEmotion
                 )
                 traceLifecycle("speech_start_returned")
                 guard !Task.isCancelled, scenePhase == .active else { return }
                 deviceMotionController.start { time in
+                    if completeOnboardingPrank() { return }
                     greeting.receiveDeviceShake(at: time)
                     presentationController.presentImmediately(.action(.dizzy))
                     onObservationDizzy(ObservationDizzyEvent(emotion: CharacterAction.dizzy.eyeEmotion))
@@ -396,6 +439,7 @@ struct EmotionControlView: View {
             } else {
                 deviceMotionController.stop()
                 greeting.stop()
+                snackSoundPlayer.stop()
                 idleVoicePlayer.stop()
                 emotionSoundPlayer.stop()
                 listeningSoundPlayer.stop()
@@ -436,14 +480,12 @@ struct EmotionControlView: View {
             }
         }
         .onDisappear {
-            if selectedUTMode == .b && hasCompletedCarrotGuide {
-                hasCompletedBInteractionGuide = true
-            }
             onSpeechFinisher(nil)
             traceLifecycle("disappear")
             deviceMotionController.stop()
             greetingInteractionController.stop()
             idleVoicePlayer.stop()
+            snackSoundPlayer.stop()
             emotionSoundPlayer.stop()
             listeningSoundPlayer.stop()
             personTrackingController.stop()
@@ -479,7 +521,7 @@ struct EmotionControlView: View {
                                            presentation: presentationController)
         }
         .onChange(of: presentationController.soundCueID) { _, _ in
-            guard scenePhase == .active else { return }
+            guard scenePhase == .active, !snackSoundPlayer.isSpeaking else { return }
             idleVoicePlayer.stop()
             listeningSoundPlayer.stop()
             emotionSoundPlayer.play(presentationController.displayedEmotion,
@@ -498,10 +540,42 @@ struct EmotionControlView: View {
         }
     }
 
+    private func startOnboardingOpening() {
+        guard needsInteractionGuide else { return }
+        if onboarding.step == .waking {
+            presentationController.presentWakeUp {
+                guard onboarding.step == .waking else { return }
+                onboarding.finishPresentation()
+                presentationController.presentOnboardingMemory {
+                    if onboarding.step == .memory { onboarding.finishPresentation() }
+                }
+            }
+        } else if onboarding.step == .memory {
+            presentationController.presentOnboardingMemory {
+                if onboarding.step == .memory { onboarding.finishPresentation() }
+            }
+        }
+    }
+
+    @discardableResult
+    private func completeOnboardingPrank() -> Bool {
+        guard scenePhase == .active else { return false }
+        // Ignore repeated camera samples and speech revisions while the reaction plays.
+        if onboarding.step == .prankReaction { return true }
+        guard onboarding.receivePrank() else { return false }
+        greetingInteractionController.protectOnboardingSurprise()
+        presentationController.presentImmediateEmotion(.surprised)
+        return true
+    }
+
     private func completeCarrotGuide() {
-        guard scenePhase == .active, showsCarrotGuide, !hasCompletedCarrotGuide else { return }
-        showsCarrotGuide = false
-        hasCompletedCarrotGuide = true
+        guard scenePhase == .active, needsInteractionGuide, onboarding.receiveCarrot() else { return }
+        idleVoicePlayer.stop()
+        emotionSoundPlayer.stop()
+        listeningSoundPlayer.stop()
+        snackSoundPlayer.playResource("YampacaSnackEating") { active in
+            greetingInteractionController.speech.setPetVocalizing(active)
+        }
     }
 
     // 기본 깜빡임과 시선 이동은 허용하지만, 대화·표정 반응·설정 중에는 Idle 음성을 내지 않습니다.
@@ -511,6 +585,8 @@ struct EmotionControlView: View {
 
     private var idleVoicePauseReason: String? {
         if scenePhase != .active { return "앱이 비활성 상태" }
+        if wishProgress != nil { return "위시리스트 안내 중" }
+        if needsInteractionGuide && onboarding.step != .finished { return "온보딩 안내 중" }
         if presentationController.displayedEmotion != .idle { return "다른 표정 재생 중" }
         if presentationController.isReacting { return "표정 반응 중" }
         if presentationController.speechIsActive || greetingInteractionController.speech.isUserSpeaking {
@@ -546,6 +622,19 @@ struct EmotionControlView: View {
 
     private var controls: some View {
         HStack(spacing: 8) {
+            if showsCarrotGuide {
+                Button("건너뜀") {
+                    onboarding.skipCarrot()
+                    hidesScreenUI = true
+                }
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.borderedProminent)
+                .tint(Colors.Orange.main)
+                .frame(minHeight: 44)
+                .accessibilityHint("당근 먹이기를 건너뛰고 장난 안내로 넘어가요")
+                .accessibilityIdentifier("skip-carrot-guide")
+            }
+
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(Emotion.displayOrder, id: \.rawValue) { emotion in

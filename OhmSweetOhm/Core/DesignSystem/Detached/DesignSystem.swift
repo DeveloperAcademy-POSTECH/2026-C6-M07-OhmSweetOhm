@@ -7,6 +7,7 @@ enum Palette {
     static let orange = Color(red: 249 / 255, green: 115 / 255, blue: 26 / 255)
     static let cream = Color(red: 0.98, green: 0.96, blue: 0.92)
     static let setting = Color(red: 255 / 255, green: 246 / 255, blue: 240 / 255)
+    static let navigationIcon = Color(red: 230 / 255, green: 126 / 255, blue: 57 / 255) // #E67E39
     static let settingsIcon = Color(red: 251 / 255, green: 151 / 255, blue: 99 / 255)
     static let cabinetPeach = Color(red: 255 / 255, green: 183 / 255, blue: 125 / 255)
 }

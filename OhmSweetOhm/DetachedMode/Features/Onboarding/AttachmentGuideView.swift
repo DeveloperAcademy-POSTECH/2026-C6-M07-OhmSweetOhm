@@ -4,6 +4,8 @@ import SwiftUI
 /// Shared attachment instruction; callers can keep their current screen as the backdrop.
 struct AttachmentGuideView: View {
     var showsStoryBackground = true
+    var backgroundImageName = "StoryFirstMeeting"
+    var onBack: (() -> Void)? = nil
     var onAttached: () -> Void
     var onDebugPreview: () -> Void
     @EnvironmentObject private var deviceConnectionManager: DeviceConnectionManager
@@ -16,10 +18,11 @@ struct AttachmentGuideView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let side = min(geometry.size.width * 0.78, geometry.size.height * 0.48, 340)
+            let guideWidth = min(geometry.size.width * 328 / 402, geometry.size.height * 328 / 874)
+            let guideHeight = guideWidth * 336 / 328
             ZStack {
                 if showsStoryBackground {
-                    Image("StoryFirstMeeting")
+                    Image(backgroundImageName)
                         .resizable()
                         .scaledToFill()
                         .frame(width: geometry.size.width, height: geometry.size.height)
@@ -42,17 +45,17 @@ struct AttachmentGuideView: View {
                             .padding(70)
                     }
                 }
-                .frame(width: side, height: side)
-                .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
+                .frame(width: guideWidth, height: guideHeight)
+                .position(x: geometry.size.width * 188 / 402, y: geometry.size.height * 366 / 874)
                 .accessibilityHidden(true)
 
-                Text("아이폰을 돌려 양파카의 얼굴에 붙여보세요")
-                    .font(.system(size: 20, weight: .semibold))
+                Text("아이폰을 가로로 돌려서\n양파카에게 붙여보세요")
+                    .font(.system(size: 20, weight: .bold))
                     .foregroundStyle(.white)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: max(0, geometry.size.width - 48))
-                    .position(x: geometry.size.width / 2, y: geometry.size.height / 2 + side / 2 + 42)
+                    .position(x: geometry.size.width / 2, y: geometry.size.height * 548 / 874)
                     .accessibilityIdentifier("ut-attachment-instruction")
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
@@ -86,6 +89,12 @@ struct AttachmentGuideView: View {
             .accessibilityIdentifier("attachment-guide-debug-landscape")
 #endif
         }
+        .overlay(alignment: .topLeading) {
+            if let onBack {
+                OnboardingBackButton(identifier: "attachment-guide-back", action: onBack)
+                    .padding(.leading, 16).padding(.top, 70)
+            }
+        }
         .statusBarHidden()
         .task(id: isAnimating) { await playGuide() }
     }
@@ -103,11 +112,11 @@ struct AttachmentGuideView: View {
 
     @MainActor
     private func playGuide() async {
-        guard let url = Bundle.main.url(forResource: "AttachmentGuide", withExtension: "gif"),
+        guard let url = Bundle.main.url(forResource: "AttachGuide", withExtension: "gif"),
               let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return }
         let count = CGImageSourceGetCount(source)
         guard count > 0 else { return }
-        frame = CGImageSourceCreateImageAtIndex(source, 0, nil)
+        frame = CGImageSourceCreateImageAtIndex(source, reduceMotion ? count - 1 : 0, nil)
         guard isAnimating else { return }
 
         let clock = ContinuousClock()

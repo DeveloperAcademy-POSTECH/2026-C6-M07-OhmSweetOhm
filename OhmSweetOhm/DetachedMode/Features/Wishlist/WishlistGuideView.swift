@@ -5,7 +5,6 @@ struct WishlistGuideView: View {
     let message: String
     let onClose: () -> Void
     let onContinue: () -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { geometry in
@@ -20,11 +19,8 @@ struct WishlistGuideView: View {
                     Text("피지컬 디바이스에 부착해서\n양파카의 위시리스트를 함께 달성해보세요")
                         .font(.jua(size: 16)).lineSpacing(4).padding(.top, 14)
                     Spacer(minLength: 8)
-                    Group {
-                        if reduceMotion { Image("AttachGuideStill").resizable().scaledToFit() }
-                        else { CharacterGIFView(reduceMotion: false, isPlaying: true, resourceOverride: "AttachGuide") }
-                    }
-                        .frame(width: width * 0.64, height: width * 0.64 * 672 / 656)
+                    Image("WishlistGuideCharacter").resizable().scaledToFit()
+                        .frame(width: width * 0.64, height: width * 0.64 * 522 / 606)
                         .frame(maxWidth: .infinity)
                         .accessibilityHidden(true)
                     Spacer(minLength: 8)
@@ -42,7 +38,7 @@ struct WishlistGuideView: View {
                         .accessibilityIdentifier("continueWishlistGuide")
                         .padding(.top, 26).padding(.bottom, 32)
                 }.padding(.horizontal, 28)
-                PageIconButton(symbol: "xmark", label: "부착 안내 닫기", identifier: "closeWishlistGuide", action: onClose)
+                PageIconButton(symbol: "xmark", label: "위시리스트 안내 닫기", identifier: "closeWishlistGuide", action: onClose)
                     .foregroundStyle(Palette.settingsIcon)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                     .padding(8)

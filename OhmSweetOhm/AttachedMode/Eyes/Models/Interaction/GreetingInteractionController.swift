@@ -57,6 +57,7 @@ final class GreetingInteractionController: ObservableObject {
         onVoiceScale: @escaping @MainActor (Double) -> Void = { _ in },
         onListeningTranscript: @escaping @MainActor (String, Bool) -> Void = { _, _ in },
         onDiaryTranscript: @escaping @MainActor (String, Bool, UInt64) -> Void = { _, _, _ in },
+        consumeTutorialSpeech: @escaping @MainActor (String, Bool, UInt64) -> Bool = { _, _, _ in false },
         onListeningInvalidated: @escaping @MainActor () -> Void = {},
         onListeningReaction: @escaping @MainActor (ListeningDecision) -> Void = { _ in },
         onSeed: @escaping @MainActor (SeedEvent) -> Void = { _ in },
@@ -94,6 +95,7 @@ final class GreetingInteractionController: ObservableObject {
                 guard let self else { return }
                 let now = ProcessInfo.processInfo.systemUptime
                 onListeningTranscript(text, isFinal)
+                if consumeTutorialSpeech(text, isFinal, id) { return }
                 self.handleUtterance(text, isFinal: isFinal, id: id, at: now)
             },
             onTranscriptChanged: { [weak self] text, id in
@@ -101,6 +103,7 @@ final class GreetingInteractionController: ObservableObject {
                 // Pending eye feedback must see revisions before the debounced
                 // utterance callback, so an obsolete queued reaction cannot leak.
                 onListeningTranscript(text, false)
+                if consumeTutorialSpeech(text, false, id) { return }
                 self.handleTranscriptChange(text, id: id, onInvalidated: onListeningInvalidated)
             },
             onVoiceActivity: { [weak self] active in
@@ -178,6 +181,15 @@ final class GreetingInteractionController: ObservableObject {
     func receiveRaisedHands(_ hands: [HandTrackingTarget.Candidate], face: CGPoint?, at time: TimeInterval) {
         guard time >= motionProtectedUntil else { surpriseRule.resetHand(); return }
         if surpriseRule.receiveHands(hands, face: face, at: time) { triggerSurprise(at: time) }
+    }
+
+    /// The tutorial accepts any prank without changing the normal gesture rules.
+    func protectOnboardingSurprise() {
+        let time = ProcessInfo.processInfo.systemUptime
+        motionProtectedUntil = time + 2
+        resetHand()
+        intelligence.invalidateSpeech(reason: "온보딩 장난 · 이전 판단 취소")
+        intelligence.protectImmediateEmotion(.surprised, at: time)
     }
 
     private func triggerSurprise(at time: TimeInterval) {

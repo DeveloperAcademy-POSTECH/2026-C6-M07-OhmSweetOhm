@@ -17,9 +17,13 @@ final class IdleVoicePlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     private var completionTask: Task<Void, Never>?
 
     func speak(_ phrase: IdleVoicePhrase, onActivityChanged: @escaping @MainActor (Bool) -> Void) {
+        playResource(phrase.resource, onActivityChanged: onActivityChanged)
+    }
+
+    func playResource(_ resource: String, onActivityChanged: @escaping @MainActor (Bool) -> Void) {
         guard !isSpeaking else { return }
-        guard let url = Bundle.main.url(forResource: phrase.resource, withExtension: "wav") else {
-            fail("음원 파일을 찾지 못했어요: \(phrase.resource).wav")
+        guard let url = Bundle.main.url(forResource: resource, withExtension: "wav") else {
+            fail("음원 파일을 찾지 못했어요: \(resource).wav")
             return
         }
         do {
@@ -41,7 +45,7 @@ final class IdleVoicePlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
                 fail("Idle 음성 재생을 시작하지 못했어요.")
                 return
             }
-            status = "재생 중 · \(phrase.rawValue)"
+            status = "재생 중 · \(resource)"
             completionTask = Task { [weak self] in
                 do { try await Task.sleep(for: .seconds(player.duration + 0.7)) } catch { return }
                 guard let self, self.player === player else { return }

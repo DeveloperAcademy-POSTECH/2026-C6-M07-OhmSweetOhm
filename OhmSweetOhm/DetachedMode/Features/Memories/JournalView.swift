@@ -16,6 +16,7 @@ struct JournalView: View {
     @ObservedObject var store: MemoryStore
     @EnvironmentObject private var diaryService: ObservationDiaryService
     @Binding var selection: Memory?
+    @State private var expandedMemory: Memory?
     @State private var reviewSession: AttachedObservationDraft?
 
     private var records: [Memory] { store.memories.sorted { $0.date > $1.date } }
@@ -47,9 +48,15 @@ struct JournalView: View {
                         .frame(width: width * 0.30, height: width * 0.30)
                         .position(x: width * 0.5, y: height * 0.435)
                         .accessibilityHidden(true)
-                    OrbView(memory: memory, showsSpecialBadge: false)
-                        .frame(width: width * 0.27, height: width * 0.27)
-                        .position(x: width * 0.5, y: height * 0.435)
+                    Button { expandedMemory = memory } label: {
+                        OrbView(memory: memory, showsSpecialBadge: false)
+                            .frame(width: width * 0.27, height: width * 0.27)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .position(x: width * 0.5, y: height * 0.435)
+                    .accessibilityLabel("기억 구슬 크게 보기")
+                    .accessibilityIdentifier("expand-journal-memory-orb")
                     navigationArrow(previous: true, width: width, height: height)
                     navigationArrow(previous: false, width: width, height: height)
 
@@ -87,8 +94,18 @@ struct JournalView: View {
             .accessibilityAction(.escape) { selection = nil }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .accessibilityHidden(expandedMemory != nil)
+        .overlay {
+            if let memory = expandedMemory {
+                ExpandedMemoryOrbView(memory: memory) { expandedMemory = nil }
+            }
+        }
+        .onChange(of: current?.id) { _, _ in expandedMemory = nil }
         .task(id: current?.id) {
             if let memory = current {
+#if DEBUG
+                if ProcessInfo.processInfo.arguments.contains("--preview-expanded-memory") { expandedMemory = memory }
+#endif
                 DiaryFlowAudit.record("orb_opened", session: memory.id,
                     fields: ["hasDiary": String(memory.hasSavedDiary), "fullCharacters": String(memory.observationDiary?.count ?? 0),
                         "cardCharacters": String(memory.cardDiary?.count ?? 0), "version": String(memory.diaryVersion ?? 0)])
@@ -186,6 +203,44 @@ struct JournalView: View {
             ?? WarpWish.all.first(where: { $0.id == memory.response })?.thought
             ?? WarpWish.all.first?.thought
             ?? "다음에 함께 새로운 일을 해보고 싶어"
+    }
+}
+
+/// Presented above the journal; dismissing it keeps the current diary open.
+private struct ExpandedMemoryOrbView: View {
+    let memory: Memory
+    let onClose: () -> Void
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack {
+                Color.black.opacity(0.8).ignoresSafeArea()
+                    .contentShape(Rectangle()).onTapGesture(perform: onClose)
+                    .accessibilityHidden(true)
+                Button(action: onClose) {
+                    OrbView(memory: memory, showsSpecialBadge: false)
+                        .frame(width: min(geo.size.width - 32, geo.size.height * 0.75),
+                               height: min(geo.size.width - 32, geo.size.height * 0.75))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("확대된 기억 구슬, 터치하면 닫기")
+                .accessibilityIdentifier("expanded-memory-orb")
+                VStack {
+                    HStack {
+                        Spacer()
+                        PageIconButton(symbol: "xmark", label: "확대 화면 닫기",
+                            identifier: "close-expanded-memory", fill: .white.opacity(0.15), action: onClose)
+                            .foregroundStyle(.white)
+                    }
+                    Spacer()
+                }
+                .padding(.horizontal, 20).padding(.top, max(geo.safeAreaInsets.top, 20) + 12)
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .accessibilityAddTraits(.isModal)
+        .accessibilityAction(.escape, onClose)
     }
 }
 

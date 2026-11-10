@@ -2,6 +2,7 @@ import SwiftUI
 
 /// A waving greeting, followed by the date of our first meeting.
 struct NamingOnboardingView: View {
+    var onBack: () -> Void = {}
     var onFinished: () -> Void
     @AppStorage(AppPreferences.firstMeetingDateKey) private var firstMeetingTimestamp = 0.0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -80,6 +81,12 @@ struct NamingOnboardingView: View {
             voice.play(.greeting) { _ in }
         }
         .onDisappear { voice.stop() }
+        .overlay(alignment: .topLeading) {
+            OnboardingBackButton(identifier: "greeting-onboarding-back") {
+                if showsMeeting { progress.previous() } else { onBack() }
+            }
+            .padding(.leading, 16).padding(.top, 70)
+        }
     }
 
     private func greetingBackground(in size: CGSize) -> some View {

@@ -19,6 +19,12 @@ struct CollectionView: View {
     @AppStorage("yangpaca.debug.cabinetLayout.v2") private var layoutRaw = CabinetLayout.grid.rawValue
     #endif
 
+    init(store: MemoryStore, onClose: (() -> Void)? = nil, specialOnly: Bool = false) {
+        self.store = store
+        self.onClose = onClose
+        _specialOnly = State(initialValue: specialOnly)
+    }
+
     private var layout: CabinetLayout {
         #if DEBUG
         CabinetLayout(rawValue: layoutRaw) ?? .grid
@@ -27,7 +33,7 @@ struct CollectionView: View {
         #endif
     }
     private var memories: [Memory] {
-        store.memories.filter { layout != .grid || !specialOnly || $0.isSpecial }.sorted { $0.date > $1.date }
+        store.memories.filter { !specialOnly || $0.isSpecial }.sorted { $0.date > $1.date }
     }
     private let muted = Color(red: 0.48, green: 0.39, blue: 0.34)
 
@@ -106,7 +112,7 @@ struct CollectionView: View {
                 PageIconButton(symbol: "questionmark.circle.fill", label: "구슬보관함 도움말",
                                identifier: "cabinetHelp", fill: Palette.setting.opacity(0.5), symbolSize: 23) { showsHelp = true }
                 }
-                .foregroundStyle(Palette.settingsIcon)
+                .foregroundStyle(Palette.navigationIcon)
             }
             Spacer(minLength: 0)
             Text("양파카와 함께한\n구슬이 \(store.memories.count)개나 쌓였어요")
@@ -220,7 +226,7 @@ struct CollectionView: View {
     private var grid: some View {
         Group {
             if memories.isEmpty {
-                Text("아직 담긴 기억이 없어요.").font(.jua(size: 14)).foregroundStyle(muted).frame(maxWidth: .infinity).padding(.vertical, 45)
+                Text(specialOnly ? "아직 특별 구슬이 없어요." : "아직 담긴 기억이 없어요.").font(.jua(size: 14)).foregroundStyle(muted).frame(maxWidth: .infinity).padding(.vertical, 45)
             } else {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), alignment: .center, spacing: 18) {
                     ForEach(memories) { memory in

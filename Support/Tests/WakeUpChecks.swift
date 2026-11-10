@@ -47,6 +47,25 @@ struct WakeUpChecks {
         try await Task.sleep(for: .milliseconds(100))
         assert(eyes.displayedEmotion == .greeting)
         eyes.stop()
+
+        // Onboarding replaces the entry greeting; change the stars/text only at closure.
+        var wokeForMemory = false
+        var restoredAtClosure = false
+        eyes.start(reducesMotion: true)
+        eyes.presentWakeUp {
+            wokeForMemory = true
+            eyes.presentOnboardingMemory {
+                assert(eyes.blinkProgress == 1)
+                restoredAtClosure = true
+            }
+        }
+        try await Task.sleep(for: .milliseconds(100))
+        assert(wokeForMemory && !restoredAtClosure)
+        assert(eyes.displayedEmotion == .idle)
+        try await Task.sleep(for: .milliseconds(3200))
+        assert(restoredAtClosure && eyes.blinkProgress == 0)
+        assert(eyes.displayedEmotion == .idle)
+        eyes.stop()
         observation.cancel()
         print("PASS: sleepy opening, entry greeting, repeated entry, lifecycle cancellation, care interruption, and Reduce Motion")
     }
