@@ -316,6 +316,8 @@ final class GreetingInteractionController: ObservableObject {
         status = "발화 반응 대기"
     }
 
+    func finishForDiary() async { await speech.finishForDiary() }
+
     func stop() {
         speech.stop()
         intelligence.stop()

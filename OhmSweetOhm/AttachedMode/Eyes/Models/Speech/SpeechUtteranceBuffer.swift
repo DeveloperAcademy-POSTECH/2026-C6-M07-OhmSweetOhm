@@ -42,17 +42,29 @@ nonisolated struct SpeechUtteranceBuffer {
     func previewComplete(_ transcript: String) -> String? {
         let text = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, text != delivered else { return nil }
+        let content = text.filter { !$0.isWhitespace && !$0.isPunctuation }
+        let deliveredContent = delivered.filter { !$0.isWhitespace && !$0.isPunctuation }
+        // The modern recognizer revises spacing and appends punctuation after commit.
+        // Those edits are not another spoken utterance.
+        guard delivered.isEmpty || content != deliveredContent else { return nil }
         let utterance: String
         if !delivered.isEmpty, text.hasPrefix(delivered) {
             utterance = String(text.dropFirst(delivered.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+        } else if !deliveredContent.isEmpty, content.hasPrefix(deliveredContent) {
+            var consumed = 0
+            var boundary = text.startIndex
+            for character in text {
+                boundary = text.index(after: boundary)
+                if !character.isWhitespace && !character.isPunctuation { consumed += 1 }
+                if consumed == deliveredContent.count { break }
+            }
+            utterance = String(text[boundary...]).trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
         } else {
             // The recognizer can revise earlier words. Keep a complete phrase
             // rather than cutting in the middle of the corrected Korean text.
             utterance = text
         }
-        if utterance.isEmpty {
-            return nil
-        }
+        guard utterance.contains(where: { $0.isLetter || $0.isNumber }) else { return nil }
         return utterance
     }
 

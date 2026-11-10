@@ -1,12 +1,12 @@
 import Foundation
 
-nonisolated struct ObservationUtterance {
+nonisolated struct ObservationUtterance: Codable {
     let id: UInt64
     var text: String
     var isFinal: Bool
 }
 
-nonisolated struct ObservationDizzyEvent {
+nonisolated struct ObservationDizzyEvent: Codable {
     let id: UUID
     let occurredAt: Date
     let emotion: Emotion
@@ -18,8 +18,8 @@ nonisolated struct ObservationDizzyEvent {
     }
 }
 
-nonisolated struct AttachedObservationDraft: Identifiable {
-    let id = UUID()
+nonisolated struct AttachedObservationDraft: Identifiable, Codable {
+    var id = UUID()
     let text: String
     let hasUnfinishedSpeech: Bool
     var utterances: [ObservationUtterance] = []
@@ -78,7 +78,7 @@ nonisolated struct AttachedObservationTranscript {
 
     mutating func record(_ text: String, isFinal: Bool, utteranceID: UInt64) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        guard text.contains(where: { $0.isLetter || $0.isNumber }) else { return }
         if let index = turns.firstIndex(where: { $0.id == utteranceID }) {
             guard !turns[index].isFinal || isFinal else { return }
             turns[index].text = text

@@ -1,0 +1,326 @@
+import SwiftUI
+import Combine
+import Foundation
+
+struct Memory: Identifiable, Codable {
+    var id: String
+    var date: Date
+    var title: String
+    var note: String
+    var response: String
+    var artwork: String
+    var isExample: Bool
+    var isSpecial: Bool = false
+    var isDemo: Bool = false
+    var photoFilename: String? = nil
+    var addedAt: Date? = nil
+    /// Optional display data supplied by the integrating app; no mission/transcript processing here.
+    var missionPhotoFilename: String? = nil
+    var completedWishTitle: String? = nil
+    var heardPhrases: [String]? = nil
+    var keywords: [String]? = nil
+    var sourceEventIDs: [String]? = nil
+    var rawTranscript: String? = nil
+    var sessionData: Data? = nil
+    var observationDiary: String? = nil
+    var cardDiary: String? = nil
+    var diaryVersion: Int? = nil
+    var diaryError: String? = nil
+    /// User-edited input for the next diary attempt; captured speech is immutable.
+    var editedStoryText: String? = nil
+
+    var hasSavedDiary: Bool {
+        !(observationDiary?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+    }
+
+    /// Temporary artwork for photo-less orbs, using the original emotion assets.
+    var orbArtwork: String {
+        if !artwork.isEmpty { return artwork }
+        guard let data = sessionData,
+              let draft = try? JSONDecoder().decode(AttachedObservationDraft.self, from: data) else {
+            return FeedingMemoryContent.artwork(for: .idle)
+        }
+        let emotions = draft.events.map { ($0.occurredAt, $0.emotion) }
+            + draft.dizzyEvents.map { ($0.occurredAt, $0.emotion) }
+        return FeedingMemoryContent.artwork(for: emotions.max { $0.0 < $1.0 }?.1 ?? .idle)
+    }
+
+}
+
+struct WarpWish: Identifiable {
+    let id: String
+    let title: String
+    let icon: String
+    /// One character voice per wish; the list keeps its concise action title.
+    var thought: String {
+        switch id {
+        case "greeting": "지구인이 나랑 눈을 마주보고 인사해줬으면 좋겠어."
+        case "wink": "나 윙크 잘 하는데! 지구인도 할 수 있으려나?"
+        case "hand": "내 손, 작고 폭신하지? 지구인 손도 한번 잡아보고 싶어!"
+        case "fist": "내 주먹도 제법 씩씩하지? 지구인, 나랑 주먹 인사 해볼래!"
+        case "goodNews": "오늘 무슨 좋은 일이 있었어? 네가 신나면 내 귀도 쫑긋해져!"
+        case "hideAndSeek": "지구인, 어디 숨었어? 내가 꼭 찾을 거야! 숨바꼭질하자!"
+        default: "지구인과 하고 싶은 게 또 생겼어! \(title), 나랑 같이 해줄래?"
+        }
+    }
+    var invitation: String { thought }
+    static let all = [
+        WarpWish(id: "greeting", title: "눈을 보고 다정하게 인사하기", icon: "hand.wave"),
+        WarpWish(id: "wink", title: "윙크하기", icon: "face.smiling"),
+        WarpWish(id: "hand", title: "손 잡기", icon: "hand.raised"),
+        WarpWish(id: "fist", title: "주먹질하기", icon: "hand.closed"),
+        WarpWish(id: "goodNews", title: "좋았던 일 얘기하기", icon: "bubble.left.and.bubble.right"),
+        WarpWish(id: "hideAndSeek", title: "숨바꼭질하기", icon: "eye.slash")
+    ]
+}
+
+@MainActor
+/// Detached presentation records backed by real host sessions and the reward ledger.
+final class MemoryStore: ObservableObject {
+    static let currentDiaryVersion = 5
+    @Published var memories: [Memory]
+    @Published var storageError: String?
+    /// Input from the owning app, used only to choose a home animation.
+    @Published var lastDetachedAt: Date?
+    private static let key = "oso.detached.memories.v1"
+    private let defaults: UserDefaults
+    private var persistedRecords: [Memory] = []
+    private var ledgerRecords: [Memory] = []
+    private var ledgerSeeds: [Seed] = []
+    private var canWrite = true
+    private var seedSubscription: AnyCancellable?
+    private let detachedKey = "oso.detached.lastDate"
+    init(defaults: UserDefaults = .standard, records: [Memory]? = nil, detachedAt: Date? = nil) {
+        self.defaults = defaults
+        lastDetachedAt = detachedAt
+        if let records {
+            memories = records
+        } else if let data = defaults.data(forKey: Self.key) {
+            do { memories = try JSONDecoder().decode([Memory].self, from: data) }
+            catch {
+                memories = []
+                canWrite = false
+                storageError = "기억을 불러오지 못했어요. 기존 기록은 보존했어요."
+            }
+        } else {
+            memories = []
+        }
+        for index in memories.indices where memories[index].observationDiary == nil {
+            guard let data = memories[index].sessionData,
+                  let draft = try? JSONDecoder().decode(AttachedObservationDraft.self, from: data) else { continue }
+            let paragraphs = ObservationInteractionNarration.paragraphs(events: draft.events,
+                dizzyEvents: draft.dizzyEvents, variation: draft.wordingVariation)
+            let original = ([draft.text] + paragraphs).filter { !$0.isEmpty }.joined(separator: "\n\n")
+            if memories[index].note != original, !memories[index].note.isEmpty {
+                memories[index].observationDiary = memories[index].note
+            }
+        }
+        persistedRecords = memories
+        if lastDetachedAt == nil { lastDetachedAt = defaults.object(forKey: detachedKey) as? Date }
+        // Migrate old flattened example orbs to an independent photo layer.
+        for index in memories.indices where memories[index].artwork.hasPrefix("Memory") {
+            memories[index].artwork = memories[index].isExample ? "SampleMemoryPhoto" : ""
+        }
+    }
+    /// The host ledger remains the source of truth for rewards and feeding.
+    func connect(to seeds: SeedStore) {
+        seedSubscription = seeds.$seeds.sink { [weak self] values in
+            guard let self else { return }
+            self.ledgerSeeds = values
+            self.ledgerRecords = values.map { seed in
+                Memory(id: "seed/" + seed.id.uuidString, date: seed.occurredAt,
+                       title: ObservationInteractionNarration.title(for: seed.source),
+                       note: FeedingMemoryContent.text(for: seed),
+                       response: ObservationInteractionNarration.emotionTitle(seed.emotion),
+                       artwork: FeedingMemoryContent.artwork(for: seed.emotion), isExample: false,
+                       addedAt: seed.occurredAt, heardPhrases: [seed.utterance ?? seed.evidence ?? ""],
+                       sourceEventIDs: [seed.eventID])
+            }
+            self.refreshRecords()
+        }
+    }
+
+    private func refreshRecords() {
+        let covered = Set(persistedRecords.flatMap { $0.sourceEventIDs ?? [] })
+        let storedIDs = Set(persistedRecords.map(\.id))
+        memories = persistedRecords + ledgerRecords.filter { record in
+            !storedIDs.contains(record.id) && !(record.sourceEventIDs ?? []).contains { covered.contains($0) }
+        }
+    }
+
+    @discardableResult
+    func recordSession(_ draft: AttachedObservationDraft?, at date: Date = .now, memoryID: String? = nil) -> Bool {
+        // Empty visits still inform the home animation, without inventing a memory.
+        guard let draft, !draft.text.isEmpty || draft.hasInteractions else {
+            lastDetachedAt = date
+            defaults.set(date, forKey: detachedKey)
+            return true
+        }
+        guard !persistedRecords.contains(where: { Self.sessionID(for: $0) == draft.id }) else { return true }
+        let paragraphs = ObservationInteractionNarration.paragraphs(events: draft.events,
+            dizzyEvents: draft.dizzyEvents, variation: draft.wordingVariation)
+        let note = ([draft.text] + paragraphs).filter { !$0.isEmpty }.joined(separator: "\n\n")
+        var record = Memory(id: memoryID ?? draft.id.uuidString, date: date, title: "양파카의 관찰 일지",
+            note: note, response: "함께 교감한 기억", artwork: "", isExample: false,
+            addedAt: date, heardPhrases: draft.utterances.map(\.text),
+            sourceEventIDs: draft.events.map(\.eventID), rawTranscript: draft.text,
+            sessionData: try? JSONEncoder().encode(draft))
+        if let previousRecord = persistedRecords.first(where: { $0.id == record.id }) {
+            record.photoFilename = previousRecord.photoFilename
+            record.missionPhotoFilename = previousRecord.missionPhotoFilename
+            record.completedWishTitle = previousRecord.completedWishTitle
+        }
+        let updated = persistedRecords.filter { $0.id != record.id } + [record]
+        let previous = memories
+        memories = updated
+        guard save() else { memories = previous; return false }
+        persistedRecords = updated
+        if memoryID == nil {
+            lastDetachedAt = date
+            defaults.set(date, forKey: detachedKey)
+        }
+        refreshRecords()
+        return true
+    }
+
+    func updateDiary(sessionID: UUID, title: String, diary: String, cardDiary: String? = nil, replacingExisting: Bool = false) {
+        guard !diary.isEmpty, let index = persistedRecords.firstIndex(where: { Self.sessionID(for: $0) == sessionID }) else { return }
+        // Automatic callbacks cannot replace a completed diary. A user-requested retry can.
+        guard replacingExisting || !persistedRecords[index].hasSavedDiary else { return }
+        let previous = persistedRecords[index]
+        persistedRecords[index].title = title
+        persistedRecords[index].note = diary
+        persistedRecords[index].observationDiary = diary
+        persistedRecords[index].cardDiary = cardDiary
+        persistedRecords[index].diaryVersion = cardDiary == nil ? 1 : Self.currentDiaryVersion
+        persistedRecords[index].diaryError = nil
+        refreshRecords()
+        if !save() { persistedRecords[index] = previous; refreshRecords() }
+    }
+
+    func hasSavedDiary(sessionID: UUID) -> Bool {
+        persistedRecords.contains { Self.sessionID(for: $0) == sessionID && $0.hasSavedDiary }
+    }
+
+    private static func sessionID(for memory: Memory) -> UUID? {
+        if let data = memory.sessionData,
+           let draft = try? JSONDecoder().decode(AttachedObservationDraft.self, from: data) { return draft.id }
+        return UUID(uuidString: memory.id)
+    }
+
+    /// Old reward records can also become diaries using their original event data.
+    func diaryDraft(for memory: Memory) -> AttachedObservationDraft? {
+        if let data = memory.sessionData {
+            return try? JSONDecoder().decode(AttachedObservationDraft.self, from: data)
+        }
+        guard let seed = ledgerSeeds.first(where: { "seed/" + $0.id.uuidString == memory.id }) else { return nil }
+        let spoken = seed.utterance ?? seed.evidence ?? ""
+        let event = SeedEvent(eventID: seed.eventID, evidence: seed.evidence, emotion: seed.emotion,
+            occurredAt: seed.occurredAt, source: seed.source, utterance: seed.utterance)
+        return AttachedObservationDraft(id: seed.id, text: spoken, hasUnfinishedSpeech: false,
+            utterances: spoken.isEmpty ? [] : [ObservationUtterance(id: 1, text: spoken, isFinal: true)],
+            events: [event])
+    }
+
+    func editedStoryText(sessionID: UUID) -> String? {
+        persistedRecords.first { Self.sessionID(for: $0) == sessionID }?.editedStoryText
+    }
+
+    @discardableResult
+    func setEditedStoryText(sessionID: UUID, text: String?) -> Bool {
+        guard let index = persistedRecords.firstIndex(where: { Self.sessionID(for: $0) == sessionID }) else { return false }
+        let previous = persistedRecords[index]
+        persistedRecords[index].editedStoryText = text
+        refreshRecords()
+        if !save() { persistedRecords[index] = previous; refreshRecords(); return false }
+        return true
+    }
+
+    func setDiaryError(sessionID: UUID, message: String?) {
+        guard let index = persistedRecords.firstIndex(where: { Self.sessionID(for: $0) == sessionID }),
+              !persistedRecords[index].hasSavedDiary else { return }
+        let previous = persistedRecords[index]
+        persistedRecords[index].diaryError = message
+        refreshRecords()
+        if !save() { persistedRecords[index] = previous; refreshRecords() }
+    }
+
+    @discardableResult
+    func resetAll() -> Bool {
+        let previous = memories
+        memories = []
+        guard save() else { memories = previous; return false }
+        persistedRecords = []
+        ledgerRecords = []
+        lastDetachedAt = nil
+        defaults.removeObject(forKey: detachedKey)
+        return true
+    }
+
+    var recent: Memory? {
+        memories.max { ($0.addedAt ?? $0.date) < ($1.addedAt ?? $1.date) }
+    }
+    var latestAddedAt: Date? { memories.filter { !$0.isExample }.map { $0.addedAt ?? $0.date }.max() }
+    func recentMemory(now: Date = Date()) -> Memory? {
+        memories.filter { !$0.isExample && (0..<7200).contains(now.timeIntervalSince($0.addedAt ?? $0.date)) }
+            .max { ($0.addedAt ?? $0.date) < ($1.addedAt ?? $1.date) }
+    }
+    /// "오늘 Attach 했는지" for the home bubble: a Detach time from the host app, or a real
+    /// (non-example) memory added today, both in the local calendar day of `now`.
+    func attachedToday(now: Date = Date(), calendar: Calendar = .current) -> Bool {
+        if let lastDetachedAt, calendar.isDate(lastDetachedAt, inSameDayAs: now) { return true }
+        return memories.contains { !$0.isExample && calendar.isDate($0.addedAt ?? $0.date, inSameDayAs: now) }
+    }
+    var completedWishIDs: Set<String> { Set(memories.filter { !$0.isExample && $0.isSpecial }.map(\.response)) }
+    @discardableResult
+    func setPhoto(filename: String, for memoryID: String, mission: Bool = false) -> Bool {
+        guard let index = memories.firstIndex(where: { $0.id == memoryID }) else { return false }
+        let previous = memories[index]
+        if mission { memories[index].missionPhotoFilename = filename }
+        else { memories[index].photoFilename = filename }
+        guard save() else { memories[index] = previous; return false }
+        persistedRecords = memories.filter { !$0.id.hasPrefix("seed/") || $0.sessionData != nil || $0.photoFilename != nil || $0.missionPhotoFilename != nil }
+        return true
+    }
+    @discardableResult
+    private func save() -> Bool {
+        guard canWrite else {
+            storageError = "기억 저장소를 확인해 주세요. 기존 기록은 보존했어요."
+            return false
+        }
+        do {
+            defaults.set(try JSONEncoder().encode(memories.filter { !$0.id.hasPrefix("seed/") || $0.sessionData != nil || $0.photoFilename != nil || $0.missionPhotoFilename != nil }), forKey: Self.key)
+            return true
+        } catch {
+            storageError = "기록을 저장하지 못했어요. 다시 시도해 주세요."
+            return false
+        }
+    }
+}
+
+extension Memory {
+    /// Home bubble text candidates, longest first. Cuts only after a whole sentence
+    /// ending in "…다" (e.g. "흔들었다"), then appends "...". The full note comes first.
+    var bubbleCandidates: [String] {
+        let text = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        var ends: [String.Index] = []
+        var i = text.startIndex
+        while i < text.endIndex {
+            let next = text.index(after: i)
+            let c = text[i]
+            if c == "\n" || (".?!".contains(c) && (next == text.endIndex || !".?!".contains(text[next]))) {
+                ends.append(c == "\n" ? i : next)
+            }
+            i = next
+        }
+        var heads: [String] = []
+        for end in ends.reversed() where end < text.endIndex {
+            var head = String(text[..<end]).trimmingCharacters(in: .whitespacesAndNewlines)
+            while let last = head.last, ".?!".contains(last) { head.removeLast() }
+            if !head.isEmpty, heads.last != head { heads.append(head) }
+        }
+        // Prefer "…다" sentence ends; casual notes without them cut at any sentence end.
+        let preferred = heads.filter { $0.hasSuffix("다") }
+        return [text] + (preferred.isEmpty ? heads : preferred).map { $0 + "..." }
+    }
+}

@@ -21,6 +21,10 @@ final class GreetingSpeechController: ObservableObject {
     @Published private(set) var noiseReductionStatus = "잡음 제거 준비 중"
     private var advancedUnavailable = false
     private var modernTranscriber: KoreanSpeechTranscriber?
+    private var isUsingModernRecognition = false
+    private var isFinishingForDiary = false
+    private var legacyFinalReceived = false
+    typealias DiaryFinisher = @MainActor () async -> Void
     private var recognitionSetupTask: Task<Void, Never>?
 
     @Published private(set) var message: String?
@@ -116,12 +120,44 @@ final class GreetingSpeechController: ObservableObject {
         self.onUtterance = onUtterance
         self.onTranscriptChanged = onTranscriptChanged
         self.onDiaryTranscript = onDiaryTranscript
+        DiaryFlowAudit.record("speech_start_requested", fields: ["engine": String(describing: selectedEngine)])
         self.onVoiceActivity = onVoiceActivity
         self.onVoiceScale = onVoiceScale
         beginRecognition()
     }
 
+    /// Called while the eye view is still alive, before the parent snapshots the diary.
+    func finishForDiary() async {
+        guard isActive, !isFinishingForDiary else { return }
+        isFinishingForDiary = true
+        utteranceTask?.cancel()
+        commitUtteranceTask?.cancel()
+        restartTask?.cancel()
+        audioInput.mute()
+        if let modern = modernTranscriber {
+            let completion = Task { await modern.finish() }
+            for _ in 0..<60 {
+                if modern.finalizationCompleted || Task.isCancelled { break }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            if !modern.finalizationCompleted { modern.stop(); completion.cancel() }
+            DiaryFlowAudit.record("speech_finalization_finished", fields: ["success": String(modern.finalizationSucceeded)])
+        } else {
+            legacyFinalReceived = false
+            request?.endAudio()
+            for _ in 0..<40 {
+                if legacyFinalReceived || Task.isCancelled { break }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            DiaryFlowAudit.record("speech_finalization_finished", fields: ["success": String(legacyFinalReceived)])
+        }
+        stop()
+        isFinishingForDiary = false
+    }
+
     func stop() {
+        DiaryFlowAudit.record("speech_stopping", fields: ["utterance": String(utteranceID),
+            "characters": String(latestTranscript.count), "lastSubmissionFinal": String(lastSubmissionWasFinal)])
         audioInput.setSuppressed(false)
         isActive = false
         isPetVocalizing = false
@@ -241,14 +277,21 @@ final class GreetingSpeechController: ObservableObject {
                 return
             }
             let usingAdvanced = selectedEngine == .advanced && !advancedUnavailable
+            isUsingModernRecognition = usingAdvanced
             if usingAdvanced {
                 recognitionStatus = "한국어 음성 모델 준비 중 · 처음에는 다운로드가 필요할 수 있어요"
                 let modern = KoreanSpeechTranscriber()
                 modernTranscriber = modern
-                let sink = try await modern.start(format: format, vocabulary: request.contextualStrings, onText: { [weak self] text in
+                let sink = try await modern.start(format: format, vocabulary: request.contextualStrings, onText: { [weak self] text, finalized in
                     self?.receiveRecognition(text: text, count: GreetingRule.keywordCount(in: text),
                         wordTime: ProcessInfo.processInfo.systemUptime, hasResult: true,
                         finished: false, failed: false, token: token)
+                    guard let self, self.isActive, self.generation == token else { return }
+                    if self.commitTranscript(finalized) != nil,
+                       let pending = self.utteranceBuffer.previewComplete(text) {
+                        self.onDiaryTranscript?(pending, false, self.utteranceID)
+                        self.onTranscriptChanged?(String(pending.suffix(800)), self.utteranceID)
+                    }
                 }, onFailure: { [weak self] in
                     guard let self, self.isActive, self.generation == token else { return }
                     self.advancedUnavailable = true
@@ -392,6 +435,11 @@ final class GreetingSpeechController: ObservableObject {
             // language assets are ready. Retry using normal Speech.
             prefersOnDeviceRecognition = false
         }
+        if finished && !failed, isFinishingForDiary {
+            _ = commitTranscript(text)
+            legacyFinalReceived = true
+            return
+        }
         if finished && !failed {
             // Speech의 final도 앱의 0.5초 무발화 경계를 통과한 뒤 전달한다.
             scheduleUtterance(generation: token, restartAfterCommit: true)
@@ -402,6 +450,7 @@ final class GreetingSpeechController: ObservableObject {
     }
 
     private func scheduleRestart(isFailure: Bool) {
+        guard !isFinishingForDiary else { return }
         LatencyAudit.record(isFailure ? "recognition_retry" : "recognition_final_restart", utterance: utteranceID)
         generation += 1
         let token = generation
@@ -432,7 +481,7 @@ final class GreetingSpeechController: ObservableObject {
     func setPetVocalizing(_ vocalizing: Bool) {
         guard isPetVocalizing != vocalizing else { return }
         isPetVocalizing = vocalizing
-        guard isActive else { return }
+        guard isActive, !isFinishingForDiary else { return }
         if vocalizing {
             generation += 1
             restartTask?.cancel()
@@ -477,6 +526,7 @@ final class GreetingSpeechController: ObservableObject {
     }
 
     private func scheduleUtterance(generation token: Int, restartAfterCommit: Bool = false) {
+        guard !isFinishingForDiary else { return }
         utteranceTask?.cancel()
         commitUtteranceTask?.cancel()
         utteranceTask = Task { [weak self] in
@@ -486,6 +536,9 @@ final class GreetingSpeechController: ObservableObject {
                 self.submitUtterance(text, isFinal: false)
             }
         }
+        // Only recognizer-final legacy results may enter the commit timer.
+        // Silence alone cannot freeze a transcript that is still being revised.
+        guard restartAfterCommit, !isUsingModernRecognition else { return }
         // Keep the full evolving phrase available for corrections/negations.
         // Previewing early must not commit a prefix and turn its continuation
         // into a context-free fragment.
@@ -537,8 +590,13 @@ final class GreetingSpeechController: ObservableObject {
         } else {
             completionStatus = "발화 확정 · 0.5초 무발화 경계 통과"
         }
-        let complete = utteranceBuffer.previewComplete(latestTranscript)
-        if let text = utteranceBuffer.take(latestTranscript) {
+        return commitTranscript(latestTranscript)
+    }
+
+    @discardableResult
+    private func commitTranscript(_ transcript: String) -> String? {
+        let complete = utteranceBuffer.previewComplete(transcript)
+        if let text = utteranceBuffer.take(transcript) {
             if let complete { onDiaryTranscript?(complete, true, utteranceID) }
             submitUtterance(text, isFinal: true)
             captureTiming = SpeechCaptureTiming(startedAt: nil, endedAt: nil)

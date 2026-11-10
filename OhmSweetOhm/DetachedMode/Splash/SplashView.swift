@@ -7,28 +7,30 @@ struct SplashView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var characterAssets: CharacterAssetStore
-    @EnvironmentObject private var homeGarden: HomeGardenStore
     @State private var frame: CGImage?
 
     var body: some View {
-        ZStack {
-            Color("SplashBackground")
-            if let frame {
-                Image(decorative: frame, scale: 1)
-                    .resizable()
-                    .scaledToFit()
+        GeometryReader { geometry in
+            ZStack {
+                Color("SplashBackground")
+                if let frame {
+                    Image(decorative: frame, scale: 1)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                        .clipped()
+                }
             }
+            .frame(width: geometry.size.width, height: geometry.size.height)
         }
         .ignoresSafeArea()
         .statusBarHidden()
         .accessibilityLabel("양파카 시작 화면")
         .task {
-            // Prepare both the character and the composed garden during playback.
-            // Hold the last splash frame until all preparation has finished.
+            // Prepare the shared character used by the onboarding screens.
             async let playback: Void = playOnce()
             async let preload: Void = characterAssets.preload()
-            async let gardenPreload: Void = homeGarden.load(characterAssets: characterAssets)
-            _ = await (playback, preload, gardenPreload)
+            _ = await (playback, preload)
             guard !Task.isCancelled else { return }
             onFinished()
         }

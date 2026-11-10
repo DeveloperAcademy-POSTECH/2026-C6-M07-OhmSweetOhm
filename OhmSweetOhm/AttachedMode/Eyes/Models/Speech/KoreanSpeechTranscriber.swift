@@ -4,14 +4,18 @@ import Speech
 
 /// Range replacements are essential: volatile results revise text, not append it.
 nonisolated struct SpeechTranscriptAccumulator {
-    private struct Segment { let start: Double; let end: Double; let text: String }
+    private struct Segment { let start: Double; let end: Double; let text: String; let isFinal: Bool }
     private var segments: [Segment] = []
 
-    mutating func update(text: String, start: Double, end: Double) -> String {
+    mutating func update(text: String, start: Double, end: Double, isFinal: Bool = false) -> String {
         segments.removeAll { $0.start == start || ($0.start < end && $0.end > start) }
-        segments.append(Segment(start: start, end: end, text: text.trimmingCharacters(in: .whitespacesAndNewlines)))
+        segments.append(Segment(start: start, end: end, text: text.trimmingCharacters(in: .whitespacesAndNewlines), isFinal: isFinal))
         segments.sort { $0.start < $1.start }
         return segments.map(\.text).joined(separator: " ")
+    }
+
+    var finalizedPrefix: String {
+        segments.prefix(while: \.isFinal).map(\.text).joined(separator: " ")
     }
 }
 
@@ -70,13 +74,19 @@ final class KoreanSpeechTranscriber {
     private var source: AsyncStream<CapturedSpeechAudio>.Continuation?
     private var converted: AsyncStream<AnalyzerInput>.Continuation?
     private var tasks: [Task<Void, Never>] = []
+    private var isFinishing = false
+    private(set) var finalizationCompleted = false
+    private(set) var finalizationSucceeded = false
 
     func start(format: AVAudioFormat, vocabulary: [String],
-               onText: @escaping @MainActor (String) -> Void,
+               onText: @escaping @MainActor (String, String) -> Void,
                onFailure: @escaping @MainActor () -> Void) async throws -> @Sendable (AVAudioPCMBuffer) -> Void {
         guard SpeechTranscriber.isAvailable,
               let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "ko-KR")),
               locale.language.languageCode?.identifier == "ko" else { throw Failure.unsupportedKorean }
+        isFinishing = false
+        finalizationCompleted = false
+        finalizationSucceeded = false
         let transcriber = SpeechTranscriber(locale: locale, preset: .progressiveTranscription)
         if let installation = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
             try await installation.downloadAndInstall()
@@ -103,11 +113,11 @@ final class KoreanSpeechTranscriber {
                     try Task.checkCancellation()
                     let range = result.range
                     let text = transcript.update(text: String(result.text.characters),
-                        start: range.start.seconds, end: range.end.seconds)
-                    onText(text)
+                        start: range.start.seconds, end: range.end.seconds, isFinal: result.isFinal)
+                    onText(text, transcript.finalizedPrefix)
                 }
-                if !Task.isCancelled { onFailure() }
-            } catch { if !Task.isCancelled { onFailure() } }
+                if !Task.isCancelled && !self.isFinishing { onFailure() }
+            } catch { if !Task.isCancelled && !self.isFinishing { onFailure() } }
         })
         tasks.append(Task {
             for await item in raw.stream {
@@ -133,7 +143,33 @@ final class KoreanSpeechTranscriber {
         }
     }
 
+    /// Stop input, drain conversion, then await the recognizer's final results.
+    func finish() async {
+        guard let analyzer, !isFinishing else { return }
+        isFinishing = true
+        let resultTask = tasks.first
+        let conversionTask = tasks.last
+        defer { finalizationCompleted = true }
+        source?.finish()
+        source = nil
+        await conversionTask?.value
+        do {
+            try await analyzer.finalizeAndFinishThroughEndOfInput()
+            await resultTask?.value
+            finalizationSucceeded = true
+            self.analyzer = nil
+            converted = nil
+            tasks.removeAll()
+        } catch {
+            DiaryFlowAudit.record("recognizer_finalization_failed", fields: ["domain": (error as NSError).domain,
+                "code": String((error as NSError).code)])
+            stop()
+        }
+    }
+
     func stop() {
+        isFinishing = true
+        finalizationCompleted = true
         source?.finish(); source = nil
         converted?.finish(); converted = nil
         tasks.forEach { $0.cancel() }

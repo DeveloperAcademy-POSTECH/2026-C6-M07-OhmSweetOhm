@@ -11,6 +11,7 @@ struct EmotionControlView: View {
     var onObservationTranscript: (String, Bool, UInt64) -> Void
     var onObservationEvent: (SeedEvent) -> Void
     var onObservationDizzy: (ObservationDizzyEvent) -> Void
+    var onSpeechFinisher: (GreetingSpeechController.DiaryFinisher?) -> Void
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @EnvironmentObject private var deviceConnectionManager: DeviceConnectionManager
@@ -49,10 +50,12 @@ struct EmotionControlView: View {
 
     init(onObservationTranscript: @escaping (String, Bool, UInt64) -> Void = { _, _, _ in },
          onObservationEvent: @escaping (SeedEvent) -> Void = { _ in },
-         onObservationDizzy: @escaping (ObservationDizzyEvent) -> Void = { _ in }) {
+         onObservationDizzy: @escaping (ObservationDizzyEvent) -> Void = { _ in },
+         onSpeechFinisher: @escaping (GreetingSpeechController.DiaryFinisher?) -> Void = { _ in }) {
         self.onObservationTranscript = onObservationTranscript
         self.onObservationEvent = onObservationEvent
         self.onObservationDizzy = onObservationDizzy
+        self.onSpeechFinisher = onSpeechFinisher
         let reasoner = AppleEmotionReasoner()
         _appleReasoner = StateObject(wrappedValue: reasoner)
         _greetingInteractionController = StateObject(wrappedValue:
@@ -276,6 +279,14 @@ struct EmotionControlView: View {
         .persistentSystemOverlays(.hidden)
         .accessibilityIdentifier("production-eye-landscape-screen")
         .onAppear {
+            onSpeechFinisher {
+                deviceMotionController.stop()
+                personTrackingController.stop()
+                idleVoicePlayer.stop()
+                emotionSoundPlayer.stop()
+                listeningSoundPlayer.stop()
+                await greetingInteractionController.finishForDiary()
+            }
             traceLifecycle("appear")
             // The screen owns the shared presenter. A child renderer or sheet
             // must not stop it while speech callbacks remain active.
@@ -428,6 +439,7 @@ struct EmotionControlView: View {
             if selectedUTMode == .b && hasCompletedCarrotGuide {
                 hasCompletedBInteractionGuide = true
             }
+            onSpeechFinisher(nil)
             traceLifecycle("disappear")
             deviceMotionController.stop()
             greetingInteractionController.stop()

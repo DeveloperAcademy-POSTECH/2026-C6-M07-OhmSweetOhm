@@ -15,9 +15,18 @@ nonisolated enum ObservationDiaryComposition {
     }
 
     struct Output {
-        let title = "양파카의 관찰 일지"
+        let title: String
         let diary: String
         let usedSafeWording: Bool
+        let cardDiary: String?
+
+        init(title: String = "양파카의 관찰 일지", diary: String,
+             usedSafeWording: Bool, cardDiary: String? = nil) {
+            self.title = title
+            self.diary = diary
+            self.usedSafeWording = usedSafeWording
+            self.cardDiary = cardDiary
+        }
     }
 
     static func sources(in story: String, events: [SeedEvent] = [], fallbackEmotion: Emotion = .idle) -> [Source] {

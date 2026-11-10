@@ -13,20 +13,21 @@ struct OhmSweetOhmApp: App {
     @StateObject private var deviceConnectionManager: DeviceConnectionManager
     @StateObject private var emotionPresentationController: EmotionPresentationController
     @StateObject private var seedStore = SeedStore()
+    @StateObject private var memoryStore = MemoryStore()
+    @StateObject private var diaryService = ObservationDiaryService()
     @StateObject private var characterAssets = CharacterAssetStore()
-    @State private var homeGarden = HomeGardenStore()
     @AppStorage(AppPreferences.hasCompletedUTKey) private var hasCompletedUT = false
     @AppStorage(AppPreferences.selectedUTModeKey) private var selectedUTMode = UTMode.a
     @State private var sessionID = UUID()
-    @State private var startsWithFeedingGuide = false
     @State private var startsInAttachedMode = false
     @State private var startsInManualPreview = false
 
     // A UT: 스플래시 → 선택 → 인사 → 이름 짓기 → 서사 → 부착 안내 → 홈
-    // B UT: 인사 → 이름 짓기 → 전체 서사 9장 → 홈 간식 안내 → 간식 창고
+    // B UT: 인사 → 이름 짓기 → 전체 서사 9장 → 홈
     @State private var launchStage = UTLaunchStage.splash
 
     init() {
+        DiaryFlowAudit.record("app_started", fields: ["build": "diary-no-count-20261110-v6"])
         let deviceConnectionManager = DeviceConnectionManager()
         _deviceConnectionManager = StateObject(
             wrappedValue: deviceConnectionManager
@@ -79,8 +80,6 @@ struct OhmSweetOhmApp: App {
                 case .story:
                     UTStoryView(chapter: selectedUTMode == .b ? .fullStory : .introduction) {
                         if selectedUTMode == .b {
-                            seedStore.prepareTestCarrot()
-                            startsWithFeedingGuide = true
                             launchStage = .home
                         } else {
                             launchStage = launchStage.next
@@ -97,7 +96,7 @@ struct OhmSweetOhmApp: App {
                     })
 
                 case .home:
-                    ContentView(onReset: resetApp, startsWithFeedingGuide: startsWithFeedingGuide,
+                    ContentView(onReset: resetApp,
                                 startsInAttachedMode: startsInAttachedMode,
                                 startsInManualPreview: startsInManualPreview)
                 }
@@ -106,8 +105,10 @@ struct OhmSweetOhmApp: App {
             .environmentObject(deviceConnectionManager)
             .environmentObject(emotionPresentationController)
             .environmentObject(seedStore)
+            .environmentObject(memoryStore)
+            .environmentObject(diaryService)
+            .task { memoryStore.connect(to: seedStore) }
             .environmentObject(characterAssets)
-            .environmentObject(homeGarden)
             .task {
                 updateOrientation()
 
@@ -120,6 +121,20 @@ struct OhmSweetOhmApp: App {
                 center.removeDeliveredNotifications(
                     withIdentifiers: identifiers
                 )
+                #if DEBUG
+                if ProcessInfo.processInfo.arguments.contains("--diary-guardrail-diagnosis") {
+                    await DiaryDeviceProbe.diagnoseGuardrails()
+                }
+                if ProcessInfo.processInfo.arguments.contains("--diary-prompt-compare") {
+                    await DiaryDeviceProbe.comparePlainPrompts()
+                }
+                if ProcessInfo.processInfo.arguments.contains("--diary-audit-sample") {
+                    await DiaryDeviceProbe.run(shortPrompt: false)
+                }
+                if ProcessInfo.processInfo.arguments.contains("--diary-audit-short-samples") {
+                    await DiaryDeviceProbe.run(shortPrompt: true)
+                }
+                #endif
             }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active {
@@ -141,25 +156,21 @@ struct OhmSweetOhmApp: App {
             defaults.set(Date.now.timeIntervalSince1970, forKey: AppPreferences.firstMeetingDateKey)
         }
         hasCompletedUT = true
-        startsWithFeedingGuide = false
         startsInAttachedMode = false
         startsInManualPreview = false
         launchStage = .home
     }
 
     private func resetApp() -> Bool {
-        guard seedStore.resetAll() else { return false }
+        guard memoryStore.resetAll(), seedStore.resetAll() else { return false }
+        diaryService.cancelAll()
         deviceConnectionManager.forgetDevice()
         emotionPresentationController.stop(reason: "app_reset")
         AppPreferences.reset()
-        homeGarden.scene?.setActive(false, reduceMotion: true)
-        homeGarden.presentationScene?.setActive(false, reduceMotion: true)
-        homeGarden = HomeGardenStore()
         let center = UNUserNotificationCenter.current()
         center.removeAllPendingNotificationRequests()
         center.removeAllDeliveredNotifications()
         launchStage = .splash
-        startsWithFeedingGuide = false
         startsInAttachedMode = false
         startsInManualPreview = false
         sessionID = UUID()

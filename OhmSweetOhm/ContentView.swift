@@ -16,124 +16,37 @@ private enum EyeDisplayMode: Equatable {
 
 struct ContentView: View {
     var onReset: () -> Bool = { false }
-    var startsWithFeedingGuide = false
     var startsInAttachedMode = false
     var startsInManualPreview = false
     @AppStorage(AppPreferences.hasCompletedUTKey) private var hasCompletedUT = false
-    @AppStorage(AppPreferences.selectedUTModeKey) private var selectedUTMode = UTMode.a
-    @AppStorage(AppPreferences.hasCompletedBFeedingIntroKey) private var hasCompletedBFeedingIntro = false
-    @AppStorage(AppPreferences.hasCompletedBInteractionGuideKey) private var hasCompletedBInteractionGuide = false
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var deviceConnectionManager: DeviceConnectionManager
     @EnvironmentObject private var presentationController: EmotionPresentationController
     @EnvironmentObject private var seedStore: SeedStore
+    @EnvironmentObject private var memoryStore: MemoryStore
+    @EnvironmentObject private var diaryService: ObservationDiaryService
     @State private var nfcFeedingMessage: String?
     @State private var showsNFCRecovery = false
-    @State private var sessionSnapshot: InteractionSessionSnapshot?
+    @State private var hasActiveInteractionSession = false
+    @State private var isFinishingInteraction = false
+    @State private var speechFinisher: GreetingSpeechController.DiaryFinisher?
     @State private var observationTranscript = AttachedObservationTranscript()
     @State private var observationSessionID = UUID()
-    @State private var observationDraft: AttachedObservationDraft?
-    @State private var requestsRefrigerator = false
-    @State private var requestsSnackHistory = false
-    @State private var requestsFeedingTutorialAfterHistory = false
-    @State private var showsMemoryPrompt = false
-    @State private var showsOnboardingSnackError = false
-    @State private var aSessionStoryID: UUID?
-    @State private var aSessionEatenCarrotID: UUID?
     @State private var eyeDisplayMode = EyeDisplayMode.normal
     @State private var orientationErrorMessage: String?
-    @State private var showsPostInteractionStory = false
-    @State private var hasShownPostInteractionStory = false
-    @State private var showsStoneReward = false
-    @State private var recalledSnack: Seed?
-    @State private var sessionMemorySnack: Seed?
-    @State private var requestedFeedingSeedID: UUID?
-    @State private var showsAttachmentGuide = false
     @State private var hasConsumedInitialAttachedMode = false
 
     var body: some View {
         ZStack {
-            if showsPostInteractionStory {
-                UTStoryView(chapter: .afterInteraction) {
-                    showsPostInteractionStory = false
-                    showsMemoryPrompt = true
-                    requestPortraitOrientation()
-                }
-            } else if eyeDisplayMode.showsEyes {
+            if eyeDisplayMode.showsEyes {
                 attachedMode
             } else {
                 HomeView(
-                    requestsRefrigerator: $requestsRefrigerator,
-                    requestsSnackHistory: $requestsSnackHistory,
-                    requestsFeedingTutorialAfterHistory: $requestsFeedingTutorialAfterHistory,
-                    requestsPreparedSnackID: $requestedFeedingSeedID,
-                    initiallyShowsFeedingGuide: startsWithFeedingGuide && !hasCompletedUT && !hasCompletedBFeedingIntro,
-                    onShowEyes: requestAttachedMode,
+                    onShowEyes: requestManualPreview,
                     onPreviewEyes: requestManualPreview,
                     onReset: onReset
                 )
-                .environment(\.decorativeScenesPaused, showsAttachmentGuide || showsMemoryPrompt || showsStoneReward || recalledSnack != nil)
-                .accessibilityHidden(showsAttachmentGuide || showsMemoryPrompt || showsStoneReward || recalledSnack != nil)
-                .allowsHitTesting(!showsAttachmentGuide && !showsMemoryPrompt && !showsStoneReward && recalledSnack == nil)
             }
-
-            if showsAttachmentGuide {
-                AttachmentGuideView(showsStoryBackground: false, onAttached: finishAttachmentGuide,
-                                    onDebugPreview: requestManualPreview)
-                    .overlay(alignment: .topTrailing) {
-                        Button("닫기", systemImage: "xmark") {
-                            showsAttachmentGuide = false
-                            requestPortraitOrientation()
-                        }
-                        .foregroundStyle(.white)
-                        .padding(16)
-                        .accessibilityIdentifier("close-attachment-guide")
-                    }
-            }
-
-            if showsStoneReward {
-                StoryStoneRewardView(closeLabel: hasCompletedUT ? "닫고 홈으로 돌아가기" : "기억이 담긴 간식 보기") {
-                    showsStoneReward = false
-                    if !hasCompletedUT {
-                        recalledSnack = sessionMemorySnack
-                        if sessionMemorySnack == nil { completeBOnboarding() }
-                    }
-                }
-            }
-
-            if let recalledSnack {
-                SeedStoryView(seed: recalledSnack, usesSharedMemoryTitle: true, onClose: {
-                    completeBOnboarding()
-                    self.recalledSnack = nil
-                }, onFeed: {
-                    guard seedStore.availableSeeds.contains(where: { $0.id == recalledSnack.id }) else { return }
-                    completeBOnboarding()
-                    self.recalledSnack = nil
-                    requestedFeedingSeedID = recalledSnack.id
-                })
-            }
-
-            if showsMemoryPrompt {
-                StoryMemoryPromptView(onClose: {
-                    showsMemoryPrompt = false
-                }, onOpenHistory: {
-                    if let storyID = aSessionStoryID {
-                        guard seedStore.prepareAConversationMemory(storyID: storyID,
-                                                                   eatenCarrotID: aSessionEatenCarrotID) != nil else {
-                            showsOnboardingSnackError = true
-                            return
-                        }
-                    }
-                    guard seedStore.prepareAHandOnboardingHistory() != nil else {
-                        showsOnboardingSnackError = true
-                        return
-                    }
-                    showsMemoryPrompt = false
-                    requestsFeedingTutorialAfterHistory = true
-                    requestsSnackHistory = true
-                })
-            }
-
         }
         // @Published immediately sends the manager's current value when this
         // view appears, then every decoded BLE attachment notification.
@@ -166,13 +79,6 @@ struct ContentView: View {
             Button("확인", role: .cancel) { orientationErrorMessage = nil }
         } message: {
             Text(orientationErrorMessage ?? "기기를 직접 회전해 주세요.")
-        }
-        .alert("이야기가 담긴 당근 기록을 준비하지 못했어요", isPresented: $showsOnboardingSnackError) {
-            Button("확인", role: .cancel) {}
-        } message: {
-            Text(aSessionStoryID == nil
-                 ? "이번 교감에서 저장된 이야기를 찾지 못했어요. 양파카에게 다시 이야기해 주세요."
-                 : seedStore.storageError ?? "다시 시도해 주세요.")
         }
         .onReceive(deviceConnectionManager.nfcTags) { sequence, requestID in
             guard scenePhase == .active, deviceConnectionManager.state.isReady else { return }
@@ -229,16 +135,6 @@ struct ContentView: View {
         }
         // Keyboard presentation must not change the mode by shrinking the content height.
         .ignoresSafeArea(.keyboard)
-        .sheet(item: $observationDraft) { draft in
-            NavigationStack {
-                YangpacaObservationTestView(attachedSession: draft)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("닫기") { observationDraft = nil }
-                        }
-                    }
-            }
-        }
     }
 
     private func resolveNFCReservation(accepted: Bool) {
@@ -253,13 +149,28 @@ struct ContentView: View {
         EmotionControlView(onObservationTranscript: { [sessionID = observationSessionID] text, isFinal, id in
             guard eyeDisplayMode.showsEyes, sessionID == observationSessionID else { return }
             observationTranscript.record(text, isFinal: isFinal, utteranceID: id)
+            if isFinal {
+                DiaryFlowAudit.record("transcript_received", session: sessionID.uuidString,
+                    fields: ["utterance": String(id), "characters": String(text.count), "final": "true"])
+            }
         }, onObservationEvent: { [sessionID = observationSessionID] event in
             guard eyeDisplayMode.showsEyes, sessionID == observationSessionID else { return }
             observationTranscript.recordEvent(event)
+            DiaryFlowAudit.record("interaction_received", session: sessionID.uuidString,
+                fields: ["source": event.source.rawValue, "eventID": event.eventID])
         }, onObservationDizzy: { [sessionID = observationSessionID] event in
             guard eyeDisplayMode.showsEyes, sessionID == observationSessionID else { return }
             observationTranscript.recordDizzy(event)
+        }, onSpeechFinisher: { [sessionID = observationSessionID] finisher in
+            guard sessionID == observationSessionID else { return }
+            speechFinisher = finisher
         })
+            .overlay(alignment: .center) {
+                if isFinishingInteraction {
+                    ProgressView("마지막 이야기를 정리하고 있어요…")
+                        .padding(20).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                }
+            }
             .overlay(alignment: .topTrailing) {
                 if eyeDisplayMode == .manualPreview {
                     Button("이야기 마치고 일지 보기", systemImage: "book.closed") {
@@ -271,6 +182,7 @@ struct ContentView: View {
                     .frame(minHeight: 44)
                     .background(.black.opacity(0.56), in: Capsule())
                     .padding(12)
+                    .disabled(isFinishingInteraction)
                     .accessibilityIdentifier("close-manual-eye-preview")
                 } else if eyeDisplayMode == .sensorTriggered {
                     // Keep the original recovery route available when the
@@ -282,6 +194,7 @@ struct ContentView: View {
                     .buttonStyle(.borderedProminent)
                     .tint(Colors.Orange.main)
                     .padding(12)
+                    .disabled(isFinishingInteraction)
                     .accessibilityIdentifier("debug-return-to-portrait")
                 }
             }
@@ -293,9 +206,7 @@ struct ContentView: View {
     }
 
     private func handlePhoneAttachmentChange(_ isAttached: Bool?) {
-        guard let isAttached, !showsPostInteractionStory, !showsMemoryPrompt,
-              !showsStoneReward, recalledSnack == nil, !showsAttachmentGuide,
-              observationDraft == nil else { return }
+        guard let isAttached, !isFinishingInteraction else { return }
 
         if isAttached {
             if eyeDisplayMode == .manualPreview {
@@ -309,32 +220,20 @@ struct ContentView: View {
         }
     }
 
-    private func requestAttachedMode() {
-        guard eyeDisplayMode == .normal, !showsAttachmentGuide else { return }
-        showsAttachmentGuide = true
-        InterfaceOrientationCoordinator.shared.lockPortrait()
-    }
-
-    private func finishAttachmentGuide() {
-        guard showsAttachmentGuide, eyeDisplayMode == .normal else { return }
-        // The guide completes only on ATTACHED. Use that event directly because
-        // @Published delivers it before the manager's stored value is updated.
-        showsAttachmentGuide = false
-        enterEyes(mode: .sensorTriggered)
-    }
-
-    // Settings and attachment guides keep a hardware-independent development route.
+    // A manual request enters immediately; sensor-driven transitions still apply.
     private func requestManualPreview() {
         guard eyeDisplayMode == .normal else { return }
-        showsAttachmentGuide = false
         enterEyes(mode: deviceConnectionManager.isPhoneAttached == true ? .sensorTriggered : .manualPreview)
     }
 
     private func enterEyes(mode: EyeDisplayMode) {
         guard mode.showsEyes else { return }
+        speechFinisher = nil
         observationTranscript = AttachedObservationTranscript()
         observationSessionID = UUID()
-        sessionSnapshot = InteractionSessionSnapshot(seeds: seedStore.seeds)
+        hasActiveInteractionSession = true
+        DiaryFlowAudit.record("attached_session_started", session: observationSessionID.uuidString,
+            fields: ["mode": String(describing: mode)])
         eyeDisplayMode = mode
         requestLandscapeOrientation()
     }
@@ -350,53 +249,37 @@ struct ContentView: View {
     }
 
     private func finishInteractionSession() {
-        guard eyeDisplayMode.showsEyes, let snapshot = sessionSnapshot else { return }
-
-        // Consume the snapshot before presenting the memory so duplicate
-        // DETACHED notifications cannot finish the same session twice.
-        sessionSnapshot = nil
-        observationDraft = observationTranscript.draft()
-        eyeDisplayMode = .normal
-        if selectedUTMode == .b && !hasCompletedUT {
-            let earned = snapshot.summary(current: seedStore.seeds).earned.filter { $0.consumedAt == nil }
-            if let story = earned.last(where: { $0.source == .story }) {
-                sessionMemorySnack = seedStore.prepareMemoryCarrot(from: story) ?? story
-            } else {
-                sessionMemorySnack = earned.last(where: { $0.snack == .carrot }) ?? earned.last
+        guard eyeDisplayMode.showsEyes, hasActiveInteractionSession, !isFinishingInteraction else { return }
+        isFinishingInteraction = true
+        let captureID = observationSessionID
+        let finish = speechFinisher
+        Task { @MainActor in
+            await finish?()
+            guard captureID == observationSessionID, hasActiveInteractionSession else {
+                isFinishingInteraction = false
+                return
             }
-            showsStoneReward = true
+            // Finish once even if the device repeats DETACHED; retain all captured
+            // speech and interactions independently of the removed feeding screens.
+            hasActiveInteractionSession = false
+            let draft = observationTranscript.draft()
+            DiaryFlowAudit.record("attached_session_closed", session: draft.id.uuidString,
+                fields: ["captureSession": observationSessionID.uuidString, "utterances": String(draft.utterances.count),
+                    "finalTurns": String(draft.utterances.filter(\.isFinal).count), "characters": String(draft.text.count),
+                    "unfinished": String(draft.hasUnfinishedSpeech), "events": String(draft.events.count)])
+            let saved = memoryStore.recordSession(draft)
+            DiaryFlowAudit.record("session_snapshot_saved", session: draft.id.uuidString, fields: ["success": String(saved)])
+            if saved { diaryService.generate(draft, store: memoryStore) }
+            eyeDisplayMode = .normal
+            hasCompletedUT = true
             requestPortraitOrientation()
-            return
-        }
-        if !hasShownPostInteractionStory && !hasCompletedUT {
-            let summary = snapshot.summary(current: seedStore.seeds)
-            aSessionStoryID = summary.earned.last(where: { $0.source == .story })?.id
-            aSessionEatenCarrotID = summary.eaten.last(where: { $0.snack == .carrot })?.id
-            hasShownPostInteractionStory = true
-            showsPostInteractionStory = true
-            InterfaceOrientationCoordinator.shared.lockPortrait()
-        } else {
-            sessionMemorySnack = nil
-            showsStoneReward = true
-            requestPortraitOrientation()
+            isFinishingInteraction = false
         }
     }
 
     private func applyCurrentOrientation() {
-        if showsPostInteractionStory {
-            InterfaceOrientationCoordinator.shared.lockPortrait()
-        } else if eyeDisplayMode.showsEyes {
-            requestLandscapeOrientation()
-        } else {
-            InterfaceOrientationCoordinator.shared.lockPortrait()
-        }
-    }
-
-    private func completeBOnboarding() {
-        guard selectedUTMode == .b else { return }
-        hasCompletedBFeedingIntro = true
-        hasCompletedBInteractionGuide = true
-        hasCompletedUT = true
+        if eyeDisplayMode.showsEyes { requestLandscapeOrientation() }
+        else { InterfaceOrientationCoordinator.shared.lockPortrait() }
     }
 
     private func requestLandscapeOrientation() {
@@ -423,5 +306,6 @@ struct ContentView: View {
         .environmentObject(EmotionPresentationController())
         .environmentObject(SeedStore())
         .environmentObject(CharacterAssetStore())
-        .environmentObject(HomeGardenStore())
+        .environmentObject(MemoryStore())
+        .environmentObject(ObservationDiaryService())
 }

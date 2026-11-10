@@ -37,7 +37,7 @@ struct HomeSettingsView: View {
                     }
                     .accessibilityIdentifier("settings-reset-app")
                 } footer: {
-                    Text("이름, 간식과 기록, 온보딩 진행 상태 및 기기 연결을 초기화하고 스플래시부터 다시 시작해요.")
+                    Text("이름, 기억과 기록, 온보딩 진행 상태 및 기기 연결을 초기화하고 스플래시부터 다시 시작해요.")
                 }
 
 #if DEBUG
