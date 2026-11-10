@@ -60,3 +60,8 @@ if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/tests/test_devices.cpp")
  target_compile_options(device_tests PRIVATE -UNDEBUG)
  add_test(NAME device_tests COMMAND device_tests)
 endif()
+
+add_executable(leg_handoff_tests tests/test_leg_handoff.cpp)
+target_link_libraries(leg_handoff_tests PRIVATE yangpaca_fw)
+target_compile_options(leg_handoff_tests PRIVATE -Wall -Wextra -Werror -UNDEBUG)
+add_test(NAME leg_handoff_tests COMMAND leg_handoff_tests)

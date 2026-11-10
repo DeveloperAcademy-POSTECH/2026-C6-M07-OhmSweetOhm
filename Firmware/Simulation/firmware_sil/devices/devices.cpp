@@ -116,7 +116,10 @@ void imu_registers_locked(State& s) {
 }
 esp_err_t uart_driver_install(uart_port_t port,int,int,int,void*,int) {
  auto& s=sil::state();std::lock_guard<std::mutex> l(s.mutex);if(port!=1)return ESP_ERR_INVALID_ARG;
- if(s.uart_installed)return ESP_ERR_INVALID_STATE;s.uart_installed=true;++s.uart_installs;return ESP_OK;
+ if(s.uart_installed)return ESP_FAIL;s.uart_installed=true;++s.uart_installs;return ESP_OK;
+}
+bool uart_is_driver_installed(uart_port_t port) {
+ auto& s=sil::state();std::lock_guard<std::mutex> l(s.mutex);return port==1 && s.uart_installed;
 }
 esp_err_t uart_driver_delete(uart_port_t) {auto& s=sil::state();std::lock_guard<std::mutex> l(s.mutex);s.uart_installed=false;s.rx.clear();s.transaction_owner.clear();return ESP_OK;}
 esp_err_t uart_param_config(uart_port_t,const uart_config_t* c) {if(!c||c->baud_rate<=0)return ESP_ERR_INVALID_ARG;return uart_set_baudrate(1,c->baud_rate);}

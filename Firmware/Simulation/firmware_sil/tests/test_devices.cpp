@@ -19,8 +19,10 @@
 int main() {
  assert(sil_init("{\"time_scale\":1,\"dlpf_hz\":0,\"accel_noise_g\":0,\"gyro_noise_dps\":0}")==ESP_OK);
  tilt::sts3215::Sts3215Bus bus,borrower;assert(bus.initialize()==ESP_OK);assert(borrower.initialize()==ESP_OK);
- assert(uart_driver_install(1,512,512,0,nullptr,0)==ESP_ERR_INVALID_STATE);
+ assert(uart_is_driver_installed(1) && !uart_is_driver_installed(0));
+ assert(uart_driver_install(1,512,512,0,nullptr,0)==ESP_FAIL); // Actual ESP-IDF duplicate-install result.
  assert(borrower.deinitialize()==ESP_OK); // Must not delete the owner's installed driver.
+ for(int i=0;i<3;++i) {assert(borrower.initialize()==ESP_OK);assert(borrower.deinitialize()==ESP_OK);assert(uart_is_driver_installed(1));}
  for(auto id:tilt::SERVO_ID)assert(bus.ping(id)==ESP_OK);
  double q[8]{},qd[8]{};for(int j=0;j<8;++j){q[j]=.01*(j+1);qd[j]=(j%2?-.1:.1);}sil_set_legs(q,qd);
  for(int j=0;j<8;++j) {std::uint16_t raw;assert(bus.readPosition(tilt::SERVO_ID[j],raw)==ESP_OK);

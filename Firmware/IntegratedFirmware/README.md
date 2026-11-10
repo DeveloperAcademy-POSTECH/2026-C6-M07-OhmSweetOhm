@@ -5,7 +5,8 @@
 본 앱의 모드는 **BOOT(1회) → EMOTION(기본) / WALK / TRANSITION / E-STOP**이다.
 모드·전환·사용권·해제 판단은 메인 루프가 소유하는 `RobotModeMachine`에서 결정한다.
 core 1의 `LowerBodyService`는 큐 요청을 실행하고 사건과 IMU 요약을 돌려준다.
-기존 보행 알고리즘과 감정 모션 키프레임·시간은 그대로 사용한다.
+기존 보행 알고리즘과 감정 모션 키프레임을 사용한다. 감정 다리의 첫 구간은 실측 시작 자세에 따라
+속도 제한을 지킬 수 있도록 이동 시간을 연장할 수 있다.
 
 | 상태 | 다리 UART | 메인 루프 | lower_body 서비스 | NFC |
 |---|---|---|---|---|
@@ -17,6 +18,9 @@ core 1의 `LowerBodyService`는 큐 요청을 실행하고 사건과 IMU 요약�
 
 사용권 이전에는 상대의 반납 응답이 필요하다. EMOTION에서는 `runtime.step()`을 호출하지 않는다.
 서비스가 UART 드라이버를 먼저 설치하며 `LegController`는 빌려 쓴다.
+`Sts3215Bus::initialize()`는 `uart_is_driver_installed()`로 설치 여부를 먼저 확인하고 이미 설치돼 있으면
+설치를 건너뛴다. ESP-IDF의 중복 설치 반환값은 `ESP_FAIL`이므로 오류 코드로 빌려 쓰기 여부를 판정하지 않는다.
+직접 설치한 인스턴스만 드라이버를 삭제한다. 실제 설치·설정 오류는 그대로 실패로 반환한다.
 `standOnBoot()`는 독립 앱용으로 남겨 두고 본 앱에서는 호출하지 않는다.
 
 ## 콘솔과 로그 변경
@@ -43,6 +47,26 @@ USB 드라이버는 main이 만들고, lower_body에는 비블로킹 바이트 �
 BLE/NFC 감정·행동 명령은 EMOTION에서만 실행하고 다른 모드에서는 읽어서 버리며 로그를 남긴다.
 보행 중 귀·팔·머리·다리의 감정 모션은 실행하지 않는다.
 `ear_idle_in_walk=true`이면 WALK에서 귀 Idle만 허용한다. E-STOP에서는 항상 PWM을 끈다.
+
+## 보행 후 감정 다리 재동기화
+
+정상 보행 종료 및 취소 전환에서는 서비스의 UART 반납 응답을 받은 뒤 `legs.begin()`을 다시 실행한다.
+이미 ready여도 8개 엔코더를 읽어 서기 자세를 검증하고 내부 보간 시작점을 실측값으로 갱신한다.
+부팅 때 일시적인 읽기/자세 오류로 감정 다리가 비활성화됐어도, 정상 보행 후 검증에 성공하면 다시 활성화된다.
+모션 재생 중인 `begin()`은 거부한다. 서기 오차 3°·관절 범위·토크/사용권 정책은 유지한다.
+
+Disappointed의 첫 구간은 서기 오차 때문에 최대 35°/s를 넘으면 필요한 시간만큼 늘린다.
+예: LKP≈−37.5°에서 −80°로 이동할 때 1800ms 대신 약 1823ms를 사용한다(틱 양자화에 따라 달라짐).
+키프레임 목표·hold 시간·이후 구간은 유지하며, 재생 완료/다음 프레임 계산에도 늘어난 시간을 적용한다.
+
+확인할 로그:
+
+- 성공: `Leg emotion ready: synchronized measured stand pose`
+- 준비 실패: `Leg motion skipped: not ready ...`
+- 서기 오차: `Leg initialization rejected: stand mismatch joint=... measured=... neutral=... error=... tolerance=...`
+- 위치 제한: `Leg initialization rejected: position limit ...` 또는 `Leg motion rejected: position limit ...`
+- 속도 보정/거부: `Leg first frame extended ...` / `Leg motion rejected: speed limit ...`
+- 통신/서보 오류: `Position read failed: joint=... id=... error=... status=...`
 
 ## IMU·E-STOP·복구
 

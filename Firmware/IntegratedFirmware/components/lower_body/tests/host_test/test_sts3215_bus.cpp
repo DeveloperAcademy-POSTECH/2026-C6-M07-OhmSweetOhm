@@ -9,6 +9,9 @@
 using namespace tilt::sts3215;
 namespace {
 int failures = 0, fail_writes = 0;
+bool driver_installed = false;
+int install_calls = 0, delete_calls = 0;
+esp_err_t install_error = ESP_OK, param_error = ESP_OK;
 std::int64_t now = 0;
 bool echo = false;
 int write_ack_delay_us = -1; // -1: no WRITE reply (response level 0)
@@ -42,9 +45,15 @@ SemaphoreHandle_t xSemaphoreCreateMutex() { return &now; }
 int xSemaphoreTake(SemaphoreHandle_t, TickType_t) { return 1; }
 int xSemaphoreGive(SemaphoreHandle_t) { return 1; }
 void vSemaphoreDelete(SemaphoreHandle_t) {}
-esp_err_t uart_driver_install(uart_port_t, int, int, int, void*, int) { return ESP_OK; }
-esp_err_t uart_driver_delete(uart_port_t) { return ESP_OK; }
-esp_err_t uart_param_config(uart_port_t, const uart_config_t*) { return ESP_OK; }
+esp_err_t uart_driver_install(uart_port_t, int, int, int, void*, int) {
+    ++install_calls;
+    if (driver_installed) return ESP_FAIL; // ESP-IDF's real duplicate result.
+    if (install_error != ESP_OK) return install_error;
+    driver_installed = true; return ESP_OK;
+}
+bool uart_is_driver_installed(uart_port_t) { return driver_installed; }
+esp_err_t uart_driver_delete(uart_port_t) { ++delete_calls; driver_installed = false; return ESP_OK; }
+esp_err_t uart_param_config(uart_port_t, const uart_config_t*) { return param_error; }
 esp_err_t uart_set_pin(uart_port_t, int, int, int, int) { return ESP_OK; }
 esp_err_t uart_set_baudrate(uart_port_t, std::uint32_t) { return ESP_OK; }
 esp_err_t uart_flush_input(uart_port_t) { rx.clear(); return ESP_OK; }
@@ -155,7 +164,43 @@ void testWriteAcknowledgements(Sts3215Bus& bus) {
     for (int j = 0; j < tilt::NUM_JOINTS; ++j)
         CHECK(sent[j + 1][2] == tilt::SERVO_ID[j] && sent[j + 1][5] == 40 && sent[j + 1][6] == 0);
 }
+void testDriverOwnership() {
+    CHECK(!driver_installed);
+    const auto installs = install_calls, deletes = delete_calls;
+    {
+        Sts3215Bus owner;
+        CHECK(owner.initialize() == ESP_OK && driver_installed);
+        CHECK(install_calls == installs + 1);
+        for (int attempt = 0; attempt < 3; ++attempt) {
+            Sts3215Bus borrower;
+            CHECK(borrower.initialize() == ESP_OK);
+            CHECK(borrower.initialize() == ESP_OK); // Idempotent.
+            CHECK(install_calls == installs + 1); // Never attempt duplicate install.
+            CHECK(borrower.deinitialize() == ESP_OK);
+            CHECK(driver_installed && delete_calls == deletes);
+        }
+        param_error = ESP_FAIL;
+        Sts3215Bus bad_borrower;
+        CHECK(bad_borrower.initialize() == ESP_FAIL && !bad_borrower.isInitialized());
+        CHECK(driver_installed && delete_calls == deletes);
+        param_error = ESP_OK;
+        CHECK(bad_borrower.initialize() == ESP_OK);
+    }
+    CHECK(!driver_installed && delete_calls == deletes + 1);
+    // A genuine installation failure must propagate, never masquerade as borrowing.
+    install_error = ESP_FAIL;
+    Sts3215Bus failed;
+    CHECK(failed.initialize() == ESP_FAIL && !failed.isInitialized() && !driver_installed);
+    install_error = ESP_OK;
+    param_error = ESP_FAIL;
+    CHECK(failed.initialize() == ESP_FAIL && !failed.isInitialized() && !driver_installed);
+    CHECK(delete_calls == deletes + 2); // Roll back a driver installed by this instance.
+    param_error = ESP_OK;
+    CHECK(failed.initialize() == ESP_OK);
+    CHECK(failed.deinitialize() == ESP_OK && !driver_installed);
+}
 int main() {
+    testDriverOwnership();
     BusConfig config; config.response_timeout_ms = 30; config.loop_timeout_us = 3000;
     Sts3215Bus bus(config);
     CHECK(bus.initialize() == ESP_OK);

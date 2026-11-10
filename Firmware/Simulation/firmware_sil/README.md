@@ -13,6 +13,15 @@ BLE는 터미널 명령 입력만 대체하고 NFC는 실행하지 않는다.
 Neutral 복귀를 `python3 tools/run_scenarios.py --scenario arm_emotion`으로 확인할 수 있다.
 실행 중인 시뮬레이터에는 YAML이 다시 로드되지 않으므로 수정 후 재시작해야 한다.
 
+후속 펌웨어 수정에는 보행 후 감정 다리 재동기화와 첫 구간의 안전한 시간 보정이 포함돼 있다.
+실기 로그에서 확인된 UART 공유 초기화 실패도 수정했다. SIL의 중복 `uart_driver_install()`은 실제 ESP-IDF와
+동일하게 `ESP_FAIL`을 반환하며, 펌웨어는 `uart_is_driver_installed()`로 기존 드라이버를 빌려 쓴다.
+SIL은 수정된 현재 체크아웃 소스를 그대로 컴파일한다. 최초 `config/baseline.json`은 초기 기준 기록으로 보존한다.
+정상 전환 검사는 `python3 tools/run_scenarios.py --scenario walk_then_emotion`,
+부팅 엔코더 오류 후 복구 검사는 `.venv/bin/python tests/run_leg_startup_fault.py --scale .5`로 실행한다.
+후자는 부팅의 5.0~5.5초에만 LKP 측정값에 +4°를 주는 명시적 SIL 테스트다. ModeConfig의 부팅 시간을 바꾸면
+오류 주입 시간 창도 검토해야 한다. 결과와 실측 관절 검증은 REPORT의 후속 펌웨어 수정 항목을 참고한다.
+
 ## 바로 실행
 
 작업 폴더의 SIL 전용 `.venv`와 `build`를 준비해 두었다. 일반 터미널에서:

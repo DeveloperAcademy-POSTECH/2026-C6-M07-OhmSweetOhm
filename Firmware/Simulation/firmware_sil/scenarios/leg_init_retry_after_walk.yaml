@@ -1,0 +1,17 @@
+name: leg_init_retry_after_walk
+initial: sit
+duration: 25
+events:
+  - {at: 8, key: w}
+  - {at: 11, key: x}
+  - {at: 15, command: ':emotion 3'}
+  - {at: 20, command: ':emotion 5'}
+expect:
+  - {log: "Leg initialization rejected: stand mismatch", between: [5, 6]}
+  - {log: "Leg emotion motion unavailable", between: [5, 6]}
+  - {log: 'mode=WALK', between: [8, 11]}
+  - {log: 'Leg emotion ready: synchronized measured stand pose', between: [11, 15]}
+  - {log: 'mode=EMOTION', between: [11, 15]}
+  - {metric: leg_deviation_rad, at_least: 0.5, any: true, between: [15, 19]}
+  - {metric: leg_deviation_rad, at_least: 0.5, any: true, between: [20, 25]}
+  - {log: 'mode=E-STOP|Leg motion skipped|Leg motion rejected', absent: true, between: [0, 25]}

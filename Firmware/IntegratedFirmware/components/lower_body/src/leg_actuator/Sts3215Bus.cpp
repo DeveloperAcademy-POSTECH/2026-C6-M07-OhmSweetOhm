@@ -85,21 +85,26 @@ esp_err_t Sts3215Bus::initialize() {
     uart_config.flow_ctrl = UART_HW_FLOWCTRL_DISABLE;
     uart_config.source_clk = UART_SCLK_DEFAULT;
 
-    esp_err_t result = uart_driver_install(config_.uart_port,
-                                           config_.rx_buffer_size,
-                                           config_.tx_buffer_size,
-                                           0,
-                                           nullptr,
-                                           0);
-    if (result == ESP_OK) {
+    // Service installs UART before the emotion controller borrows it.
+    // ESP-IDF returns ESP_FAIL (also used for allocation/setup failures) on
+    // duplicate installation, so query the driver instead of decoding errors.
+    owns_uart_driver_ = false;
+    if (!uart_is_driver_installed(config_.uart_port)) {
+        const esp_err_t result = uart_driver_install(config_.uart_port,
+                                                     config_.rx_buffer_size,
+                                                     config_.tx_buffer_size,
+                                                     0,
+                                                     nullptr,
+                                                     0);
+        if (result != ESP_OK) {
+            vSemaphoreDelete(mutex_);
+            mutex_ = nullptr;
+            return result;
+        }
         owns_uart_driver_ = true;
-    } else if (result != ESP_ERR_INVALID_STATE) {
-        vSemaphoreDelete(mutex_);
-        mutex_ = nullptr;
-        return result;
     }
 
-    result = uart_param_config(config_.uart_port, &uart_config);
+    esp_err_t result = uart_param_config(config_.uart_port, &uart_config);
     if (result == ESP_OK) {
         result = uart_set_pin(config_.uart_port,
                               config_.tx_pin,

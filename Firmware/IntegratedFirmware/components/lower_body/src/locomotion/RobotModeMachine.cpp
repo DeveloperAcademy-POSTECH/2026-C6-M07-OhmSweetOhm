@@ -98,7 +98,10 @@ void RobotModeMachine::event(const ServiceEvent& e, const ModeFacts& f, ModeActi
         switch (stage_) {
             case ModeStage::kBootRelease: emotion(f, out, true, false); break;
             case ModeStage::kRecoveryRelease: emotion(f, out, true, true); break;
-            case ModeStage::kWalkRelease: case ModeStage::kCancelRelease: emotion(f, out, false, false); break;
+            case ModeStage::kWalkRelease: case ModeStage::kCancelRelease:
+                // UART release is acknowledged: reacquire from encoder pose even
+                // if emotion initialization failed earlier or the cached pose is stale.
+                emotion(f, out, true, false); break;
             case ModeStage::kStopRelease: case ModeStage::kSyncStop:
                 if (stage_ == ModeStage::kStopRelease) out.add(ModeActionType::kStopLegs);
                 owner_ = BusOwner::kNone; stage(ModeStage::kStable, f.now_ms); break;

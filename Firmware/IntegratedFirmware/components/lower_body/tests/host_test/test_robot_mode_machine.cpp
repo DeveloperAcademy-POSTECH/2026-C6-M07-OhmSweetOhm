@@ -56,7 +56,14 @@ int main() {
     { Harness h; h.boot(); h.walk(); h.event(ServiceEventType::kWalkFinished);
       const auto r=h.request(ServiceOp::kRelease); assert(h.machine.owner()==BusOwner::kService);
       h.event(ServiceEventType::kReleased,r.token); assert(h.machine.mode()==RobotMode::kEmotion);
-      assert(h.has(ModeActionType::kResumeNfc) && h.has(ModeActionType::kIdleOn)); }
+      assert(h.has(ModeActionType::kResumeNfc) && h.has(ModeActionType::kIdleOn) && h.has(ModeActionType::kBeginLegs)); }
+    { // Initialization may fail before the first ready sample is published.
+      Harness failed; failed.event(ServiceEventType::kBootDone); failed.tick(2520);
+      auto release=failed.request(ServiceOp::kRelease); failed.event(ServiceEventType::kReleased,release.token);
+      failed.facts.legs_ready=false; failed.tick(); failed.walk();
+      failed.event(ServiceEventType::kWalkFinished); release=failed.request(ServiceOp::kRelease);
+      failed.event(ServiceEventType::kReleased,release.token);
+      assert(failed.has(ModeActionType::kBeginLegs) && failed.machine.mode()==RobotMode::kEmotion); }
     { Harness h; h.event(ServiceEventType::kBootDone,0,false); assert(h.machine.cause()==StopCause::kBoot); }
     { Harness h; h.boot(); h.facts.imu.mapping_checked=false; h.key(ConsoleRequest::kWalk);
       assert(h.machine.mode()==RobotMode::kEmotion && h.has(ModeActionType::kRejected)); }
@@ -69,7 +76,8 @@ int main() {
       const auto r=h.request(ServiceOp::kCheckPose); h.event(ServiceEventType::kPoseChecked,r.token,false);
       const auto release=h.request(ServiceOp::kRelease); assert(h.machine.owner()==BusOwner::kService);
       h.event(ServiceEventType::kReleased,r.token); assert(h.machine.owner()==BusOwner::kService); // stale reply
-      h.event(ServiceEventType::kReleased,release.token); assert(h.machine.mode()==RobotMode::kEmotion); }
+      h.event(ServiceEventType::kReleased,release.token); assert(h.machine.mode()==RobotMode::kEmotion);
+      assert(h.has(ModeActionType::kBeginLegs)); }
     { Harness h; h.boot(); h.stopped(StopCause::kConsole); h.tick(2100); h.tick(2100);
       assert(h.machine.mode()==RobotMode::kEStop); h.key(ConsoleRequest::kRecover);
       const auto r=h.request(ServiceOp::kRecover); h.event(ServiceEventType::kRecoveryDone,r.token);

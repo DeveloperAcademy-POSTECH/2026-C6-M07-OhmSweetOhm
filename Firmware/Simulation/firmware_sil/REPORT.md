@@ -30,6 +30,48 @@
 - 18초 동안 E-STOP 없음, UART 충돌 0, 최대 몸통 roll/pitch 약 0.62°/3.11°였다.
 - 아래 기존 시나리오 표와 재기립 분석은 초기 실행 기록이다. 팔 회귀 결과는 별도 파일로 보존했다.
 
+## 실기 로그로 확정된 UART 공유 초기화 실패
+
+실기의 `WalkRelease → UART driver already installed → Servo bus initialization failed: ESP_FAIL` 로그로
+감정 다리의 직접 실패 원인이 확인됐다. 설치된 ESP-IDF의 `esp_driver_uart/src/uart.c`에서도 중복 설치는
+`ESP_FAIL`을 반환한다. 기존 Sts3215Bus는 `ESP_ERR_INVALID_STATE`만 허용했고 SIL도 같은 값을 반환하도록
+잘못 가정했으므로, 앞선 SIL 검사는 이 실기 실패를 포착하지 못했다. 초기 자세 오차 시험은 별도의 재현 조건이다.
+
+- Sts3215Bus는 `uart_is_driver_installed()`로 확인한 뒤 새 드라이버가 필요할 때만 설치한다.
+  직접 설치한 인스턴스만 삭제하며 기존 드라이버를 빌린 인스턴스의 실패/종료는 소유자의 UART를 유지한다.
+  일반 `ESP_FAIL`을 성공으로 바꾸지 않으므로 실제 설치/설정 실패는 계속 전달된다.
+- SIL의 중복 설치 반환값을 실제 SDK와 같은 `ESP_FAIL`로 수정하고 설치 상태 조회를 구현했다.
+- 호스트 검사에 반복 borrowed 초기화/종료, borrowed 설정 실패, 실제 설치 실패, owned 설정 실패 시 롤백을 추가했다.
+  하체 호스트 25/25 및 SIL 네이티브 3/3 통과, ESP-IDF 실기용 build 성공.
+- 수정된 SIL로 [walk_then_emotion](results/reference/walk_then_emotion-uartfix.json)을 다시 실행해 PASS했다.
+  25초(scale=.5), UART 실제 설치 1회·충돌 0, WALK→x→재동기화→감정 3/5를 확인했다.
+  CSV의 좌우 무릎은 Surprised에서 −2°보다 펴지고 Disappointed에서 −78°보다 굽혀지며 −40°±1°로 복귀했다.
+- 실물의 새 바이너리 업로드 후 동일 명령 순서 확인은 아직 필요하다.
+
+## 후속 펌웨어 수정: 보행 후 감정 다리 복구
+
+**이 항목은 초기 무수정 SIL 검증 이후의 펌웨어 변경이다. 아래 초기 기준·338개 무변경 기록은 과거 실행에 해당한다.**
+현재 체크아웃에서는 LegController와 RobotModeMachine을 수정했으며 `build/provenance.json`에 변경 경로가 기록된다.
+최초 `config/baseline.json`을 새 값으로 덮어쓰지 않았다.
+
+- 서비스가 UART를 반납한 뒤 보행 종료/취소에서도 `legs.begin()`을 실행한다. 이미 ready여도 8개 실측 위치로
+  내부 보간 시작점을 다시 동기화한다. 부팅 실패 후 정상 보행을 마치면 감정 다리 준비 상태를 재검증한다.
+- 서기 오차 3°·관절 범위는 유지한다. 재생 중 재초기화는 거부하고, 읽기/서보 상태/자세 검증에 실패하면 ready를 해제한다.
+- Disappointed에서 허용된 시작 자세 오차 때문에 첫 구간이 35°/s를 넘으면 이동 시간만 늘린다.
+  LKP 측정 −37.53°→−80°의 경우 1800→1822ms였다. hold·이후 키프레임은 유지한다.
+- 준비 상태, 통신/서보 상태, 서기 오차, 위치·속도 제한을 로그로 분리하고 관절·측정값·문턱을 출력한다.
+- ESP-IDF 실기용 **build 성공**, 바이너리 0xa02b0 bytes, 앱 파티션 여유 37%. 실기 업로드/구동 검증은 아직 수행하지 않았다.
+- 하체 호스트 **25/25**, SIL 네이티브 **3/3**, Python **5/5** 통과.
+- 정상 [walk_then_emotion](results/reference/walk_then_emotion-fixed.json): 25초, WALK→x→EMOTION→3→5 **PASS**.
+- 부팅 LKP 엔코더에 5.0~5.5초 동안만 +4°를 준 [leg_init_retry_after_walk](results/reference/leg_init_retry_after_walk-fixed.json):
+  초기 stand mismatch/감정 다리 비활성화 확인 → 보행 정상 → 약 11.53초 재동기화 성공 → 3·5 **PASS**.
+- 두 실행 모두 scale=.5, E-STOP 및 UART 충돌 없음. CSV에서 좌우 무릎은 Surprised 때 −2°보다 크게 펴지고,
+  Disappointed 때 −78°보다 깊게 굽혀지며 종료 시 −40°±1°로 복귀한 것을 별도로 검사했다.
+
+오류 주입 재현: `.venv/bin/python tests/run_leg_startup_fault.py --scale .5`.
+이 시험은 엔코더 측정 경계만 일시적으로 바꾼다. 실제 물리 자세나 펌웨어에 지원 힘·훅을 추가하지 않는다.
+이 결과는 감정 다리 준비 상태 복구의 검증이며, 아래 초기 재기립 실패 두 건의 해결을 의미하지 않는다.
+
 ## 원본 그대로 컴파일했는가
 
 - main/main.cpp와 lower_body, character_motion, phone_attachment의 **원본 절대 경로를 CMake 입력으로 사용**한다.
