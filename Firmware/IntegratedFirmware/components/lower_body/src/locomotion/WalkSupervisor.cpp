@@ -1,0 +1,74 @@
+#include "locomotion/WalkSupervisor.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+namespace tilt::locomotion {
+namespace { constexpr float kRadToDeg = 57.2957795f; }
+
+void WalkSupervisor::start(std::int64_t now_us) {
+    started_us_ = now_us;
+    gait_.start(0, Leg::kLeft);
+    run_ = {};
+    mode_ = WalkMode::kWalking;
+}
+
+StopRequest WalkSupervisor::requestStop() {
+    if (mode_ != WalkMode::kWalking) return StopRequest::kIgnored;
+    if (!gait_.stopRequested()) { gait_.requestStop(); return StopRequest::kRequested; }
+    gait_.abort(); mode_ = WalkMode::kReturning;
+    return StopRequest::kAborted;
+}
+
+WalkDecision WalkSupervisor::fault(WalkDecision d, WalkFault reason, const char* text) {
+    d.action = WalkAction::kEStop;
+    d.fault = reason;
+    std::snprintf(d.reason, sizeof(d.reason), "%s", text);
+    emergencyStop();
+    return d;
+}
+
+WalkDecision WalkSupervisor::prepare(const WalkInput& in) {
+    WalkDecision d;
+    if (mode_ == WalkMode::kIdle) return d;
+    // The original control task checks the gap before even reading the IMU.
+    if (in.dt_ms > safety_.gap_abort_ms)
+        return fault(d, WalkFault::kGap, "control gap > 50 ms while walking");
+    if (!in.imu.valid) {
+        char reason[128];
+        std::snprintf(reason, sizeof(reason), "IMU invalid while walking; consec_fail=%lu last_ok_age_ms=%lld",
+                      static_cast<unsigned long>(in.imu_consec_fail),
+                      in.imu_last_ok_us == 0 ? -1LL : static_cast<long long>((in.now_us - in.imu_last_ok_us) / 1000));
+        return fault(d, WalkFault::kImuInvalid, reason);
+    }
+    d.roll_deg = in.imu.roll_rad * kRadToDeg;
+    d.pitch_deg = in.imu.pitch_rad * kRadToDeg;
+    d.rate_dps = in.imu.gyro_rad_s[0] * kRadToDeg;
+    if (std::max(std::fabs(in.imu.roll_rad), std::fabs(in.imu.pitch_rad)) > safety_.emergency_tilt_rad)
+        return fault(d, WalkFault::kTilt, "tilt > 60 deg");
+    run_.max_abs_roll = std::max(run_.max_abs_roll, std::fabs(d.roll_deg));
+    run_.max_abs_pitch = std::max(run_.max_abs_pitch, std::fabs(d.pitch_deg));
+    if (mode_ == WalkMode::kWalking &&
+        std::max(std::fabs(d.roll_deg), std::fabs(d.pitch_deg)) > safety_.walk_abort_tilt_deg) {
+        gait_.abort(); mode_ = WalkMode::kReturning;
+        d.aborted = true;
+    }
+    d.returning = mode_ == WalkMode::kReturning;
+    return d;
+}
+
+WalkDecision WalkSupervisor::advance(const WalkInput& in, WalkDecision d) {
+    if (mode_ == WalkMode::kIdle || d.action == WalkAction::kEStop) return d;
+    d.walk_ms = static_cast<std::uint32_t>((in.now_us - started_us_) / 1000);
+    gait_.update(d.walk_ms, -d.roll_deg, -d.rate_dps, true);
+    d.command = gait_.limit(std::clamp(in.dt_s, 0.005f, 0.03f));
+    if (!pose::withinLimits(d.command, d.invalid_joint)) return fault(d, WalkFault::kJointLimit, "joint limit");
+    d.phase_changed = gait_.phaseChanged();
+    d.action = gait_.phase() == Phase::kStopped && gait_.commandAtTarget() ? WalkAction::kFinished : WalkAction::kWrite;
+    return d;
+}
+
+WalkDecision WalkSupervisor::cycle(const WalkInput& in) { return advance(in, prepare(in)); }
+
+}  // namespace tilt::locomotion

@@ -6,11 +6,13 @@
 #include <cstring>
 
 #include "freertos/task.h"
+#include "esp_timer.h"
+#include "esp_rom_sys.h"
+#include "leg_actuator/Sts3215Protocol.h"
 
 namespace tilt::sts3215 {
 namespace {
 
-constexpr std::uint8_t kHeader = 0xFF;
 constexpr std::uint8_t kInstructionPing = 0x01;
 constexpr std::uint8_t kInstructionRead = 0x02;
 constexpr std::uint8_t kInstructionWrite = 0x03;
@@ -20,10 +22,10 @@ constexpr std::uint8_t kAddressTorqueEnable = 40;
 constexpr std::uint8_t kAddressAcceleration = 41;
 constexpr std::uint8_t kAddressGoalPosition = 42;
 constexpr std::uint8_t kAddressPresentPosition = 56;
+constexpr std::uint32_t kFallbackWriteAckTimeoutUs = 1000;
 
 constexpr std::size_t kMaxParameterCount = 253;
 constexpr std::size_t kMaxPacketSize = kMaxParameterCount + 6;
-constexpr std::size_t kReceiveBufferSize = kMaxPacketSize;
 
 bool isServoId(std::uint8_t id) {
     return id < kBroadcastId;
@@ -41,39 +43,14 @@ std::uint8_t highByte(std::uint16_t value) {
     return static_cast<std::uint8_t>((value >> 8u) & 0xFFu);
 }
 
-std::uint8_t checksum(const std::uint8_t* bytes,
-                      std::size_t first,
-                      std::size_t last) {
-    std::uint32_t sum = 0;
-    for (std::size_t index = first; index < last; ++index) {
-        sum += bytes[index];
-    }
-    return static_cast<std::uint8_t>(~sum);
-}
-
 esp_err_t makeInstructionPacket(std::uint8_t id,
                                 std::uint8_t instruction,
                                 const std::uint8_t* parameters,
                                 std::size_t parameter_count,
                                 std::uint8_t* packet,
                                 std::size_t& packet_size) {
-    if (!isWritableId(id) || packet == nullptr ||
-        parameter_count > kMaxParameterCount ||
-        (parameter_count > 0 && parameters == nullptr)) {
-        return ESP_ERR_INVALID_ARG;
-    }
-
-    packet[0] = kHeader;
-    packet[1] = kHeader;
-    packet[2] = id;
-    packet[3] = static_cast<std::uint8_t>(parameter_count + 2);
-    packet[4] = instruction;
-    if (parameter_count > 0) {
-        std::memcpy(packet + 5, parameters, parameter_count);
-    }
-    packet_size = parameter_count + 6;
-    packet[packet_size - 1] = checksum(packet, 2, packet_size - 1);
-    return ESP_OK;
+    packet_size = protocol::instruction(id, instruction, parameters, parameter_count, packet);
+    return packet_size ? ESP_OK : ESP_ERR_INVALID_ARG;
 }
 
 }  // namespace
@@ -89,7 +66,7 @@ esp_err_t Sts3215Bus::initialize() {
         return ESP_OK;
     }
     if (config_.baud_rate == 0 || config_.response_timeout_ms == 0 ||
-        config_.rx_buffer_size <= 0 || config_.tx_buffer_size < 0) {
+        config_.loop_timeout_us == 0 || config_.rx_buffer_size <= 0 || config_.tx_buffer_size < 0) {
         return ESP_ERR_INVALID_ARG;
     }
 
@@ -230,7 +207,7 @@ esp_err_t Sts3215Bus::transactForStatusUnlocked(
     std::size_t parameter_count,
     std::uint8_t* response_parameters,
     std::size_t expected_parameter_count,
-    std::uint8_t* status_error) {
+    std::uint8_t* status_error, std::uint32_t timeout_us) {
     if (!isServoId(id) || expected_parameter_count > kMaxParameterCount ||
         (expected_parameter_count > 0 && response_parameters == nullptr)) {
         return ESP_ERR_INVALID_ARG;
@@ -248,6 +225,8 @@ esp_err_t Sts3215Bus::transactForStatusUnlocked(
         return result;
     }
 
+    const auto deadline = esp_timer_get_time() +
+        (timeout_us ? timeout_us : std::int64_t(config_.response_timeout_ms) * 1000);
     uart_flush_input(config_.uart_port);
     const int written = uart_write_bytes(config_.uart_port,
                                          request.data(),
@@ -255,73 +234,20 @@ esp_err_t Sts3215Bus::transactForStatusUnlocked(
     if (written != static_cast<int>(request_size)) {
         return ESP_FAIL;
     }
-    result = uart_wait_tx_done(config_.uart_port,
-                              pdMS_TO_TICKS(config_.response_timeout_ms));
-    if (result != ESP_OK) {
-        return result;
+    std::uint8_t status = 0;
+    bool valid = false;
+    protocol::StatusParser parser(&id, 1, expected_parameter_count,
+        response_parameters, &status, &valid, request.data(), request_size);
+    // At 100Hz, even one RTOS tick is longer than the loop deadline. Poll the
+    // buffered UART without blocking; a short ROM delay bounds CPU spin work.
+    while (esp_timer_get_time() < deadline) {
+        std::uint8_t bytes[64];
+        const int count = uart_read_bytes(config_.uart_port, bytes, sizeof(bytes), 0);
+        for (int i = 0; i < count; ++i) parser.feed(bytes[i]);
+        if (valid) { if (status_error) *status_error = status; return ESP_OK; }
+        if (count <= 0) esp_rom_delay_us(20);
     }
-
-    std::array<std::uint8_t, kReceiveBufferSize> received{};
-    std::size_t received_size = 0;
-    const TickType_t timeout_ticks = std::max<TickType_t>(
-        1, pdMS_TO_TICKS(config_.response_timeout_ms));
-    const TickType_t start = xTaskGetTickCount();
-
-    while (received_size < received.size() &&
-           xTaskGetTickCount() - start <= timeout_ticks) {
-        const TickType_t elapsed = xTaskGetTickCount() - start;
-        const TickType_t remaining = elapsed < timeout_ticks
-                                         ? timeout_ticks - elapsed
-                                         : 1;
-        // uart_read_bytes() blocks until `length` bytes arrive or the timeout
-        // expires. Ask for one status packet at a time (an echo of the request
-        // on a half-duplex adapter is skipped below) so a reply returns as soon
-        // as it is complete instead of always waiting for the full timeout.
-        const std::size_t want = std::min<std::size_t>(
-            received.size() - received_size, expected_parameter_count + 6);
-        const int count = uart_read_bytes(config_.uart_port,
-                                          received.data() + received_size,
-                                          want,
-                                          remaining);
-        if (count > 0) {
-            received_size += static_cast<std::size_t>(count);
-        }
-
-        const std::size_t response_size = expected_parameter_count + 6;
-        for (std::size_t offset = 0;
-             offset + response_size <= received_size;
-             ++offset) {
-            const std::uint8_t* candidate = received.data() + offset;
-            if (candidate[0] != kHeader || candidate[1] != kHeader ||
-                candidate[2] != id ||
-                candidate[3] != expected_parameter_count + 2 ||
-                candidate[response_size - 1] !=
-                    checksum(candidate, 2, response_size - 1)) {
-                continue;
-            }
-
-            if (response_size == request_size &&
-                std::memcmp(candidate, request.data(), request_size) == 0) {
-                continue;
-            }
-
-            const std::uint8_t error = candidate[4];
-            if (status_error != nullptr) {
-                *status_error = error;
-            }
-            if (expected_parameter_count > 0) {
-                std::memcpy(response_parameters,
-                            candidate + 5,
-                            expected_parameter_count);
-            }
-            return error == 0 ? ESP_OK : ESP_FAIL;
-        }
-
-        if (count <= 0) {
-            break;
-        }
-    }
-    return received_size == 0 ? ESP_ERR_TIMEOUT : ESP_ERR_INVALID_RESPONSE;
+    return ESP_ERR_TIMEOUT;
 }
 
 esp_err_t Sts3215Bus::ping(std::uint8_t id, std::uint8_t* status_error) {
@@ -367,7 +293,7 @@ esp_err_t Sts3215Bus::readRegister(std::uint8_t id,
                                    std::uint8_t address,
                                    std::uint8_t* data,
                                    std::size_t data_length,
-                                   std::uint8_t* status_error) {
+                                   std::uint8_t* status_error, std::uint32_t timeout_us) {
     if (!isServoId(id) || data == nullptr || data_length == 0 ||
         data_length > 253) {
         return ESP_ERR_INVALID_ARG;
@@ -384,7 +310,7 @@ esp_err_t Sts3215Bus::readRegister(std::uint8_t id,
                                        sizeof(parameters),
                                        data,
                                        data_length,
-                                       status_error);
+                                       status_error, timeout_us);
     unlock();
     return result;
 }
@@ -392,7 +318,11 @@ esp_err_t Sts3215Bus::readRegister(std::uint8_t id,
 esp_err_t Sts3215Bus::writeRegister(std::uint8_t id,
                                     std::uint8_t address,
                                     const std::uint8_t* data,
-                                    std::size_t data_length) {
+                                    std::size_t data_length,
+                                    std::uint8_t* status_error,
+                                    WriteAck ack,
+                                    std::uint32_t timeout_us) {
+    if (status_error != nullptr) *status_error = 0;
     if (!isWritableId(id) || data == nullptr || data_length == 0 ||
         data_length > 252) {
         return ESP_ERR_INVALID_ARG;
@@ -405,10 +335,14 @@ esp_err_t Sts3215Bus::writeRegister(std::uint8_t id,
     if (result != ESP_OK) {
         return result;
     }
-    result = sendInstructionUnlocked(id,
-                                     kInstructionWrite,
-                                     parameters.data(),
-                                     data_length + 1);
+    if (id == kBroadcastId) {
+        result = sendInstructionUnlocked(id, kInstructionWrite,
+                                         parameters.data(), data_length + 1);
+    } else {
+        result = transactForStatusUnlocked(id, kInstructionWrite,
+            parameters.data(), data_length + 1, nullptr, 0, status_error, timeout_us);
+        if (result == ESP_ERR_TIMEOUT && ack == WriteAck::kOptional) result = ESP_OK;
+    }
     unlock();
     return result;
 }
@@ -425,19 +359,24 @@ esp_err_t Sts3215Bus::setTorqueAll(const std::uint8_t* ids,
         return ESP_ERR_INVALID_ARG;
     }
     esp_err_t first_error = ESP_OK;
+    const std::uint8_t value = enabled ? 1 : 0;
     for (std::size_t index = 0; index < id_count; ++index) {
-        const esp_err_t result = setTorque(ids[index], enabled);
+        // This is also the emergency-stop fallback. Drain a delayed ACK, but
+        // keep trying other IDs promptly when a servo's response level is zero.
+        const esp_err_t result = writeRegister(ids[index], kAddressTorqueEnable,
+            &value, 1, nullptr, WriteAck::kOptional, kFallbackWriteAckTimeoutUs);
         if (first_error == ESP_OK && result != ESP_OK) {
             first_error = result;
         }
-        vTaskDelay(pdMS_TO_TICKS(2));
     }
     return first_error;
 }
 
 esp_err_t Sts3215Bus::emergencyStop(const std::uint8_t* ids,
                                     std::size_t id_count) {
-    return setTorqueAll(ids, id_count, false);
+    const auto result = syncWriteTorque(ids, id_count, false);
+    if (result != ESP_OK && result != ESP_ERR_INVALID_ARG) setTorqueAll(ids, id_count, false);
+    return result;
 }
 
 esp_err_t Sts3215Bus::setAcceleration(std::uint8_t id,
@@ -446,12 +385,12 @@ esp_err_t Sts3215Bus::setAcceleration(std::uint8_t id,
 }
 
 esp_err_t Sts3215Bus::readPosition(std::uint8_t id,
-                                   std::uint16_t& position_ticks) {
+                                   std::uint16_t& position_ticks, std::uint8_t* status_error, std::uint32_t timeout_us) {
     std::uint8_t data[2]{};
     const esp_err_t result = readRegister(id,
                                           kAddressPresentPosition,
                                           data,
-                                          sizeof(data));
+                                          sizeof(data), status_error, timeout_us);
     if (result != ESP_OK) {
         return result;
     }
@@ -484,24 +423,28 @@ esp_err_t Sts3215Bus::syncWritePositions(
     const std::uint16_t* position_ticks,
     std::size_t servo_count,
     std::uint16_t speed,
-    std::uint16_t move_time) {
-    constexpr std::size_t kBytesPerServo = 7;
-    constexpr std::size_t kMaxServoCount =
-        (kMaxParameterCount - 2) / kBytesPerServo;
+    std::uint16_t move_time,
+    std::optional<std::uint8_t> acceleration) {
+    const bool include_acceleration = acceleration.has_value();
+    const std::uint8_t data_bytes = include_acceleration ? 7 : 6;
+    const std::size_t max_servo_count = (kMaxParameterCount - 2) / (1 + data_bytes);
     if (ids == nullptr || position_ticks == nullptr || servo_count == 0 ||
-        servo_count > kMaxServoCount) {
+        servo_count > max_servo_count || acceleration == 255) {
         return ESP_ERR_INVALID_ARG;
     }
 
     std::array<std::uint8_t, kMaxParameterCount> parameters{};
     std::size_t offset = 0;
-    parameters[offset++] = kAddressGoalPosition;
-    parameters[offset++] = 6;
+    parameters[offset++] = include_acceleration ? kAddressAcceleration : kAddressGoalPosition;
+    parameters[offset++] = data_bytes;
     for (std::size_t index = 0; index < servo_count; ++index) {
         if (!isServoId(ids[index]) || position_ticks[index] > kPositionMax) {
             return ESP_ERR_INVALID_ARG;
         }
         parameters[offset++] = ids[index];
+        if (include_acceleration) {
+            parameters[offset++] = *acceleration;
+        }
         parameters[offset++] = lowByte(position_ticks[index]);
         parameters[offset++] = highByte(position_ticks[index]);
         parameters[offset++] = lowByte(move_time);
@@ -520,6 +463,60 @@ esp_err_t Sts3215Bus::syncWritePositions(
                                      offset);
     unlock();
     return result;
+}
+
+esp_err_t Sts3215Bus::syncWriteGoalPositions(const std::uint8_t* ids,
+    const std::uint16_t* ticks, std::size_t n) {
+    std::array<std::uint8_t, protocol::kMaxPacket> packet{};
+    const auto size = protocol::syncWriteGoals(ids, ticks, n, packet.data());
+    if (!size) return ESP_ERR_INVALID_ARG;
+    auto result = lock();
+    if (result != ESP_OK) return result;
+    result = sendInstructionUnlocked(kBroadcastId, 0x83, packet.data() + 5, size - 6);
+    unlock(); return result;
+}
+esp_err_t Sts3215Bus::syncWriteTorque(const std::uint8_t* ids, std::size_t n, bool enabled) {
+    std::array<std::uint8_t, protocol::kMaxPacket> packet{};
+    const auto size = protocol::syncWriteTorque(ids, n, enabled, packet.data());
+    if (!size) return ESP_ERR_INVALID_ARG;
+    auto result = lock();
+    if (result != ESP_OK) return result;
+    result = sendInstructionUnlocked(kBroadcastId, 0x83, packet.data() + 5, size - 6);
+    unlock(); return result;
+}
+esp_err_t Sts3215Bus::syncRead(const std::uint8_t* ids, std::size_t n,
+    std::uint8_t addr, std::uint8_t len, std::uint8_t* out,
+    esp_err_t* per_id_error, std::uint8_t* per_id_status, std::uint32_t timeout_us) {
+    if (!out || !per_id_error || !per_id_status) return ESP_ERR_INVALID_ARG;
+    std::array<std::uint8_t, protocol::kMaxPacket> request{};
+    const auto size = protocol::syncRead(ids, n, addr, len, request.data());
+    if (!size) return ESP_ERR_INVALID_ARG;
+    for (std::size_t i = 0; i < n; ++i) {
+        per_id_error[i] = ESP_ERR_TIMEOUT; per_id_status[i] = 0;
+    }
+    auto result = lock();
+    if (result != ESP_OK) {
+        for (std::size_t i = 0; i < n; ++i) per_id_error[i] = result;
+        return result;
+    }
+    std::array<bool, 251> valid{};
+    protocol::StatusParser parser(ids, n, len, out, per_id_status, valid.data(), request.data(), size);
+    uart_flush_input(config_.uart_port);
+    // Whole sync transaction (request transmission plus all responses) shares
+    // one microsecond deadline; never spend the timeout again for a missing ID.
+    const auto deadline = esp_timer_get_time() + (timeout_us ? timeout_us : config_.loop_timeout_us);
+    const int written = uart_write_bytes(config_.uart_port, request.data(), size);
+    result = written == static_cast<int>(size) ? ESP_OK : ESP_FAIL;
+    while (result == ESP_OK && esp_timer_get_time() < deadline && parser.count() < n) {
+        std::uint8_t bytes[64];
+        const int count = uart_read_bytes(config_.uart_port, bytes, sizeof(bytes), 0);
+        for (int i = 0; i < count; ++i) parser.feed(bytes[i]);
+        if (count <= 0) esp_rom_delay_us(20);
+    }
+    for (std::size_t i = 0; i < n; ++i)
+        per_id_error[i] = valid[i] ? ESP_OK : (result == ESP_OK ? ESP_ERR_TIMEOUT : result);
+    unlock();
+    return result != ESP_OK ? result : (parser.count() == n ? ESP_OK : ESP_ERR_TIMEOUT);
 }
 
 std::uint16_t Sts3215Bus::clampPosition(std::int32_t position_ticks) {

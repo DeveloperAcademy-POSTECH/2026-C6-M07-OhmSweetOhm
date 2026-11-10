@@ -63,6 +63,10 @@ public:
     // posture is stand + torso trim/damping, without the lift fold. This keeps
     // posture feedback while removing the fold's accidental fore-aft motion.
     bool applyFootSpace(JointArray& q, const JointArray& posture);
+    // In-place lift from the given posture. The fold angle sets the maximum
+    // height and progress interpolates only the swing sole's torso-frame z.
+    bool applyVerticalLift(JointArray& posture, Side swing, float lift_rad,
+                           float progress) const;
     const char* footStage() const { return foot_stage_; }
     const char* footError() const { return foot_error_; }
     int failedLeg() const { return failed_leg_; }

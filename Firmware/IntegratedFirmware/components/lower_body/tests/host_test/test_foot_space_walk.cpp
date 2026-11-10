@@ -74,6 +74,10 @@ void testTrackingAndContact() {
             float landing_x[2] = {};
             bool saw_lift = false, saw_advance = false, saw_lower = false, saw_settle = false;
             bool prev_double = false;
+            // Quintic smoothstep has a peak slope of 1.875. Scale the
+            // per-tick travel bound to the configured advance duration.
+            const float advance_ms = static_cast<float>(run.p.open_hold_ms - run.p.lift_rise_ms);
+            const float max_tick_travel_mm = 1.875f * std::fabs(stride) * 10.0f / advance_ms;
             for (int k = 0; k < 650; ++k) {
                 const auto& g = run.step(true);
                 const bool lift = g.phase == gait::Phase::kSwing && g.phase_ms <= run.p.lift_rise_ms;
@@ -84,7 +88,7 @@ void testTrackingAndContact() {
                 saw_settle |= std::strcmp(run.walk.footStage(), "settle") == 0;
                 for (int leg = 0; leg < 2; ++leg) {
                     const float x = run.walk.foot_x_mm(leg);
-                    CHECK(std::fabs(x - previous_x[leg]) < 0.7f);
+                    CHECK(std::fabs(x - previous_x[leg]) <= max_tick_travel_mm + 0.01f);
                     if (lift) CHECK(close(x, previous_x[leg], 1e-5f));
                     if (contact) {
                         if (!prev_double) landing_x[leg] = x;

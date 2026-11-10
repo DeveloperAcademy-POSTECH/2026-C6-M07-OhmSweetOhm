@@ -10,8 +10,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "config/HardwareConfig.h"
-#include "leg_actuator/Sts3215Bus.h"
+#include "leg_actuator/JointActuatorGroup.h"
 
 #include "pose/JointMap.h"
 #include "pose/PosePlayer.h"
@@ -39,20 +38,7 @@ struct PoseAvailability {
     bool lift_right = false;
 };
 
-tilt::sts3215::BusConfig makeBusConfig() {
-    tilt::sts3215::BusConfig config;
-    config.uart_port = tilt::config::hardware::kServoUartPort;
-    config.tx_pin = tilt::config::hardware::kServoUartTxPin;
-    config.rx_pin = tilt::config::hardware::kServoUartRxPin;
-    config.baud_rate = tilt::config::hardware::kServoUartBaudRate;
-    config.response_timeout_ms =
-        tilt::config::hardware::kServoResponseTimeoutMs;
-    config.rx_buffer_size = tilt::config::hardware::kServoRxBufferSize;
-    config.tx_buffer_size = tilt::config::hardware::kServoTxBufferSize;
-    return config;
-}
-
-tilt::sts3215::Sts3215Bus s_bus(makeBusConfig());
+tilt::sts3215::Sts3215Bus s_bus(tilt::actuator::lowerBodyBusConfig());
 PosePlayer s_player;
 JointArray s_last_valid_command{};
 PoseAvailability s_pose_available{};
