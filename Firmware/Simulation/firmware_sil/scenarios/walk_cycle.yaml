@@ -1,0 +1,15 @@
+name: walk_cycle
+initial: sit
+duration: 29
+events:
+  - {at: 8, key: 'w'}
+  - {at: 12, command: ':emotion 2'}
+  - {at: 19, key: 'x'}
+expect:
+  - {log: 'mode=EMOTION', between: [3, 8]}
+  - {log: 'mode=TRANSITION', between: [8, 10]}
+  - {log: 'mode=WALK', between: [8, 11]}
+  - {log: 'Dropped BLE emotion/action in WALK', between: [12, 14]}
+  - {log: 'walk end', between: [19, 25]}
+  - {log: 'mode=EMOTION', between: [19, 28]}
+  - {log: 'mode=E-STOP', absent: true, between: [0, 29]}

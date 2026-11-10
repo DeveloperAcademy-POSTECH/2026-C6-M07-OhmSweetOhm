@@ -1,0 +1,14 @@
+name: console_estop
+initial: sit
+duration: 28
+events:
+  - {at: 8, key: ' '}
+  # Torque-off body falls; user must seat it level before the manual reset.
+  - {at: 14, command: ':place'}
+  - {at: 17, key: 'r'}
+expect:
+  - {log: 'mode=E-STOP.*cause=console', between: [8, 10]}
+  - {metric: upper_enabled, equals: 0, between: [9, 17]}
+  - {log: 'mode=TRANSITION.*Recovery', absent: true, between: [9, 17]}
+  - {log: 'mode=TRANSITION.*Recovery', between: [17, 20]}
+  - {log: 'mode=EMOTION', between: [20, 28]}

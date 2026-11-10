@@ -1,0 +1,10 @@
+#pragma once
+#include "freertos/FreeRTOS.h"
+struct SilSemaphore;
+using SemaphoreHandle_t=SilSemaphore*;
+SemaphoreHandle_t xSemaphoreCreateMutex();
+SemaphoreHandle_t xSemaphoreCreateBinary();
+SemaphoreHandle_t xSemaphoreCreateCounting(UBaseType_t,UBaseType_t);
+BaseType_t xSemaphoreTake(SemaphoreHandle_t,TickType_t);
+BaseType_t xSemaphoreGive(SemaphoreHandle_t);
+void vSemaphoreDelete(SemaphoreHandle_t);

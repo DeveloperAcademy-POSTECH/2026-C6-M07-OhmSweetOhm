@@ -1,0 +1,10 @@
+name: reg85_fault
+initial: sit
+duration: 8
+config: {ignore_reg85_write: true}
+events: []
+expect:
+  - {log: 'arm/profile failed', between: [0, 4]}
+  - {log: 'mode=E-STOP.*cause=boot', between: [0, 4]}
+  - {metric: upper_enabled, equals: 0, between: [3, 8]}
+  - {log: 'mode=WALK', absent: true, between: [0, 8]}
