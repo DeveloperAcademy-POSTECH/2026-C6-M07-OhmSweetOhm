@@ -30,6 +30,7 @@ def main():
     parser.add_argument("--scale", type=float)
     parser.add_argument("--results", type=Path, default=HERE / "results")
     parser.add_argument("--csv", action="store_true")
+    parser.add_argument("--show-periodic", action="store_true", help="also print 1 Hz REALTIME/UART_WRITES lines (always kept in .log)")
     args = parser.parse_args()
     options = json.loads(args.config.read_text())
     if args.scale is not None: options["time_scale"] = args.scale
@@ -40,7 +41,7 @@ def main():
     stamp = datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y%m%d-%H%M%S-%f")
     stem = args.results / f"{stamp}-{scenario.spec['name'] if scenario else 'interactive'}"
     bridge = Bridge(args.library, options);plant = Plant(args.model_dir, args.upper_map, bridge, args.initial)
-    capture = LogCapture(stem.with_suffix(".log"), bridge);recorder = Recorder(stem.with_suffix(".csv"))
+    capture = LogCapture(stem.with_suffix(".log"), bridge, args.show_periodic);recorder = Recorder(stem.with_suffix(".csv"))
     terminal = Terminal(bridge.key)
     capture.start();recorder.enable(args.csv or bool(scenario));terminal.start()
     state = {"quit": False, "paused": False, "scale": options.get("time_scale", 1)}

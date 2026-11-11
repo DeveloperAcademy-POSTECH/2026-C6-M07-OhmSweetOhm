@@ -85,6 +85,9 @@ Mac GUI 앱 실행 권한이 없는 환경은 `--headless`를 사용한다.
 IMU `X Y Z W L k P` 등이다. `:`로 시작하면 Enter까지 시뮬레이터 명령을 입력한다.
 폰 장착은 원본 코드의 **GPIO3 active-low**를 그대로 따른다.
 
+1초 주기 로그(`REALTIME ... BUS_VIOLATION=0`, `[UART] UART_WRITES`)는 터미널에 표시하지 않고 `.log` 파일에만 기록한다.
+`BUS_VIOLATION`이 0이 아니거나 `RT_LAG`가 발생하면 그대로 표시된다. 전부 보려면 `--show-periodic`을 붙인다.
+
 | 명령 | 의미 |
 |---|---|
 | `:emotion N` | 가짜 BLE 감정 0–6 |

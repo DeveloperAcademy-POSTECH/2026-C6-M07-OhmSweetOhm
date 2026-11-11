@@ -16,8 +16,11 @@ import yaml
 from bridge import stats_to_dict
 
 class LogCapture:
-    def __init__(self, path, bridge):
-        self.path = Path(path);self.bridge = bridge;self.records = deque(maxlen=100000)
+    # Periodic 1 Hz lines kept in the .log file but hidden from the terminal by default.
+    # REALTIME stays visible when BUS_VIOLATION is non-zero; RT_LAG/REALTIME_SUMMARY are never hidden.
+    PERIODIC = re.compile(r"^(REALTIME t=.*BUS_VIOLATION=0|\[t=[0-9.]+s\]\[UART\] UART_WRITES .*)$")
+    def __init__(self, path, bridge, show_periodic=False):
+        self.path = Path(path);self.bridge = bridge;self.records = deque(maxlen=100000);self.show_periodic = show_periodic
         self.last_mode = "BOOT";self.last_mode_line = "awaiting firmware output"
         self.lock = threading.Lock();self.saved = None
     def start(self):
@@ -28,10 +31,14 @@ class LogCapture:
                 pending = b""
                 while True:
                     chunk = pipe.read(8192)
-                    if not chunk: break
-                    log.write(chunk);os.write(self.saved, chunk);pending += chunk
+                    if not chunk:
+                        if pending: os.write(self.saved, pending)
+                        break
+                    log.write(chunk);pending += chunk
+                    if self.show_periodic: os.write(self.saved, chunk)
                     while b"\n" in pending:
-                        line, pending = pending.split(b"\n", 1);line = line.decode(errors="replace")
+                        raw, pending = pending.split(b"\n", 1);line = raw.decode(errors="replace")
+                        if not self.show_periodic and not self.PERIODIC.match(line): os.write(self.saved, raw+b"\n")
                         stamp = self.bridge.now();match = re.search(r"\[t=([0-9.]+)s\]", line)
                         if match: stamp = float(match[1])
                         with self.lock:
