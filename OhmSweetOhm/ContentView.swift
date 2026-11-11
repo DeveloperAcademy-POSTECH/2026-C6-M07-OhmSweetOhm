@@ -17,10 +17,7 @@ private enum EyeDisplayMode: Equatable {
 struct ContentView: View {
     var onReset: () -> Bool = { false }
     var startsInAttachedMode = false
-    var startsInManualPreview = false
     @AppStorage(AppPreferences.hasCompletedUTKey) private var hasCompletedUT = false
-    @AppStorage(AppPreferences.selectedUTModeKey) private var selectedUTMode = UTMode.a
-    @AppStorage(AppPreferences.hasCompletedBInteractionGuideKey) private var hasCompletedBInteractionGuide = false
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var deviceConnectionManager: DeviceConnectionManager
     @EnvironmentObject private var presentationController: EmotionPresentationController
@@ -62,11 +59,9 @@ struct ContentView: View {
             handlePhoneAttachmentChange(isAttached)
         }
         .onAppear {
-            if (startsInAttachedMode || startsInManualPreview) && !hasConsumedInitialAttachedMode {
+            if startsInAttachedMode && !hasConsumedInitialAttachedMode {
                 hasConsumedInitialAttachedMode = true
-                if startsInManualPreview && eyeDisplayMode == .normal {
-                    requestManualPreview()
-                } else if eyeDisplayMode == .normal && deviceConnectionManager.isPhoneAttached == true {
+                if eyeDisplayMode == .normal && deviceConnectionManager.isPhoneAttached == true {
                     enterEyes(mode: .sensorTriggered)
                 }
             }
@@ -185,33 +180,6 @@ struct ContentView: View {
                         .padding(20).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
                 }
             }
-            .overlay(alignment: .topTrailing) {
-                if eyeDisplayMode == .manualPreview {
-                    Button("이야기 마치고 일지 보기", systemImage: "book.closed") {
-                        exitManualPreview()
-                    }
-                    .font(.callout.bold())
-                    .foregroundStyle(Colors.Text.onColor)
-                    .padding(.horizontal, 16)
-                    .frame(minHeight: 44)
-                    .background(.black.opacity(0.56), in: Capsule())
-                    .padding(12)
-                    .disabled(isFinishingInteraction)
-                    .accessibilityIdentifier("close-manual-eye-preview")
-                } else if eyeDisplayMode == .sensorTriggered {
-                    // Keep the original recovery route available when the
-                    // attachment sensor cannot end the session on its own.
-                    Button("이야기 마치고 일지 보기", systemImage: "book.closed") {
-                        finishInteractionSession()
-                    }
-                    .font(.caption.bold())
-                    .buttonStyle(.borderedProminent)
-                    .tint(Colors.Orange.main)
-                    .padding(12)
-                    .disabled(isFinishingInteraction)
-                    .accessibilityIdentifier("debug-return-to-portrait")
-                }
-            }
             .onChange(of: deviceConnectionManager.state.isReady) { _, isReady in
                 if isReady {
                     deviceConnectionManager.sendEmotion(presentationController.displayedEmotion)
@@ -246,7 +214,7 @@ struct ContentView: View {
         activeWishID = AttachedWishProgress(wishID: requestedWishID)?.kind.rawValue
         UserDefaults.standard.removeObject(forKey: AppPreferences.pendingWishIDKey)
         completedWishID = nil
-        isAttachedOnboardingSession = activeWishID == nil && (selectedUTMode == .b ? !hasCompletedBInteractionGuide : !hasCompletedUT)
+        isAttachedOnboardingSession = activeWishID == nil && !hasCompletedUT
         speechFinisher = nil
         observationTranscript = AttachedObservationTranscript()
         observationSessionID = UUID()
@@ -257,16 +225,6 @@ struct ContentView: View {
             fields: ["mode": String(describing: mode)])
         eyeDisplayMode = mode
         requestLandscapeOrientation()
-    }
-
-    private func exitManualPreview() {
-        guard eyeDisplayMode == .manualPreview else { return }
-
-        if deviceConnectionManager.isPhoneAttached == true {
-            eyeDisplayMode = .sensorTriggered
-        } else {
-            finishInteractionSession()
-        }
     }
 
     private func finishInteractionSession() {
@@ -332,7 +290,6 @@ struct ContentView: View {
         .environmentObject(DeviceConnectionManager())
         .environmentObject(EmotionPresentationController())
         .environmentObject(SeedStore())
-        .environmentObject(CharacterAssetStore())
         .environmentObject(MemoryStore())
         .environmentObject(ObservationDiaryService())
 }

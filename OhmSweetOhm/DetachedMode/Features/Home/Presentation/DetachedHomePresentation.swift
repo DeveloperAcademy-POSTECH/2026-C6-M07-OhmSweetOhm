@@ -123,7 +123,7 @@ struct DetachedHomePresentation: View {
                         UserDefaults.standard.removeObject(forKey: AppPreferences.pendingWishIDKey)
                         returnJourney.returnedToWish()
                         wishlistGuide = true
-                    }, onAttached: enterAttachedFromWish, onDebugPreview: enterAttachedFromWish)
+                    }, onAttached: enterAttachedFromWish)
                 }
                 #if DEBUG
                 if ProcessInfo.processInfo.arguments.contains("--show-detached-debug-controls") {

@@ -21,8 +21,6 @@ struct EmotionControlView: View {
     @EnvironmentObject private var presentationController: EmotionPresentationController
     @EnvironmentObject private var seedStore: SeedStore
     @AppStorage(AppPreferences.hasCompletedUTKey) private var hasCompletedUT = false
-    @AppStorage(AppPreferences.selectedUTModeKey) private var selectedUTMode = UTMode.a
-    @AppStorage(AppPreferences.hasCompletedBInteractionGuideKey) private var hasCompletedBInteractionGuide = false
     @AppStorage(AppPreferences.yampacaNameKey) private var petName = AppPreferences.defaultPetName
     @State private var showsNameEditor = false
     @State private var draftName = ""
@@ -72,7 +70,7 @@ struct EmotionControlView: View {
     }
 
     private var needsInteractionGuide: Bool {
-        wishProgress == nil && (selectedUTMode == .b ? !hasCompletedBInteractionGuide : !hasCompletedUT)
+        wishProgress == nil && !hasCompletedUT
     }
 
     private var showsCarrotGuide: Bool {
@@ -200,7 +198,6 @@ struct EmotionControlView: View {
             do { try await Task.sleep(for: .seconds(step == .prankReaction ? 2 : 3)) } catch { return }
             guard !Task.isCancelled, scenePhase == .active, onboarding.step == step else { return }
             onboarding.finishPresentation()
-            if onboarding.step == .finished, selectedUTMode == .b { hasCompletedBInteractionGuide = true }
         }
         .task(id: "wish-\(String(describing: wishProgress?.step))-\(scenePhase)") {
             guard scenePhase == .active, wishProgress?.step == .achieved else { return }

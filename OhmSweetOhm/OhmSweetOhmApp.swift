@@ -1,5 +1,5 @@
 // OhmSweetOhmApp.swift
-// 앱 시작 시 공통 관리자를 생성하고 선택한 UT 모드의 화면 흐름을 구성합니다.
+// 앱 시작 시 공통 관리자를 생성하고 양파카 튜토리얼의 화면 흐름을 구성합니다.
 // 일반 화면은 세로로 고정하고, 부착 스위치 또는 설정의 수동 요청으로 가로 전환합니다.
 
 import SwiftUI
@@ -15,28 +15,15 @@ struct OhmSweetOhmApp: App {
     @StateObject private var seedStore = SeedStore()
     @StateObject private var memoryStore = MemoryStore()
     @StateObject private var diaryService = ObservationDiaryService()
-    @StateObject private var characterAssets = CharacterAssetStore()
     @AppStorage(AppPreferences.hasCompletedUTKey) private var hasCompletedUT = false
-    @AppStorage(AppPreferences.selectedUTModeKey) private var selectedUTMode = UTMode.a
     @State private var sessionID = UUID()
     @State private var startsInAttachedMode = false
-    @State private var startsInManualPreview = false
 
-    // A UT: 스플래시 → 선택 → tutorial 이야기 → 연결 → 부착 → 첫 경험 → 구슬 안내
-    // B UT: 인사 → 이름 짓기 → 전체 서사 9장 → 홈
+    // 스플래시 → 양파카 튜토리얼 → 연결 → 부착 → 첫 경험 → 구슬 안내
     @State private var tutorialReentryPage = 0
-    @State private var launchStage = UTLaunchStage.splash
+    @State private var launchStage = OnboardingLaunchStage.splash
 
     init() {
-#if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("--preview-return-onboarding") {
-            _memoryStore = StateObject(wrappedValue: MemoryStore(
-                defaults: UserDefaults(suiteName: "oso.return-tutorial-preview")!,
-                records: [Memory(id: "return-tutorial-preview", date: .now, title: "처음 만난 날",
-                    note: "오늘 갑자기 다른 세상에 떨어졌다. 나를 반겨주는 것 같았다.",
-                    response: "함께한 기억", artwork: "SampleMemoryPhoto", isExample: true)]))
-        }
-#endif
         DiaryFlowAudit.record("app_started", fields: ["build": "diary-no-count-20261110-v6"])
         let deviceConnectionManager = DeviceConnectionManager()
         _deviceConnectionManager = StateObject(
@@ -62,40 +49,10 @@ struct OhmSweetOhmApp: App {
             Group {
                 switch launchStage {
                 case .splash:
-                    SplashView {
-#if DEBUG
-                        if ProcessInfo.processInfo.arguments.contains("--preview-return-onboarding") {
-                            launchStage = .home
-                        } else if ProcessInfo.processInfo.arguments.contains("--preview-attachment-guide") {
-                            launchStage = .attachmentGuide
-                        } else if ProcessInfo.processInfo.arguments.contains("--preview-tutorial") || ProcessInfo.processInfo.arguments.contains("--preview-tutorial-eyes") || ProcessInfo.processInfo.arguments.contains("--preview-tutorial-impact") {
-                            launchStage = .tutorial
-                        } else {
-                            launchStage = .selection
-                        }
-#else
-                        launchStage = .selection
-#endif
-                    }
-
-                case .selection:
-                    UTSelectionView(onStartA: {
-                        tutorialReentryPage = 0
-                        selectedUTMode = .a
-                        hasCompletedUT = false
-                        UserDefaults.standard.set(false, forKey: AppPreferences.hasCompletedTutorialMemoryGuideKey)
-                        UserDefaults.standard.set(true, forKey: AppPreferences.hasStartedTutorialKey)
-                        launchStage = .tutorial
-                    }, onStartB: {
-                        selectedUTMode = .b
-                        UserDefaults.standard.set(false, forKey: AppPreferences.hasStartedTutorialKey)
-                        UserDefaults.standard.set(false, forKey: AppPreferences.hasCompletedBInteractionGuideKey)
-                        UserDefaults.standard.set(false, forKey: AppPreferences.hasCompletedBFeedingIntroKey)
-                        launchStage = .onboarding
-                    }, onSkipOnboarding: skipOnboardingForDebug)
+                    SplashView { beginTutorial() }
 
                 case .tutorial:
-                    TutorialOnboardingView(initialPage: tutorialPreviewPage, onBack: { launchStage = .selection }) {
+                    TutorialOnboardingView(initialPage: tutorialReentryPage) {
                         if UserDefaults.standard.double(forKey: AppPreferences.firstMeetingDateKey) == 0 {
                             UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: AppPreferences.firstMeetingDateKey)
                         }
@@ -108,38 +65,16 @@ struct OhmSweetOhmApp: App {
                         launchStage = .tutorial
                     }) { launchStage = .attachmentGuide }
 
-                case .onboarding:
-                    NamingOnboardingView(onBack: { launchStage = .selection }) {
-                        launchStage = launchStage.next
-                    }
-
-                case .naming:
-                    PetNamingView(onBack: { launchStage = .onboarding }) {
-                        launchStage = launchStage.next
-                    }
-
-                case .story:
-                    UTStoryView(onBack: { launchStage = .naming }, chapter: selectedUTMode == .b ? .fullStory : .introduction) {
-                        if selectedUTMode == .b {
-                            launchStage = .home
-                        } else {
-                            launchStage = launchStage.next
-                        }
-                    }
-
                 case .attachmentGuide:
-                    AttachmentGuideView(backgroundImageName: selectedUTMode == .a ? "TutorialSky" : "StoryFirstMeeting", onBack: { launchStage = selectedUTMode == .a ? .tutorialConnection : .story }, onAttached: {
-                        startsInAttachedMode = true
-                        launchStage = launchStage.next
-                    }, onDebugPreview: {
-                        startsInManualPreview = true
-                        launchStage = launchStage.next
-                    })
+                    AttachmentGuideView(backgroundImageName: "TutorialSky",
+                        onBack: { launchStage = .tutorialConnection }, onAttached: {
+                            startsInAttachedMode = true
+                            launchStage = .home
+                        })
 
                 case .home:
                     ContentView(onReset: resetApp,
-                                startsInAttachedMode: startsInAttachedMode,
-                                startsInManualPreview: startsInManualPreview)
+                                startsInAttachedMode: startsInAttachedMode)
                 }
             }
             .id(sessionID)
@@ -149,7 +84,6 @@ struct OhmSweetOhmApp: App {
             .environmentObject(memoryStore)
             .environmentObject(diaryService)
             .task { memoryStore.connect(to: seedStore) }
-            .environmentObject(characterAssets)
             .task {
                 updateOrientation()
 
@@ -188,27 +122,13 @@ struct OhmSweetOhmApp: App {
         }
     }
 
-    private var tutorialPreviewPage: Int {
-#if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("--preview-tutorial-eyes") { return 2 }
-        if ProcessInfo.processInfo.arguments.contains("--preview-tutorial-impact") { return 1 }
-#endif
-        return tutorialReentryPage
-    }
-
-    private func skipOnboardingForDebug() {
-        let defaults = UserDefaults.standard
-        defaults.set(true, forKey: AppPreferences.hasCompletedTutorialMemoryGuideKey)
-        defaults.set(true, forKey: AppPreferences.hasCompletedNamingKey)
-        defaults.set(true, forKey: AppPreferences.hasCompletedBInteractionGuideKey)
-        defaults.set(true, forKey: AppPreferences.hasCompletedBFeedingIntroKey)
-        if defaults.double(forKey: AppPreferences.firstMeetingDateKey) == 0 {
-            defaults.set(Date.now.timeIntervalSince1970, forKey: AppPreferences.firstMeetingDateKey)
-        }
-        hasCompletedUT = true
-        startsInAttachedMode = false
-        startsInManualPreview = false
-        launchStage = .home
+    private func beginTutorial() {
+        tutorialReentryPage = 0
+        hasCompletedUT = false
+        UserDefaults.standard.removeObject(forKey: AppPreferences.pendingWishIDKey)
+        UserDefaults.standard.set(false, forKey: AppPreferences.hasCompletedTutorialMemoryGuideKey)
+        UserDefaults.standard.set(true, forKey: AppPreferences.hasStartedTutorialKey)
+        launchStage = .tutorial
     }
 
     private func resetApp() -> Bool {
@@ -222,7 +142,6 @@ struct OhmSweetOhmApp: App {
         center.removeAllDeliveredNotifications()
         launchStage = .splash
         startsInAttachedMode = false
-        startsInManualPreview = false
         sessionID = UUID()
         updateOrientation()
         return true

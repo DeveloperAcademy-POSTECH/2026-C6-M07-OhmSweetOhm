@@ -2,12 +2,12 @@ import SwiftUI
 
 /// The opening three panels in Figma's tutorial section (5117:39249).
 struct TutorialOnboardingView: View {
-    var onBack: () -> Void
+    var onBack: (() -> Void)?
     var onFinished: () -> Void
     @State private var page = 0
     @State private var hasFinished = false
 
-    init(initialPage: Int = 0, onBack: @escaping () -> Void = {}, onFinished: @escaping () -> Void) {
+    init(initialPage: Int = 0, onBack: (() -> Void)? = nil, onFinished: @escaping () -> Void) {
         self.onBack = onBack
         self.onFinished = onFinished
         _page = State(initialValue: min(2, max(0, initialPage)))
@@ -86,7 +86,9 @@ struct TutorialOnboardingView: View {
                 }
                 VStack {
                     HStack {
-                        OnboardingBackButton { if page > 0 { page -= 1 } else { onBack() } }
+                        if page > 0 || onBack != nil {
+                            OnboardingBackButton { if page > 0 { page -= 1 } else { onBack?() } }
+                        }
                         Spacer()
                     }
                     Spacer()
@@ -119,9 +121,6 @@ struct TutorialConnectionView: View {
                     .buttonStyle(.borderedProminent).controlSize(.large)
                     .disabled(!device.state.isReady).padding(20)
                     .accessibilityIdentifier("tutorial-connection-next")
-#if DEBUG
-                Button("연결 없이 미리보기", action: onFinished).padding(.bottom, 12)
-#endif
             }
             .navigationTitle("양파카 연결")
             .toolbar {

@@ -4,10 +4,9 @@ import SwiftUI
 /// Shared attachment instruction; callers can keep their current screen as the backdrop.
 struct AttachmentGuideView: View {
     var showsStoryBackground = true
-    var backgroundImageName = "StoryFirstMeeting"
+    var backgroundImageName = "TutorialSky"
     var onBack: (() -> Void)? = nil
     var onAttached: () -> Void
-    var onDebugPreview: () -> Void
     @EnvironmentObject private var deviceConnectionManager: DeviceConnectionManager
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -75,20 +74,6 @@ struct AttachmentGuideView: View {
             }
         }
         .ignoresSafeArea()
-        .overlay(alignment: .bottom) {
-#if DEBUG
-            // Temporary shortcut shared by every attachment guide.
-            Button("가로모드로 돌리기 (디버깅)", systemImage: "rotate.right") {
-                guard scenePhase == .active, !hasFinished else { return }
-                hasFinished = true
-                onDebugPreview()
-            }
-            .buttonStyle(.borderedProminent)
-            .padding(.horizontal, 24)
-            .padding(.bottom, 24)
-            .accessibilityIdentifier("attachment-guide-debug-landscape")
-#endif
-        }
         .overlay(alignment: .topLeading) {
             if let onBack {
                 OnboardingBackButton(identifier: "attachment-guide-back", action: onBack)
@@ -138,6 +123,6 @@ struct AttachmentGuideView: View {
 }
 
 #Preview {
-    AttachmentGuideView(onAttached: {}, onDebugPreview: {})
+    AttachmentGuideView(onAttached: {})
         .environmentObject(DeviceConnectionManager())
 }

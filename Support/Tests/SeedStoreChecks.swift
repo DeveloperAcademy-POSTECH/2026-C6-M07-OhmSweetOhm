@@ -6,15 +6,13 @@ import Foundation
             let defaultsSuite = "oso-onboarding-reset-\(UUID().uuidString)"
             let defaults = UserDefaults(suiteName: defaultsSuite)!
             defer { defaults.removePersistentDomain(forName: defaultsSuite) }
-            let onboardingKeys = [AppPreferences.hasCompletedUTKey, AppPreferences.hasCompletedNamingKey,
-                                  AppPreferences.hasCompletedBFeedingIntroKey, AppPreferences.hasCompletedBInteractionGuideKey]
+            let onboardingKeys = [AppPreferences.hasCompletedUTKey, AppPreferences.hasStartedTutorialKey,
+                                  AppPreferences.hasCompletedTutorialMemoryGuideKey]
             for key in onboardingKeys { defaults.set(true, forKey: key) }
-            defaults.set(UTMode.b.rawValue, forKey: AppPreferences.selectedUTModeKey)
             defaults.set("초코", forKey: AppPreferences.yampacaNameKey)
             defaults.set(123.0, forKey: AppPreferences.firstMeetingDateKey)
             AppPreferences.reset(defaults: defaults)
             for key in onboardingKeys { precondition(defaults.object(forKey: key) == nil) }
-            precondition(defaults.object(forKey: AppPreferences.selectedUTModeKey) == nil)
             precondition(defaults.object(forKey: AppPreferences.firstMeetingDateKey) == nil)
             precondition(AppPreferences.petName(defaults: defaults) == AppPreferences.defaultPetName)
         }
@@ -158,7 +156,6 @@ import Foundation
         defer { defaults.removePersistentDomain(forName: suiteName) }
         defaults.set("콩이", forKey: AppPreferences.yampacaNameKey)
         defaults.set(true, forKey: AppPreferences.hasCompletedUTKey)
-        defaults.set(true, forKey: AppPreferences.hasCompletedNamingKey)
         defaults.set(123.0, forKey: AppPreferences.firstMeetingDateKey)
         AppPreferences.reset(defaults: defaults)
         precondition(AppPreferences.petName(defaults: defaults) == AppPreferences.defaultPetName)

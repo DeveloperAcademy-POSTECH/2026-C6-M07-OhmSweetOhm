@@ -6,7 +6,6 @@ struct SplashView: View {
     var onFinished: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @EnvironmentObject private var characterAssets: CharacterAssetStore
     @State private var frame: CGImage?
 
     var body: some View {
@@ -27,10 +26,7 @@ struct SplashView: View {
         .statusBarHidden()
         .accessibilityLabel("양파카 시작 화면")
         .task {
-            // Prepare the shared character used by the onboarding screens.
-            async let playback: Void = playOnce()
-            async let preload: Void = characterAssets.preload()
-            _ = await (playback, preload)
+            await playOnce()
             guard !Task.isCancelled else { return }
             onFinished()
         }
