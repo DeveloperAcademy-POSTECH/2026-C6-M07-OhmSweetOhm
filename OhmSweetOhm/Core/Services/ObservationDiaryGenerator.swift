@@ -37,6 +37,8 @@ final class ObservationDiaryGenerator: ObservableObject {
         guard isAvailable else { errorMessage = availabilityMessage; return }
         let pipeline = DiaryGenerationPipeline(auditID: auditID, respond: { [model] instructions, input, tokens in
             try await model.respond(instructions: instructions, input: input, tokens: tokens)
+        }, review: { [model] instructions, input in
+            try await model.review(instructions: instructions, input: input)
         }, progress: { [weak self] in self?.activityMessage = $0 }, publish: { [weak self] in self?.result = $0 })
         await pipeline.generate(story: story, rawTranscript: rawTranscript, memory: memory,
             events: events, dizzyEvents: dizzyEvents, variation: variation, fallbackEmotion: fallbackEmotion)

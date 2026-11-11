@@ -32,11 +32,11 @@ private struct AppleContextResponse {
 @MainActor
 final class AppleEmotionReasoner: ObservableObject {
     enum Mode: String, CaseIterable, Identifiable {
-        case local, apple
+        case local, apple, createML
         var id: String { rawValue }
         var title: String {
             if self == .local { return "로컬" }
-            return "Apple AI"
+            return self == .apple ? "Apple AI" : "Create ML"
         }
     }
 
@@ -59,21 +59,37 @@ final class AppleEmotionReasoner: ObservableObject {
         }
     }
 
-    @Published private(set) var mode: Mode = .apple
+    @Published private(set) var mode: Mode = .createML
+    @Published private(set) var speechClassifierModel: SpeechClassifierModel = .context
     @Published private(set) var availabilityMessage = "모델 준비 상태 확인 중"
     @Published private(set) var isAvailable = false
     @Published private(set) var evaluations: [Evaluation] = []
     private var generation = 0
     private let model = SystemLanguageModel.default
+    private let classifier = CreateMLSpeechClassifier()
+    private var classifierURL: URL? {
+        Bundle.main.url(forResource: speechClassifierModel.resourceName, withExtension: "mlmodelc")
+    }
     // 응답을 만든 세션은 재사용하지 않는다. 다음 요청용 빈 세션만 미리 준비한다.
     private var preparedSession: LanguageModelSession?
 
     var unavailableReason: String? {
         if mode == .local { return nil }
+        if mode == .createML { return classifierURL == nil ? "Create ML 모델 파일을 찾을 수 없어요." : nil }
         return modelUnavailableReason()
     }
 
     func refreshAvailability() {
+        if mode == .createML {
+            isAvailable = classifierURL != nil
+            availabilityMessage = unavailableReason ?? "\(speechClassifierModel.title) · 기기 내 감정 분류"
+            return
+        }
+        if mode == .local {
+            isAvailable = true
+            availabilityMessage = "로컬 규칙 사용 중"
+            return
+        }
         if let reason = modelUnavailableReason() {
             isAvailable = false
             availabilityMessage = reason
@@ -96,8 +112,16 @@ final class AppleEmotionReasoner: ObservableObject {
         evaluations.removeAll()
     }
 
+    func selectSpeechClassifierModel(_ selected: SpeechClassifierModel) {
+        guard selected != speechClassifierModel else { return }
+        generation += 1
+        speechClassifierModel = selected
+        refreshAvailability()
+    }
+
     func infer(_ prompt: String) async throws -> ListeningDecision {
         try Task.checkCancellation()
+        if mode == .createML { return try await inferCreateML(prompt) }
         guard mode == .apple else { throw CancellationError() }
         refreshAvailability()
         if let reason = unavailableReason {
@@ -157,15 +181,39 @@ final class AppleEmotionReasoner: ObservableObject {
         EmotionIntelligenceController(
             unavailableReason: { [weak self] in self?.unavailableReason },
             allowsSpeechPreviews: true,
+            rechecksFinalSpeech: { [weak self] in self?.mode == .createML },
             usesHandContext: false, usesListeningReactions: true,
-            minimumListeningInterval: 1.5,
+            minimumListeningInterval: 0.35,
             inferListening: { [weak self] prompt in
                 guard let self else { throw CancellationError() }
                 return try await self.infer(prompt)
             },
             usesLocalFeelingRules: { [weak self] in self?.mode == .local },
-            inferenceEnabled: { [weak self] in self?.mode == .apple },
+            inferenceEnabled: { [weak self] in self?.mode != .local },
             requiresExactSpeechMatch: true)
+    }
+
+    private func inferCreateML(_ prompt: String) async throws -> ListeningDecision {
+        let input = try EmotionContext.decode(prompt)
+        guard let url = classifierURL else { throw Failure.unavailable(unavailableReason ?? "모델 파일 없음") }
+        let token = generation
+        let id = UUID()
+        let began = ProcessInfo.processInfo.systemUptime
+        evaluations.insert(Evaluation(id: id, requestID: input.requestID, input: input, startedAt: .now), at: 0)
+        evaluations = Array(evaluations.prefix(8))
+        do {
+            let scores = try await classifier.predict(input.utterance, modelURL: url)
+            try Task.checkCancellation()
+            guard token == generation, mode == .createML else { throw CancellationError() }
+            let result = SpeechLabelReactionMapper.map(scores: scores, text: input.utterance, isFinal: input.speechFinal)
+            finish(id, began: began, judgment: nil, outcome: result.status)
+            return result.decision
+        } catch {
+            let cancelled = error is CancellationError || Task.isCancelled || token != generation
+            finish(id, began: began, judgment: nil, outcome: cancelled ? "취소됨" : "Create ML 분류 실패")
+            if cancelled { throw CancellationError() }
+            throw Failure.unavailable("Create ML 모델을 실행하지 못했어요.")
+        }
     }
 
     private func prepareSession() {

@@ -4,7 +4,10 @@ import FoundationModels
 /// Only this adapter calls the on-device model. It has no storage or UI dependency.
 @MainActor
 final class OnDeviceDiaryModel {
-    private let model = SystemLanguageModel.default
+    // A diary rewrites user-provided text. Use Apple's documented transformation
+    // mode, rather than repeatedly reformulating benign speech after a block.
+    // String refusals and our factual/output validation remain failures.
+    private let model = SystemLanguageModel(guardrails: .permissiveContentTransformations)
     private(set) var isAvailable = false
     private(set) var availabilityMessage = "모델 준비 상태 확인 중"
     func refreshAvailability() {
@@ -41,29 +44,42 @@ final class OnDeviceDiaryModel {
         }
     }
 
-    func respond(instructions: String, input: String, tokens: Int) async throws -> String {
-        let session = LanguageModelSession(model: model, instructions: instructions)
+    func respond(instructions: String, input: String, tokens: Int, deterministic: Bool = false) async throws -> String {
+        let session = instructions.isEmpty
+            ? LanguageModelSession(model: model)
+            : LanguageModelSession(model: model, instructions: instructions)
         do {
-            let response = try await session.respond(to: input,
-                options: GenerationOptions(samplingMode: .greedy, maximumResponseTokens: tokens))
+            let options = deterministic
+                ? GenerationOptions(samplingMode: .greedy, maximumResponseTokens: tokens)
+                : GenerationOptions(temperature: 0.3, maximumResponseTokens: tokens)
+            let response = try await session.respond(to: input, options: options)
             try Task.checkCancellation()
             return response.content
                 .trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"“”")))
                 .split(whereSeparator: \.isWhitespace).joined(separator: " ")
         } catch let error as LanguageModelSession.GenerationError {
-            switch error {
-            case .guardrailViolation: throw DiaryModelFailure.guardrailViolation
-            case .refusal: throw DiaryModelFailure.refusal
-            case .unsupportedLanguageOrLocale: throw DiaryModelFailure.unsupportedLanguageOrLocale
-            case .exceededContextWindowSize: throw DiaryModelFailure.exceededContextWindowSize
-            case .assetsUnavailable: throw DiaryModelFailure.assetsUnavailable
-            case .rateLimited: throw DiaryModelFailure.rateLimited
-            case .concurrentRequests: throw DiaryModelFailure.concurrentRequests
-            case .decodingFailure: throw DiaryModelFailure.decodingFailure
-            case .unsupportedGuide: throw DiaryModelFailure.unsupportedGuide
-            @unknown default: throw DiaryModelFailure.unknownGenerationError
-            }
+            throw Self.failure(error)
         }
     }
 
+    /// Keep the natural review wording: the physical model distinguishes a
+    /// benign reaction from an invented event more reliably in this format.
+    func review(instructions: String, input: String) async throws -> String {
+        try await respond(instructions: instructions, input: input, tokens: 240, deterministic: true)
+    }
+
+    private static func failure(_ error: LanguageModelSession.GenerationError) -> DiaryModelFailure {
+        switch error {
+        case .guardrailViolation: return .guardrailViolation
+        case .refusal: return .refusal
+        case .unsupportedLanguageOrLocale: return .unsupportedLanguageOrLocale
+        case .exceededContextWindowSize: return .exceededContextWindowSize
+        case .assetsUnavailable: return .assetsUnavailable
+        case .rateLimited: return .rateLimited
+        case .concurrentRequests: return .concurrentRequests
+        case .decodingFailure: return .decodingFailure
+        case .unsupportedGuide: return .unsupportedGuide
+        @unknown default: return .unknownGenerationError
+        }
+    }
 }

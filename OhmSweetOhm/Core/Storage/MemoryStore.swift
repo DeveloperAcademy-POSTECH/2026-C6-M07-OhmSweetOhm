@@ -197,10 +197,11 @@ final class MemoryStore: ObservableObject {
         return true
     }
 
-    func updateDiary(sessionID: UUID, title: String, diary: String, cardDiary: String? = nil, replacingExisting: Bool = false) {
-        guard !diary.isEmpty, let index = persistedRecords.firstIndex(where: { Self.sessionID(for: $0) == sessionID }) else { return }
+    @discardableResult
+    func updateDiary(sessionID: UUID, title: String, diary: String, cardDiary: String? = nil, replacingExisting: Bool = false) -> Bool {
+        guard !diary.isEmpty, let index = persistedRecords.firstIndex(where: { Self.sessionID(for: $0) == sessionID }) else { return false }
         // Automatic callbacks cannot replace a completed diary. A user-requested retry can.
-        guard replacingExisting || !persistedRecords[index].hasSavedDiary else { return }
+        guard replacingExisting || !persistedRecords[index].hasSavedDiary else { return false }
         let previous = persistedRecords[index]
         persistedRecords[index].title = title
         persistedRecords[index].note = diary
@@ -209,7 +210,8 @@ final class MemoryStore: ObservableObject {
         persistedRecords[index].diaryVersion = cardDiary == nil ? 1 : Self.currentDiaryVersion
         persistedRecords[index].diaryError = nil
         refreshRecords()
-        if !save() { persistedRecords[index] = previous; refreshRecords() }
+        if !save() { persistedRecords[index] = previous; refreshRecords(); return false }
+        return true
     }
 
     func hasSavedDiary(sessionID: UUID) -> Bool {

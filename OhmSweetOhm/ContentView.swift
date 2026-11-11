@@ -64,6 +64,10 @@ struct ContentView: View {
                 if eyeDisplayMode == .normal && deviceConnectionManager.isPhoneAttached == true {
                     enterEyes(mode: .sensorTriggered)
                 }
+                // TEMP-ONBOARDING-DEBUG
+                #if DEBUG
+                if eyeDisplayMode == .normal { enterEyes(mode: .manualPreview) }
+                #endif
             }
             applyCurrentOrientation()
         }
@@ -156,7 +160,8 @@ struct ContentView: View {
     }
 
     private var attachedMode: some View {
-        EmotionControlView(wishID: activeWishID, onWishCompleted: { completedWishID = $0 }, onObservationTranscript: { [sessionID = observationSessionID] text, isFinal, id in
+        // TEMP-ONBOARDING-DEBUG: remove onDebugFinish with the temporary controls.
+        EmotionControlView(wishID: activeWishID, onDebugFinish: finishInteractionSession, onWishCompleted: { completedWishID = $0 }, onObservationTranscript: { [sessionID = observationSessionID] text, isFinal, id in
             guard eyeDisplayMode.showsEyes, sessionID == observationSessionID else { return }
             observationTranscript.record(text, isFinal: isFinal, utteranceID: id)
             if isFinal {

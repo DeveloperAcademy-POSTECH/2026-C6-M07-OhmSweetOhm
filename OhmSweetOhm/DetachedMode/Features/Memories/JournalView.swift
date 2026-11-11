@@ -164,9 +164,13 @@ struct JournalView: View {
         // Paragraph separators must not consume the four ruled writing lines.
         let diary = memory.cardDiary ?? memory.observationDiary
             ?? (memory.sessionData == nil && !memory.id.hasPrefix("seed/") ? memory.note : nil)
-        let displayed = diary ?? (memory.diaryError == nil
-            ? "양파카가 관찰 일지를 쓰고 있어요…"
-            : "관찰 일지를 아직 완성하지 못했어요. 아래에서 다시 만들 수 있어요.")
+        let sessionID = store.diaryDraft(for: memory)?.id
+        let generating = sessionID.map { diaryService.activeSessionIDs.contains($0) } ?? false
+        let progress = sessionID.flatMap { diaryService.generationStages[$0] }
+        let error = sessionID.flatMap { diaryService.generationErrors[$0] } ?? memory.diaryError
+        let displayed = diary ?? (generating
+            ? (progress ?? "양파카가 관찰 일지를 쓰고 있어요…")
+            : (error ?? "아직 작성된 일지가 없어요. 발화 원문 보기에서 작성을 시작해 주세요."))
         let text = displayed.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         return Text(text)
             .font(Font(font))
@@ -264,7 +268,7 @@ private struct DiaryRetryControls: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if isGenerating {
-                ProgressView("양파카가 이야기를 정리하고 있어요…")
+                ProgressView(diaryService.generationStages[draft.id] ?? "양파카가 이야기를 정리하고 있어요…")
             } else {
                 if let error = diaryService.generationErrors[draft.id] ?? memory.diaryError {
                     Text(error).font(.callout).foregroundStyle(.secondary)

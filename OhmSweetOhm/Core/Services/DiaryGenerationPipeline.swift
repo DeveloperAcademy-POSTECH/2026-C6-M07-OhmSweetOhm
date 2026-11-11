@@ -12,7 +12,9 @@ final class DiaryGenerationPipeline {
         let elapsed: TimeInterval
     }
     typealias Respond = @MainActor (String, String, Int) async throws -> String
+    typealias Review = @MainActor (String, String) async throws -> String
     private let respond: Respond
+    private let review: Review
     private let auditID: String?
     private let progress: (String) -> Void
     private let publish: (Result?) -> Void
@@ -27,10 +29,11 @@ final class DiaryGenerationPipeline {
     }
     private enum WritingError: Error { case invalidSummary, invalidReaction }
 
-    init(auditID: String? = nil, respond: @escaping Respond,
+    init(auditID: String? = nil, respond: @escaping Respond, review: Review? = nil,
          progress: @escaping (String) -> Void = { _ in }, publish: @escaping (Result?) -> Void = { _ in }) {
         self.auditID = auditID
         self.respond = respond
+        self.review = review ?? { instructions, input in try await respond(instructions, input, 100) }
         self.progress = progress
         self.publish = publish
     }
@@ -82,39 +85,31 @@ final class DiaryGenerationPipeline {
 
             let interactions = ObservationInteractionNarration.paragraphs(events: events,
                 dizzyEvents: dizzyEvents, variation: variation)
-            let source = "들려준 이야기:\n" + story + "\n확인된 상호작용:\n" + interactions.joined(separator: " ")
-            // Ask for one curious thought without a role-playing script to imitate.
-            // In this app the listening friend is Yangpaca; source events remain the human's.
+            // Ground one observation in the session, without requiring a question.
+            // Source events remain the human's; empathy is the observer's.
             let input = DiaryReactionPrompt.make(story: summary, interactions: interactions)
             stage = "양파카의 생각 작성"
             activityMessage = "양파카가 이야기 전체에 대한 생각을 적고 있어요…"
             var accepted: String?
-            var feedback = ""
-            for attempt in 1...2 {
+            for attempt in 1...3 {
                 try Task.checkCancellation()
-                let response = try await text(instructions: DiaryReactionPrompt.instructions + feedback, input: input, tokens: 240)
-                let candidate = DiarySessionText.removingSourceEcho(response, source: summary)
+                if attempt > 1 { activityMessage = "양파카가 생각을 정리하고 있어요…" }
+                let response = try await text(instructions: DiaryReactionPrompt.instructions,
+                    input: input, tokens: 160)
+                let cleaned = DiarySessionText.removingRepeatedTail(
+                    DiarySessionText.removingSourceEcho(response, source: summary))
+                if DiarySessionText.basicFailures(cleaned).contains("refusal_text") {
+                    throw DiaryModelFailure.refusal
+                }
+                guard let candidate = DiarySessionText.shortObservation(cleaned) else { continue }
                 traceProbe("candidate", text: candidate)
                 var failures = DiarySessionText.basicFailures(candidate)
-                if !DiarySessionText.hasObserverThought(candidate) { failures.append("missing_observer_thought") }
                 if !DiarySessionText.isReaction(candidate, summary: summary) { failures.append("summary_copied") }
                 DiaryFlowAudit.record("reaction_candidate_checked", session: auditID,
                     fields: ["attempt": String(attempt), "characters": String(candidate.count),
                         "failures": failures.joined(separator: ",")])
-                if !failures.isEmpty {
-                    feedback = "\n이야기를 듣고 떠오른 다른 생각도 들려줘."
-                    continue
-                }
-                stage = "일지 내용 확인"
-                let verdict = try await text(instructions: Self.reviewInstructions,
-                    input: source + "\n양파카의 생각:\n" + candidate + "\n양파카의 생각에 원문에 없는 실제 사건이 추가되어 있나요? 호기심이나 질문은 실제 사건이 아닙니다. 추가된 실제 사건이 없으면 통과, 있으면 오류라고만 답해줘.", tokens: 100)
-                traceProbe("review", text: verdict)
-                let passed = DiarySessionText.reviewPassed(verdict)
-                DiaryFlowAudit.record("reaction_review_checked", session: auditID,
-                    fields: ["attempt": String(attempt), "passed": String(passed)])
-                if passed { accepted = candidate; break }
-                stage = "양파카의 생각 작성"
-                feedback = "\n이야기를 듣고 떠오른 궁금한 점을 적어줘."
+                if failures.contains("refusal_text") { throw DiaryModelFailure.refusal }
+                if failures.isEmpty { accepted = candidate; break }
             }
             guard let diary = accepted else { throw WritingError.invalidReaction }
             // The actual generated body survives title errors. Never substitute fixed diary prose.
@@ -182,10 +177,8 @@ final class DiaryGenerationPipeline {
     private static let summaryInstructions = """
     한국어로 글의 전체 흐름을 정리해. 원문의 사건, 기분의 변화, 부정과 정정을 그대로 보존해.
     """
-    private static let reviewInstructions = """
-    한국어로 두 글의 사실관계를 비교해. 호기심이나 소망과 실제로 경험한 사건을 구분해.
-    """
-    private static let titleInstructions = """
-    글의 내용을 대표하는 짧은 한국어 제목을 지어줘.
-    """
+    // Roles and criteria are explicit in the input. Keep the same request form
+    // as the positive and negative controls tested on the physical iPhone.
+    private static let reviewInstructions = ""
+    private static let titleInstructions = ""
 }

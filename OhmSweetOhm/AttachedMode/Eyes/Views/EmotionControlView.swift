@@ -8,6 +8,8 @@ import AVFoundation
 import SwiftUI
 
 struct EmotionControlView: View {
+    // TEMP-ONBOARDING-DEBUG
+    var onDebugFinish: () -> Void
     var onWishCompleted: (String) -> Void
     @State private var wishProgress: AttachedWishProgress?
     var onObservationTranscript: (String, Bool, UInt64) -> Void
@@ -51,12 +53,14 @@ struct EmotionControlView: View {
     @StateObject private var idleVoicePlayer = IdleVoicePlayer()
 
     init(wishID: String? = nil,
+         onDebugFinish: @escaping () -> Void = {}, // TEMP-ONBOARDING-DEBUG
          onWishCompleted: @escaping (String) -> Void = { _ in },
          onObservationTranscript: @escaping (String, Bool, UInt64) -> Void = { _, _, _ in },
          onObservationEvent: @escaping (SeedEvent) -> Void = { _ in },
          onMemoryPhoto: @escaping (Data) -> Void = { _ in },
          onObservationDizzy: @escaping (ObservationDizzyEvent) -> Void = { _ in },
          onSpeechFinisher: @escaping (GreetingSpeechController.DiaryFinisher?) -> Void = { _ in }) {
+        self.onDebugFinish = onDebugFinish // TEMP-ONBOARDING-DEBUG
         self.onWishCompleted = onWishCompleted
         _wishProgress = State(initialValue: AttachedWishProgress(wishID: wishID))
         self.onMemoryPhoto = onMemoryPhoto
@@ -148,6 +152,14 @@ struct EmotionControlView: View {
         interactionResetID = UUID()
     }
 
+    private func selectSpeechClassifier(_ model: SpeechClassifierModel) {
+        guard model != appleReasoner.speechClassifierModel else { return }
+        greetingInteractionController.stop()
+        presentationController.invalidateListeningTranscript()
+        appleReasoner.selectSpeechClassifierModel(model)
+        interactionResetID = UUID()
+    }
+
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
@@ -231,6 +243,17 @@ struct EmotionControlView: View {
                 .transition(.opacity)
             }
         }
+        // TEMP-ONBOARDING-DEBUG
+        #if DEBUG
+        .overlay(alignment: .topTrailing) {
+            if needsInteractionGuide {
+                OnboardingDebugNextButton {
+                    if onboarding.step == .finished { onDebugFinish() }
+                    else { onboarding.advanceToNextStep(); restartManualOnboardingStep() }
+                }.padding(.top, 12).padding(.trailing, 32)
+            }
+        }
+        #endif
         .overlay(alignment: .top) {
             if wishProgress?.step == .singing, wishSongPlayer.lastError != nil {
                 Button("노래 다시 재생", systemImage: "arrow.clockwise") {
@@ -366,6 +389,7 @@ struct EmotionControlView: View {
                 presentation: presentationController,
                 speech: greetingInteractionController.speech,
                 onModeChanged: selectReactionMode,
+                onClassifierChanged: selectSpeechClassifier,
                 onNewConversation: startNewConversation)
         }
         .sheet(isPresented: $showsTranscript) {

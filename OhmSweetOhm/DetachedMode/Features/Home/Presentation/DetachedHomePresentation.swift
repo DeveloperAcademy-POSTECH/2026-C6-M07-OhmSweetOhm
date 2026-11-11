@@ -125,6 +125,24 @@ struct DetachedHomePresentation: View {
                         wishlistGuide = true
                     }, onAttached: enterAttachedFromWish)
                 }
+                // TEMP-ONBOARDING-DEBUG
+                #if DEBUG
+                if returnJourney.isActive && selectedMemory == nil && !collection && !wishlistGuide && !wishlistAttachmentGuide && !landscape {
+                    OnboardingDebugNextButton {
+                        switch returnJourney.step {
+                        case .poof: returnJourney.animationFinished()
+                        case .returned, .saveMemory: advanceThought()
+                        case .orb:
+                            if let memory = store.recent { selectMemory(memory) }
+                            else { returnJourney.openedMemory(); returnJourney.closedMemory() }
+                        case .cabinet: openCollection()
+                        case .wishlist: openWishGuide()
+                        default: break
+                        }
+                    }.padding(.bottom, max(geo.safeAreaInsets.bottom, 20) + 20)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                }
+                #endif
                 #if DEBUG
                 if ProcessInfo.processInfo.arguments.contains("--show-detached-debug-controls") {
                 VStack(alignment: .leading, spacing: 8) {
@@ -148,6 +166,14 @@ struct DetachedHomePresentation: View {
             if returnJourney.step == .wishlist { showsCompletedMemory = false }
         }) {
             NavigationStack { CollectionView(store: store, onClose: { collection = false }, specialOnly: collectionSpecialOnly) }.tint(Palette.orange)
+                // TEMP-ONBOARDING-DEBUG
+                #if DEBUG
+                .overlay(alignment: .bottom) {
+                    if returnJourney.step == .collection {
+                        OnboardingDebugNextButton { collection = false }.padding(.bottom, 35)
+                    }
+                }
+                #endif
         }
         .fullScreenCover(isPresented: $wishlist, onDismiss: {
             if pendingWishlistGuide { pendingWishlistGuide = false; wishlistGuide = true }
@@ -173,6 +199,19 @@ struct DetachedHomePresentation: View {
                 returnJourney.startedAttachment()
                 wishlistAttachmentGuide = true
             }
+            // TEMP-ONBOARDING-DEBUG
+            #if DEBUG
+            .overlay(alignment: .bottom) {
+                if returnJourney.step == .wishGuide {
+                    OnboardingDebugNextButton {
+                        UserDefaults.standard.set(currentWish?.id, forKey: AppPreferences.pendingWishIDKey)
+                        wishlistGuide = false
+                        returnJourney.startedAttachment()
+                        wishlistAttachmentGuide = true
+                    }.padding(.bottom, 35)
+                }
+            }
+            #endif
         }
         .fullScreenCover(isPresented: $settings, onDismiss: {
             if pendingConnection { pendingConnection = false; onConnectDeviceRequested?() }
@@ -197,6 +236,14 @@ struct DetachedHomePresentation: View {
             }
         }
         .memoryDetailPopup(store: store, selection: $selectedMemory)
+        // TEMP-ONBOARDING-DEBUG
+        #if DEBUG
+        .overlay(alignment: .bottom) {
+            if returnJourney.step == .memory && selectedMemory != nil {
+                OnboardingDebugNextButton { selectedMemory = nil }.padding(.bottom, 35)
+            }
+        }
+        #endif
 
         .onAppear {
             AppTypography.register()
@@ -210,6 +257,13 @@ struct DetachedHomePresentation: View {
                 } else { returnJourney.begin() }
             }
             if collectionRequested { collection = true; collectionRequested = false }
+            // TEMP-ONBOARDING-DEBUG
+            #if DEBUG
+            if UserDefaults.standard.bool(forKey: OnboardingDebug.skipHomeGuideKey) {
+                returnJourney.finish()
+                UserDefaults.standard.removeObject(forKey: OnboardingDebug.skipHomeGuideKey)
+            }
+            #endif
             #if DEBUG
             let args = ProcessInfo.processInfo.arguments
             if let value = args.first(where: { $0.hasPrefix("--home-background=") })?.split(separator: "=").last,

@@ -23,6 +23,12 @@ struct SplashView: View {
             .frame(width: geometry.size.width, height: geometry.size.height)
         }
         .ignoresSafeArea()
+        // TEMP-ONBOARDING-DEBUG
+        #if DEBUG
+        .overlay(alignment: .bottom) {
+            OnboardingDebugNextButton(action: onFinished).padding(.bottom, 48)
+        }
+        #endif
         .statusBarHidden()
         .accessibilityLabel("양파카 시작 화면")
         .task {
