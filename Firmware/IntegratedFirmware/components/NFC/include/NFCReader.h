@@ -21,7 +21,7 @@ public:
     esp_err_t lastError() const { return error_; }
 private:
     bool command(const uint8_t* payload, size_t size, uint8_t* response, size_t& responseSize);
-    bool readFrame(uint8_t* buffer, size_t size, int timeoutMs);
+    bool readFrame(uint8_t* buffer, size_t size, int timeoutMs, bool retryNack = false);
     i2c_master_dev_handle_t device_ = nullptr;
     bool initialized_ = false, held_ = false, available_ = false;
     std::array<uint8_t,7> heldUID_{};

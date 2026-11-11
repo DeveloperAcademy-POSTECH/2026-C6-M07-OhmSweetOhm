@@ -14,9 +14,9 @@ LowerBodyService::LowerBodyService(runtime::LowerBodyRuntime& runtime, diagnosti
       loco_(runtime, WalkSafetyConfig{config.emergency_tilt_deg * DEG2RAD}), console_(loco_, log), read_(read) {
     console_.setModeSink(this);
 }
-runtime::StartupResult LowerBodyService::initialize() {
+runtime::StartupResult LowerBodyService::initialize(i2c_master_bus_t* sensor_bus) {
     runtime_.controller().configure(LocomotionRuntime::defaultControllerConfig());
-    startup_ = runtime_.initialize(); // UART owner first; IMU creates I2C0 before NFC.
+    startup_ = runtime_.initialize(sensor_bus != nullptr, sensor_bus);
     console_.printStartup(startup_);
     return startup_;
 }

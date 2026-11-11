@@ -4,11 +4,13 @@
 
 #include "driver/i2c_master.h"
 #include "esp_err.h"
+#include "esp_log.h"
 #include "config/tilt_config.h"
 
 namespace tilt {
 namespace {
 
+constexpr char kTag[] = "MPU6050";
 constexpr std::uint8_t kRegisterPowerManagement1 = 0x6B;
 constexpr std::uint8_t kRegisterConfiguration = 0x1A;
 constexpr std::uint8_t kRegisterGyroConfiguration = 0x1B;
@@ -26,7 +28,7 @@ constexpr int kI2cTransferTimeoutMs = 20;
 constexpr int AXIS_MAP[3] = {0, 1, 2};
 constexpr float AXIS_SIGN[3] = {+1.0f, +1.0f, +1.0f};
 
-i2c_master_bus_handle_t s_i2c_bus = nullptr;
+i2c_master_bus_handle_t s_owned_bus = nullptr;
 i2c_master_dev_handle_t s_mpu_device = nullptr;
 
 std::int16_t decodeBigEndian(std::uint8_t high, std::uint8_t low) {
@@ -54,13 +56,13 @@ bool writeRegister(std::uint8_t address, std::uint8_t value) {
                                kI2cTransferTimeoutMs) == ESP_OK;
 }
 
-bool readRegisters(std::uint8_t address, std::uint8_t* data, std::size_t size) {
+esp_err_t readRegisters(std::uint8_t address, std::uint8_t* data, std::size_t size) {
     return i2c_master_transmit_receive(s_mpu_device,
                                        &address,
                                        1,
                                        data,
                                        size,
-                                       kI2cTransferTimeoutMs) == ESP_OK;
+                                       kI2cTransferTimeoutMs);
 }
 
 void releaseI2cHandles() {
@@ -68,19 +70,15 @@ void releaseI2cHandles() {
         i2c_master_bus_rm_device(s_mpu_device);
         s_mpu_device = nullptr;
     }
-    if (s_i2c_bus != nullptr) {
-        i2c_del_master_bus(s_i2c_bus);
-        s_i2c_bus = nullptr;
+    if (s_owned_bus != nullptr) {
+        i2c_del_master_bus(s_owned_bus);
+        s_owned_bus = nullptr;
     }
 }
 
 }  // namespace
 
-bool imu_init() {
-    if (s_mpu_device != nullptr) {
-        return true;
-    }
-
+i2c_master_bus_t* create_sensor_i2c_bus() {
     i2c_master_bus_config_t bus_config{};
     bus_config.i2c_port = static_cast<i2c_port_num_t>(IMU_I2C_PORT);
     bus_config.sda_io_num = static_cast<gpio_num_t>(IMU_SDA_PIN);
@@ -89,28 +87,50 @@ bool imu_init() {
     bus_config.glitch_ignore_cnt = 7;
     bus_config.flags.enable_internal_pullup = true;
 
-    if (i2c_new_master_bus(&bus_config, &s_i2c_bus) != ESP_OK) {
-        releaseI2cHandles();
-        return false;
+    i2c_master_bus_handle_t bus = nullptr;
+    const auto error = i2c_new_master_bus(&bus_config, &bus);
+    if (error != ESP_OK) {
+        ESP_LOGE("SensorI2C", "I2C%d bus creation failed: %s", IMU_I2C_PORT, esp_err_to_name(error));
+        return nullptr;
+    }
+    return bus;
+}
+
+bool imu_init(i2c_master_bus_t* shared_bus) {
+    if (s_mpu_device != nullptr) {
+        return true;
+    }
+    auto bus = shared_bus;
+    if (!bus) {
+        s_owned_bus = create_sensor_i2c_bus();
+        if (!s_owned_bus) return false;
+        bus = s_owned_bus;
     }
 
     i2c_device_config_t device_config{};
     device_config.dev_addr_length = I2C_ADDR_BIT_LEN_7;
     device_config.device_address = IMU_I2C_ADDR;
     device_config.scl_speed_hz = 400'000;
-    if (i2c_master_bus_add_device(s_i2c_bus, &device_config, &s_mpu_device) !=
-        ESP_OK) {
+    const auto add_error = i2c_master_bus_add_device(bus, &device_config, &s_mpu_device);
+    if (add_error != ESP_OK) {
+        ESP_LOGE(kTag, "Register device 0x%02X failed: %s", unsigned(IMU_I2C_ADDR), esp_err_to_name(add_error));
         releaseI2cHandles();
         return false;
     }
 
     std::uint8_t who_am_i = 0;
-    if (!readRegisters(kRegisterWhoAmI, &who_am_i, 1) ||
-        who_am_i != kExpectedWhoAmI ||
-        !writeRegister(kRegisterPowerManagement1, 0x00) ||
+    const auto id_error = readRegisters(kRegisterWhoAmI, &who_am_i, 1);
+    if (id_error != ESP_OK || who_am_i != kExpectedWhoAmI) {
+        ESP_LOGE(kTag, "WHO_AM_I failed: %s, received 0x%02X, expected 0x%02X",
+                 esp_err_to_name(id_error), unsigned(who_am_i), unsigned(kExpectedWhoAmI));
+        releaseI2cHandles();
+        return false;
+    }
+    if (!writeRegister(kRegisterPowerManagement1, 0x00) ||
         !writeRegister(kRegisterConfiguration, kDlpf44Hz) ||
         !writeRegister(kRegisterGyroConfiguration, kFullScale500DegreesPerSecond) ||
         !writeRegister(kRegisterAccelerometerConfiguration, kFullScale4G)) {
+        ESP_LOGE(kTag, "Sensor register configuration failed");
         releaseI2cHandles();
         return false;
     }
@@ -123,7 +143,7 @@ bool imu_read_raw(ImuRaw& out) {
     }
 
     std::uint8_t data[14]{};
-    if (!readRegisters(kRegisterAccelerometerXoutHigh, data, sizeof(data))) {
+    if (readRegisters(kRegisterAccelerometerXoutHigh, data, sizeof(data)) != ESP_OK) {
         return false;
     }
 

@@ -13,6 +13,7 @@
 #include "head_pitch/HeadPitchController.h"
 #include "leg/LegController.h"
 #include "locomotion/LowerBodyService.h"
+#include "imu/tilt_mpu6050.h"
 #include "driver/usb_serial_jtag.h"
 #include "driver/usb_serial_jtag_vfs.h"
 #include "esp_attr.h"
@@ -124,7 +125,13 @@ void dropOrPlay(Emotion emotion) {
 extern "C" void app_main() {
     vTaskDelay(pdMS_TO_TICKS(config.power_settle_ms));
     initializeConsole();
-    service.initialize(); // Owns UART; initializes IMU/I2C0 BEFORE legs/NFC.
+    // Application lifetime bus, shared by IMU and NFC even if one sensor fails.
+    const auto sensorBus = tilt::create_sensor_i2c_bus();
+    if (sensorBus) {
+        ESP_LOGI(TAG, "Created shared I2C%d bus on SDA GPIO%d / SCL GPIO%d",
+                 tilt::IMU_I2C_PORT, tilt::IMU_SDA_PIN, tilt::IMU_SCL_PIN);
+    }
+    service.initialize(sensorBus);
     serviceReady = service.start();
     if (!serviceReady) {
         ESP_LOGE(TAG, "lower_body task creation failed; E-STOP");
@@ -146,7 +153,7 @@ extern "C" void app_main() {
     auto lastPhoneState = phoneAttachmentSensor.getState();
     if (sensorReady) bleController.updatePhoneAttachmentState(lastPhoneState == PhoneAttachmentSensor::State::ATTACHED);
     if (!bleController.begin()) ESP_LOGE(TAG, "BLE initialization failed");
-    if (!NFCBridge::start()) ESP_LOGE(TAG, "NFC task creation failed");
+    if (!NFCBridge::start(sensorBus)) ESP_LOGE(TAG, "NFC task creation failed");
 
     while (true) {
         phoneAttachmentSensor.update();

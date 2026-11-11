@@ -161,9 +161,9 @@ esp_err_t uart_wait_tx_done(uart_port_t,TickType_t ticks) {
 }
 esp_err_t i2c_new_master_bus(const i2c_master_bus_config_t* c,i2c_master_bus_handle_t* out) {
  auto& s=sil::state();std::lock_guard<std::mutex> l(s.mutex);if(!c||c->i2c_port!=0||!out)return ESP_ERR_INVALID_ARG;
- if(s.i2c_installed)return ESP_ERR_INVALID_STATE;s.i2c_installed=true;*out=&s;return ESP_OK;
+ if(s.i2c_installed)return ESP_ERR_INVALID_STATE;s.i2c_installed=true;*out=reinterpret_cast<i2c_master_bus_handle_t>(&s);return ESP_OK;
 }
-esp_err_t i2c_master_get_bus_handle(i2c_port_num_t p,i2c_master_bus_handle_t* out) {auto& s=sil::state();std::lock_guard<std::mutex> l(s.mutex);if(p!=0||!out||!s.i2c_installed)return ESP_ERR_NOT_FOUND;*out=&s;return ESP_OK;}
+esp_err_t i2c_master_get_bus_handle(i2c_port_num_t p,i2c_master_bus_handle_t* out) {auto& s=sil::state();std::lock_guard<std::mutex> l(s.mutex);if(p!=0||!out||!s.i2c_installed)return ESP_ERR_NOT_FOUND;*out=reinterpret_cast<i2c_master_bus_handle_t>(&s);return ESP_OK;}
 esp_err_t i2c_del_master_bus(i2c_master_bus_handle_t) {auto& s=sil::state();std::lock_guard<std::mutex> l(s.mutex);s.i2c_installed=false;return ESP_OK;}
 esp_err_t i2c_master_bus_add_device(i2c_master_bus_handle_t bus,const i2c_device_config_t* c,i2c_master_dev_handle_t* out) {
  auto& s=sil::state();std::lock_guard<std::mutex> l(s.mutex);if(!bus||!c||!out||!s.i2c_installed)return ESP_ERR_INVALID_ARG;

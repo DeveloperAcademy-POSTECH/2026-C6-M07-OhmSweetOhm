@@ -37,7 +37,24 @@ int main() {
  sil_pause(1);auto before=sil_now_us();std::this_thread::sleep_for(std::chrono::milliseconds(10));assert(sil_now_us()==before);
  assert(sil_set_scale(.5)==ESP_OK);assert(sil_now_us()==before);sil_pause(0);
  std::this_thread::sleep_for(std::chrono::milliseconds(20));auto elapsed=sil_now_us()-before;assert(elapsed>=7000 && elapsed<30000);sil_set_scale(1);
- assert(tilt::imu_init());i2c_master_bus_config_t config;void* duplicate=nullptr;assert(i2c_new_master_bus(&config,&duplicate)==ESP_ERR_INVALID_STATE);
+ const auto sensor_bus=tilt::create_sensor_i2c_bus(); assert(sensor_bus);
+ i2c_master_bus_config_t config; i2c_master_bus_handle_t duplicate=nullptr;
+ assert(i2c_new_master_bus(&config,&duplicate)==ESP_ERR_INVALID_STATE);
+ // Corrupt WHO_AM_I in the emulator, then verify failed IMU init leaves the
+ // shared bus usable and releases its device registration for the next try.
+ i2c_device_config_t mpu{}; mpu.device_address=0x68;
+ i2c_master_dev_handle_t fixture=nullptr;
+ assert(i2c_master_bus_add_device(sensor_bus,&mpu,&fixture)==ESP_OK);
+ const std::uint8_t bad_id[]={0x75,0};
+ assert(i2c_master_transmit(fixture,bad_id,sizeof(bad_id),20)==ESP_OK);
+ assert(i2c_master_bus_rm_device(fixture)==ESP_OK);
+ assert(!tilt::imu_init(sensor_bus));
+ assert(i2c_master_get_bus_handle(0,&duplicate)==ESP_OK && duplicate==sensor_bus);
+ assert(i2c_master_bus_add_device(sensor_bus,&mpu,&fixture)==ESP_OK);
+ const std::uint8_t good_id[]={0x75,0x68};
+ assert(i2c_master_transmit(fixture,good_id,sizeof(good_id),20)==ESP_OK);
+ assert(i2c_master_bus_rm_device(fixture)==ESP_OK);
+ assert(tilt::imu_init(sensor_bus));
  auto mounting=tilt::config::defaultImuMounting();tilt::imu::ImuProcessor processor(mounting);
  const double r=.12,p=-.08;
  double force[3]={-9.80665*std::sin(p),9.80665*std::sin(r)*std::cos(p),9.80665*std::cos(r)*std::cos(p)},gyro[3]={.02,-.03,.04};

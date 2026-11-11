@@ -120,7 +120,7 @@ ctest --test-dir /tmp/yangpaca-nfc-tests --output-on-failure
 
 ## 실물 회귀 체크리스트 (사용자 수행)
 
-1. 부팅 로그: UART 소유 → IMU/I2C0 생성 → 관절별 reg85/41=0/0 → 서기 → 자동 IMU 확인 → legs.begin → 상체 → BLE → NFC `Borrowed I2C0 bus`.
+1. 부팅 로그에서 `Created shared I2C0 bus` → UART 초기화 및 `[IMU] ready` → 관절별 reg85/41=0/0 → 서기 → 자동 IMU 확인 → legs.begin → 상체 → BLE → NFC 초기화 오류 유무를 확인한다. 등록된 태그를 인식하면 `NFC: Trigger recognized`가 한 줄 출력된다.
 2. BLE 감정 7종과 OfferHand/Dizzy/Nod가 기존과 같은지 확인. 특히 Disappointed·Surprised 다리 모션과 reg85=0에서의 Surprised 무릎 펴기 구간.
 3. `w` → 전환 → 보행, `x` → 실제 서기 도달 → EMOTION → 감정 정상.
 4. 보행 중 BLE/NFC 감정 명령은 무시 로그만 남는지, `i`의 IMU 읽기 실패가 0인지 확인.

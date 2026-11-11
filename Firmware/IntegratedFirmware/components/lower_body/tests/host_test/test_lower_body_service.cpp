@@ -43,7 +43,9 @@ int main() {
     DiagnosticLog buffer; TaggedLog log(buffer,esp_timer_get_time);
     ModeConfig config;
     LowerBodyService service(runtime,log,config,readInput);
-    assert(service.initialize().error==ESP_OK); assert(service.start());
+    const auto bus = reinterpret_cast<i2c_master_bus_t*>(1);
+    assert(service.initialize(bus).error==ESP_OK && fake.imu_bus==bus);
+    assert(service.start());
     bool booted=false, released=false, reacquired=false, rejected=false, stopped=false;
     unsigned releasedAt=0;
     script=[&] {

@@ -13,7 +13,7 @@ public:
     using ReadBytes = int (*)(std::uint8_t*, std::size_t);
     LowerBodyService(runtime::LowerBodyRuntime& runtime, diagnostics::TaggedLog& log,
                      const ModeConfig& config = {}, ReadBytes read = nullptr);
-    runtime::StartupResult initialize(); // BOOT only, before task creation / NFC.
+    runtime::StartupResult initialize(i2c_master_bus_t* sensor_bus); // BOOT only, before task creation / NFC.
     bool start();
     bool send(const ServiceRequest&);
     bool poll(ServiceEvent&);

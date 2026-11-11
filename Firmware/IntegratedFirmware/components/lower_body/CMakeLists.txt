@@ -34,4 +34,5 @@ idf_component_register(
         esp_driver_i2c
         freertos
         esp_timer
+        log
 )

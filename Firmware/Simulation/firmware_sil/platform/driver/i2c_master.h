@@ -3,7 +3,8 @@
 #include <cstdint>
 #include "driver/gpio.h"
 using i2c_port_num_t=int;
-using i2c_master_bus_handle_t=void*;
+struct i2c_master_bus_t;
+using i2c_master_bus_handle_t = i2c_master_bus_t*;
 using i2c_master_dev_handle_t=void*;
 constexpr int I2C_NUM_0=0,I2C_CLK_SRC_DEFAULT=0,I2C_ADDR_BIT_LEN_7=0;
 struct i2c_master_bus_config_t {

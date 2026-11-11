@@ -45,7 +45,7 @@ class LowerBodyRuntime {
 public:
     explicit LowerBodyRuntime(const imu::Mounting& mounting = {},
         const sts3215::BusConfig& bus_config = actuator::lowerBodyBusConfig());
-    StartupResult initialize(bool initialize_imu = true);
+    StartupResult initialize(bool initialize_imu = true, i2c_master_bus_t* imu_bus = nullptr);
     ArmResult arm(const actuator::JointMotionOptions& motion = {},
                   const actuator::JointReadOptions& read = {3, true});
     esp_err_t disarm();
