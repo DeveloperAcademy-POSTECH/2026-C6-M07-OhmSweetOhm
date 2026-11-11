@@ -21,7 +21,14 @@ import Foundation
             precondition(progress.message == "위시리스트를 달성했어요")
             precondition(!progress.receiveSpeech(speech, isFinal: true), "Only record completion once")
             progress.finishCelebration()
+            precondition(progress.message == "우왓! 위시리스트를 달성했다!")
+            precondition(progress.usesSubtitle)
+            progress.finishCelebration()
+            precondition(progress.message == "내가 노래불러줘야지!")
+            precondition(progress.step == .singing && progress.usesSubtitle)
+            progress.finishCelebration()
             precondition(progress.message == "아이폰을 탈착해보세요")
+            precondition(!progress.usesSubtitle)
         }
         print("PASS: four wish prompts, matching committed speech, duplicate completion, and detachment guidance")
     }

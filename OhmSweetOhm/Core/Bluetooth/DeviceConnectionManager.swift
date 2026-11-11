@@ -364,7 +364,7 @@ final class DeviceConnectionManager: NSObject, ObservableObject {
     private func startConnectionIfPossible(using central: CBCentralManager) {
         switch central.state {
         case .poweredOn:
-            // A manual search never reconnects a remembered device without selection.
+            // Search for the preferred test device; remembered-device recovery stays ID-bound.
             guard targetPeripheral == nil else { return }
             startScanning(isReconnect: isReconnectScan)
         case .unknown, .resetting:
@@ -397,7 +397,7 @@ final class DeviceConnectionManager: NSObject, ObservableObject {
             : .scanning
         centralManager.scanForPeripherals(
             // Some ESP32 firmware omits the service UUID from its advertisement.
-            // Show every discovered BLE peripheral; validate GATT only after selection.
+            // Find the preferred device by name even when the service is not advertised.
             withServices: nil,
             options: [CBCentralManagerScanOptionAllowDuplicatesKey: false]
         )
@@ -803,6 +803,9 @@ extension DeviceConnectionManager: CBCentralManagerDelegate {
                     return first.id.uuidString < second.id.uuidString
                 }
                 return firstSignal > secondSignal
+            }
+            if names.contains(where: BluetoothGATT.isPreferredDeviceName) {
+                selectDevice(peripheral.identifier)
             }
         }
     }

@@ -14,7 +14,7 @@ nonisolated struct AttachedWishProgress {
             }
         }
     }
-    enum Step: Equatable { case listening, achieved, detach }
+    enum Step: Equatable { case listening, achieved, celebration, singing, detach }
     let kind: Kind
     private(set) var step: Step = .listening
 
@@ -27,9 +27,13 @@ nonisolated struct AttachedWishProgress {
         switch step {
         case .listening: kind.instruction
         case .achieved: "위시리스트를 달성했어요"
+        case .celebration: "우왓! 위시리스트를 달성했다!"
+        case .singing: "내가 노래불러줘야지!"
         case .detach: "아이폰을 탈착해보세요"
         }
     }
+
+    var usesSubtitle: Bool { step == .celebration || step == .singing }
 
     @discardableResult
     mutating func receiveSpeech(_ text: String, isFinal: Bool) -> Bool {
@@ -47,6 +51,11 @@ nonisolated struct AttachedWishProgress {
     }
 
     mutating func finishCelebration() {
-        if step == .achieved { step = .detach }
+        switch step {
+        case .achieved: step = .celebration
+        case .celebration: step = .singing
+        case .singing: step = .detach
+        default: break
+        }
     }
 }

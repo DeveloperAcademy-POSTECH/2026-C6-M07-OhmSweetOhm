@@ -32,9 +32,9 @@ struct EmotionControlView: View {
     @State private var showsDevicePicker = false
     @State private var isLandscape = false
     @State private var hidesScreenUI = true
-    @State private var lastTutorialSpeechID: UInt64?
     @State private var onboarding = AttachedOnboardingProgress()
     @StateObject private var snackSoundPlayer = IdleVoicePlayer()
+    @StateObject private var wishSongPlayer = IdleVoicePlayer()
     @State private var memoryPhotoSchedule = AttachedMemoryPhotoSchedule()
     @State private var lifecycleScreenID = UUID()
 
@@ -73,6 +73,10 @@ struct EmotionControlView: View {
         wishProgress == nil && !hasCompletedUT
     }
 
+    private var waitsForOnboardingEyeCover: Bool {
+        needsInteractionGuide && (onboarding.step == .prank || onboarding.step == .prankReaction)
+    }
+
     private var showsCarrotGuide: Bool {
         needsInteractionGuide && onboarding.step == .carrot
     }
@@ -88,6 +92,12 @@ struct EmotionControlView: View {
 
     private var interactionSessionID: String {
         "\(scenePhase)-\(appleReasoner.mode.rawValue)-\(interactionResetID)"
+    }
+
+    private var interactionSubtitle: String? {
+        if let wishProgress, wishProgress.usesSubtitle { return wishProgress.message }
+        if onboarding.step == .eating { return onboarding.message }
+        return nil
     }
 
     private func selectReactionMode(_ mode: AppleEmotionReasoner.Mode) {
@@ -114,7 +124,7 @@ struct EmotionControlView: View {
                 gazeOffset: personTrackingController.gazeOffset,
                 tracksPerson: personTrackingController.gazePhase != .searching,
                 showsCarrotGuide: showsCarrotGuide,
-                showsMemorySparkles: needsInteractionGuide && onboarding.step == .memory
+                showsMemorySparkles: needsInteractionGuide && onboarding.remainingMemoryMessages > 0
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .ignoresSafeArea()
@@ -172,8 +182,8 @@ struct EmotionControlView: View {
         .overlay(alignment: .bottom) {
             if let guide = interactionGuide {
                 Group {
-                    if onboarding.step == .eating {
-                        Text(onboarding.message ?? "")
+                    if let subtitle = interactionSubtitle {
+                        Text(subtitle)
                             .font(.system(size: 32, weight: .bold))
                             .foregroundStyle(.white)
                             .multilineTextAlignment(.center)
@@ -188,6 +198,9 @@ struct EmotionControlView: View {
                 .transition(.opacity)
             }
         }
+        .onChange(of: needsInteractionGuide && onboarding.step == .prank, initial: true) { _, waiting in
+            personTrackingController.requiredCameraCoverDuration = waiting ? 0.5 : 0.4
+        }
         .animation(.easeOut(duration: reducesMotion ? 0.1 : 0.3), value: onboarding.step)
         .onReceive(deviceConnectionManager.carrotEvents) { _ in completeCarrotGuide() }
         .onReceive(deviceConnectionManager.nfcTags) { _ in completeCarrotGuide() }
@@ -200,13 +213,27 @@ struct EmotionControlView: View {
             onboarding.finishPresentation()
         }
         .task(id: "wish-\(String(describing: wishProgress?.step))-\(scenePhase)") {
-            guard scenePhase == .active, wishProgress?.step == .achieved else { return }
+            guard scenePhase == .active else { wishSongPlayer.stop(); return }
+            if wishProgress?.step == .singing {
+                idleVoicePlayer.stop()
+                emotionSoundPlayer.stop()
+                listeningSoundPlayer.stop()
+                wishSongPlayer.playResource("YangpacaWishSong") { active in
+                    greetingInteractionController.speech.setPetVocalizing(active)
+                }
+                while wishSongPlayer.isSpeaking {
+                    do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                }
+                guard !Task.isCancelled, scenePhase == .active else { return }
+                wishProgress?.finishCelebration()
+                return
+            }
+            guard wishProgress?.step == .achieved || wishProgress?.step == .celebration else { return }
             do { try await Task.sleep(for: .seconds(2)) } catch { return }
             guard !Task.isCancelled, scenePhase == .active else { return }
             wishProgress?.finishCelebration()
         }
         .contentShape(Rectangle())
-        .simultaneousGesture(TapGesture().onEnded { completeOnboardingPrank() })
         .onGeometryChange(for: Bool.self) { geometry in
             geometry.size.width > geometry.size.height
         } action: { landscape in
@@ -275,6 +302,7 @@ struct EmotionControlView: View {
                 deviceMotionController.stop()
                 personTrackingController.stop()
                 snackSoundPlayer.stop()
+                wishSongPlayer.stop()
                 idleVoicePlayer.stop()
                 emotionSoundPlayer.stop()
                 listeningSoundPlayer.stop()
@@ -333,11 +361,11 @@ struct EmotionControlView: View {
                 startOnboardingOpening()
                 await personTrackingController.start(
                     onFistSample: { [weak greeting] hand, time in
-                        if let hand, hand.isFist || hand.isOfferhand || hand.isRaisedHand, completeOnboardingPrank() { return }
+                        if waitsForOnboardingEyeCover { return }
                         greeting?.receiveFist(hand, at: time)
                     },
                     onRaisedHandsSample: { [weak greeting] hands, face, time in
-                        if hands.contains(where: { $0.isRaisedHand }), completeOnboardingPrank() { return }
+                        if waitsForOnboardingEyeCover { return }
                         greeting?.receiveRaisedHands(hands, face: face, at: time)
                     },
                     onCameraCovered: { [weak greeting] time in
@@ -393,18 +421,11 @@ struct EmotionControlView: View {
                             // The committed turn still uses the normal wink/hand/greeting response.
                             return !isFinal
                         }
-                        if onboarding.step == .prank {
-                            if id != lastTutorialSpeechID, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                completeOnboardingPrank()
-                            }
-                            return true
-                        }
-                        if onboarding.step == .prankReaction { return true }
+                        if waitsForOnboardingEyeCover { return true }
                         guard needsInteractionGuide, onboarding.step != .finished else { return false }
-                        lastTutorialSpeechID = id
                         if isFinal {
                             let previous = onboarding.step
-                            onboarding.receiveSpeech(text)
+                            onboarding.receiveSpeech(text, utteranceID: id)
                             if previous == .greeting && onboarding.step == .callName {
                                 presentationController.presentImmediateEmotion(.greeting)
                             } else if previous == .callName && onboarding.step == .carrot {
@@ -428,7 +449,7 @@ struct EmotionControlView: View {
                 traceLifecycle("speech_start_returned")
                 guard !Task.isCancelled, scenePhase == .active else { return }
                 deviceMotionController.start { time in
-                    if completeOnboardingPrank() { return }
+                    if waitsForOnboardingEyeCover { return }
                     greeting.receiveDeviceShake(at: time)
                     presentationController.presentImmediately(.action(.dizzy))
                     onObservationDizzy(ObservationDizzyEvent(emotion: CharacterAction.dizzy.eyeEmotion))
@@ -437,6 +458,7 @@ struct EmotionControlView: View {
                 deviceMotionController.stop()
                 greeting.stop()
                 snackSoundPlayer.stop()
+                wishSongPlayer.stop()
                 idleVoicePlayer.stop()
                 emotionSoundPlayer.stop()
                 listeningSoundPlayer.stop()
@@ -483,6 +505,7 @@ struct EmotionControlView: View {
             greetingInteractionController.stop()
             idleVoicePlayer.stop()
             snackSoundPlayer.stop()
+            wishSongPlayer.stop()
             emotionSoundPlayer.stop()
             listeningSoundPlayer.stop()
             personTrackingController.stop()
@@ -518,7 +541,7 @@ struct EmotionControlView: View {
                                            presentation: presentationController)
         }
         .onChange(of: presentationController.soundCueID) { _, _ in
-            guard scenePhase == .active, !snackSoundPlayer.isSpeaking else { return }
+            guard scenePhase == .active, !snackSoundPlayer.isSpeaking, !wishSongPlayer.isSpeaking else { return }
             idleVoicePlayer.stop()
             listeningSoundPlayer.stop()
             emotionSoundPlayer.play(presentationController.displayedEmotion,
@@ -527,7 +550,7 @@ struct EmotionControlView: View {
             }
         }
         .onChange(of: presentationController.listeningSoundCueID) { _, _ in
-            guard scenePhase == .active, !showsSoundSettings, !idleVoicePlayer.isSpeaking,
+            guard scenePhase == .active, !showsSoundSettings, !idleVoicePlayer.isSpeaking, !wishSongPlayer.isSpeaking,
                   !presentationController.speechIsActive else { return }
             // Keep inference and the recognition generation alive while excluding
             // the voiced acknowledgement and its short speaker tail from input.
@@ -543,15 +566,20 @@ struct EmotionControlView: View {
             presentationController.presentWakeUp {
                 guard onboarding.step == .waking else { return }
                 onboarding.finishPresentation()
-                presentationController.presentOnboardingMemory {
-                    if onboarding.step == .memory { onboarding.finishPresentation() }
-                }
+                presentOnboardingMemoryMessages()
             }
-        } else if onboarding.step == .memory {
-            presentationController.presentOnboardingMemory {
-                if onboarding.step == .memory { onboarding.finishPresentation() }
-            }
+        } else if onboarding.remainingMemoryMessages > 0 {
+            presentOnboardingMemoryMessages()
         }
+    }
+
+    private func presentOnboardingMemoryMessages() {
+        presentationController.presentOnboardingMemory(messageCount: onboarding.remainingMemoryMessages,
+            onNextMessage: {
+                if onboarding.remainingMemoryMessages > 1 { onboarding.finishPresentation() }
+            }, onClosed: {
+                if onboarding.step == .photoReassurance { onboarding.finishPresentation() }
+            })
     }
 
     @discardableResult
@@ -619,6 +647,24 @@ struct EmotionControlView: View {
 
     private var controls: some View {
         HStack(spacing: 8) {
+            if needsInteractionGuide {
+                Button("온보딩 건너뛰기") {
+                    onboarding.skip()
+                    hasCompletedUT = true
+                    snackSoundPlayer.stop()
+                    emotionSoundPlayer.stop()
+                    listeningSoundPlayer.stop()
+                    presentationController.presentImmediateEmotion(.idle)
+                    hidesScreenUI = true
+                }
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.borderedProminent)
+                .tint(Colors.Orange.main)
+                .frame(minHeight: 44)
+                .accessibilityHint("온보딩 안내를 종료하고 양파카와 자유롭게 교감해요")
+                .accessibilityIdentifier("skip-attached-onboarding")
+            }
+
             if showsCarrotGuide {
                 Button("건너뜀") {
                     onboarding.skipCarrot()
@@ -628,7 +674,7 @@ struct EmotionControlView: View {
                 .buttonStyle(.borderedProminent)
                 .tint(Colors.Orange.main)
                 .frame(minHeight: 44)
-                .accessibilityHint("당근 먹이기를 건너뛰고 장난 안내로 넘어가요")
+                .accessibilityHint("당근 먹이기를 건너뛰고 만나기 전에 무엇을 했는지 묻는 질문으로 넘어가요")
                 .accessibilityIdentifier("skip-carrot-guide")
             }
 

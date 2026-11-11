@@ -6,10 +6,12 @@ struct TutorialGIFView: View {
     let resource: String
     var loops = true
     var onFinished: () -> Void = {}
+    var onStarted: () -> Void = {}
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var frame: CGImage?
     @State private var nextFrame = 0
+    @State private var hasStarted = false
 
     var body: some View {
         Group {
@@ -23,6 +25,7 @@ struct TutorialGIFView: View {
         .onAppear {
             nextFrame = 0
             frame = nil
+            hasStarted = false
         }
         .task(id: PlaybackState(resource: resource, active: scenePhase == .active, reduceMotion: reduceMotion)) {
             await play()
@@ -41,7 +44,11 @@ struct TutorialGIFView: View {
               let source = CGImageSourceCreateWithURL(url as CFURL,
                 [kCGImageSourceShouldCache: false] as CFDictionary) else { return }
         let count = CGImageSourceGetCount(source)
-        guard count > 0 else { return }
+        guard count > 0, scenePhase == .active else { return }
+        if !hasStarted {
+            hasStarted = true
+            onStarted()
+        }
         // Arrival starts and ends on a transparent frame; use its visible middle pose
         // when Reduce Motion is enabled instead of showing an empty first frame.
         if reduceMotion {

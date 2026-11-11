@@ -112,7 +112,7 @@ struct DetachedHomePresentation: View {
                         topInset: max(geo.safeAreaInsets.top, 60) + 16,
                         memories: store.memories, background: background,
                         onPoofFinished: { returnJourney.animationFinished() },
-                        onNextThought: advanceThought, onBack: previousReturnStep,
+                        onNextThought: advanceThought,
                         onOpenMemory: { if let memory = store.recent { selectMemory(memory) } },
                         onOpenCabinet: openCollection,
                         wish: currentWish, wishMessage: currentWishMessage, onOpenWish: openWishGuide)
@@ -314,12 +314,6 @@ struct DetachedHomePresentation: View {
         }
         wishlistAttachmentGuide = false
         onEnterAttachedMode()
-    }
-
-    private func previousReturnStep() {
-        returnJourney.previous()
-        if returnJourney.step == .memory { selectedMemory = store.recent }
-        else { selectedMemory = nil }
     }
 
     private func advanceThought() {

@@ -235,7 +235,9 @@ final class EmotionPresentationController: ObservableObject {
     }
 
     /// Keep the keepsake eyes visible, then restore the ordinary eyes at full closure.
-    func presentOnboardingMemory(onClosed: @escaping @MainActor () -> Void) {
+    func presentOnboardingMemory(messageCount: Int = 1,
+                                 onNextMessage: @escaping @MainActor () -> Void = {},
+                                 onClosed: @escaping @MainActor () -> Void) {
         guard isActive else { return }
         cancelPendingListeningReaction()
         cancelListeningReaction()
@@ -248,8 +250,12 @@ final class EmotionPresentationController: ObservableObject {
         presentationTask = Task { [weak self] in
             guard let self else { return }
             do {
-                // Reading time stays intact when Reduce Motion shortens animations.
-                try await self.sleep(until: self.clock.now.advanced(by: .seconds(3)), token: token)
+                let count = max(1, messageCount)
+                for index in 0..<count {
+                    // Reading time stays intact when Reduce Motion shortens animations.
+                    try await self.sleep(until: self.clock.now.advanced(by: .seconds(3)), token: token)
+                    if index < count - 1 { onNextMessage() }
+                }
                 try await self.performBlinkSwap(spec: .emotionToIdle, token: token) {
                     var transaction = Transaction(animation: nil)
                     transaction.disablesAnimations = true

@@ -2,6 +2,8 @@ import SwiftUI
 
 /// Native controls above the dim layer remain the only available next steps.
 struct HomeReturnTutorialOverlay: View {
+    @Environment(\.scenePhase) private var scenePhase
+    @StateObject private var poofSound = IdleVoicePlayer()
     let step: HomeReturnJourney.Step
     let size: CGSize
     let topInset: CGFloat
@@ -9,7 +11,6 @@ struct HomeReturnTutorialOverlay: View {
     let background: HomeBackgroundStyle
     let onPoofFinished: () -> Void
     let onNextThought: () -> Void
-    let onBack: () -> Void
     let onOpenMemory: () -> Void
     let onOpenCabinet: () -> Void
     let wish: WarpWish?
@@ -39,7 +40,8 @@ struct HomeReturnTutorialOverlay: View {
                 .allowsHitTesting(false)
             switch step {
             case .poof:
-                TutorialGIFView(resource: "TutorialPoof", loops: false, onFinished: onPoofFinished)
+                TutorialGIFView(resource: "TutorialPoof", loops: false, onFinished: onPoofFinished,
+                    onStarted: { poofSound.playResource("YangpacaPoof") { _ in } })
                     .scaledToFit()
                     .frame(width: size.width * 426 / 402, height: size.width * 426 / 402)
                     .position(x: size.width * 245 / 402, y: size.height * 673 / 874)
@@ -87,7 +89,7 @@ struct HomeReturnTutorialOverlay: View {
                     .position(x: size.width * 0.34, y: topInset + 173)
                     .accessibilityHidden(true)
             case .wishlist:
-                Text("양파카가 위시리스트를 달성하면\n할 수 있는 특별한 행동이 늘어나요")
+                Text("피지컬 디바이스에 부착했을 때\n양파카가 나와 함께해보고\n싶은 위시리스트가 있어요")
                     .font(.system(size: 18, weight: .bold)).lineSpacing(5)
                     .foregroundStyle(.white).multilineTextAlignment(.center)
                     .position(x: size.width * 0.49, y: size.height * 0.28)
@@ -103,19 +105,14 @@ struct HomeReturnTutorialOverlay: View {
             }
             Button(action: advanceStep) { Color.clear.contentShape(Rectangle()) }
                 .buttonStyle(.plain).accessibilityHidden(true)
-            if step == .returned || step == .saveMemory {
-                VStack {
-                    HStack {
-                        OnboardingBackButton(identifier: "return-tutorial-back", action: onBack)
-                        Spacer()
-                    }
-                    Spacer()
-                }
-                .padding(.leading, 16).padding(.top, max(60, topInset - 16) + 10)
-            }
+
         }
         .frame(width: size.width, height: size.height)
         .accessibilityAddTraits(.isModal)
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { poofSound.stop() }
+        }
+        .onDisappear { poofSound.stop() }
     }
 }
 
@@ -123,7 +120,7 @@ struct TutorialThoughtBubbleView: View {
     let second: Bool
     let onNext: () -> Void
     private var message: String {
-        second ? "너무 재밌는 경험이었어...!\n이건 저장해야돼!" : "오, 다시 돌아왔다...!"
+        second ? "너무 재밌는 경험이었어...!\n이건 기록해야돼!" : "오, 다시 돌아왔다...!"
     }
     var body: some View {
         GeometryReader { geo in

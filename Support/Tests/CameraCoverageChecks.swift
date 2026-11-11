@@ -15,6 +15,18 @@ import Foundation
         precondition(!brief.receive(coveredFraction: 0.5, at: 0.2))
         precondition(!brief.receive(coveredFraction: 1, at: 0.5))
         precondition(!brief.receive(coveredFraction: 1, at: 0.7))
+        var onboarding = CameraCoverageRule(holdDuration: 0.5)
+        precondition(!onboarding.receive(coveredFraction: 1, at: 0))
+        precondition(!onboarding.receive(coveredFraction: 1, at: 0.4))
+        precondition(!onboarding.receive(coveredFraction: 1, at: 0.499))
+        precondition(onboarding.receive(coveredFraction: 1, at: 0.5))
+        precondition(!onboarding.receive(coveredFraction: 1, at: 1), "Holding a cover must not repeat the reaction")
+        var interrupted = CameraCoverageRule(holdDuration: 0.5)
+        precondition(!interrupted.receive(coveredFraction: 1, at: 0))
+        precondition(!interrupted.receive(coveredFraction: 0.8, at: 0.4))
+        precondition(!interrupted.receive(coveredFraction: 1, at: 0.5))
+        precondition(!interrupted.receive(coveredFraction: 1, at: 0.9))
+        precondition(interrupted.receive(coveredFraction: 1, at: 1))
         print("Camera coverage checks passed")
     }
 }

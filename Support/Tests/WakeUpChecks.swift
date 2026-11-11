@@ -51,11 +51,15 @@ struct WakeUpChecks {
         // Onboarding replaces the entry greeting; change the stars/text only at closure.
         var wokeForMemory = false
         var restoredAtClosure = false
+        var advancedMessages = 0
         eyes.start(reducesMotion: true)
         eyes.presentWakeUp {
             wokeForMemory = true
-            eyes.presentOnboardingMemory {
+            eyes.presentOnboardingMemory(messageCount: 3, onNextMessage: {
+                advancedMessages += 1
+            }) {
                 assert(eyes.blinkProgress == 1)
+                assert(advancedMessages == 2)
                 restoredAtClosure = true
             }
         }
@@ -63,6 +67,10 @@ struct WakeUpChecks {
         assert(wokeForMemory && !restoredAtClosure)
         assert(eyes.displayedEmotion == .idle)
         try await Task.sleep(for: .milliseconds(3200))
+        assert(advancedMessages == 1 && !restoredAtClosure)
+        try await Task.sleep(for: .seconds(3))
+        assert(advancedMessages == 2 && !restoredAtClosure)
+        try await Task.sleep(for: .seconds(3))
         assert(restoredAtClosure && eyes.blinkProgress == 0)
         assert(eyes.displayedEmotion == .idle)
         eyes.stop()

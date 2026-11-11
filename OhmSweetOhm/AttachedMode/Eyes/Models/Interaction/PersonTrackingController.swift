@@ -33,6 +33,9 @@ final class PersonTrackingController: ObservableObject {
     private var onHandSample: (@MainActor (CGPoint?, TimeInterval) -> Void)?
     private var onRaisedHandsSample: (@MainActor ([HandTrackingTarget.Candidate], CGPoint?, TimeInterval) -> Void)?
     private var onFistSample: (@MainActor (HandTrackingTarget.Candidate?, TimeInterval) -> Void)?
+    var requiredCameraCoverDuration: TimeInterval = 0.4 {
+        didSet { capture?.setCameraCoverageDuration(requiredCameraCoverDuration) }
+    }
     private var onCameraCovered: (@MainActor (TimeInterval) -> Void)?
     private var onTrackingReset: (@MainActor () -> Void)?
 
@@ -150,6 +153,7 @@ final class PersonTrackingController: ObservableObject {
             }
         }
         self.capture = capture
+        capture.setCameraCoverageDuration(requiredCameraCoverDuration)
         capture.start()
 
     }
@@ -247,6 +251,7 @@ nonisolated private final class PersonCapture: NSObject, AVCaptureVideoDataOutpu
     private var rotationObservation: NSKeyValueObservation?
     private var rotationAngle: CGFloat?
     private let onEvent: @Sendable (Event) -> Void
+    private var coverageHoldDuration: TimeInterval = 0.4
     private var coverageRule = CameraCoverageRule()
     private var handTarget = HandTrackingTarget()
     private var faceTarget = PersonTrackingTarget()
@@ -330,6 +335,14 @@ nonisolated private final class PersonCapture: NSObject, AVCaptureVideoDataOutpu
         }
     }
 
+    func setCameraCoverageDuration(_ duration: TimeInterval) {
+        queue.async { [self] in
+            guard coverageHoldDuration != duration else { return }
+            coverageHoldDuration = duration
+            coverageRule = CameraCoverageRule(holdDuration: duration)
+        }
+    }
+
     func requestMemoryPhoto(before deadline: TimeInterval) {
         queue.async { [self] in
             guard isActive, ProcessInfo.processInfo.systemUptime <= deadline else { return }
@@ -359,7 +372,7 @@ nonisolated private final class PersonCapture: NSObject, AVCaptureVideoDataOutpu
                   connection.isVideoRotationAngleSupported(angle) else { return }
             connection.videoRotationAngle = angle
             // Old bounding boxes belonged to a different image coordinate space.
-            coverageRule = CameraCoverageRule()
+            coverageRule = CameraCoverageRule(holdDuration: coverageHoldDuration)
             handTarget = HandTrackingTarget()
             faceTarget = PersonTrackingTarget()
             onEvent(.orientationChanged)
