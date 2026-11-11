@@ -32,6 +32,7 @@ final class GreetingSpeechController: ObservableObject {
     @Published private(set) var recognizedText = ""
     @Published private(set) var isUserSpeaking = false
     @Published private(set) var completionStatus = "발화 입력 대기"
+    var lastDetectedVoiceAt: TimeInterval? { voiceActivity.detectedSpeechEnd }
     private var voiceActivity = VoiceActivityDetector()
     private var speechEyeEnvelope = SpeechEyeEnvelope()
     private(set) var captureTiming = SpeechCaptureTiming(startedAt: nil, endedAt: nil)
@@ -48,6 +49,7 @@ final class GreetingSpeechController: ObservableObject {
     private var isActive = false
     private var isInterrupted = false
     private var isPetVocalizing = false
+    private var isCelebrationPlayback = false
     private var generation = 0
     private var retryCount = 0
     private var keywordCount = 0
@@ -161,6 +163,8 @@ final class GreetingSpeechController: ObservableObject {
         audioInput.setSuppressed(false)
         isActive = false
         isPetVocalizing = false
+        isCelebrationPlayback = false
+        LandscapeAudioSession.isPlayingCelebration = false
         generation += 1
         restartTask?.cancel()
         restartTask = nil
@@ -178,6 +182,14 @@ final class GreetingSpeechController: ObservableObject {
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
             ownsAudioSession = false
         }
+    }
+
+    private var expectsOnboardingNameCall = false
+
+    func setOnboardingNameCallExpected(_ expected: Bool) {
+        guard expected != expectsOnboardingNameCall else { return }
+        expectsOnboardingNameCall = expected
+        refreshPetName()
     }
 
     func refreshPetName() {
@@ -245,7 +257,9 @@ final class GreetingSpeechController: ObservableObject {
             // Bias acoustic decoding toward ordinary Korean utterances too.
             // These are recognition hints, never transcript replacement rules.
             // Include negations so hints do not favor positive statements alone.
-            request.contextualStrings = [
+            let nameHints = expectsOnboardingNameCall || petName == AppPreferences.defaultPetName
+                ? YangpacaNameCallRule.vocabulary : [petName]
+            request.contextualStrings = nameHints + [
                 petName, "양파카", "오소", "궁디팡팡", "궁디 팡팡", "안녕", "안녕하세요",
                 "하이", "바이바이", "헬로", "hello", "hi", "같이 놀자", "잘했어", "귀엽다",
                 "고마워", "이리 와", "오늘은 못 놀아", "윙크", "윙크해줘", "워", "워어", "어흥",
@@ -477,9 +491,29 @@ final class GreetingSpeechController: ObservableObject {
         audioInput.setSuppressed(active)
     }
 
+    /// Long celebration songs temporarily release the voice-processing microphone.
+    /// The player calls this before preparing its audio session, then restores it on every exit.
+    func setCelebrationPlayback(_ active: Bool) {
+        guard isCelebrationPlayback != active else { return }
+        isCelebrationPlayback = active
+        LandscapeAudioSession.isPlayingCelebration = active
+        isPetVocalizing = active
+        if active {
+            generation += 1
+            restartTask?.cancel()
+            restartTask = nil
+            tearDownRecognition()
+            // Voice processing can duck other audio even after recognition is muted.
+            try? engine.inputNode.setVoiceProcessingEnabled(false)
+            LandscapeAudioSession.usesVoiceProcessing = false
+        } else if isActive, !isInterrupted, !isFinishingForDiary {
+            beginRecognition()
+        }
+    }
+
     /// Discard speaker audio, but reuse the running microphone and installed tap.
     func setPetVocalizing(_ vocalizing: Bool) {
-        guard isPetVocalizing != vocalizing else { return }
+        guard !isCelebrationPlayback, isPetVocalizing != vocalizing else { return }
         isPetVocalizing = vocalizing
         guard isActive, !isFinishingForDiary else { return }
         if vocalizing {

@@ -32,6 +32,7 @@ import CoreGraphics
         onDiaryTranscript?(text, false, id)
         onTranscriptChanged?(text, id)
     }
+    func finishForDiary() async { stop() }
     func stop() { onUtterance = nil; onTranscriptChanged = nil; onVoiceActivity = nil; onDiaryTranscript = nil }
 }
 
@@ -124,8 +125,8 @@ import CoreGraphics
             interaction.receiveFist(.init(center: .init(x: 0.5, y: 0.5), area: 0.05, isOfferhand: true),
                                     at: offerTime + Double(frame) / 10)
         }
-        assert(expressions.count == beforeOffer + 2 && expressions.last == .action(.offerHand),
-               "A held downward palm must repeat Offerhand after protection and cooldown")
+        assert(expressions.count == beforeOffer,
+               "A visible palm must never request Offerhand without speech")
         interaction.stop()
 
         // A confirmed forceful fist swing triggers Angry.
@@ -153,7 +154,7 @@ import CoreGraphics
         assert(expressions.last == .emotion(.surprised))
         interaction.stop()
 
-        // Offerhand speech follows the same local path as the camera gesture.
+        // Only committed spoken requests trigger Offerhand.
         for command in ["손", "손!", "손 줘", "손 주세요", "손 내밀어 줘"] {
             assert(SpeechPhrasePolicy.isOfferhandRequest(command))
         }
@@ -165,6 +166,7 @@ import CoreGraphics
         let promptsBeforeHandSpeech = prompts
         interaction.speech.preview("손", id: 500)
         interaction.speech.utter("손", id: 500, isFinal: false)
+        assert(expressions.count == beforeHandSpeech, "A partial 손 may still become 손님")
         interaction.speech.utter("손", id: 500)
         assert(expressions.count == beforeHandSpeech + 1 && expressions.last == .action(.offerHand))
         assert(prompts == promptsBeforeHandSpeech, "Hand command must run locally without inference")
@@ -322,6 +324,16 @@ import CoreGraphics
     }
 
     @MainActor private static func checkNameCalls() async throws {
+        var aliasOutput: [Emotion] = []
+        let aliasInteraction = GreetingInteractionController(petName: { "양파카" })
+        await aliasInteraction.start(onGreeting: {}, onEmotion: { aliasOutput.append($0) })
+        aliasInteraction.speech.utter("얌파까야", id: 80, isFinal: false)
+        precondition(aliasOutput.isEmpty, "Wait for the complete similar-name utterance")
+        aliasInteraction.speech.utter("얌파까야", id: 80)
+        aliasInteraction.speech.utter("얌파까야", id: 80)
+        precondition(aliasOutput == [.happy], "Similar calls reach Happy once per utterance")
+        aliasInteraction.stop()
+
         let suite = "oso-name-checks-" + UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -329,6 +341,16 @@ import CoreGraphics
         defaults.set("  ", forKey: AppPreferences.yampacaNameKey)
         precondition(AppPreferences.petName(defaults: defaults) == "양파카")
         precondition(PetNameRule.isCall("양파카야!", name: "양파카"))
+        for call in ["양파까", "얌파카야", "양파가", "양파커", "양파캐야", "양파코", "양바카", "양빠카",
+                     "양박카", "알파카야", "얀파카", "앙파카", "영파카", "양 파 까", "저기 얌파카야아~",
+                     "양파까! 양파카야!", "양파카요"] {
+            precondition(PetNameRule.isCall(call, name: "양파카"), "Similar name call: \(call)")
+            precondition(OnboardingNameCallRule.isCall(call), "Tutorial uses the same aliases")
+            precondition(!PetNameRule.isCall(call, name: "초코"), "Aliases do not override a renamed pet")
+        }
+        for story in ["양파", "양파가 맛있어", "알파카를 봤어", "양파값", "양파카는 귀여워", "양파카야 오늘 뭐 해"] {
+            precondition(!PetNameRule.isCall(story, name: "양파카"), "Do not turn narration into a call")
+        }
         precondition(PetNameRule.isCall("콩아", name: "콩"))
         precondition(PetNameRule.isCall("MOCHI!", name: "Mochi"))
         precondition(!PetNameRule.isCall("초코우유", name: "초코"))

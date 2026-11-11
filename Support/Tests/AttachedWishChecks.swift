@@ -13,6 +13,7 @@ import Foundation
         for (id, instruction, unrelated, speech) in cases {
             var progress = AttachedWishProgress(wishID: id)!
             precondition(progress.message == instruction)
+            precondition(!progress.protectsCelebrationAudio)
             precondition(!progress.receiveSpeech(unrelated, isFinal: true))
             precondition(!progress.receiveSpeech(speech, isFinal: false), "Wait for committed speech")
             progress.finishCelebration()
@@ -26,7 +27,13 @@ import Foundation
             progress.finishCelebration()
             precondition(progress.message == "내가 노래불러줘야지!")
             precondition(progress.step == .singing && progress.usesSubtitle)
+            precondition(progress.protectsCelebrationAudio)
+            precondition(AttachedWishProgress.songResource == "YangpacaWishSong")
             progress.finishCelebration()
+            precondition(progress.step == .singing, "A timer or failed start must never skip the song")
+            progress.finishSongPlayback(completed: false)
+            precondition(progress.step == .singing, "Interrupted or failed audio stays retryable")
+            progress.finishSongPlayback(completed: true)
             precondition(progress.message == "아이폰을 탈착해보세요")
             precondition(!progress.usesSubtitle)
         }

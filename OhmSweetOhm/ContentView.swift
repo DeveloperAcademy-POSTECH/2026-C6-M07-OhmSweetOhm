@@ -84,6 +84,12 @@ struct ContentView: View {
             Text(orientationErrorMessage ?? "기기를 직접 회전해 주세요.")
         }
         .onReceive(deviceConnectionManager.nfcTags) { sequence, requestID in
+            // Tutorial tags advance the guide in EmotionControlView only. They
+            // must never reserve inventory or leave feeding status on later screens.
+            guard hasCompletedUT, !isAttachedOnboardingSession else {
+                nfcFeedingMessage = nil
+                return
+            }
             guard scenePhase == .active, deviceConnectionManager.state.isReady else { return }
             guard let seed = seedStore.reserveOldestSnack(requestID: requestID) else {
                 nfcFeedingMessage = seedStore.storageError ?? (seedStore.seeds.contains(where: { $0.hardwareFeedID != nil })
@@ -107,7 +113,7 @@ struct ContentView: View {
             if accepted, let emotion { presentationController.presentCareEmotion(emotion, fromHardware: true) }
         }
         .overlay(alignment: .bottom) {
-            if !(eyeDisplayMode.showsEyes && isAttachedOnboardingSession),
+            if hasCompletedUT, !isAttachedOnboardingSession,
                let message = nfcFeedingMessage ?? (seedStore.seeds.contains(where: { $0.hardwareFeedID != nil })
                 ? "확인되지 않은 NFC 먹이기가 있어요. 당근은 예약 보관 중이에요." : nil) {
                 VStack(spacing: 8) {
@@ -215,6 +221,10 @@ struct ContentView: View {
         UserDefaults.standard.removeObject(forKey: AppPreferences.pendingWishIDKey)
         completedWishID = nil
         isAttachedOnboardingSession = activeWishID == nil && !hasCompletedUT
+        if isAttachedOnboardingSession {
+            nfcFeedingMessage = nil
+            showsNFCRecovery = false
+        }
         speechFinisher = nil
         observationTranscript = AttachedObservationTranscript()
         observationSessionID = UUID()
@@ -257,6 +267,7 @@ struct ContentView: View {
             returnPresentationID = UUID()
             eyeDisplayMode = .normal
             hasCompletedUT = true
+            isAttachedOnboardingSession = false
             requestPortraitOrientation()
             isFinishingInteraction = false
         }

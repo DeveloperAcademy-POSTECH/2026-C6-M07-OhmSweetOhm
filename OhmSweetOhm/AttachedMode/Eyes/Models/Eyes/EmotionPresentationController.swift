@@ -23,7 +23,10 @@ final class EmotionPresentationController: ObservableObject {
     @Published private(set) var displayedEmotion: Emotion = .idle
     @Published private(set) var usesEatingSound = false
     private var suppressesHardwareOutput = false
+    var onEmotionVoiceRequested: (@MainActor (Emotion) -> Void)?
     @Published private(set) var soundCueID: UInt64 = 0
+    @Published private(set) var soundCueEmotion: Emotion = .idle
+    @Published private(set) var listeningVoiceCueID: UInt64 = 0
     @Published private(set) var transitionProgress: CGFloat = 0
     @Published private(set) var blinkProgress: CGFloat = 0
     @Published private(set) var blinkPresentationPhase: BlinkPresentationPhase = .generalClosing
@@ -481,6 +484,7 @@ final class EmotionPresentationController: ObservableObject {
         lastListeningReactionAt = now
         listeningIntent = intent
         listeningEmotion = emotion
+        listeningVoiceCueID &+= 1
         listeningReactionStatus = "표시 중 · \(emotion.modelName)"
         if let timing = decision.timing {
             lastPresentedListeningRequestID = timing.requestID
@@ -492,6 +496,7 @@ final class EmotionPresentationController: ObservableObject {
             listeningReactionWeight = 1
             listeningTransitionProgress = 1
         }
+        onEmotionVoiceRequested?(emotion)
         // Speech reactions use a separate eye layer, but must also reach BLE.
         // Send only after presentation guards accept the reaction. A previous
         // hardware-origin care action must not suppress this new speech event.
@@ -1097,7 +1102,7 @@ final class EmotionPresentationController: ObservableObject {
         blinkProgress = 1
         usesEatingSound = false
         publishClosedPose(restingEmotion)
-        if restingEmotion == .idle { soundCueID &+= 1 }
+        if restingEmotion == .idle { soundCueEmotion = .idle; soundCueID &+= 1 }
         else { requestHardwareExpression(.emotion(restingEmotion), fromHardware: suppressesHardwareOutput) }
         blinkPresentationPhase = .generalOpening
         animateBlink(to: 0, duration: remainingDuration(until: deadline, maximum: 0.42), curve: .easeOut)
@@ -1163,7 +1168,7 @@ final class EmotionPresentationController: ObservableObject {
         usesEatingSound = false
         let publishedEmotion = destination ?? restingEmotion
         publishClosedPose(publishedEmotion)
-        if publishedEmotion == .idle { soundCueID &+= 1 }
+        if publishedEmotion == .idle { soundCueEmotion = .idle; soundCueID &+= 1 }
         else { requestHardwareExpression(.emotion(publishedEmotion), fromHardware: suppressesHardwareOutput) }
         logTimeline(
             event: "idle_configuration_published",
@@ -1201,12 +1206,16 @@ final class EmotionPresentationController: ObservableObject {
             try await sleep(spec.enterDuration, token: token)
             publishClosedPose(emotion)
             blinkProgress = 0
+            soundCueEmotion = emotion
             soundCueID &+= 1
+            if emotion != .idle { onEmotionVoiceRequested?(emotion) }
             recordCompletedBlink()
         case let .blinkSwap(configuredSpec):
             try await performBlinkSwap(spec: configuredSpec, token: token) {
                 self.publishClosedPose(emotion)
+                self.soundCueEmotion = emotion
                 self.soundCueID &+= 1
+                if emotion != .idle { self.onEmotionVoiceRequested?(emotion) }
             }
         }
         isTransitioning = false

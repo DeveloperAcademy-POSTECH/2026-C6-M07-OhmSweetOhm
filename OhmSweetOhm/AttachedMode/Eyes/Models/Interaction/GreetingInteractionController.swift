@@ -17,7 +17,6 @@ final class GreetingInteractionController: ObservableObject {
     private var surpriseRule = SurpriseGestureRule()
     private var onSurprised: (@MainActor () -> Void)?
     private var fistRule = FistGestureRule()
-    private var offerhandRule = OfferhandGestureRule()
     private var onOfferhand: (@MainActor () -> Void)?
     private var onSpeechEmotion: (@MainActor (Emotion) -> Void)?
     private var onSpeechAcknowledgement: (@MainActor (Emotion) -> Void)?
@@ -137,8 +136,10 @@ final class GreetingInteractionController: ObservableObject {
             if !isFinal { return }
             if receiveNameCall(text, id: id, at: time) { return }
         }
-        if receiveOfferhandRequest(text, id: id, at: time) {
-            return
+        if SpeechPhrasePolicy.isOfferhandRequest(text) {
+            // A partial “손” can still become “손님”; execute a spoken command only after commitment.
+            if !isFinal { return }
+            if receiveOfferhandRequest(text, id: id, at: time) { return }
         }
         if receiveWinkRequest(text, id: id, at: time) {
             return
@@ -258,13 +259,9 @@ final class GreetingInteractionController: ObservableObject {
 
     func receiveFist(_ hand: HandTrackingTarget.Candidate?, at time: TimeInterval) {
         // Keep observing the pose; the detector allows another local reaction every three seconds.
-        let offersHand = offerhandRule.receive(hand, at: time)
         guard onAngry != nil, time >= motionProtectedUntil else { return }
-        if offersHand {
-            recordGesture(.offerHand, emotion: .happy)
-            fistStatus = "아래로 펼친 손 감지 · Offerhand"
-            triggerOfferhand(at: time)
-        } else if fistRule.receive(hand, at: time) {
+        // Showing a palm never requests Offerhand. Only the spoken command does.
+        if fistRule.receive(hand, at: time) {
             recordGesture(.fist, emotion: .angry)
             // A confirmed forceful fist movement.
             // Its cooldown and camera-noise rejection remain in the detector.
@@ -322,7 +319,6 @@ final class GreetingInteractionController: ObservableObject {
     func resetHand() {
         surpriseRule.resetHand()
         fistRule.resetHand()
-        offerhandRule.resetHand()
         intelligence.resetHand()
         fistStatus = "주먹 휘두르기 대기"
         status = "발화 반응 대기"
@@ -336,7 +332,6 @@ final class GreetingInteractionController: ObservableObject {
         fistRule.reset()
         surpriseRule = SurpriseGestureRule()
         onSurprised = nil
-        offerhandRule = OfferhandGestureRule()
         onSpeechEmotion = nil
         onSpeechAcknowledgement = nil
         motionProtectedUntil = 0

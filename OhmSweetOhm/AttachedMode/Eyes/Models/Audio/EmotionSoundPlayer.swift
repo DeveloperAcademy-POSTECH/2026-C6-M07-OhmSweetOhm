@@ -89,11 +89,11 @@ final class EmotionSoundPlayer: ObservableObject {
         engine.connect(player, to: engine.mainMixerNode, format: nil)
     }
 
-    func play(_ emotion: Emotion, speechIsActive: Bool = false,
+    func play(_ emotion: Emotion, speechIsActive: Bool = false, synchronized: Bool = false,
               onActivityChanged: @escaping @MainActor (Bool) -> Void) {
-        stop()
+        // A rejected duplicate or neutral return must not cut off the current voice.
         let now = ProcessInfo.processInfo.systemUptime
-        guard let cue = policy.cue(for: emotion, at: now, speechIsActive: speechIsActive) else { return }
+        guard let cue = policy.cue(for: emotion, at: now, speechIsActive: speechIsActive, synchronized: synchronized) else { return }
         play(cue, emotion: emotion, onActivityChanged: onActivityChanged)
     }
 

@@ -33,6 +33,9 @@ nonisolated struct AttachedWishProgress {
         }
     }
 
+    static let songResource = "YangpacaWishSong"
+    var protectsCelebrationAudio: Bool { step != .listening }
+
     var usesSubtitle: Bool { step == .celebration || step == .singing }
 
     @discardableResult
@@ -50,11 +53,15 @@ nonisolated struct AttachedWishProgress {
         return true
     }
 
+    mutating func finishSongPlayback(completed: Bool) {
+        guard step == .singing, completed else { return }
+        step = .detach
+    }
+
     mutating func finishCelebration() {
         switch step {
         case .achieved: step = .celebration
         case .celebration: step = .singing
-        case .singing: step = .detach
         default: break
         }
     }
