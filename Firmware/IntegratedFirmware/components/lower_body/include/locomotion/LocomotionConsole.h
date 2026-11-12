@@ -10,6 +10,7 @@ class ConsoleModeSink {
 public:
     virtual ~ConsoleModeSink() = default;
     virtual void modeRequest(ConsoleRequest request) = 0;
+    virtual void walkRequest(const WalkPlan& plan) = 0;
     virtual bool uartAllowed() const = 0;
     virtual bool imuEditAllowed() const = 0;
     virtual void printModeStatus(diagnostics::TaggedLog&) const = 0;

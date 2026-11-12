@@ -1,12 +1,16 @@
 #include "locomotion/LowerBodyService.h"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include "esp_timer.h"
 
 namespace tilt::locomotion {
 namespace {
 std::uint64_t nowMs() { return static_cast<std::uint64_t>(esp_timer_get_time() / 1000); }
 constexpr float kDegrees = 57.2957795f;
+std::uint16_t reportedSteps(const RockingStepper& gait) {
+    return std::min<std::uint32_t>(gait.steps(), std::numeric_limits<std::uint16_t>::max());
+}
 }
 LowerBodyService::LowerBodyService(runtime::LowerBodyRuntime& runtime, diagnostics::TaggedLog& log,
     const ModeConfig& config, ReadBytes read)
@@ -47,6 +51,20 @@ bool LowerBodyService::context(RobotMode mode, ModeStage stage, BusOwner owner, 
 }
 ImuSummary LowerBodyService::imu() const {
     portENTER_CRITICAL(&imu_mux_); const auto result = summary_; portEXIT_CRITICAL(&imu_mux_); return result;
+}
+WalkSnapshot LowerBodyService::walk() const {
+    portENTER_CRITICAL(&walk_mux_); const auto result = walk_summary_; portEXIT_CRITICAL(&walk_mux_); return result;
+}
+void LowerBodyService::snapshotWalk() {
+    WalkSnapshot result;
+    result.active = work_ == Work::kWalking || work_ == Work::kFinishing;
+    if (result.active) {
+        const auto& gait = loco_.supervisor().stepper();
+        result.phase = gait.phase(); result.stance = gait.stance();
+        result.steps = reportedSteps(gait); result.stopping = gait.stopRequested();
+    }
+    result.sample_ms = nowMs();
+    portENTER_CRITICAL(&walk_mux_); walk_summary_ = result; portEXIT_CRITICAL(&walk_mux_);
 }
 void LowerBodyService::snapshot() {
     const auto& s = runtime_.imuProcessor().sample();
@@ -161,15 +179,24 @@ void LowerBodyService::handle(const Message& m) {
             { const bool ok = checkPose(); reset_clock_ = true; emit({ServiceEventType::kPoseChecked, r.token, ok}); }
             return;
         case ServiceOp::kWalk: {
-            const bool ok = owns_ && !blocked_ && loco_.startWalk() == StartResult::kStarted;
+            const bool ok = owns_ && !blocked_ && loco_.startWalk(r.plan) == StartResult::kStarted;
             if (ok) { console_.printWalkStarted(); work_ = Work::kWalking; walk_stop_at_ = 0; reset_clock_ = true; }
             emit({ServiceEventType::kWalkStarted, r.token, ok}); return;
         }
+        case ServiceOp::kStopWalk:
+            if (work_ == Work::kWalking) loco_.requestGracefulStop();
+            return;
     }
 }
 void LowerBodyService::modeRequest(ConsoleRequest r) {
     if (r == ConsoleRequest::kEStop) { fault(StopCause::kConsole); return; }
     ServiceEvent e; e.type = ServiceEventType::kConsole; e.console = r; emit(e);
+}
+void LowerBodyService::walkRequest(const WalkPlan& plan) {
+    ServiceEvent event{ServiceEventType::kConsole};
+    event.console = ConsoleRequest::kWalk;
+    event.plan = plan;
+    emit(event);
 }
 bool LowerBodyService::imuEditAllowed() const {
     return work_ != Work::kWalking && work_ != Work::kFinishing && work_ != Work::kStanding &&
@@ -204,6 +231,14 @@ void LowerBodyService::run() {
         if (owns_ && !blocked_ && (work_ == Work::kStanding || work_ == Work::kWalking) && !console_.cycleSuppressed()) {
             report = loco_.cycle(dt);
             console_.afterCycle(report, now);
+            if (report.walk.plan_stop) {
+                const auto& supervisor = loco_.supervisor();
+                if (supervisor.endReason() == WalkEndReason::kPlanSteps)
+                    log_.logLine(diagnostics::Tag::kInfo, "plan stop: steps=%u (target %u)",
+                        unsigned(report.steps), unsigned(supervisor.plan().steps));
+                else if (supervisor.endReason() == WalkEndReason::kPlanTime)
+                    log_.logLine(diagnostics::Tag::kInfo, "plan stop: time %ums", unsigned(report.walk.walk_ms));
+            }
             if (report.stop.stopped || report.idle.events.fault != runtime::ControlFault::kNone || report.idle.write_error != ESP_OK) {
                 const auto cause = report.walk.fault == WalkFault::kTilt || report.idle.events.fault == runtime::ControlFault::kTilt ? StopCause::kTilt :
                     report.walk.fault == WalkFault::kImuInvalid ? StopCause::kImu : StopCause::kServo;
@@ -227,8 +262,15 @@ void LowerBodyService::run() {
             report = loco_.cycleImuOnly(dt); console_.afterCycle(report, now);
         }
         if (owns_ && !blocked_ && work_ == Work::kFinishing) {
-            if (poseMatches()) { work_ = Work::kHolding; emit({ServiceEventType::kWalkFinished}); reset_clock_ = true; }
-            else if (nowMs() - walk_stop_at_ >= config_.walk_stop_timeout_ms) fault(StopCause::kServo);
+            if (poseMatches()) {
+                work_ = Work::kHolding;
+                const auto& supervisor = loco_.supervisor();
+                ServiceEvent finished{ServiceEventType::kWalkFinished};
+                finished.steps = reportedSteps(supervisor.stepper());
+                finished.end = supervisor.endReason();
+                emit(finished);
+                reset_clock_ = true;
+            } else if (nowMs() - walk_stop_at_ >= config_.walk_stop_timeout_ms) fault(StopCause::kServo);
         }
         snapshot();
         const auto s = imu();
@@ -236,6 +278,7 @@ void LowerBodyService::run() {
         const auto beat = main_heartbeat_.load();
         if (beat != main_seen_) { main_seen_ = beat; main_seen_at_ = nowMs(); }
         if (context_.mode != RobotMode::kBoot && nowMs() - main_seen_at_ > config_.heartbeat_timeout_ms) fault(StopCause::kHeartbeat);
+        snapshotWalk();
         heartbeat_.fetch_add(1);
     }
 }

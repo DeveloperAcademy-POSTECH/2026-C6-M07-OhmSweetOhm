@@ -23,7 +23,10 @@ const char* LocomotionConsole::stateName(ControllerState s) {
 
 
 void LocomotionConsole::printHelp() {
-    if (mode_sink_) log_.logLine(Tag::kHelp, "Modes: w walk | x stop walk | SPACE E-STOP | r recover (level/still only)");
+    if (mode_sink_) {
+        log_.logLine(Tag::kHelp, "Modes: w walk | x stop walk | SPACE E-STOP | r recover (level/still only)");
+        log_.logLine(Tag::kHelp, "1-9: walk N steps at current stride, then stop and return to EMOTION");
+    }
     log_.logLine(Tag::kHelp, "IMU: i live values ON/OFF | SPACE torque off | ? help");
     log_.logLine(Tag::kHelp, "Direction (torque off): left side down -> roll -; right side down -> roll +");
     log_.logLine(Tag::kHelp, "Pitch: lean forward -> pitch +; lean backward -> pitch -");
@@ -174,6 +177,10 @@ void LocomotionConsole::handleBytes(const std::uint8_t* data, std::size_t n) {
 void LocomotionConsole::handleInput(std::uint8_t c) {
     auto& p = gait_.params();
     if (mode_sink_) {
+        if (c >= '1' && c <= '9') {
+            mode_sink_->walkRequest({static_cast<std::uint16_t>(c - '0')});
+            return;
+        }
         if (c == 'w') { mode_sink_->modeRequest(ConsoleRequest::kWalk); return; }
         if (c == 'r') { mode_sink_->modeRequest(ConsoleRequest::kRecover); return; }
         if (c == 'o' || c == 's') { log_.logLine(Tag::kInfo, "mode manager handles arm/stand"); return; }

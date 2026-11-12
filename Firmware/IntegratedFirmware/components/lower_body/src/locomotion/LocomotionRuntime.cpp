@@ -37,13 +37,17 @@ bool LocomotionRuntime::beginStanding() {
 }
 
 StartResult LocomotionRuntime::startWalk() {
+    return startWalk(WalkPlan{});
+}
+
+StartResult LocomotionRuntime::startWalk(const WalkPlan& plan) {
     if (mode() != WalkMode::kIdle || runtime_.controller().state() != ControllerState::kStanding) return StartResult::kNotStanding;
     if (calibrating_) return StartResult::kCalibrating;
     if (require_imu_check_ && !checked_this_boot_) return StartResult::kMappingUnchecked;
     if (!runtime_.imuAvailable() || !runtime_.imuProcessor().sample().valid || !runtime_.imuProcessor().mounting().verified)
         return StartResult::kImuUnavailable;
     if (!runtime_.controller().beginDiagnostic()) return StartResult::kControllerRejected;
-    supervisor_.start(nowUs());
+    supervisor_.start(nowUs(), plan);
     runtime_.controller().diagnosticTarget(supervisor_.stepper().command());
     return StartResult::kStarted;
 }

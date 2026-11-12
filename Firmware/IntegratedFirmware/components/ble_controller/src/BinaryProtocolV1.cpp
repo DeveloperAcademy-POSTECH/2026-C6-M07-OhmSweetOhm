@@ -41,7 +41,8 @@ bool decodeSetAction(
     if (
         candidate != offerHandAction &&
         candidate != dizzyAction &&
-        candidate != nodAction
+        candidate != nodAction &&
+        candidate != walkAction
     ) {
         return false;
     }

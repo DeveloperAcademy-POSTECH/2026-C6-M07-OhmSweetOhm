@@ -1,11 +1,14 @@
 #include "locomotion/RobotModeMachine.h"
+#include <algorithm>
 #include <cmath>
 
 namespace tilt::locomotion {
 void RobotModeMachine::stage(ModeStage value, std::uint64_t now) { stage_ = value; since_ = now; }
 void RobotModeMachine::request(ServiceOp op, ModeActions& out) {
     if (++token_ == 0) ++token_;
-    out.items[out.size++] = {ModeActionType::kService, {op, token_}};
+    ServiceRequest request{op, token_};
+    if (op == ServiceOp::kWalk) request.plan = pending_plan_;
+    out.items[out.size++] = {ModeActionType::kService, request};
 }
 bool RobotModeMachine::levelStill(const ModeFacts& f) const {
     return f.imu.valid && f.now_ms >= f.imu.sample_ms &&
@@ -65,6 +68,35 @@ void RobotModeMachine::checkMapping(const ModeFacts& f, ModeActions& out) {
         confirm_pending_ = true; checking_ = false;
     }
 }
+void RobotModeMachine::requestWalk(const WalkPlan& plan) { walk_request_ = plan; }
+void RobotModeMachine::requestStopWalk() { stop_walk_request_ = true; }
+
+void RobotModeMachine::beginWalk(const WalkPlan& plan, const ModeFacts& f, ModeActions& out) {
+    if (mode_ != RobotMode::kEmotion || !f.imu.valid || !f.imu.mapping_checked || f.imu.calibrating) {
+        out.add(ModeActionType::kRejected);
+        return;
+    }
+    pending_plan_ = plan;
+    pending_plan_.steps = std::min(plan.steps, config_.walk_max_steps);
+    if (plan.steps > 0 && pending_plan_.max_ms == 0) pending_plan_.max_ms = config_.walk_default_max_ms;
+    cancel_pending_ = false;
+    mode_ = RobotMode::kTransition;
+    stage(ModeStage::kBusy, f.now_ms);
+}
+
+void RobotModeMachine::stopWalk(const ModeFacts& f, ModeActions& out) {
+    if (mode_ == RobotMode::kWalk) {
+        out.items[out.size++] = {ModeActionType::kService, {ServiceOp::kStopWalk}};
+    } else if (mode_ == RobotMode::kTransition && (stage_ == ModeStage::kBusy || stage_ == ModeStage::kNfc)) {
+        emotion(f, out, false, false);
+        out.add(ModeActionType::kRejected);
+    } else if (mode_ == RobotMode::kTransition && (stage_ == ModeStage::kPose || stage_ == ModeStage::kStart)) {
+        cancel_pending_ = true;
+    } else {
+        out.add(ModeActionType::kRejected);
+    }
+}
+
 void RobotModeMachine::event(const ServiceEvent& e, const ModeFacts& f, ModeActions& out) {
     if (e.type == ServiceEventType::kEStop) { stop(e.cause, f, out, e.ok && owner_ == BusOwner::kService); return; }
     if (e.type == ServiceEventType::kImuChecked) { confirm_pending_ = false; return; }
@@ -75,11 +107,8 @@ void RobotModeMachine::event(const ServiceEvent& e, const ModeFacts& f, ModeActi
                 if (mode_ == RobotMode::kEStop && stage_ == ModeStage::kStable && levelStill(f)) manual_ = true;
                 else out.add(ModeActionType::kRejected);
                 break;
-            case ConsoleRequest::kWalk:
-                if (mode_ == RobotMode::kEmotion && f.imu.valid && f.imu.mapping_checked && !f.imu.calibrating) {
-                    mode_ = RobotMode::kTransition; stage(ModeStage::kBusy, f.now_ms);
-                } else out.add(ModeActionType::kRejected);
-                break;
+            case ConsoleRequest::kWalk: beginWalk(e.plan, f, out); break;
+            case ConsoleRequest::kStopWalk: stopWalk(f, out); break;
             case ConsoleRequest::kStop: break; // Service handles x only while walking.
         }
         return;
@@ -108,11 +137,15 @@ void RobotModeMachine::event(const ServiceEvent& e, const ModeFacts& f, ModeActi
             default: break;
         }
     } else if (e.type == ServiceEventType::kPoseChecked && stage_ == ModeStage::kPose) {
-        if (!e.ok) { request(ServiceOp::kRelease, out); stage(ModeStage::kCancelRelease, f.now_ms); }
+        if (!e.ok || cancel_pending_) { request(ServiceOp::kRelease, out); stage(ModeStage::kCancelRelease, f.now_ms); }
         else { request(ServiceOp::kWalk, out); stage(ModeStage::kStart, f.now_ms); }
     } else if (e.type == ServiceEventType::kWalkStarted && stage_ == ModeStage::kStart) {
         if (!e.ok) { request(ServiceOp::kRelease, out); stage(ModeStage::kCancelRelease, f.now_ms); }
-        else { mode_ = RobotMode::kWalk; stage(ModeStage::kStable, f.now_ms); }
+        else {
+            mode_ = RobotMode::kWalk;
+            stage(ModeStage::kStable, f.now_ms);
+            if (cancel_pending_) stopWalk(f, out);
+        }
     } else if (e.type == ServiceEventType::kRecoveryDone && stage_ == ModeStage::kRecovery) {
         if (!e.ok) { mode_ = RobotMode::kTransition; stop(StopCause::kBoot, f, out); }
         else { stand_known_ = true; stand_at_ = f.now_ms; stage(ModeStage::kRecoverySettle, f.now_ms); }
@@ -128,7 +161,14 @@ ModeActions RobotModeMachine::update(const ModeFacts& f, const ServiceEvent* eve
         (events[i].type == ServiceEventType::kConsole && events[i].console == ConsoleRequest::kEStop)) {
         event(events[i], f, out); emergency_batch = true;
     }
-    if (!emergency_batch) for (std::size_t i = 0; i < n; ++i) event(events[i], f, out);
+    if (!emergency_batch) {
+        if (walk_request_) beginWalk(*walk_request_, f, out);
+        // Apply a pending stop before a pose/start acknowledgement in this batch.
+        if (stop_walk_request_) stopWalk(f, out);
+        for (std::size_t i = 0; i < n; ++i) event(events[i], f, out);
+    }
+    walk_request_.reset();
+    stop_walk_request_ = false;
     if (mode_ != RobotMode::kEStop) {
         const auto heartbeat_limit = (stage_ == ModeStage::kBootStand || stage_ == ModeStage::kRecovery || stage_ == ModeStage::kPose)
             ? config_.io_operation_heartbeat_ms : config_.heartbeat_timeout_ms;
@@ -156,6 +196,10 @@ ModeActions RobotModeMachine::update(const ModeFacts& f, const ServiceEvent* eve
             request(ServiceOp::kRelease, out);
             stage(recovery ? ModeStage::kRecoveryRelease : ModeStage::kBootRelease, f.now_ms);
         }
+    } else if (mode_ == RobotMode::kWalk && pending_plan_.max_ms > 0) {
+        const auto watchdog_ms = std::uint64_t{pending_plan_.max_ms} +
+            config_.walk_stop_timeout_ms + config_.walk_watchdog_margin_ms;
+        if (elapsed >= watchdog_ms) stop(StopCause::kProtocol, f, out);
     } else if (mode_ == RobotMode::kTransition) {
         switch (stage_) {
             case ModeStage::kBusy:

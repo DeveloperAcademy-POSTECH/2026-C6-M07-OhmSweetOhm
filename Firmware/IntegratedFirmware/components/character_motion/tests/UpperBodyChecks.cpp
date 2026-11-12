@@ -3,18 +3,67 @@
 #include <cstdio>
 #include "driver/ledc.h"
 #include "arm/ArmController.h"
+#include "arm/WalkArmController.h"
 #include "ear/EarController.h"
 #include "head_pitch/HeadPitchController.h"
 std::array<bool,8> enabled{};
+std::array<std::uint32_t,8> duties{};
 std::int64_t timeUs=1000;
 unsigned channels=0, writes=0;
 std::int64_t esp_timer_get_time() { return timeUs; }
 int ledc_timer_config(const ledc_timer_config_t*) { return 0; }
 int ledc_channel_config(const ledc_channel_config_t* c) { assert(c->channel<8); ++channels; return 0; }
-int ledc_set_duty(int,int,std::uint32_t) { ++writes; return 0; }
+int ledc_set_duty(int,int channel,std::uint32_t duty) { ++writes; duties[channel]=duty; return 0; }
 // Models IDF 6.1 ledc_update_duty's explicit sig_out_en=true.
 int ledc_update_duty(int,int channel) { enabled[channel]=true; return 0; }
 int ledc_stop(int,int channel,unsigned) { enabled[channel]=false; return 0; }
+void checkWalkArms(ArmController& arms) {
+    const auto expectOutput = [&](ArmPose pose) {
+        const auto measured = duties;
+        arms.driveExternal(pose, 0);
+        assert(measured == duties);
+    };
+
+    arms.play(Emotion::Surprised, 0);
+    assert(arms.isPlaying());
+    arms.driveExternal(ArmPoses::Neutral, 0);
+    assert(!arms.isPlaying());
+    auto before = writes;
+    arms.update(100);
+    assert(writes == before);
+
+    WalkArmController walk(arms);
+    using Phase = WalkArmController::Phase;
+    unsigned long now = 100;
+    walk.start(now);
+    walk.update(true, false, true, Phase::kStill, now += 10);
+    expectOutput(ArmPoses::Neutral);
+    walk.update(true, false, true, Phase::kStepping, now += 5);
+    expectOutput(ArmPoses::Neutral);
+    walk.update(true, false, true, Phase::kStepping, now += 5);
+    expectOutput({1, 1, 0, 0});
+    // At 10 ms the 1.2-degree allowance permits at most one whole degree per joint.
+    for (std::uint8_t angle = 2; angle <= 25; ++angle) {
+        walk.update(true, false, true, Phase::kStepping, now += 10);
+        expectOutput({angle, std::min<std::uint8_t>(angle, 10), 0, 0});
+    }
+    walk.update(true, false, false, Phase::kDsp, now += 250);
+    expectOutput({0, 0, 25, 10});
+    walk.update(true, true, false, Phase::kDsp, now += 10);
+    expectOutput({0, 0, 24, 9});
+    walk.update(true, true, true, Phase::kStepping, now += 250);
+    expectOutput(ArmPoses::Neutral);
+
+    walk.start(now);
+    walk.update(true, false, true, Phase::kStepping, now += 250);
+    expectOutput({25, 10, 0, 0});
+    walk.update(false, false, true, Phase::kStepping, now += 250);
+    expectOutput(ArmPoses::Neutral);
+    walk.update(true, false, true, Phase::kStepping, now += 250);
+    walk.finish(now);
+    expectOutput(ArmPoses::Neutral);
+}
+
 int main() {
     ServoOutput ls,la,rs,ra;
     ls.attach(AppConfig::LEFT_SHOULDER_PIN,500,2400);
@@ -42,5 +91,6 @@ int main() {
     assert(ears.isPlaying());
     for(int i=0;i<2000;++i) { timeUs+=10000; ears.update(timeUs/1000); arms.update(timeUs/1000); }
     assert(!ears.isPlaying() && !arms.isPlaying());
+    checkWalkArms(arms);
     std::puts("Upper body: 32 PWM release/restore cycles, lazy attach, idle and busy passed");
 }

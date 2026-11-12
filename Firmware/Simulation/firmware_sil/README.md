@@ -91,7 +91,7 @@ IMU `X Y Z W L k P` 등이다. `:`로 시작하면 Enter까지 시뮬레이터 �
 | 명령 | 의미 |
 |---|---|
 | `:emotion N` | 가짜 BLE 감정 0–6 |
-| `:action N` | 행동 10 OfferHand / 11 Dizzy / 12 Nod |
+| `:action N` | 행동 10 OfferHand / 11 Dizzy / 12 Nod / 14 유한 보행 |
 | `:attach 0/1` | 분리/장착. 1일 때 GPIO3=0 |
 | `:lift [m] [roll pitch]` | 명시적 mocap 지지대로 들어 올림. 기본 0.35m, roll=70°, pitch=0° |
 | `:shake` | 들어 올린 몸통을 움직임. 정지 해제 조건을 시험 |

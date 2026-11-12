@@ -8,16 +8,59 @@ namespace tilt::locomotion {
 namespace { constexpr float kRadToDeg = 57.2957795f; }
 
 void WalkSupervisor::start(std::int64_t now_us) {
+    start(now_us, WalkPlan{});
+}
+
+void WalkSupervisor::start(std::int64_t now_us, const WalkPlan& plan) {
+    restoreStride();
+    plan_ = plan;
+    plan_stop_issued_ = false;
+    end_reason_ = WalkEndReason::kNone;
+    if (plan_.stride_mm >= 0.0f) {
+        stride_overridden_ = true;
+        saved_stride_mm_ = gait_.params().stride_mm;
+        gait_.params().stride_mm = std::clamp(plan_.stride_mm, 0.0f, safety_.stride_max_mm);
+    }
     started_us_ = now_us;
     gait_.start(0, Leg::kLeft);
     run_ = {};
     mode_ = WalkMode::kWalking;
 }
 
+void WalkSupervisor::restoreStride() {
+    if (!stride_overridden_) return;
+    gait_.params().stride_mm = saved_stride_mm_;
+    stride_overridden_ = false;
+}
+
+void WalkSupervisor::finish() {
+    restoreStride();
+    mode_ = WalkMode::kIdle;
+}
+
+void WalkSupervisor::emergencyStop() {
+    end_reason_ = WalkEndReason::kFault;
+    finish();
+}
+
+void WalkSupervisor::abort() {
+    gait_.abort();
+    restoreStride();
+    mode_ = WalkMode::kReturning;
+    end_reason_ = WalkEndReason::kAbort;
+}
+
+StopRequest WalkSupervisor::requestGracefulStop() {
+    if (mode_ != WalkMode::kWalking || gait_.stopRequested()) return StopRequest::kIgnored;
+    gait_.requestStop();
+    end_reason_ = WalkEndReason::kStopRequest;
+    return StopRequest::kRequested;
+}
+
 StopRequest WalkSupervisor::requestStop() {
     if (mode_ != WalkMode::kWalking) return StopRequest::kIgnored;
-    if (!gait_.stopRequested()) { gait_.requestStop(); return StopRequest::kRequested; }
-    gait_.abort(); mode_ = WalkMode::kReturning;
+    if (requestGracefulStop() == StopRequest::kRequested) return StopRequest::kRequested;
+    abort();
     return StopRequest::kAborted;
 }
 
@@ -51,7 +94,7 @@ WalkDecision WalkSupervisor::prepare(const WalkInput& in) {
     run_.max_abs_pitch = std::max(run_.max_abs_pitch, std::fabs(d.pitch_deg));
     if (mode_ == WalkMode::kWalking &&
         std::max(std::fabs(d.roll_deg), std::fabs(d.pitch_deg)) > safety_.walk_abort_tilt_deg) {
-        gait_.abort(); mode_ = WalkMode::kReturning;
+        abort();
         d.aborted = true;
     }
     d.returning = mode_ == WalkMode::kReturning;
@@ -62,6 +105,18 @@ WalkDecision WalkSupervisor::advance(const WalkInput& in, WalkDecision d) {
     if (mode_ == WalkMode::kIdle || d.action == WalkAction::kEStop) return d;
     d.walk_ms = static_cast<std::uint32_t>((in.now_us - started_us_) / 1000);
     gait_.update(d.walk_ms, -d.roll_deg, -d.rate_dps, true);
+    // DSP increments steps and enters Push in the same update. Set the stop flag
+    // before the next Push-to-Swing transition latches the zero-stride step.
+    if (!plan_stop_issued_ && !gait_.stopRequested() && mode_ == WalkMode::kWalking) {
+        if (plan_.steps > 0 && gait_.steps() >= plan_.steps)
+            end_reason_ = WalkEndReason::kPlanSteps;
+        else if (plan_.max_ms > 0 && d.walk_ms >= plan_.max_ms)
+            end_reason_ = WalkEndReason::kPlanTime;
+        if (end_reason_ == WalkEndReason::kPlanSteps || end_reason_ == WalkEndReason::kPlanTime) {
+            gait_.requestStop();
+            d.plan_stop = plan_stop_issued_ = true;
+        }
+    }
     d.command = gait_.limit(std::clamp(in.dt_s, 0.005f, 0.03f));
     if (!pose::withinLimits(d.command, d.invalid_joint)) return fault(d, WalkFault::kJointLimit, "joint limit");
     d.phase_changed = gait_.phaseChanged();

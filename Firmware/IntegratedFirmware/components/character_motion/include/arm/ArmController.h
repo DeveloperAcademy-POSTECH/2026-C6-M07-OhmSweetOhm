@@ -30,6 +30,8 @@ public:
     bool isPlaying() const { return playing; }
     void release();
     void restoreNeutral();
+    // Interrupt keyframes and output a logical pose.
+    void driveExternal(const ArmPose& pose, unsigned long now);
 
 private:
     ServoOutput* leftShoulderServo = nullptr;

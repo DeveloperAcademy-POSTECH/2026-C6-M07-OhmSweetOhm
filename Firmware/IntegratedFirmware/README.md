@@ -33,7 +33,8 @@ USB 드라이버는 main이 만들고, lower_body에는 비블로킹 바이트 �
 | 키 | 본 앱에서의 동작 |
 |---|---|
 | `w` | EMOTION → 모션 종료 대기 → 상체 중립 → NFC 정지 응답 → 다리 인계·서기/프로파일 검사 → WALK |
-| `x` | WALK에서 기존 정상 정지(두 번째 요청은 기존 abort). 실제 서기 도달을 확인한 뒤 EMOTION |
+| `1`–`9` | 현재 stride로 N걸음 → 0mm 마무리 1걸음 → 실측 서기 확인 → EMOTION |
+| `x` | WALK에서 정상 정지. 이미 정지가 요청된 상태에서 누르면 abort. 실제 서기 도달을 확인한 뒤 EMOTION |
 | SPACE | 배치 내 다른 키보다 우선하는 수동 E-STOP |
 | `r` | E-STOP 수동 해제 요청. 수평·정지 조건이 맞지 않으면 거부 |
 | `o`, `s` | 거부: arm/stand는 모드 관리자가 담당 |
@@ -45,8 +46,14 @@ USB 드라이버는 main이 만들고, lower_body에는 비블로킹 바이트 �
 
 `tests/sim2real`에는 모드 싱크를 설치하지 않는다. 기존 `o/s/w/x/SPACE` 의미와 출력 형식은 유지된다.
 BLE/NFC 감정·행동 명령은 EMOTION에서만 실행하고 다른 모드에서는 읽어서 버리며 로그를 남긴다.
-보행 중 귀·팔·머리·다리의 감정 모션은 실행하지 않는다.
-`ear_idle_in_walk=true`이면 WALK에서 귀 Idle만 허용한다. E-STOP에서는 항상 PWM을 끈다.
+WALK에서는 보행 위상에 맞춰 스윙 다리 반대쪽 팔을 움직인다. 정상 종료 시 팔은 중립으로 돌아온다.
+`ear_idle_in_walk=true`이면 WALK에서 귀 Idle도 동작한다. E-STOP에서는 항상 PWM을 끈다.
+
+숫자 키는 현재 stride를 사용한다. 기본 stride는 0mm이며 `+++`를 입력하면 15mm가 된다.
+걸음 수 계획은 기본 20초가 지나면 정상 정지를 요청한다. `w`는 시간 가드 없이 계속 걷는다.
+BLE 액션 14(16진수 `01 02 0E`)는 `AppConfig.h`의 `WALK_ACTION_STEPS`와 `WALK_ACTION_STRIDE_MM`을 사용한다.
+기본값은 15mm로 3걸음이며, 정상 종료 시 0mm 마무리 걸음이 추가된다. MuJoCo 터미널에서는 `:action 14` 후 Enter로 실행한다.
+계획에 stride가 지정된 경우 종료 또는 중단 시 시작 전 stride를 복원하므로 보행 중 `+/-` 편집은 사라진다.
 
 ## 보행 후 감정 다리 재동기화
 
@@ -129,5 +136,10 @@ ctest --test-dir /tmp/yangpaca-nfc-tests --output-on-failure
 7. 들고 흔들거나 수평이 아니면 복구되지 않는지 확인.
 8. SPACE → 자동 해제 없음 → 수평·정지 후 `r` → 복구.
 9. E-STOP·복구 반복 후 상체 채널 고갈·출력 누락이 없는지 확인. 케이블을 뽑아도 정상 제어가 계속되는지, 실제 태스크 stack high-water 및 내부 heap 여유도 확인.
+
+10. stride를 15mm로 설정한 뒤 숫자 `3` → 3걸음과 0mm 마무리 1걸음 → 실측 서기 확인 → EMOTION. 이어서 감정 모션이 정상 실행되는지 확인한다.
+11. 스윙 다리 반대쪽 팔이 앞으로 나오고 보행 종료 후 두 팔이 중립으로 돌아오는지 확인한다.
+12. 보행 중 SPACE를 누른 뒤 팔 PWM이 꺼진 상태를 유지하는지 확인한다.
+13. 전환의 `kBusy`에서 `requestStopWalk()`를 호출하면 EMOTION으로 복귀하고 NFC가 재개되는지 확인한다.
 
 실물 플래시·모터 구동·EEPROM 쓰기는 수행하지 않았다.

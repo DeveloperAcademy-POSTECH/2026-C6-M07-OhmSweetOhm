@@ -518,6 +518,13 @@ void ArmController::release() {
     for (auto* servo : {leftShoulderServo, leftArmServo, rightShoulderServo, rightArmServo})
         if (servo) servo->release();
 }
+void ArmController::driveExternal(const ArmPose& pose, unsigned long now) {
+    playing = holding = trembleSettled = false;
+    currentMotion = nullptr;
+    currentFrameIndex = 0;
+    if (ensureServosAttached()) writePose(pose, now);
+}
+
 void ArmController::restoreNeutral() {
     playing = holding = trembleSettled = false; currentMotion = nullptr; currentFrameIndex = 0;
     // Lazy attachment is retained; attached channels are reused across every recovery.

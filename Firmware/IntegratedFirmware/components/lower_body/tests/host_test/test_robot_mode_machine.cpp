@@ -36,12 +36,21 @@ struct Harness {
         assert(machine.mode()==RobotMode::kEmotion && machine.owner()==BusOwner::kEmotion);
         assert(has(ModeActionType::kBeginLegs)); tick();
     }
-    void walk() {
-        key(ConsoleRequest::kWalk); assert(machine.stage()==ModeStage::kNfc);
+    void walk(const WalkPlan* plan = nullptr) {
+        if (plan) { machine.requestWalk(*plan); tick(); }
+        else key(ConsoleRequest::kWalk);
+        assert(machine.stage()==ModeStage::kNfc);
         assert(has(ModeActionType::kRestoreUpper) && has(ModeActionType::kSuspendNfc));
         facts.nfc_suspended=true; tick(); auto r=request(ServiceOp::kCheckPose);
         assert(machine.owner()==BusOwner::kService && !machine.updatesCharacter());
         event(ServiceEventType::kPoseChecked,r.token); r=request(ServiceOp::kWalk);
+        if (plan) {
+            assert(r.plan.steps == (plan->steps > config.walk_max_steps ? config.walk_max_steps : plan->steps));
+            assert(r.plan.stride_mm == plan->stride_mm);
+            assert(r.plan.max_ms == (plan->steps && !plan->max_ms ? config.walk_default_max_ms : plan->max_ms));
+        } else {
+            assert(r.plan.steps == 0 && r.plan.stride_mm == -1.0f && r.plan.max_ms == 0);
+        }
         event(ServiceEventType::kWalkStarted,r.token);
         assert(machine.mode()==RobotMode::kWalk);
     }
@@ -52,7 +61,90 @@ struct Harness {
         assert(machine.mode()==RobotMode::kEStop);
     }
 };
+void plannedWalk() {
+    Harness h;
+    h.boot();
+    const WalkPlan plan{50, 15.0f};
+    h.walk(&plan);
+    h.machine.requestStopWalk();
+    h.tick();
+    assert(h.machine.mode() == RobotMode::kWalk && h.request(ServiceOp::kStopWalk).token == 0);
+    ServiceEvent done{ServiceEventType::kWalkFinished};
+    done.steps = 21;
+    done.end = WalkEndReason::kPlanSteps;
+    h.tick(10, &done, 1);
+    assert(h.machine.stage() == ModeStage::kWalkRelease);
+    h.event(ServiceEventType::kReleased, h.request(ServiceOp::kRelease).token);
+    assert(h.machine.mode() == RobotMode::kEmotion && h.has(ModeActionType::kBeginLegs));
+}
+
+void cancelTransition() {
+    for (const auto stage : {ModeStage::kBusy, ModeStage::kNfc, ModeStage::kPose, ModeStage::kStart}) {
+        Harness h;
+        h.boot();
+        h.facts.character_busy = stage == ModeStage::kBusy;
+        h.machine.requestWalk({3});
+        h.tick();
+        ServiceRequest in_flight;
+        if (stage == ModeStage::kPose || stage == ModeStage::kStart) {
+            h.facts.nfc_suspended = true;
+            h.tick();
+            in_flight = h.request(ServiceOp::kCheckPose);
+            if (stage == ModeStage::kStart) {
+                h.event(ServiceEventType::kPoseChecked, in_flight.token);
+                in_flight = h.request(ServiceOp::kWalk);
+            }
+        }
+        assert(h.machine.stage() == stage);
+        h.machine.requestStopWalk();
+        if (stage == ModeStage::kBusy || stage == ModeStage::kNfc) {
+            h.tick();
+            assert(h.machine.mode() == RobotMode::kEmotion && h.machine.owner() == BusOwner::kEmotion);
+            assert(h.has(ModeActionType::kRejected) && h.has(ModeActionType::kResumeNfc));
+        } else if (stage == ModeStage::kPose) {
+            h.event(ServiceEventType::kPoseChecked, in_flight.token);
+            assert(h.machine.stage() == ModeStage::kCancelRelease);
+            assert(h.machine.owner() == BusOwner::kService);
+            h.event(ServiceEventType::kReleased, h.request(ServiceOp::kRelease).token);
+            assert(h.machine.mode() == RobotMode::kEmotion && h.has(ModeActionType::kBeginLegs));
+        } else {
+            h.event(ServiceEventType::kWalkStarted, in_flight.token);
+            assert(h.machine.mode() == RobotMode::kWalk && h.request(ServiceOp::kStopWalk).token == 0);
+        }
+    }
+}
+
+void walkWatchdog() {
+    Harness bounded;
+    bounded.boot();
+    const WalkPlan plan{3, -1.0f, 1234};
+    bounded.walk(&plan);
+    const auto limit = plan.max_ms + bounded.config.walk_stop_timeout_ms + bounded.config.walk_watchdog_margin_ms;
+    bounded.tick(limit - 1);
+    assert(bounded.machine.mode() == RobotMode::kWalk);
+    bounded.tick(1);
+    assert(bounded.machine.mode() == RobotMode::kEStop && bounded.machine.cause() == StopCause::kProtocol);
+    bounded.request(ServiceOp::kStop);
+
+    Harness unlimited;
+    unlimited.boot();
+    unlimited.walk();
+    unlimited.tick(limit * 3);
+    assert(unlimited.machine.mode() == RobotMode::kWalk);
+
+    Harness emergency;
+    emergency.boot();
+    emergency.machine.requestWalk(plan);
+    emergency.machine.requestStopWalk();
+    emergency.key(ConsoleRequest::kEStop);
+    assert(emergency.machine.mode() == RobotMode::kEStop && emergency.machine.cause() == StopCause::kConsole);
+    assert(!emergency.has(ModeActionType::kSuspendNfc));
+}
+
 int main() {
+    plannedWalk();
+    cancelTransition();
+    walkWatchdog();
     { Harness h; h.boot(); h.walk(); h.event(ServiceEventType::kWalkFinished);
       const auto r=h.request(ServiceOp::kRelease); assert(h.machine.owner()==BusOwner::kService);
       h.event(ServiceEventType::kReleased,r.token); assert(h.machine.mode()==RobotMode::kEmotion);

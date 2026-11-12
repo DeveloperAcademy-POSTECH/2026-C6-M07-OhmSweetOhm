@@ -22,5 +22,7 @@ struct ModeConfig {
     std::uint32_t service_stack_bytes = 8192;
     unsigned service_priority = 5;
     int service_core = 1;
+    std::uint32_t walk_default_max_ms = 20000, walk_watchdog_margin_ms = 2000;
+    std::uint16_t walk_max_steps = 20;
 };
 }  // namespace tilt::locomotion

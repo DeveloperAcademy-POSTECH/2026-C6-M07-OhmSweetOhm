@@ -49,7 +49,9 @@ public:
     ArmReport armWithServoProfile();
     bool beginStanding();
     StartResult startWalk();
+    StartResult startWalk(const WalkPlan& plan);
     StopRequest requestStop() { return supervisor_.requestStop(); }
+    StopRequest requestGracefulStop() { return supervisor_.requestGracefulStop(); }
     StopReport eStop(const char* reason);
     ImuEditResult stationaryForImuEdit() const;
     ImuEditResult flipAxis(int axis);

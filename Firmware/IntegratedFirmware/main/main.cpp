@@ -2,7 +2,9 @@
 #include "NFCBridge.h"
 #include "PhoneAttachmentSensor.h"
 #include "arm/ArmController.h"
+#include "arm/WalkArmController.h"
 #include "ble/BLEController.h"
+#include "ble/BinaryProtocolV1.h"
 #include "config/AppConfig.h"
 #include "config/ImuMountingConfig.h"
 #include "core/CharacterAction.h"
@@ -30,6 +32,7 @@ constexpr char TAG[] = "IntegratedFirmware";
 const ModeConfig config;
 EarController ears;
 ArmController arms;
+WalkArmController walkArms(arms);
 HeadPitchController headPitch;
 LegController legs;
 CharacterController character(ears, arms, headPitch, legs);
@@ -110,6 +113,8 @@ void updateModes(bool publish_context) {
     facts.nfc_suspended = NFCBridge::isSuspended();
     const auto oldMode = modes.mode(); const auto oldStage = modes.stage(); const auto oldOwner = modes.owner();
     execute(modes.update(facts, events, count));
+    if (oldMode != RobotMode::kWalk && modes.mode() == RobotMode::kWalk) walkArms.start(millis());
+    if (oldMode == RobotMode::kWalk && modes.mode() == RobotMode::kTransition) walkArms.finish(millis());
     if (oldMode != modes.mode() || oldStage != modes.stage() || oldOwner != modes.owner())
         ESP_LOGI(TAG, "mode=%s stage=%s lease=%s cause=%s", RobotModeMachine::name(modes.mode()),
             RobotModeMachine::name(modes.stage()), RobotModeMachine::name(modes.owner()), RobotModeMachine::name(modes.cause()));
@@ -177,10 +182,27 @@ extern "C" void app_main() {
                 ESP_LOGI(TAG, "Dropped BLE emotion/action in %s", RobotModeMachine::name(modes.mode())); continue;
             }
             if (command.type == CharacterCommandType::Emotion && isValidEmotion(command.value)) character.play(static_cast<Emotion>(command.value));
-            else if (command.type == CharacterCommandType::Action && isValidCharacterAction(command.value)) character.play(static_cast<CharacterAction>(command.value));
+            else if (command.type == CharacterCommandType::Action) {
+                if (command.value == BinaryProtocolV1::walkAction) {
+                    modes.requestWalk({AppConfig::WALK_ACTION_STEPS, AppConfig::WALK_ACTION_STRIDE_MM});
+                } else if (isValidCharacterAction(command.value)) {
+                    character.play(static_cast<CharacterAction>(command.value));
+                }
+            }
         }
         if (modes.updatesCharacter()) character.update(millis());
         else if (config.ear_idle_in_walk && modes.mode() == RobotMode::kWalk) ears.update(millis());
+        if (modes.mode() == RobotMode::kWalk) {
+            const auto walk = service.walk();
+            using ArmPhase = WalkArmController::Phase;
+            ArmPhase phase = ArmPhase::kStill;
+            switch (walk.phase) {
+                case Phase::kPush: case Phase::kSwing: case Phase::kLand: phase = ArmPhase::kStepping; break;
+                case Phase::kDsp: phase = ArmPhase::kDsp; break;
+                default: break;
+            }
+            walkArms.update(walk.active, walk.stopping, walk.stance == Leg::kLeft, phase, millis());
+        }
         if (serviceReady && !service.context(modes.mode(), modes.stage(), modes.owner(), modes.cause(), !character.isBusy()))
             requestFailed = true;
         // Core 0 main loop: 1 tick = 10 ms. BLE/attachment/NFC stay alive.

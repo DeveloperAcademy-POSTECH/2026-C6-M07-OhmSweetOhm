@@ -47,11 +47,25 @@ int main() {
     assert(service.initialize(bus).error==ESP_OK && fake.imu_bus==bus);
     assert(service.start());
     bool booted=false, released=false, reacquired=false, rejected=false, stopped=false;
-    unsigned releasedAt=0;
+    bool sawNumber = false, sawRightStance = false, sawStopping = false, sawFinishing = false;
+    unsigned releasedAt=0, completed=0;
+    std::string walkLog;
     script=[&] {
         service.beatMain();
         // Model ideal physical tracking of the previously transmitted joint targets.
         if(fake.modern_writes) fake.ticks=fake.sent;
+        const auto walk = service.walk();
+        if (walk.active) {
+            assert(walk.sample_ms <= static_cast<std::uint64_t>(clock_us / 1000));
+            assert(walk.phase != Phase::kIdle);
+            if (walk.steps == 1) sawRightStance |= walk.stance == tilt::locomotion::Leg::kRight;
+            sawStopping |= walk.stopping;
+            sawFinishing |= walk.phase == Phase::kStopped;
+            // Delay the measured stand pose across the first finishing cycle.
+            if (completed == 0 && walk.stopping && walk.phase == Phase::kDsp) fake.ticks[0] += 80;
+        } else {
+            assert(walk.phase == Phase::kIdle);
+        }
         ServiceEvent e;
         while(service.poll(e)) {
             if(e.type==ServiceEventType::kBootDone) {
@@ -61,10 +75,42 @@ int main() {
                 released=true; releasedAt=tickCount;
                 assert(service.context(RobotMode::kEmotion,ModeStage::kStable,BusOwner::kEmotion,StopCause::kNone,true));
             } else if(e.type==ServiceEventType::kPoseChecked) {
-                assert(reacquired); rejected=true; assert(!e.ok); // mapping not yet confirmed
-                assert(service.send({ServiceOp::kRelease,12}));
+                assert(reacquired);
+                if (e.token == 11) {
+                    rejected=true; assert(!e.ok); // mapping not yet confirmed
+                    assert(service.send({ServiceOp::kRelease,12}));
+                } else {
+                    assert(e.token == 14 && e.ok);
+                    assert(service.send({ServiceOp::kWalk,15,0,{3,15.0f,20000}}));
+                }
             } else if(e.type==ServiceEventType::kReleased && e.token==12) {
                 assert(service.context(RobotMode::kEmotion,ModeStage::kStable,BusOwner::kEmotion,StopCause::kNone,true));
+                // A stop sent while passive must not affect the subsequent walk.
+                assert(service.send({ServiceOp::kStopWalk}));
+                assert(service.send({ServiceOp::kConfirmMapping}));
+                input="3";
+            } else if(e.type==ServiceEventType::kConsole && e.plan.steps > 0) {
+                assert(e.console == ConsoleRequest::kWalk && e.plan.steps == 3 && e.plan.stride_mm == -1.0f);
+                sawNumber = true;
+            } else if(e.type==ServiceEventType::kImuChecked) {
+                assert(e.ok);
+                assert(service.send({ServiceOp::kCheckPose,14}));
+            } else if(e.type==ServiceEventType::kWalkStarted) {
+                assert(e.ok && walk.active && walk.phase == Phase::kSettle && !walk.stopping);
+                if (e.token == 16) {
+                    assert(service.send({ServiceOp::kStopWalk}));
+                    assert(service.send({ServiceOp::kStopWalk}));
+                } else assert(e.token == 15);
+            } else if(e.type==ServiceEventType::kWalkFinished) {
+                assert(!walk.active);
+                if (completed++ == 0) {
+                    assert(e.steps == 4 && e.end == WalkEndReason::kPlanSteps);
+                    assert(service.send({ServiceOp::kWalk,16}));
+                } else {
+                    assert(e.steps == 1 && e.end == WalkEndReason::kStopRequest);
+                    assert(service.send({ServiceOp::kRelease,17}));
+                }
+            } else if(e.type==ServiceEventType::kReleased && e.token==17) {
                 input=" ";
             } else if(e.type==ServiceEventType::kEStop) {
                 assert(e.cause==StopCause::kConsole && !e.ok); // main owns: no service UART
@@ -81,10 +127,16 @@ int main() {
             if(tickCount>releasedAt+10) { reacquired=true; assert(service.send({ServiceOp::kCheckPose,11})); }
         }
         fake.events.clear();
-        DiagnosticLog::Line line; while(buffer.pop(line)) {}
-        if(tickCount>700) { assert(false); throw Done{}; }
+        DiagnosticLog::Line line;
+        while(buffer.pop(line)) {
+            const std::string text(line.text, line.size);
+            if (text.find("plan stop:") != std::string::npos) walkLog += text;
+        }
+        if(tickCount>1800) { assert(false); throw Done{}; }
     };
     try { taskEntry(taskArg); } catch(const Done&) {}
     assert(booted && released && reacquired && rejected && stopped && failures==0);
-    std::puts("LowerBodyService: UART quiescence, handoff, console gating and E-STOP passed");
+    assert(completed == 2 && sawNumber && sawRightStance && sawStopping && sawFinishing);
+    assert(walkLog == "plan stop: steps=3 (target 3)\n");
+    std::puts("LowerBodyService: UART handoff, E-STOP, walk plans and snapshots passed");
 }
