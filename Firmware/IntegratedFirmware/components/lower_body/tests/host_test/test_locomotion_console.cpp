@@ -96,7 +96,7 @@ int main() {
     assert(runtime.hardwareState() == HardwareState::kDisarmed);
     input(""); assert(!console.cycleSuppressed());
     input("w"); assert(drain() == "walk rejected: reach STANDING first (o, s)\n");
-    input("123456789"); assert(drain().empty() && loco.mode() == WalkMode::kIdle);
+    input("123456789a"); assert(drain().empty() && loco.mode() == WalkMode::kIdle);
     ModeSink sink;
     console.setModeSink(&sink);
     input("0123456789w?");
@@ -107,8 +107,10 @@ int main() {
     }
     assert(sink.requests == std::vector<ConsoleRequest>{ConsoleRequest::kWalk});
     assert(drain().find("1-9: walk N steps") != std::string::npos);
-    input("3 wx");
+    input("a");
+    assert(sink.requests.back() == ConsoleRequest::kWalkAction);
+    input("a3 wx");
     assert(sink.plans.size() == 9 && sink.requests.back() == ConsoleRequest::kEStop);
-    assert(sink.requests.size() == 2 && console.cycleSuppressed());
+    assert(sink.requests.size() == 3 && console.cycleSuppressed());
     assert(buffer.dropped() == 0 && failures == 0);
 }

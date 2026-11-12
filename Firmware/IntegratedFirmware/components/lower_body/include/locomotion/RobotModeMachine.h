@@ -10,11 +10,12 @@ namespace tilt::locomotion {
 enum class RobotMode { kBoot, kEmotion, kWalk, kTransition, kEStop };
 enum class BusOwner { kNone, kService, kEmotion };
 enum class StopCause { kNone, kTilt, kConsole, kServo, kImu, kHeartbeat, kBoot, kProtocol };
+enum class WalkArmStyle { kSwing, kHug };
 enum class ModeStage { kBootStand, kBootSettle, kBootRelease, kStable, kBusy, kNfc,
     kPose, kStart, kWalkRelease, kCancelRelease, kStopRelease, kSyncStop,
     kRecovery, kRecoverySettle, kRecoveryRelease };
 enum class ServiceOp { kRelease, kCheckPose, kWalk, kStop, kRecover, kConfirmMapping, kContext, kStopWalk };
-enum class ConsoleRequest { kWalk, kStop, kRecover, kEStop, kStopWalk };
+enum class ConsoleRequest { kWalk, kStop, kRecover, kEStop, kStopWalk, kWalkAction };
 struct ServiceRequest {
     ServiceOp op{};
     std::uint32_t token = 0, imu_failures = 0;
@@ -31,6 +32,7 @@ struct ServiceEvent {
     WalkPlan plan{};
     std::uint16_t steps = 0;
     WalkEndReason end = WalkEndReason::kNone;
+    WalkArmStyle walk_arms = WalkArmStyle::kSwing;
 };
 struct ImuSummary {
     bool valid = false, mapping_checked = false, calibrating = false, z_up = false;
@@ -60,12 +62,13 @@ public:
     explicit RobotModeMachine(const ModeConfig& config = {}) : config_(config) {}
     ModeActions update(const ModeFacts& facts, const ServiceEvent* events = nullptr, std::size_t count = 0);
     // Main-loop callers enqueue requests for the next update().
-    void requestWalk(const WalkPlan& plan);
+    void requestWalk(const WalkPlan& plan, WalkArmStyle arms = WalkArmStyle::kSwing);
     void requestStopWalk();
     RobotMode mode() const { return mode_; }
     ModeStage stage() const { return stage_; }
     BusOwner owner() const { return owner_; }
     StopCause cause() const { return cause_; }
+    WalkArmStyle walkArmStyle() const { return walk_arm_style_; }
     bool acceptsEmotions() const { return mode_ == RobotMode::kEmotion; }
     // Continue an in-flight emotion ONLY while waiting for it to finish.
     bool updatesCharacter() const { return mode_ == RobotMode::kEmotion ||
@@ -80,12 +83,14 @@ private:
     void stop(StopCause, const ModeFacts&, ModeActions&, bool service_released = false);
     void emotion(const ModeFacts&, ModeActions&, bool begin_legs, bool restore_upper);
     void event(const ServiceEvent&, const ModeFacts&, ModeActions&);
-    void beginWalk(const WalkPlan&, const ModeFacts&, ModeActions&);
+    struct WalkRequest { WalkPlan plan; WalkArmStyle arms; };
+    void beginWalk(const WalkRequest&, const ModeFacts&, ModeActions&);
     void stopWalk(const ModeFacts&, ModeActions&);
     bool levelStill(const ModeFacts&) const;
     void checkMapping(const ModeFacts&, ModeActions&);
     ModeConfig config_;
-    std::optional<WalkPlan> walk_request_;
+    std::optional<WalkRequest> walk_request_;
+    WalkArmStyle walk_arm_style_ = WalkArmStyle::kSwing;
     WalkPlan pending_plan_{};
     bool stop_walk_request_ = false, cancel_pending_ = false;
     RobotMode mode_ = RobotMode::kBoot;

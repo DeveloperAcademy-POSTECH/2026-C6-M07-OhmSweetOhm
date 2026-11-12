@@ -31,7 +31,7 @@ public:
     void release();
     void restoreNeutral();
     // Interrupt keyframes and output a logical pose.
-    void driveExternal(const ArmPose& pose, unsigned long now);
+    bool driveExternal(const ArmPose& pose, unsigned long now);
 
 private:
     ServoOutput* leftShoulderServo = nullptr;
@@ -84,7 +84,7 @@ private:
         float progress
     ) const;
 
-    void writePose(
+    bool writePose(
         const ArmPose& pose,
         unsigned long now,
         bool forceLog = false

@@ -30,6 +30,12 @@ using namespace tilt::locomotion;
 namespace {
 constexpr char TAG[] = "IntegratedFirmware";
 const ModeConfig config;
+constexpr WalkPlan kWalkActionPlan{AppConfig::WALK_ACTION_STEPS, AppConfig::WALK_ACTION_STRIDE_MM};
+constexpr auto kWalkActionArms = WalkArmStyle::kHug;
+constexpr ArmPose kHugPose{
+    AppConfig::WALK_ACTION_SHOULDER_DEG, AppConfig::WALK_ACTION_ARM_SPREAD_DEG,
+    AppConfig::WALK_ACTION_SHOULDER_DEG, AppConfig::WALK_ACTION_ARM_SPREAD_DEG
+};
 EarController ears;
 ArmController arms;
 WalkArmController walkArms(arms);
@@ -84,7 +90,9 @@ void execute(const ModeActions& actions) {
                 break;
             case ModeActionType::kStopLegs: legs.emergencyStop(); break;
             case ModeActionType::kReleaseUpper: if (upperReady) character.releaseUpperBody(); break;
-            case ModeActionType::kRestoreUpper: if (upperReady) character.restoreUpperBody(); break;
+            case ModeActionType::kRestoreUpper:
+                if (upperReady && modes.mode() != RobotMode::kEStop) character.restoreUpperBody();
+                break;
             case ModeActionType::kSuspendNfc: NFCBridge::setSuspended(true); break;
             case ModeActionType::kResumeNfc: NFCBridge::setSuspended(false); break;
             case ModeActionType::kIdleOff: ears.setIdleEnabled(false); break;
@@ -104,7 +112,14 @@ void execute(const ModeActions& actions) {
 void updateModes(bool publish_context) {
     service.beatMain();
     ServiceEvent events[17]{}; std::size_t count = 0;
-    while (count < 16 && service.poll(events[count])) ++count;
+    while (count < 16 && service.poll(events[count])) {
+        auto& event = events[count++];
+        if (event.type == ServiceEventType::kConsole && event.console == ConsoleRequest::kWalkAction) {
+            event.console = ConsoleRequest::kWalk;
+            event.plan = kWalkActionPlan;
+            event.walk_arms = kWalkActionArms;
+        }
+    }
     if (requestFailed) { requestFailed = false; events[count++] = {ServiceEventType::kEStop, 0, false, StopCause::kProtocol}; }
     ModeFacts facts;
     facts.imu = service.imu(); facts.heartbeat = service.heartbeat();
@@ -184,7 +199,7 @@ extern "C" void app_main() {
             if (command.type == CharacterCommandType::Emotion && isValidEmotion(command.value)) character.play(static_cast<Emotion>(command.value));
             else if (command.type == CharacterCommandType::Action) {
                 if (command.value == BinaryProtocolV1::walkAction) {
-                    modes.requestWalk({AppConfig::WALK_ACTION_STEPS, AppConfig::WALK_ACTION_STRIDE_MM});
+                    modes.requestWalk(kWalkActionPlan, kWalkActionArms);
                 } else if (isValidCharacterAction(command.value)) {
                     character.play(static_cast<CharacterAction>(command.value));
                 }
@@ -201,7 +216,12 @@ extern "C" void app_main() {
                 case Phase::kDsp: phase = ArmPhase::kDsp; break;
                 default: break;
             }
-            walkArms.update(walk.active, walk.stopping, walk.stance == Leg::kLeft, phase, millis());
+            const auto now = millis();
+            if (modes.walkArmStyle() == WalkArmStyle::kHug) {
+                walkArms.updateFixedPose(kHugPose, walk.active && phase != ArmPhase::kStill, now);
+            } else {
+                walkArms.update(walk.active, walk.stopping, walk.stance == Leg::kLeft, phase, now);
+            }
         }
         if (serviceReady && !service.context(modes.mode(), modes.stage(), modes.owner(), modes.cause(), !character.isBusy()))
             requestFailed = true;

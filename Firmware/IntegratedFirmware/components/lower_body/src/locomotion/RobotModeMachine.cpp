@@ -44,6 +44,7 @@ void RobotModeMachine::stop(StopCause cause, const ModeFacts& f, ModeActions& ou
 }
 void RobotModeMachine::emotion(const ModeFacts& f, ModeActions& out, bool begin, bool restore) {
     owner_ = BusOwner::kEmotion; mode_ = RobotMode::kEmotion; cause_ = StopCause::kNone;
+    walk_arm_style_ = WalkArmStyle::kSwing;
     stage(ModeStage::kStable, f.now_ms);
     if (begin) out.add(ModeActionType::kBeginLegs);
     if (restore) out.add(ModeActionType::kRestoreUpper);
@@ -68,14 +69,18 @@ void RobotModeMachine::checkMapping(const ModeFacts& f, ModeActions& out) {
         confirm_pending_ = true; checking_ = false;
     }
 }
-void RobotModeMachine::requestWalk(const WalkPlan& plan) { walk_request_ = plan; }
+void RobotModeMachine::requestWalk(const WalkPlan& plan, WalkArmStyle arms) {
+    walk_request_ = WalkRequest{plan, arms};
+}
 void RobotModeMachine::requestStopWalk() { stop_walk_request_ = true; }
 
-void RobotModeMachine::beginWalk(const WalkPlan& plan, const ModeFacts& f, ModeActions& out) {
+void RobotModeMachine::beginWalk(const WalkRequest& walk, const ModeFacts& f, ModeActions& out) {
     if (mode_ != RobotMode::kEmotion || !f.imu.valid || !f.imu.mapping_checked || f.imu.calibrating) {
         out.add(ModeActionType::kRejected);
         return;
     }
+    walk_arm_style_ = walk.arms;
+    const auto& plan = walk.plan;
     pending_plan_ = plan;
     pending_plan_.steps = std::min(plan.steps, config_.walk_max_steps);
     if (plan.steps > 0 && pending_plan_.max_ms == 0) pending_plan_.max_ms = config_.walk_default_max_ms;
@@ -107,7 +112,8 @@ void RobotModeMachine::event(const ServiceEvent& e, const ModeFacts& f, ModeActi
                 if (mode_ == RobotMode::kEStop && stage_ == ModeStage::kStable && levelStill(f)) manual_ = true;
                 else out.add(ModeActionType::kRejected);
                 break;
-            case ConsoleRequest::kWalk: beginWalk(e.plan, f, out); break;
+            case ConsoleRequest::kWalk: beginWalk({e.plan, e.walk_arms}, f, out); break;
+            case ConsoleRequest::kWalkAction: out.add(ModeActionType::kRejected); break; // Main supplies the action plan.
             case ConsoleRequest::kStopWalk: stopWalk(f, out); break;
             case ConsoleRequest::kStop: break; // Service handles x only while walking.
         }

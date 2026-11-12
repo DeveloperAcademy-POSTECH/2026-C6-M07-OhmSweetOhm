@@ -10,10 +10,14 @@ std::array<bool,8> enabled{};
 std::array<std::uint32_t,8> duties{};
 std::int64_t timeUs=1000;
 unsigned channels=0, writes=0;
+bool pwmWriteFails = false;
 std::int64_t esp_timer_get_time() { return timeUs; }
 int ledc_timer_config(const ledc_timer_config_t*) { return 0; }
 int ledc_channel_config(const ledc_channel_config_t* c) { assert(c->channel<8); ++channels; return 0; }
-int ledc_set_duty(int,int channel,std::uint32_t duty) { ++writes; duties[channel]=duty; return 0; }
+int ledc_set_duty(int,int channel,std::uint32_t duty) {
+    if (pwmWriteFails) return -1;
+    ++writes; duties[channel]=duty; return 0;
+}
 // Models IDF 6.1 ledc_update_duty's explicit sig_out_en=true.
 int ledc_update_duty(int,int channel) { enabled[channel]=true; return 0; }
 int ledc_stop(int,int channel,unsigned) { enabled[channel]=false; return 0; }
@@ -60,6 +64,22 @@ void checkWalkArms(ArmController& arms) {
     walk.update(false, false, true, Phase::kStepping, now += 250);
     expectOutput(ArmPoses::Neutral);
     walk.update(true, false, true, Phase::kStepping, now += 250);
+    walk.finish(now);
+    expectOutput(ArmPoses::Neutral);
+
+    constexpr ArmPose hug{120, 20, 120, 20};
+    before = writes;
+    walk.updateFixedPose(hug, false, now += 500);
+    assert(writes == before);
+    walk.updateFixedPose(hug, true, now += 10);
+    expectOutput({1, 1, 1, 1});
+    for (int i = 1; i < 119; ++i) assert(!walk.moveToward(hug, now += 10));
+    expectOutput({119, 20, 119, 20});
+    pwmWriteFails = true;
+    assert(!walk.moveToward(hug, now += 10));
+    pwmWriteFails = false;
+    assert(walk.moveToward(hug, now += 10));
+    expectOutput(hug);
     walk.finish(now);
     expectOutput(ArmPoses::Neutral);
 }

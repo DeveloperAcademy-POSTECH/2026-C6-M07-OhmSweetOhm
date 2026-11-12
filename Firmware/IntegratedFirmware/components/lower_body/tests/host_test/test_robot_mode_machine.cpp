@@ -36,8 +36,8 @@ struct Harness {
         assert(machine.mode()==RobotMode::kEmotion && machine.owner()==BusOwner::kEmotion);
         assert(has(ModeActionType::kBeginLegs)); tick();
     }
-    void walk(const WalkPlan* plan = nullptr) {
-        if (plan) { machine.requestWalk(*plan); tick(); }
+    void walk(const WalkPlan* plan = nullptr, WalkArmStyle arms = WalkArmStyle::kSwing) {
+        if (plan) { machine.requestWalk(*plan, arms); tick(); }
         else key(ConsoleRequest::kWalk);
         assert(machine.stage()==ModeStage::kNfc);
         assert(has(ModeActionType::kRestoreUpper) && has(ModeActionType::kSuspendNfc));
@@ -141,7 +141,19 @@ void walkWatchdog() {
     assert(!emergency.has(ModeActionType::kSuspendNfc));
 }
 
+void hugWalkUsesNormalHandoff() {
+    const WalkPlan plan{12, 15.0f};
+    Harness h;
+    h.boot();
+    h.walk(&plan, WalkArmStyle::kHug);
+    assert(h.machine.walkArmStyle() == WalkArmStyle::kHug);
+    h.event(ServiceEventType::kWalkFinished);
+    h.event(ServiceEventType::kReleased, h.request(ServiceOp::kRelease).token);
+    assert(h.machine.mode() == RobotMode::kEmotion && h.machine.walkArmStyle() == WalkArmStyle::kSwing);
+}
+
 int main() {
+    hugWalkUsesNormalHandoff();
     plannedWalk();
     cancelTransition();
     walkWatchdog();

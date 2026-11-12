@@ -26,6 +26,7 @@ void LocomotionConsole::printHelp() {
     if (mode_sink_) {
         log_.logLine(Tag::kHelp, "Modes: w walk | x stop walk | SPACE E-STOP | r recover (level/still only)");
         log_.logLine(Tag::kHelp, "1-9: walk N steps at current stride, then stop and return to EMOTION");
+        log_.logLine(Tag::kHelp, "a: action 14 (walk with arms extended)");
     }
     log_.logLine(Tag::kHelp, "IMU: i live values ON/OFF | SPACE torque off | ? help");
     log_.logLine(Tag::kHelp, "Direction (torque off): left side down -> roll -; right side down -> roll +");
@@ -182,6 +183,7 @@ void LocomotionConsole::handleInput(std::uint8_t c) {
             return;
         }
         if (c == 'w') { mode_sink_->modeRequest(ConsoleRequest::kWalk); return; }
+        if (c == 'a') { mode_sink_->modeRequest(ConsoleRequest::kWalkAction); return; }
         if (c == 'r') { mode_sink_->modeRequest(ConsoleRequest::kRecover); return; }
         if (c == 'o' || c == 's') { log_.logLine(Tag::kInfo, "mode manager handles arm/stand"); return; }
         if (c == 'x' && !mode_sink_->uartAllowed()) return;

@@ -399,7 +399,7 @@ uint8_t ArmController::interpolatePosition(
     return static_cast<uint8_t>(std::clamp(static_cast<int>(value + 0.5f), 0, 180));
 }
 
-void ArmController::writePose(
+bool ArmController::writePose(
     const ArmPose& pose,
     unsigned long now,
     bool forceLog
@@ -431,21 +431,13 @@ void ArmController::writePose(
             ArmJoint::RightArm
         );
 
-    if (leftShoulderServo != nullptr && leftShoulderServo->attached()) {
-        leftShoulderServo->write(leftShoulderAngle);
-    }
-    if (leftArmServo != nullptr && leftArmServo->attached()) {
-        leftArmServo->write(leftArmAngle);
-    }
-    if (rightShoulderServo != nullptr && rightShoulderServo->attached()) {
-        rightShoulderServo->write(rightShoulderAngle);
-    }
-    if (rightArmServo != nullptr && rightArmServo->attached()) {
-        rightArmServo->write(rightArmAngle);
-    }
-
+    const bool leftShoulderOk = leftShoulderServo && leftShoulderServo->write(leftShoulderAngle);
+    const bool leftArmOk = leftArmServo && leftArmServo->write(leftArmAngle);
+    const bool rightShoulderOk = rightShoulderServo && rightShoulderServo->write(rightShoulderAngle);
+    const bool rightArmOk = rightArmServo && rightArmServo->write(rightArmAngle);
+    const bool written = leftShoulderOk && leftArmOk && rightShoulderOk && rightArmOk;
     if (!forceLog && now - lastLogAt < LOG_INTERVAL_MS) {
-        return;
+        return written;
     }
 
     lastLogAt = now;
@@ -479,6 +471,7 @@ void ArmController::writePose(
             rightArmAngle
         )
     );
+    return written;
 }
 
 void ArmController::logFrameStart(
@@ -518,11 +511,11 @@ void ArmController::release() {
     for (auto* servo : {leftShoulderServo, leftArmServo, rightShoulderServo, rightArmServo})
         if (servo) servo->release();
 }
-void ArmController::driveExternal(const ArmPose& pose, unsigned long now) {
+bool ArmController::driveExternal(const ArmPose& pose, unsigned long now) {
     playing = holding = trembleSettled = false;
     currentMotion = nullptr;
     currentFrameIndex = 0;
-    if (ensureServosAttached()) writePose(pose, now);
+    return ensureServosAttached() && writePose(pose, now);
 }
 
 void ArmController::restoreNeutral() {

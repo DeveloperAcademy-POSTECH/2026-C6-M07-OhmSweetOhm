@@ -112,9 +112,9 @@ bool ServoOutput::attached() const {
     return isAttached;
 }
 
-void ServoOutput::write(int angle) {
+bool ServoOutput::write(int angle) {
     if (!isAttached) {
-        return;
+        return false;
     }
 
     int minimumAngle = 0;
@@ -157,6 +157,7 @@ void ServoOutput::write(int angle) {
             esp_err_to_name(result)
         );
     }
+    return result == ESP_OK;
 }
 
 void ServoOutput::release() {

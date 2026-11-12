@@ -8,7 +8,7 @@ public:
     void setPeriodHertz(uint16_t frequencyHz);
     int attach(uint8_t pin, int minPulseUs, int maxPulseUs);
     bool attached() const;
-    void write(int angle);
+    bool write(int angle);
     void release();
     bool released() const { return isReleased; }
 

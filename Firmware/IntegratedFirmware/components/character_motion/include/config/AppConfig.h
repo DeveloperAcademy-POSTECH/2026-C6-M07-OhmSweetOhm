@@ -5,8 +5,10 @@
 namespace AppConfig {
 
 // BLE 액션 14의 목표 걸음 수와 보폭. 정상 종료 시 0mm 마무리 걸음이 추가된다.
-constexpr uint16_t WALK_ACTION_STEPS = 12;
-constexpr float WALK_ACTION_STRIDE_MM = 15.0f;
+constexpr uint16_t WALK_ACTION_STEPS = 15;
+constexpr float WALK_ACTION_STRIDE_MM = 20.0f;
+constexpr uint8_t WALK_ACTION_SHOULDER_DEG = 120;
+constexpr uint8_t WALK_ACTION_ARM_SPREAD_DEG = 20;
 
 // 양파카 기준 좌우 귀 (GPIO 4는 왼쪽, GPIO 5는 오른쪽)
 constexpr uint8_t LEFT_EAR_PIN = 4;
