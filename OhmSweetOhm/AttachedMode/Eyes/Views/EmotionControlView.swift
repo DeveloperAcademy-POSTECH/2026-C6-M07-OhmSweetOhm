@@ -8,8 +8,7 @@ import AVFoundation
 import SwiftUI
 
 struct EmotionControlView: View {
-    // TEMP-ONBOARDING-DEBUG
-    var onDebugFinish: () -> Void
+    var onExit: () -> Void
     var onWishCompleted: (String) -> Void
     @State private var wishProgress: AttachedWishProgress?
     var onObservationTranscript: (String, Bool, UInt64) -> Void
@@ -38,7 +37,13 @@ struct EmotionControlView: View {
     @StateObject private var snackSoundPlayer = IdleVoicePlayer()
     @StateObject private var wishSongPlayer = IdleVoicePlayer()
     @State private var wishSongRetryID = 0
-    @State private var memoryPhotoSchedule = AttachedMemoryPhotoSchedule()
+    @State private var photoCaption: String?
+    @State private var showsPhotoReflection = false
+    @State private var photoBlinkProgress: CGFloat = 0
+    @State private var photoCaptured = false
+    @State private var photoSequenceFinished = false
+    @State private var photoSequenceCancelled = false
+    @State private var companionReplyPlaying = false
     @State private var lifecycleScreenID = UUID()
 
     private func traceLifecycle(_ event: String) {
@@ -51,16 +56,17 @@ struct EmotionControlView: View {
     @StateObject private var emotionSoundPlayer = EmotionSoundPlayer()
     @StateObject private var listeningSoundPlayer = ListeningSoundPlayer()
     @StateObject private var idleVoicePlayer = IdleVoicePlayer()
+    @StateObject private var companionReply = CompanionReplyController(generate: CompanionReplyGenerator.generate)
 
     init(wishID: String? = nil,
-         onDebugFinish: @escaping () -> Void = {}, // TEMP-ONBOARDING-DEBUG
+         onExit: @escaping () -> Void = {},
          onWishCompleted: @escaping (String) -> Void = { _ in },
          onObservationTranscript: @escaping (String, Bool, UInt64) -> Void = { _, _, _ in },
          onObservationEvent: @escaping (SeedEvent) -> Void = { _ in },
          onMemoryPhoto: @escaping (Data) -> Void = { _ in },
          onObservationDizzy: @escaping (ObservationDizzyEvent) -> Void = { _ in },
          onSpeechFinisher: @escaping (GreetingSpeechController.DiaryFinisher?) -> Void = { _ in }) {
-        self.onDebugFinish = onDebugFinish // TEMP-ONBOARDING-DEBUG
+        self.onExit = onExit
         self.onWishCompleted = onWishCompleted
         _wishProgress = State(initialValue: AttachedWishProgress(wishID: wishID))
         self.onMemoryPhoto = onMemoryPhoto
@@ -81,7 +87,7 @@ struct EmotionControlView: View {
     // Both direct expressions and the separate story-listening eye layer use
     // the emotion that was actually accepted for display, never a guessed file.
     private var emotionAudioCue: (id: String, emotion: Emotion)? {
-        guard scenePhase == .active, !showsSoundSettings,
+        guard scenePhase == .active, !showsSoundSettings, !companionReplyPlaying,
               !snackSoundPlayer.isSpeaking, !wishSongPlayer.isSpeaking,
               wishProgress?.protectsCelebrationAudio != true else { return nil }
         if presentationController.listeningReactionWeight > 0,
@@ -98,7 +104,7 @@ struct EmotionControlView: View {
         if needsInteractionGuide, emotion == .happy {
             onboarding.happyWasPresented(at: ProcessInfo.processInfo.systemUptime)
         }
-        guard scenePhase == .active, !showsSoundSettings,
+        guard scenePhase == .active, !showsSoundSettings, !companionReplyPlaying,
               !snackSoundPlayer.isSpeaking, !wishSongPlayer.isSpeaking,
               wishProgress?.protectsCelebrationAudio != true,
               !presentationController.usesEatingSound else { return }
@@ -122,6 +128,9 @@ struct EmotionControlView: View {
         if let wishProgress {
             return (LocalizedStringKey(wishProgress.message), "eye-wish-\(wishProgress.kind.rawValue)-\(wishProgress.step)")
         }
+        if needsInteractionGuide, onboarding.step == .photoNotice, photoSequenceFinished {
+            return (photoCaptured ? "이 순간을 사진으로 남겼어요" : "사진을 찍지 못했어요", "eye-onboarding-photoNotice")
+        }
         guard needsInteractionGuide || onboarding.step == .finished,
               let message = onboarding.message else { return nil }
         return (LocalizedStringKey(message), "eye-onboarding-\(onboarding.step)")
@@ -141,20 +150,91 @@ struct EmotionControlView: View {
         guard mode != appleReasoner.mode else { return }
         // 이전 판단과 입력을 먼저 취소한 뒤 새 모드로 다시 시작합니다.
         greetingInteractionController.stop()
+        companionReply.stop()
         presentationController.invalidateListeningTranscript()
         appleReasoner.selectMode(mode)
     }
 
     private func startNewConversation() {
         greetingInteractionController.stop()
+        companionReply.stop()
         presentationController.invalidateListeningTranscript()
         appleReasoner.clearEvaluations()
         interactionResetID = UUID()
     }
 
+    @MainActor
+    private func takeEntryPhoto() async {
+        guard scenePhase == .active, !photoSequenceFinished, !photoSequenceCancelled else { return }
+        defer {
+            photoCaption = nil
+            showsPhotoReflection = false
+            personTrackingController.setReflectionEnabled(false)
+            photoBlinkProgress = 0
+        }
+        let deadline = ProcessInfo.processInfo.systemUptime + 15
+        while !personTrackingController.canCaptureMemoryPhoto || !isLandscape {
+            guard !Task.isCancelled, !photoSequenceCancelled else { return }
+            if personTrackingController.cameraMessage != nil || ProcessInfo.processInfo.systemUptime >= deadline {
+                photoCaption = "카메라를 사용할 수 없어 사진을 찍지 못했어요"
+                photoSequenceFinished = true
+                try? await Task.sleep(for: .seconds(2.5))
+                return
+            }
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+        }
+        personTrackingController.setReflectionEnabled(true)
+        showsPhotoReflection = true
+        photoCaption = "이 순간을 기억하려고 사진을 찍을게요"
+        do {
+            try await Task.sleep(for: .seconds(2))
+            for number in [3, 2, 1] {
+                guard !photoSequenceCancelled else { return }
+                if !personTrackingController.canCaptureMemoryPhoto {
+                    photoCaption = "카메라를 사용할 수 없어 사진을 찍지 못했어요"
+                    photoSequenceFinished = true
+                    try await Task.sleep(for: .seconds(2))
+                    return
+                }
+                photoCaption = String(number)
+                try await Task.sleep(for: .seconds(1))
+            }
+            guard !photoSequenceCancelled else { return }
+            if !personTrackingController.canCaptureMemoryPhoto {
+                photoCaption = "카메라를 사용할 수 없어 사진을 찍지 못했어요"
+                photoSequenceFinished = true
+                try await Task.sleep(for: .seconds(2))
+                return
+            }
+            withAnimation(.easeIn(duration: 0.12)) { photoBlinkProgress = 1 }
+            try await Task.sleep(for: .milliseconds(150))
+            guard !photoSequenceCancelled else { return }
+            photoCaptured = false
+            personTrackingController.captureMemoryPhoto(before: ProcessInfo.processInfo.systemUptime + 1.5) { data in
+                guard !photoSequenceCancelled else { return }
+                onMemoryPhoto(data)
+                photoCaptured = true
+                photoCaption = "찰칵!"
+            }
+            let captureDeadline = ProcessInfo.processInfo.systemUptime + 1.5
+            while !photoCaptured && ProcessInfo.processInfo.systemUptime < captureDeadline {
+                guard !photoSequenceCancelled else { return }
+                try await Task.sleep(for: .milliseconds(30))
+            }
+            photoSequenceFinished = true
+            if !photoCaptured { photoCaption = "사진을 찍지 못했어요" }
+            showsPhotoReflection = false
+            personTrackingController.setReflectionEnabled(false)
+            try await Task.sleep(for: .milliseconds(250))
+            withAnimation(.easeOut(duration: 0.18)) { photoBlinkProgress = 0 }
+            try await Task.sleep(for: .seconds(1))
+        } catch { return }
+    }
+
     private func selectSpeechClassifier(_ model: SpeechClassifierModel) {
         guard model != appleReasoner.speechClassifierModel else { return }
         greetingInteractionController.stop()
+        companionReply.stop()
         presentationController.invalidateListeningTranscript()
         appleReasoner.selectSpeechClassifierModel(model)
         interactionResetID = UUID()
@@ -169,7 +249,10 @@ struct EmotionControlView: View {
                 gazeOffset: personTrackingController.gazeOffset,
                 tracksPerson: personTrackingController.gazePhase != .searching,
                 showsCarrotGuide: showsCarrotGuide,
-                showsMemorySparkles: needsInteractionGuide && onboarding.remainingMemoryMessages > 0
+                showsMemorySparkles: needsInteractionGuide && onboarding.remainingMemoryMessages > 0,
+                cameraReflectionFrame: personTrackingController.reflectionFrame,
+                photoPreviewActive: showsPhotoReflection,
+                photoBlinkProgress: photoBlinkProgress
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .ignoresSafeArea()
@@ -225,7 +308,29 @@ struct EmotionControlView: View {
             .accessibilityHidden(hidesScreenUI)
         }
         .overlay(alignment: .bottom) {
-            if let guide = interactionGuide {
+            if let photoCaption {
+                Text(photoCaption)
+                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 18).padding(.vertical, 8)
+                    .background(.black.opacity(0.6), in: Capsule())
+                    .padding(.bottom, 20)
+                    .accessibilityIdentifier("memory-photo-caption")
+                    .allowsHitTesting(false)
+            } else if let subtitle = companionReply.subtitle {
+                Text(subtitle)
+                    .font(.system(size: 22, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2).minimumScaleFactor(0.8)
+                    .padding(.horizontal, 18).padding(.vertical, 8)
+                    .background(.black.opacity(0.7), in: Capsule())
+                    .padding(.horizontal, 72).padding(.bottom, 20)
+                    .accessibilityLabel("양파카: \(subtitle)")
+                    .accessibilityIdentifier("companion-reply-subtitle")
+                    .allowsHitTesting(false)
+            } else if let guide = interactionGuide {
                 Group {
                     if let subtitle = interactionSubtitle {
                         Text(subtitle)
@@ -243,12 +348,26 @@ struct EmotionControlView: View {
                 .transition(.opacity)
             }
         }
+        .overlay(alignment: .topLeading) {
+            Button {
+                photoSequenceCancelled = true
+                onExit()
+            } label: {
+                Label("세로 화면", systemImage: "rectangle.portrait.and.arrow.right")
+                    .font(.system(size: 14, weight: .semibold))
+                    .padding(.horizontal, 12).padding(.vertical, 9)
+                    .background(.black.opacity(0.6), in: Capsule())
+            }
+            .foregroundStyle(.white)
+            .padding(.top, 12).padding(.leading, 24)
+            .accessibilityIdentifier("exit-landscape-button")
+        }
         // TEMP-ONBOARDING-DEBUG
         #if DEBUG
         .overlay(alignment: .topTrailing) {
             if needsInteractionGuide {
                 OnboardingDebugNextButton {
-                    if onboarding.step == .finished { onDebugFinish() }
+                    if onboarding.step == .finished { photoSequenceCancelled = true; onExit() }
                     else { onboarding.advanceToNextStep(); restartManualOnboardingStep() }
                 }.padding(.top, 12).padding(.trailing, 32)
             }
@@ -418,7 +537,22 @@ struct EmotionControlView: View {
         .persistentSystemOverlays(.hidden)
         .accessibilityIdentifier("production-eye-landscape-screen")
         .onAppear {
+            companionReply.start()
+            companionReply.onReply = { reply in
+                guard UIApplication.shared.applicationState == .active,
+                      isLandscape, photoCaption == nil, wishProgress == nil,
+                      !showsSoundSettings, !presentationController.speechIsActive,
+                      !greetingInteractionController.speech.isUserSpeaking,
+                      !emotionSoundPlayer.isPlaying, !idleVoicePlayer.isSpeaking,
+                      !snackSoundPlayer.isSpeaking, !wishSongPlayer.isSpeaking else { return false }
+                listeningSoundPlayer.stop()
+                emotionSoundPlayer.play(reply.emotion, synchronized: true,
+                    onPlaybackStarted: { companionReply.show(reply) },
+                    onActivityChanged: { companionReplyPlaying = $0 })
+                return emotionSoundPlayer.isPlaying
+            }
             onSpeechFinisher {
+                companionReply.stop()
                 deviceMotionController.stop()
                 personTrackingController.stop()
                 snackSoundPlayer.stop()
@@ -456,28 +590,14 @@ struct EmotionControlView: View {
 #endif
             }
         }
-        .task(id: scenePhase) {
-            guard scenePhase == .active else { return }
-            while !Task.isCancelled && !memoryPhotoSchedule.hasRequested {
-                let now = ProcessInfo.processInfo.systemUptime
-                guard !memoryPhotoSchedule.hasExpired(at: now) else { return }
-                let eyesOpen = isLandscape && !presentationController.displayedEmotion.isClosedExpression
-                    && presentationController.blinkProgress < 0.1
-                    && presentationController.socialBlinkProgress < 0.1
-                if memoryPhotoSchedule.requestIfReady(at: now, eyesOpen: eyesOpen,
-                    cameraReady: personTrackingController.canCaptureMemoryPhoto) {
-                    personTrackingController.captureMemoryPhoto(before: memoryPhotoSchedule.startedAt + 10, onPhoto: onMemoryPhoto)
-                    return
-                }
-                do { try await Task.sleep(for: .milliseconds(40)) } catch { return }
-            }
-        }
+        .task(id: scenePhase) { await takeEntryPhoto() }
         .task(id: interactionSessionID) {
             appleReasoner.refreshAvailability()
             traceLifecycle("phase_task_enter")
             defer { traceLifecycle("phase_task_exit") }
             let greeting = greetingInteractionController
             if scenePhase == .active {
+                companionReply.start()
                 presentationController.start(reducesMotion: reducesMotion)
                 startOnboardingOpening()
                 await personTrackingController.start(
@@ -519,6 +639,9 @@ struct EmotionControlView: View {
                         presentationController.acknowledgeEmotion(emotion)
                     },
                     onVoiceActivity: { active in
+                        if active && companionReplyPlaying { emotionSoundPlayer.stop() }
+                        companionReply.observeVoice(active,
+                            speechEndedAt: active ? nil : greeting.speech.captureTiming.endedAt)
                         idleVoiceSchedule.observeUserSpeech(active)
                         if active { idleVoicePlayer.stop() }
                         presentationController.setSpeechActive(active)
@@ -531,7 +654,10 @@ struct EmotionControlView: View {
                         }
                         presentationController.observeListeningTranscript(text, isFinal: isFinal)
                     },
-                    onDiaryTranscript: onObservationTranscript,
+                    onDiaryTranscript: { text, isFinal, id in
+                        onObservationTranscript(text, isFinal, id)
+                        companionReply.observeTranscript(text, isFinal: isFinal, id: id)
+                    },
                     consumeTutorialSpeech: { text, isFinal, id in
                         if wishProgress != nil {
                             if wishProgress?.receiveSpeech(text, isFinal: isFinal) == true,
@@ -557,7 +683,10 @@ struct EmotionControlView: View {
                         return true
                     },
                     onListeningInvalidated: { presentationController.invalidateListeningTranscript() },
-                    onListeningReaction: { presentationController.presentListeningReaction($0) },
+                    onListeningReaction: { decision in
+                        companionReply.observeEmotion(decision.storyEmotion, id: decision.utteranceID)
+                        presentationController.presentListeningReaction(decision)
+                    },
                     onSeed: { event in
                         // Use the existing classification and emotion before the
                         // inventory applies reward quotas or persistence rules.
@@ -576,6 +705,7 @@ struct EmotionControlView: View {
                     onObservationDizzy(ObservationDizzyEvent(emotion: CharacterAction.dizzy.eyeEmotion))
                 }
             } else {
+                companionReply.stop()
                 deviceMotionController.stop()
                 greeting.stop()
                 snackSoundPlayer.stop()
@@ -620,6 +750,8 @@ struct EmotionControlView: View {
             }
         }
         .onDisappear {
+            companionReply.stop()
+            companionReply.onReply = nil
             onSpeechFinisher(nil)
             traceLifecycle("disappear")
             deviceMotionController.stop()
