@@ -3,7 +3,7 @@ import Foundation
 /// Remote button identifiers are UI names, never new firmware numbers.
 nonisolated enum ShowcaseButton: String, CaseIterable, Codable, Sendable {
     case idle, greeting, expectation, happy, questioned, surprised
-    case disappointed, angry, dizzy, offerHand, nod, dance
+    case disappointed, angry, dizzy, offerHand, nod, dance, walk
 
     var title: String {
         switch self {
@@ -19,6 +19,7 @@ nonisolated enum ShowcaseButton: String, CaseIterable, Codable, Sendable {
         case .offerHand: "손 주기"
         case .nod: "끄덕임"
         case .dance: "춤추기"
+        case .walk: "걷기"
         }
     }
 
@@ -29,6 +30,7 @@ nonisolated enum ShowcaseButton: String, CaseIterable, Codable, Sendable {
         case .expectation: .emotion(.expectation)
         case .happy: .emotion(.happy)
         case .dance: .action(.dance)
+        case .walk: .action(.walk)
         case .questioned: .emotion(.questioned)
         case .surprised: .emotion(.surprised)
         case .disappointed: .emotion(.disappointed)
