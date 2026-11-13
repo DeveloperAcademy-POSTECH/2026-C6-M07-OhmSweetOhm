@@ -23,7 +23,7 @@
     </scenes>
     <resources>
         <namedColor name="SplashBackground">
-            <color red="0.984" green="0.549" blue="0.133" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+            <color red="0.631" green="0.827" blue="0.973" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
         </namedColor>
     </resources>
 </document>

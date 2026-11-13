@@ -768,6 +768,14 @@ struct EmotionControlView: View {
 
     private var controls: some View {
         HStack(spacing: 8) {
+            Button("Detached로 돌아가기", systemImage: "rectangle.portrait.and.arrow.right", action: onDebugFinish)
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.borderedProminent)
+                .tint(Colors.Orange.main)
+                .frame(minHeight: 44)
+                .accessibilityHint("교감을 마무리하고 Detached 화면으로 돌아가요")
+                .accessibilityIdentifier("debug-return-to-detached")
+
             if needsInteractionGuide {
                 Button("이전 단계", systemImage: "chevron.left") {
                     onboarding.goToPreviousStep()

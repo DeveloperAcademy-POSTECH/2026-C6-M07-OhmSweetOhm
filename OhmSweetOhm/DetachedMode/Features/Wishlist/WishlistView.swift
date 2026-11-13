@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Four wish orbs remain in place so completed memories and pending wishes can be browsed together.
 struct WishlistView: View {
     let completedIDs: Set<String>
     var memories: [Memory] = []
@@ -8,153 +7,76 @@ struct WishlistView: View {
     var onClose: () -> Void
     var onSelect: (WarpWish) -> Void = { _ in }
     @State private var showsHelp = false
+    @State private var selectedGiftID: Int? = 0
+    private var selectedIndex: Int { selectedGiftID ?? 0 }
+    @AppStorage(AppPreferences.hasCompletedUTKey) private var completedIntroduction = false
 
-    private let muted = Color(red: 107 / 255, green: 98 / 255, blue: 94 / 255)
-    private let peach = Color(red: 255 / 255, green: 213 / 255, blue: 184 / 255)
+    private var wish: WarpWish { WarpWish.all[selectedIndex] }
+    private var completed: Bool { completedIDs.contains(wish.id) }
+    private var memory: Memory? {
+        memories.filter { !$0.isExample && $0.isSpecial && $0.response == wish.id }.max { $0.date < $1.date }
+    }
+    private var ordinal: String { ["첫번째", "두번째", "세번째", "네번째"][selectedIndex] }
 
     var body: some View {
         GeometryReader { geo in
-            let topInset = max(geo.safeAreaInsets.top, 60)
-            let headerHeight = topInset + geo.size.width * 0.46
+            let unit = min(geo.size.width, 600) / 404
+            let headerHeight = min(geo.size.height * 0.381, 386 * unit)
             VStack(spacing: 0) {
-                header(width: geo.size.width, height: headerHeight, topInset: topInset)
-                    .frame(height: headerHeight).clipped()
+                WishlistHeader(
+                    selectedGiftID: $selectedGiftID, completedIDs: completedIDs,
+                    unit: unit, topInset: max(geo.safeAreaInsets.top, 58 * unit),
+                    onClose: onClose, onHelp: { showsHelp = true }
+                )
+                .frame(height: headerHeight)
                 ScrollView {
-                    LazyVGrid(
-                        columns: Array(repeating: GridItem(.flexible(), spacing: 18), count: 4),
-                        alignment: .center, spacing: 36
-                    ) {
-                        ForEach(WarpWish.all) { wish in orb(wish) }
+                    VStack(spacing: 0) {
+                        WishlistSectionHeading(
+                            ordinal: ordinal,
+                            subtitle: selectedIndex == 0
+                                ? "서로를 알아가기" : selectedIndex == 1 ? "지구인 좋아하는 것 알아내기" : wish.title,
+                            unit: unit
+                        )
+                        .padding(.bottom, 50 * unit)
+                        WishlistProgressList(
+                            selectedIndex: selectedIndex, wish: wish, completed: completed,
+                            completedIntroduction: completedIntroduction, unit: unit)
+                        WishlistActionButton(
+                            completed: completed, isDisabled: completed && memory == nil,
+                            identifier: "wishlistOrb-" + wish.id, unit: unit
+                        ) {
+                            if let memory { onSelectMemory(memory) } else if !completed { onSelect(wish) }
+                        }
+                        .padding(.top, 35 * unit)
                     }
-                    .padding(.horizontal, 32).padding(.top, geo.size.width * 0.14)
-                    .padding(.bottom, max(24, geo.safeAreaInsets.bottom))
-                    .frame(maxWidth: .infinity,
-                           minHeight: max(0, geo.size.height - headerHeight), alignment: .top)
+                    .id(selectedIndex)
+                    .padding(.horizontal, 37 * unit).padding(.top, 39 * unit)
+                    .padding(.bottom, max(geo.safeAreaInsets.bottom, 36 * unit))
                 }
-                .background(.white, in: UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30))
-                .clipShape(UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30))
+                .background(
+                    .white, in: UnevenRoundedRectangle(topLeadingRadius: 42 * unit, topTrailingRadius: 42 * unit)
+                )
+                .clipShape(UnevenRoundedRectangle(topLeadingRadius: 42 * unit, topTrailingRadius: 42 * unit))
             }
-            .frame(width: geo.size.width, height: geo.size.height)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background {
-                Image("HomeBackground").resizable().scaledToFill()
+                Image("WishlistBackground")
+                    .resizable()
                     .frame(width: geo.size.width, height: geo.size.height)
-                    .offset(y: -geo.size.width * 0.20).clipped()
                     .accessibilityHidden(true)
             }
         }
-        .ignoresSafeArea()
-        .preferredColorScheme(.light)
-        .foregroundStyle(muted)
+        .ignoresSafeArea().preferredColorScheme(.light).foregroundStyle(WishlistStyle.ink)
         .accessibilityAction(.escape, onClose)
         .alert("양파카 위시리스트", isPresented: $showsHelp) {
             Button("확인", role: .cancel) {}
         } message: {
-            Text("미달성 구슬을 누르면 위시리스트 수행 안내를 볼 수 있어요. 달성한 위시는 사진과 날짜가 담긴 구슬로 남아요.")
+            Text("선물을 눌러 위시리스트를 골라보세요. 도우러가기를 누르면 수행 안내를 볼 수 있어요. 달성한 위시리스트에서는 저장된 기억을 열 수 있어요.")
         }
     }
 
-    private func header(width: CGFloat, height: CGFloat, topInset: CGFloat) -> some View {
-        ZStack(alignment: .topLeading) {
-            HStack(spacing: 16) {
-                PageIconButton(symbol: "chevron.left", label: "홈으로 돌아가기",
-                    identifier: "closeWishlist", fill: Palette.setting.opacity(0.5), action: onClose)
-                Text("양파카 위시리스트").font(.jua(size: 25)).foregroundStyle(Palette.setting)
-                    .lineLimit(1).minimumScaleFactor(0.8)
-                Spacer(minLength: 0)
-                PageIconButton(symbol: "questionmark.circle.fill", label: "위시리스트 도움말",
-                    identifier: "wishlistHelp", fill: Palette.setting.opacity(0.5), symbolSize: 23) { showsHelp = true }
-            }
-            .foregroundStyle(Palette.navigationIcon)
-            .padding(.horizontal, 16).padding(.top, topInset + 4)
-
-            Image("YangpacaExpectation").resizable().scaledToFit()
-                .frame(width: width * 0.36, height: width * 0.33)
-                .position(x: width * 0.20, y: height - width * 0.10)
-                .accessibilityHidden(true)
-            Text("위시리스트를 이루면 기분이\n좋아진 양파카가 귀여운 행동을 해요")
-                .font(.system(size: width * 0.03, weight: .medium)).lineSpacing(4)
-                .lineLimit(2).minimumScaleFactor(0.8)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 18).padding(.vertical, 14)
-                .frame(width: width * 0.56, alignment: .leading)
-                .background(Palette.setting, in: RoundedRectangle(cornerRadius: 18))
-                .overlay(alignment: .bottomLeading) {
-                    WishlistBubbleTail().fill(Palette.setting)
-                        .frame(width: 28, height: 12).offset(x: 18, y: 9)
-                }
-                .position(x: width * 0.66, y: height - width * 0.18)
-        }
-    }
-
-    private func completedMemory(for wish: WarpWish) -> Memory? {
-        memories.filter { !$0.isExample && $0.isSpecial && $0.response == wish.id }
-            .max { $0.date < $1.date }
-    }
-
-    private func orb(_ wish: WarpWish) -> some View {
-        let memory = completedMemory(for: wish)
-        let completed = completedIDs.contains(wish.id)
-        return Button {
-            if let memory { onSelectMemory(memory) }
-            else if !completed { onSelect(wish) }
-        } label: {
-            VStack(spacing: 12) {
-                GeometryReader { geometry in
-                    let diameter = min(geometry.size.width, geometry.size.height)
-                    ZStack {
-                        if let memory {
-                            OrbView(memory: memory, showsSpecialBadge: false)
-                        } else {
-                            Circle().fill(.white)
-                            Image("MemoryOrbGlass").resizable().scaledToFit()
-                        }
-                    }
-                    .overlay(alignment: .bottomTrailing) {
-                        Group {
-                            if completed {
-                                Image("WishAchievementBadge").resizable().scaledToFit()
-                            } else {
-                                Image(systemName: "sparkle")
-                                    .font(.system(size: diameter * 0.22, weight: .semibold))
-                                    .foregroundStyle(.white)
-                                    .frame(width: diameter * 0.40, height: diameter * 0.40)
-                                    .background(peach, in: Circle())
-                            }
-                        }
-                        .frame(width: diameter * 0.40, height: diameter * 0.40)
-                        .offset(x: 3, y: 3)
-                    }
-                }
-                .aspectRatio(1, contentMode: .fit)
-                .accessibilityHidden(true)
-                Group {
-                    if let memory {
-                        Text(memory.date, format: .dateTime.month().day())
-                    } else {
-                        Text(completed ? "달성" : "미달성")
-                    }
-                }
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(completed ? muted : Palette.orange)
-                .lineLimit(1).minimumScaleFactor(0.8)
-            }
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(wish.title + (completed ? ", 달성" : ", 미달성"))
-        .accessibilityHint(completed ? "달성한 기억을 엽니다" : "위시리스트 수행 안내를 엽니다")
-        .accessibilityIdentifier("wishlistOrb-" + wish.id)
-    }
 }
 
-private struct WishlistBubbleTail: Shape {
-    func path(in rect: CGRect) -> Path {
-        Path { path in
-            path.move(to: .zero)
-            path.addQuadCurve(to: CGPoint(x: 0, y: rect.maxY), control: CGPoint(x: 8, y: rect.midY))
-            path.addQuadCurve(to: CGPoint(x: rect.maxX, y: 0), control: CGPoint(x: rect.midX, y: rect.maxY))
-            path.closeSubpath()
-        }
-    }
+#Preview("위시리스트 전체 화면") {
+    WishlistView(completedIDs: [], onClose: {})
 }

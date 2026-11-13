@@ -2,7 +2,7 @@ import SwiftUI
 
 /// World-space geometry stays independent of menus, bubbles and popup presentation.
 struct HomeWorldView: View {
-    static let worldShift: CGFloat = 150
+    static let worldShift: CGFloat = 368
     let memories: [Memory]
     let addedAt: Date?
     let detachedAt: Date?
@@ -18,10 +18,10 @@ struct HomeWorldView: View {
                 let landscape = geo.size.width > geo.size.height
                 let scale = landscape ? geo.size.height / 1000 : max(geo.size.width / 852, geo.size.height / 1846)
                 let ox = landscape ? geo.size.width * 0.55 - 426 * scale : (geo.size.width - 852 * scale) / 2
-                // The whole world (background, cabinet, character, orb) sits lower by `HomeWorldView.worldShift`.
-                let stageOy = landscape ? geo.size.height * 0.88 - CharacterPlacement.homeGroundY * scale : (geo.size.height - 1846 * scale) / 2 + HomeWorldView.worldShift
-                let oy = stageOy - (!landscape ? HomeWorldView.worldShift : 0)
-                // Sky gap revealed above the lowered background: same flat orange as the image's top edge.
+                // Character and main orb share a scaled offset from the background artwork.
+                let stageOy = landscape ? geo.size.height * 0.88 - CharacterPlacement.homeGroundY * scale : (geo.size.height - 1846 * scale) / 2 + HomeWorldView.worldShift * scale
+                let oy = stageOy - (!landscape ? HomeWorldView.worldShift * scale : 0)
+                // Fill any area outside the background artwork.
                 background.sky
                 Image(background.asset).resizable()
                     .frame(width: 852 * scale, height: 1846 * scale)
@@ -34,10 +34,25 @@ struct HomeWorldView: View {
                     .position(x: ox + background.cabinetFrame.midX * scale, y: oy + background.cabinetFrame.midY * scale)
                     .accessibilityLabel("구슬 수납장으로 가기")
                     .accessibilityIdentifier("memoryCabinet")
-                ForEach(Array(memories.prefix(6).enumerated()), id: \.element.id) { index, memory in
-                    Button { onSelectMemory(memory) } label: { OrbView(memory: memory).frame(width: background.orbDiameter * scale, height: background.orbDiameter * scale) }
+                Text("최애 구슬")
+                    .font(.jua(size: 28 * scale)).foregroundStyle(Color(red: 1, green: 0.56, blue: 0.25))
+                    .position(x: ox + 219 * scale, y: oy + 1098 * scale)
+                    .accessibilityHidden(true)
+                ForEach(0..<4, id: \.self) { index in
+                    if index < memories.count {
+                        let memory = memories[index]
+                        Button { onSelectMemory(memory) } label: {
+                            MainMemoryOrbView(photo: MemoryPhotoStorage.image(for: memory), showsPhoto: true, isPlaying: false)
+                        }
+                        .frame(width: 100 * scale, height: 107 * scale)
                         .position(x: ox + background.shelfCenter(index).x * scale, y: oy + background.shelfCenter(index).y * scale)
                         .accessibilityLabel("기억 구슬: \(memory.title)")
+                    } else {
+                        MainMemoryOrbView(photo: nil, showsPhoto: false, isPlaying: false)
+                            .frame(width: 100 * scale, height: 107 * scale)
+                            .position(x: ox + background.shelfCenter(index).x * scale, y: oy + background.shelfCenter(index).y * scale)
+                            .allowsHitTesting(false)
+                    }
                 }
                 CharacterStageView(scale: scale, ox: ox, oy: stageOy + background.characterOffsetY * scale, memories: memories,
                                    addedAt: addedAt, detachedAt: detachedAt, isPlaying: isPlaying,

@@ -15,13 +15,13 @@ struct LatestMemoryBubbleView: View {
     let width: CGFloat
     let onSelectMemory: (Memory) -> Void
     let onSelectMission: () -> Void
-    private static let lineSpacing: CGFloat = 3
+    private var lineSpacing: CGFloat { width * 0.005 }
     private var textWidth: CGFloat { width * 0.78 }
     private static func rounded(_ size: CGFloat, _ weight: UIFont.Weight) -> UIFont {
         let base = UIFont.systemFont(ofSize: size, weight: weight)
         return base.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: size) } ?? base
     }
-    private static let font = UIFont(name: "BMJUA", size: 15) ?? rounded(15, .semibold)
+    private var font: UIFont { UIFont(name: "BMJUA", size: width * 0.045) ?? Self.rounded(width * 0.045, .semibold) }
 
     /// Saved content only: the longest whole-sentence summary that fits three lines.
     private func note(_ memory: Memory?) -> String {
@@ -32,33 +32,20 @@ struct LatestMemoryBubbleView: View {
         if let memory { display?.note = memory.cardDiary ?? memory.observationDiary ?? memory.note }
         let candidates = display?.bubbleCandidates ?? ["너와의 첫 기억을 기다리고 있어."]
         let textWidth = max(1, self.textWidth)
-        let style = NSMutableParagraphStyle(); style.lineSpacing = Self.lineSpacing
-        let limit = Self.font.lineHeight * 3 + Self.lineSpacing * 2 + 1
+        let style = NSMutableParagraphStyle(); style.lineSpacing = lineSpacing
+        let limit = font.lineHeight * 3 + lineSpacing * 2 + 1
         return candidates.first { text in
             (text as NSString).boundingRect(with: CGSize(width: textWidth, height: .greatestFiniteMagnitude),
                                             options: [.usesLineFragmentOrigin, .usesFontLeading],
-                                            attributes: [.font: Self.font, .paragraphStyle: style], context: nil).height <= limit
+                                            attributes: [.font: font, .paragraphStyle: style], context: nil).height <= limit
         } ?? candidates.last ?? ""
     }
 
     var body: some View {
         Button(action: select) {
-            let height = width * 552 / 1384
-            ZStack(alignment: .topLeading) {
-                Image("CabinetSpeech").resizable().scaledToFit()
-                    .frame(width: width, height: height)
-                    .accessibilityHidden(true)
-                Text(verbatim: displayText)
-                    .font(Font(Self.font))
-                    .lineSpacing(Self.lineSpacing)
-                    .lineLimit(3)
-                    .truncationMode(.tail)
-                    .multilineTextAlignment(.leading)
-                    .frame(width: textWidth, height: height * 0.70, alignment: .leading)
-                    .position(x: width * 0.49, y: height * 0.42)
-            }
-            .frame(width: width, height: height)
-            .contentShape(Rectangle())
+            HomeSpeechBubbleLayout(title: "양파카의 혼잣말", message: displayText)
+                .frame(width: width)
+
         }
         .buttonStyle(.plain).disabled(isEmptyMemory)
         .accessibilityLabel(accessibilityText)

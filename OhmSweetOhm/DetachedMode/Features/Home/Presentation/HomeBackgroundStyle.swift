@@ -9,6 +9,6 @@ enum HomeBackgroundStyle: String {
     var characterOffsetY: CGFloat { 0 }
     var cabinetFrame: CGRect { CGRect(x: 15, y: 1120, width: 340, height: 330) }
     func shelfCenter(_ index: Int) -> CGPoint {
-        CGPoint(x: 80 + CGFloat(index % 3) * 108, y: index < 3 ? 1230 : 1365)
+        CGPoint(x: 134 + CGFloat(index % 2) * 120, y: index < 2 ? 1218 : 1338)
     }
 }

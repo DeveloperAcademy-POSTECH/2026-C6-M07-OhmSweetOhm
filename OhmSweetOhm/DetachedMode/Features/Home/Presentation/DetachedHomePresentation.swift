@@ -65,14 +65,14 @@ struct DetachedHomePresentation: View {
                               onOpenCollection: openCollection, onSelectMemory: selectMemory)
                 VStack {
                     Image("YangpacaneFlatLogo").resizable().scaledToFit()
-                        .frame(width: min(landscape ? 154 : 182, max(80, geo.size.width - 220)), height: landscape ? 40 : 54)
-                        .padding(.top, 10)
+                        .frame(width: landscape ? 154 : geo.size.width * 0.37, height: landscape ? 40 : geo.size.width * 0.13)
+                        .padding(.top, 0)
                         .allowsHitTesting(false).accessibilityLabel("양파카네")
                     Spacer()
                 }
-                .padding(.top, landscape ? 12 : max(geo.safeAreaInsets.top, 60) + 8)
+                .padding(.top, landscape ? 12 : max(geo.safeAreaInsets.top + 8, geo.size.height * 0.073))
                 HomeMenuView(compact: landscape,
-                             topInset: landscape ? 8 : max(geo.safeAreaInsets.top, 60) + 16,
+                             topInset: landscape ? 8 : max(geo.safeAreaInsets.top + 10, geo.size.height * 0.076),
                              bottomInset: max(geo.safeAreaInsets.bottom, 20) + 22,
                              memoryCount: store.memories.count,
                              onWishlist: openWishlist,
@@ -84,32 +84,32 @@ struct DetachedHomePresentation: View {
                             wish: nil,
                             message: "위시리스트를 달성해서 기분이 너무 너무 좋다! 기분이 너무 좋아서 춤을 췄다!",
                             onOpen: { openWishAchievement(memory) })
-                            .frame(width: min(geo.size.width * (landscape ? 0.31 : 0.78), 343))
+                            .frame(width: min(geo.size.width * (landscape ? 0.31 : 0.78), 360))
                     } else if returnJourney.step == .poof {
                         EmptyView()
                     } else if [.wishlist, .wishGuide, .attachment].contains(returnJourney.step) {
                         WishSpeechBubbleView(wish: currentWish, message: currentWishMessage, onOpen: openWishGuide)
-                            .frame(width: min(geo.size.width * 0.724, 360))
+                            .frame(width: min(geo.size.width * 0.78, 360))
                     } else if returnJourney.isActive {
                         TutorialThoughtBubbleView(second: returnJourney.step != .returned,
                             onNext: advanceThought)
                             .frame(width: min(geo.size.width * 0.78, 343))
                     } else if showsCompletedMemory {
                         LatestMemoryBubbleView(content: .memory(store.recent),
-                            width: min(geo.size.width * (landscape ? 0.31 : 0.78), 310),
+                            width: min(geo.size.width * (landscape ? 0.31 : 0.78), 360),
                             onSelectMemory: selectMemory, onSelectMission: openWishlist)
                     } else {
                         WishSpeechBubbleView(wish: currentWish, message: currentWishMessage, onOpen: openWishGuide)
-                            .frame(width: min(geo.size.width * (landscape ? 0.31 : 0.724), 360))
+                            .frame(width: min(geo.size.width * (landscape ? 0.31 : 0.78), 360))
                     }
                 }
                 .allowsHitTesting(!returnJourney.isActive)
                 .accessibilityHidden(returnJourney.isActive)
                 .position(x: geo.size.width * (landscape ? 0.80 : (showsCompletedMemory ? 0.53 : 0.51)),
-                          y: landscape ? geo.size.height * 0.31 : (showsCompletedMemory ? geo.size.height * 0.49 : geo.size.height * 0.503))
+                          y: landscape ? geo.size.height * 0.31 : (showsCompletedMemory ? geo.size.height * 0.49 : geo.size.height * 0.507))
                 if returnJourney.isActive && selectedMemory == nil && !collection && !wishlistGuide && !wishlistAttachmentGuide && !landscape {
                     HomeReturnTutorialOverlay(step: returnJourney.step, size: geo.size,
-                        topInset: max(geo.safeAreaInsets.top, 60) + 16,
+                        topInset: max(geo.safeAreaInsets.top + 10, geo.size.height * 0.076),
                         memories: store.memories, background: background,
                         onPoofFinished: { returnJourney.animationFinished() },
                         onNextThought: advanceThought,

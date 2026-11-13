@@ -30,7 +30,7 @@ struct HomeReturnTutorialOverlay: View {
 
     private var scale: CGFloat { max(size.width / 852, size.height / 1846) }
     private var ox: CGFloat { (size.width - 852 * scale) / 2 }
-    private var stageOy: CGFloat { (size.height - 1846 * scale) / 2 + HomeWorldView.worldShift }
+    private var stageOy: CGFloat { (size.height - 1846 * scale) / 2 + HomeWorldView.worldShift * scale }
     private var bubbleWidth: CGFloat { min(size.width * 0.78, 343) }
 
     var body: some View {

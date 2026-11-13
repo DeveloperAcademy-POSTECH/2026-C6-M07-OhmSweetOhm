@@ -8,6 +8,7 @@
 
 /* Begin PBXFileReference section */
 		333E87CA3066BA0500EAD503 /* OhmSweetOhm.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = OhmSweetOhm.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		FA77A44430A5D98700A605E3 /* 양파카.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "양파카.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -20,6 +21,13 @@
 
 /* Begin PBXFrameworksBuildPhase section */
 		333E87C73066BA0500EAD503 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FA77A43F30A5D98700A605E3 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -41,6 +49,7 @@
 			isa = PBXGroup;
 			children = (
 				333E87CA3066BA0500EAD503 /* OhmSweetOhm.app */,
+				FA77A44430A5D98700A605E3 /* 양파카.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -68,6 +77,28 @@
 			);
 			productName = OhmSweetOhm;
 			productReference = 333E87CA3066BA0500EAD503 /* OhmSweetOhm.app */;
+			productType = "com.apple.product-type.application";
+		};
+		FA77A43D30A5D98700A605E3 /* 양파카 */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FA77A44130A5D98700A605E3 /* Build configuration list for PBXNativeTarget "양파카" */;
+			buildPhases = (
+				FA77A43E30A5D98700A605E3 /* Sources */,
+				FA77A43F30A5D98700A605E3 /* Frameworks */,
+				FA77A44030A5D98700A605E3 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				333E87CC3066BA0500EAD503 /* OhmSweetOhm */,
+			);
+			name = "양파카";
+			packageProductDependencies = (
+			);
+			productName = OhmSweetOhm;
+			productReference = FA77A44430A5D98700A605E3 /* 양파카.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -100,6 +131,7 @@
 			projectRoot = "";
 			targets = (
 				333E87C93066BA0500EAD503 /* OhmSweetOhm */,
+				FA77A43D30A5D98700A605E3 /* 양파카 */,
 			);
 		};
 /* End PBXProject section */
@@ -112,10 +144,24 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		FA77A44030A5D98700A605E3 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		333E87C63066BA0500EAD503 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FA77A43E30A5D98700A605E3 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -322,6 +368,82 @@
 			};
 			name = Release;
 		};
+		FA77A44230A5D98700A605E3 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = U22XC934Y8;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "ESP32에 연결해 양파카의 감정을 전달하기 위해 Bluetooth를 사용합니다.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "부착 모드에서 손동작과 시선을 인식하고, 전면 카메라로 함께한 순간을 한 번 촬영해 기억 구슬에 저장합니다.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "부착 모드에서 양파카에게 하는 말을 듣기 위해 마이크를 사용합니다.";
+				INFOPLIST_KEY_NSMotionUsageDescription = "휴대폰을 흔드는 움직임을 감지해 양파카가 어지러운 표정으로 반응하기 위해 동작 센서를 사용합니다.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "부착 모드에서 말을 이해하고 감정으로 반응하기 위해 음성 인식을 사용합니다.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.iri2.OhmSweetOhm;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		FA77A44330A5D98700A605E3 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = U22XC934Y8;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "ESP32에 연결해 양파카의 감정을 전달하기 위해 Bluetooth를 사용합니다.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "부착 모드에서 손동작과 시선을 인식하고, 전면 카메라로 함께한 순간을 한 번 촬영해 기억 구슬에 저장합니다.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "부착 모드에서 양파카에게 하는 말을 듣기 위해 마이크를 사용합니다.";
+				INFOPLIST_KEY_NSMotionUsageDescription = "휴대폰을 흔드는 움직임을 감지해 양파카가 어지러운 표정으로 반응하기 위해 동작 센서를 사용합니다.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "부착 모드에서 말을 이해하고 감정으로 반응하기 위해 음성 인식을 사용합니다.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.iri2.OhmSweetOhm;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -339,6 +461,15 @@
 			buildConfigurations = (
 				333E87D63066BA0600EAD503 /* Debug */,
 				333E87D73066BA0600EAD503 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		FA77A44130A5D98700A605E3 /* Build configuration list for PBXNativeTarget "양파카" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FA77A44230A5D98700A605E3 /* Debug */,
+				FA77A44330A5D98700A605E3 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -13,7 +13,7 @@ struct HomeMenuView: View {
     var body: some View {
         VStack {
             HStack(alignment: .top) {
-                VStack(spacing: 4) {
+                VStack(spacing: compact ? 4 : 12) {
                     icon("WishlistButton", label: "위시리스트", id: "openWishlistButton", action: onWishlist)
                     icon("CabinetButton", label: "구슬 보관함, \(memoryCount)개의 기억", id: "openCabinetButton",
                          action: onCollection)
@@ -31,8 +31,8 @@ struct HomeMenuView: View {
     private func icon(_ asset: String, label: String, id: String, compact: Bool? = nil, action: @escaping () -> Void) -> some View {
         let compact = compact ?? self.compact
         return Button(action: action) {
-            StickerIconView(asset: asset, width: compact ? 48 : 64)
-                .frame(width: compact ? 60 : 76, height: compact ? 54 : 70)
+            StickerIconView(asset: asset, width: compact ? 48 : 60)
+                .frame(width: compact ? 60 : 64, height: compact ? 54 : 64)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain).accessibilityLabel(label).accessibilityIdentifier(id)
