@@ -97,7 +97,7 @@ private:
     ModeStage stage_ = ModeStage::kBootStand;
     BusOwner owner_ = BusOwner::kService;
     StopCause cause_ = StopCause::kNone;
-    std::uint32_t token_ = 0, heartbeat_ = 0, imu_failures_ = 0;
+    std::uint32_t token_ = 0, heartbeat_ = 0, imu_failures_ = 0, check_misses_ = 0;
     std::uint64_t since_ = 0, started_ = 0, heartbeat_at_ = 0, stopped_at_ = 0;
     std::uint64_t invalid_at_ = 0, still_at_ = 0, check_at_ = 0, stand_at_ = 0;
     bool initialized_ = false, previous_ready_ = false, invalid_ = false, still_ = false;

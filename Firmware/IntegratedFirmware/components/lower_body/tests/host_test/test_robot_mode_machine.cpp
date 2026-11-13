@@ -216,11 +216,40 @@ int main() {
       assert(h.machine.mode()==RobotMode::kEStop && h.machine.cause()==StopCause::kConsole); }
     { Harness h; h.event(ServiceEventType::kBootDone); h.facts.imu.mapping_checked=false;
       for (int i=0;i<200;++i) h.tick();
-      // A read failure entirely between main ticks still resets the zero-failure window.
+      // Isolated read failures inside the window are tolerated (shared I2C with NFC).
       ++h.facts.imu.failure_count;
       bool confirmed=false;
       for (int i=0;i<52;++i) { h.tick(); for (std::size_t j=0;j<h.actions.size;++j)
           confirmed |= h.actions.items[j].type==ModeActionType::kService && h.actions.items[j].request.op==ServiceOp::kConfirmMapping; }
+      assert(confirmed); }
+    { Harness h; h.event(ServiceEventType::kBootDone); h.facts.imu.mapping_checked=false;
+      for (int i=0;i<200;++i) h.tick();
+      // A burst of read failures beyond check_max_misses restarts the window.
+      h.facts.imu.failure_count += h.config.check_max_misses + 1;
+      bool confirmed=false;
+      for (int i=0;i<52;++i) { h.tick(); for (std::size_t j=0;j<h.actions.size;++j)
+          confirmed |= h.actions.items[j].type==ModeActionType::kService && h.actions.items[j].request.op==ServiceOp::kConfirmMapping; }
       assert(!confirmed); }
+    { Harness h; h.event(ServiceEventType::kBootDone); h.facts.imu.mapping_checked=false;
+      // Shaken for 4 s after standing: BOOT keeps retrying instead of giving up at 2.5 s.
+      h.facts.imu.gyro_dps=5;
+      for (int i=0;i<400;++i) { h.tick(); assert(h.machine.mode()==RobotMode::kBoot && !h.has(ModeActionType::kImuCheckFailed)); }
+      h.facts.imu.gyro_dps=0;
+      bool confirmed=false;
+      for (int i=0;i<110 && !confirmed;++i) { h.tick(); for (std::size_t j=0;j<h.actions.size;++j)
+          if (h.actions.items[j].type==ModeActionType::kService && h.actions.items[j].request.op==ServiceOp::kConfirmMapping) confirmed=true; }
+      assert(confirmed && h.machine.stage()==ModeStage::kBootSettle);
+      // Released to EMOTION as soon as the confirmation lands, without waiting for the timeout.
+      h.facts.imu.mapping_checked=true; h.event(ServiceEventType::kImuChecked);
+      const auto r=h.request(ServiceOp::kRelease); assert(!h.has(ModeActionType::kImuCheckFailed));
+      h.event(ServiceEventType::kReleased,r.token); assert(h.machine.mode()==RobotMode::kEmotion); }
+    { Harness h; h.event(ServiceEventType::kBootDone); h.facts.imu.mapping_checked=false; h.facts.imu.gyro_dps=5;
+      // Never still: give up after settle + boot_check_timeout, report it, and still reach EMOTION.
+      bool failed=false;
+      for (unsigned t=0; t < h.config.settle_ms + h.config.boot_check_timeout_ms + 20 && !failed; t+=10) {
+          h.tick(); failed = h.has(ModeActionType::kImuCheckFailed); }
+      assert(failed && h.machine.mode()==RobotMode::kBoot);
+      const auto r=h.request(ServiceOp::kRelease); h.event(ServiceEventType::kReleased,r.token);
+      assert(h.machine.mode()==RobotMode::kEmotion); }
     std::puts("RobotModeMachine: boot, handoff, cancellation, faults and recovery passed");
 }

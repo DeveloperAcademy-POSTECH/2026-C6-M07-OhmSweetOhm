@@ -52,17 +52,27 @@ void RobotModeMachine::emotion(const ModeFacts& f, ModeActions& out, bool begin,
     previous_ready_ = false; invalid_ = false;
 }
 void RobotModeMachine::checkMapping(const ModeFacts& f, ModeActions& out) {
-    if (imu_failures_ != f.imu.failure_count) { imu_failures_ = f.imu.failure_count; checking_ = false; }
+    const std::uint32_t new_failures = f.imu.failure_count - imu_failures_;
+    imu_failures_ = f.imu.failure_count;
     const bool allowed = mode_ == RobotMode::kEmotion || stage_ == ModeStage::kBootSettle || stage_ == ModeStage::kRecoverySettle;
-    if (!allowed || !stand_known_ || f.character_busy || f.legs_playing || f.imu.calibrating || f.imu.mapping_checked || confirm_pending_) {
+    if (!allowed || !stand_known_ || f.character_busy || f.legs_playing || f.imu.calibrating || f.imu.mapping_checked || confirm_pending_ ||
+        f.now_ms - stand_at_ < config_.settle_ms) {
         checking_ = false; return;
+    }
+    // An isolated IMU read failure (e.g. shared I2C with NFC) does not restart
+    // the window; more than check_max_misses in one window does.
+    if (new_failures > 0 || !f.imu.valid) {
+        check_misses_ += std::max<std::uint32_t>(1, new_failures);
+        if (!checking_ || check_misses_ > config_.check_max_misses) checking_ = false;
+        return;
     }
     const bool good = levelStill(f) && f.imu.z_up &&
         f.imu.gyro_dps <= config_.imu_check_still_dps &&
         std::fabs(f.imu.roll_deg) <= config_.imu_check_level_deg && std::fabs(f.imu.pitch_deg) <= config_.imu_check_level_deg &&
         std::isfinite(f.imu.gravity_g) && f.imu.gravity_g >= config_.imu_check_gravity_min && f.imu.gravity_g <= config_.imu_check_gravity_max;
-    if (!good || f.now_ms - stand_at_ < config_.settle_ms) { checking_ = false; return; }
-    if (!checking_) { checking_ = true; check_at_ = f.now_ms; }
+    // Real motion (tilt, rate, gravity) always restarts the window.
+    if (!good) { checking_ = false; return; }
+    if (!checking_) { checking_ = true; check_at_ = f.now_ms; check_misses_ = 0; }
     if (f.now_ms - check_at_ >= config_.check_window_ms) {
         // Mapping requests are independent of UART handoff transaction tokens.
         out.items[out.size++] = {ModeActionType::kService, {ServiceOp::kConfirmMapping, 0, f.imu.failure_count}};
@@ -193,10 +203,16 @@ ModeActions RobotModeMachine::update(const ModeFacts& f, const ServiceEvent* eve
     checkMapping(f, out);
     const auto elapsed = f.now_ms - since_;
     if (stage_ == ModeStage::kBootRelease && elapsed >= config_.bus_ack_timeout_ms) stop(StopCause::kProtocol, f, out);
-    if (mode_ == RobotMode::kBoot && f.now_ms - started_ >= config_.boot_timeout_ms) stop(StopCause::kBoot, f, out);
+    // The settle stage has its own deadline below; the boot guard covers arm/stand.
+    if (mode_ == RobotMode::kBoot && stage_ == ModeStage::kBootStand && f.now_ms - started_ >= config_.boot_timeout_ms)
+        stop(StopCause::kBoot, f, out);
     if (stage_ == ModeStage::kBootSettle || stage_ == ModeStage::kRecoverySettle) {
-        // A failed mapping check disables walking, never blocks emotion boot.
-        if (f.now_ms - stand_at_ >= config_.settle_ms + config_.check_window_ms + config_.period_ms) {
+        // Walk readiness is settled here, before any emotion can shake the body:
+        // keep retrying the IMU check and release as soon as it passes.
+        // A failed check disables walking, never blocks emotion boot.
+        const auto since_stand = f.now_ms - stand_at_;
+        const bool ready = f.imu.mapping_checked && !confirm_pending_ && since_stand >= config_.settle_ms;
+        if (ready || since_stand >= config_.settle_ms + config_.boot_check_timeout_ms) {
             const bool recovery = stage_ == ModeStage::kRecoverySettle;
             if (!f.imu.mapping_checked) out.add(ModeActionType::kImuCheckFailed);
             request(ServiceOp::kRelease, out);

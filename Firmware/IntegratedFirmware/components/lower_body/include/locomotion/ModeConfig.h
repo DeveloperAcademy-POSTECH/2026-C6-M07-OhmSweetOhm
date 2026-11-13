@@ -15,6 +15,11 @@ struct ModeConfig {
     std::uint32_t imu_invalid_estop_ms = 200, heartbeat_timeout_ms = 100;
     std::uint32_t io_operation_heartbeat_ms = 2000;
     std::uint32_t check_window_ms = 1000;
+    // BOOT/recovery settle keeps retrying the IMU check (no emotion motion yet)
+    // and releases as soon as it passes, or gives up after this long.
+    std::uint32_t boot_check_timeout_ms = 8000;
+    // IMU read failures tolerated inside one check window (real motion still resets it).
+    std::uint32_t check_max_misses = 3;
     float imu_check_still_dps = 2, imu_check_level_deg = 5;
     float imu_check_gravity_min = .95f, imu_check_gravity_max = 1.05f;
     std::uint8_t soft_start_p = 2;
