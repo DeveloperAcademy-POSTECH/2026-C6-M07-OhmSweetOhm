@@ -10,7 +10,9 @@ int main() {
     const std::array<uint8_t, 3> offerHand = {0x01, 0x02, 0x0A};
     const std::array<uint8_t, 3> dizzy = {0x01, 0x02, 0x0B};
     const std::array<uint8_t, 3> nod = {0x01, 0x02, 0x0C};
-    const std::array<uint8_t, 3> unknownAction = {0x01, 0x02, 0x0D};
+    const std::array<uint8_t, 3> dance = {0x01, 0x02, 0x0D};
+    const std::array<uint8_t, 3> walk = {0x01, 0x02, 0x0E};
+    const std::array<uint8_t, 3> unknownAction = {0x01, 0x02, 0x0F};
     const std::array<uint8_t, 2> attachmentRequest = {0x01, 0x03};
 
     uint8_t value = 0;
@@ -29,6 +31,11 @@ int main() {
     assert(value == 12);
     assert(!BinaryProtocolV1::decodeSetEmotion(nod.data(), nod.size(), value));
 
+    assert(BinaryProtocolV1::decodeSetAction(dance.data(), dance.size(), value));
+    assert(value == BinaryProtocolV1::danceAction);
+    assert(BinaryProtocolV1::decodeSetAction(walk.data(), walk.size(), value));
+    assert(value == BinaryProtocolV1::walkAction);
+
     assert(!BinaryProtocolV1::decodeSetAction(unknownAction.data(), unknownAction.size(), value));
 
     assert(BinaryProtocolV1::decodePhoneAttachmentStateRequest(
@@ -46,5 +53,5 @@ int main() {
     const CharacterCommand actionCommand{CharacterCommandType::Action, 10};
     assert(emotionCommand.type != actionCommand.type);
 
-    std::puts("PASS: firmware Emotion/CharacterAction 10~12/PhoneAttachment protocol separation");
+    std::puts("PASS: firmware Emotion/CharacterAction 10~14/PhoneAttachment protocol separation");
 }
