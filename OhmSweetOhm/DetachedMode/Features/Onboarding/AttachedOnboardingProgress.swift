@@ -85,7 +85,7 @@ nonisolated struct AttachedOnboardingProgress {
         switch step {
         case .waking: "양파카는 말을 할 수 없어요 소리와 행동으로 표현해요"
         case .memory: "양파카가 이 순간을 기억하고 싶어해요"
-        case .photoNotice: "기억하기 위해 사진을 찍을 수도 있어요"
+        case .photoNotice: "이 순간을 기억하려고 사진을 찍을게요"
         case .photoReassurance: "깜짝 놀라지 마세요~"
         case .greeting: "양파카에게 안녕이라고 인사해보세요"
         case .callName: "양파카라고 불러보세요"

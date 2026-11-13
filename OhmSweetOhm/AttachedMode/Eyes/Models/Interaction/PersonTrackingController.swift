@@ -18,6 +18,9 @@ final class PersonTrackingController: ObservableObject {
     @Published private(set) var gazePhase: GazeMotion.Phase = .searching
     @Published private(set) var cameraMessage: String?
     @Published private(set) var trackingStatus = "얼굴 찾는 중"
+    @Published private(set) var reflectionFrame: CGImage?
+    @Published private(set) var cameraReady = false
+    private var reflectionEnabled = false
 
     private var onMemoryPhoto: (@MainActor (Data) -> Void)?
     private var capture: PersonCapture?
@@ -110,6 +113,10 @@ final class PersonTrackingController: ObservableObject {
             Task { @MainActor [weak self] in
                 guard let self, self.generation == token else { return }
                 switch event {
+                case .ready:
+                    self.cameraReady = true
+                case let .reflection(frame):
+                    if self.reflectionEnabled { self.reflectionFrame = frame }
                 case let .sample(faceCenter, hand, hands):
                     let now = ProcessInfo.processInfo.systemUptime
                     let center = faceCenter
@@ -140,6 +147,8 @@ final class PersonTrackingController: ObservableObject {
                     self.gazePhase = .searching
                     self.gazeOffset = .zero
                 case .unavailable:
+                    self.cameraReady = false
+                    self.reflectionFrame = nil
                     self.onTrackingReset?()
                     self.cameraMessage = "지금은 카메라를 사용할 수 없어 사람 따라보기가 쉬고 있어요"
                     self.lastFaceTime = nil
@@ -186,7 +195,13 @@ final class PersonTrackingController: ObservableObject {
         if trackingStatus != status { trackingStatus = status }
     }
 
-    var canCaptureMemoryPhoto: Bool { capture != nil && cameraMessage == nil }
+    var canCaptureMemoryPhoto: Bool { cameraReady && capture != nil && cameraMessage == nil }
+
+    func setReflectionEnabled(_ enabled: Bool) {
+        reflectionEnabled = enabled
+        if !enabled { reflectionFrame = nil }
+        capture?.setReflectionEnabled(enabled)
+    }
 
     func captureMemoryPhoto(before deadline: TimeInterval, onPhoto: @escaping @MainActor (Data) -> Void) {
         guard let capture else { return }
@@ -206,6 +221,9 @@ final class PersonTrackingController: ObservableObject {
         displayLink = nil
         capture?.stop()
         capture = nil
+        cameraReady = false
+        reflectionEnabled = false
+        reflectionFrame = nil
         lastFaceTime = nil
         latestFaceCenter = nil
         canCalibrate = false
@@ -237,6 +255,8 @@ nonisolated private final class PersonCapture: NSObject, AVCaptureVideoDataOutpu
     enum Event: Sendable {
         case sample(face: CGPoint?, hand: HandTrackingTarget.Candidate?, hands: [HandTrackingTarget.Candidate])
         case orientationChanged
+        case ready
+        case reflection(CGImage)
         case cameraCovered
         case memoryPhoto(Data)
         case unavailable
@@ -245,6 +265,8 @@ nonisolated private final class PersonCapture: NSObject, AVCaptureVideoDataOutpu
     private let queue = DispatchQueue(label: "com.ohmsweetohm.person-tracking", qos: .userInitiated)
     private let session = AVCaptureSession()
     private let photoContext = CIContext(options: [.cacheIntermediates: false])
+    private var reflectionEnabled = false
+    private var lastReflectionTime: TimeInterval = -.infinity
     private var memoryPhotoDeadline: TimeInterval?
     private let camera: AVCaptureDevice
     private let rotationCoordinator: AVCaptureDevice.RotationCoordinator
@@ -331,7 +353,8 @@ nonisolated private final class PersonCapture: NSObject, AVCaptureVideoDataOutpu
             lastDetectedTargetTime = nil
             isActive = true
             session.startRunning()
-            if !session.isRunning { onEvent(.unavailable) }
+            if session.isRunning { onEvent(.ready) }
+            else { onEvent(.unavailable) }
         }
     }
 
@@ -350,9 +373,17 @@ nonisolated private final class PersonCapture: NSObject, AVCaptureVideoDataOutpu
         }
     }
 
+    func setReflectionEnabled(_ enabled: Bool) {
+        queue.async { [self] in
+            reflectionEnabled = enabled
+            lastReflectionTime = -.infinity
+        }
+    }
+
     func stop() {
         queue.async { [self] in
             memoryPhotoDeadline = nil
+            reflectionEnabled = false
             isActive = false
             rotationObservation?.invalidate()
             rotationObservation = nil
@@ -495,6 +526,16 @@ nonisolated private final class PersonCapture: NSObject, AVCaptureVideoDataOutpu
         }
         guard now - lastFrameTime >= interval - 0.001 else { return }
         lastFrameTime = now
+
+        if reflectionEnabled, now - lastReflectionTime >= 0.125 {
+            lastReflectionTime = now
+            let source = CIImage(cvPixelBuffer: pixelBuffer)
+            let scale = min(256 / source.extent.width, 256 / source.extent.height)
+            let scaled = source.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+            if let frame = photoContext.createCGImage(scaled, from: scaled.extent) {
+                onEvent(.reflection(frame))
+            }
+        }
 
         if let deadline = memoryPhotoDeadline {
             memoryPhotoDeadline = nil
