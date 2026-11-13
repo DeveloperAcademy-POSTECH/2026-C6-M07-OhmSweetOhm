@@ -28,6 +28,14 @@ constexpr Beat angry[] = {
 };
 constexpr Beat offerHand[] = {{1000, 100}, {200, 1000}, {400, 0}};
 constexpr Beat dizzy[] = {{300, 1500}};
+// Sixteen ~520 ms pulses and a 180 ms return match the 8.5 s music preview.
+constexpr Beat dance[] = {
+    {320, 200}, {320, 200}, {320, 200}, {320, 200},
+    {320, 200}, {320, 200}, {320, 200}, {320, 200},
+    {320, 200}, {320, 200}, {320, 200}, {320, 200},
+    {320, 200}, {320, 200}, {320, 200}, {320, 200},
+    {180, 0}
+};
 
 }  // namespace Ear
 
@@ -46,6 +54,7 @@ constexpr Beat disappointed[] = {{1800, 1000}, {500, 0}};
 constexpr Beat angry[] = {{300, 780}, {400, 0}};
 constexpr Beat offerHand[] = {{300, 2000}, {400, 0}};
 constexpr Beat dizzy[] = {{300,100}, {100, 100}, {100, 100}, {100, 100}, {100, 100}, {100, 100}, {400, 0}};
+inline constexpr auto& dance = Ear::dance;
 
 }  // namespace Arm
 
@@ -61,6 +70,7 @@ inline constexpr auto& disappointed = Ear::disappointed;
 inline constexpr auto& angry = Arm::angry;
 inline constexpr auto& offerHand = Ear::offerHand;
 inline constexpr auto& dizzy = Ear::dizzy;
+inline constexpr auto& dance = Ear::dance;
 constexpr Beat nodding[] = {{320, 60}, {360, 60}, {320, 60}, {360, 60}, {400, 0}};
 
 }  // namespace HeadPitch
@@ -70,6 +80,7 @@ namespace Leg {
 constexpr Beat neutral[] = {{1800, 0}};
 constexpr Beat surprised[] = {{1250, 370}, {1800, 0}};
 constexpr Beat disappointed[] = {{1800, 1000}, {1800, 0}};
+inline constexpr auto& dance = Ear::dance;
 
 }  // namespace Leg
 
@@ -99,6 +110,10 @@ static_assert(totalMs(Ear::disappointed) == totalMs(HeadPitch::disappointed), "H
 static_assert(totalMs(Ear::angry) == totalMs(HeadPitch::angry), "Head pitch angry timing mismatch");
 static_assert(totalMs(Ear::offerHand) == totalMs(HeadPitch::offerHand), "Head pitch offerHand timing mismatch");
 static_assert(totalMs(Ear::dizzy) == totalMs(HeadPitch::dizzy), "Head pitch dizzy timing mismatch");
+static_assert(totalMs(Ear::dance) == 8500, "Dance duration must match the music preview");
+static_assert(totalMs(Ear::dance) == totalMs(Arm::dance), "Dance arm timing mismatch");
+static_assert(totalMs(Ear::dance) == totalMs(HeadPitch::dance), "Dance head timing mismatch");
+static_assert(totalMs(Ear::dance) == totalMs(Leg::dance), "Dance leg timing mismatch");
 
 static_assert(Leg::disappointed[0].moveMs == Ear::disappointed[0].moveMs,
               "Leg and ear disappointed descent timing mismatch");

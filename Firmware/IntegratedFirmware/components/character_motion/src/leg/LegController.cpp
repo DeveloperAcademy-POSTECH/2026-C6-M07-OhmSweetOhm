@@ -184,7 +184,7 @@ bool LegController::play(Emotion emotion, unsigned long startedAt) {
 
 bool LegController::play(CharacterAction action, unsigned long startedAt) {
     if (!isValidCharacterAction(static_cast<std::uint8_t>(action))) return false;
-    if (!playing) return false;
+    if (!playing && action != CharacterAction::Dance) return false;
     return playMotion(getLegActionMotion(action), startedAt);
 }
 
