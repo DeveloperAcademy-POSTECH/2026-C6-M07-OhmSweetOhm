@@ -31,6 +31,9 @@ struct WishlistProgressList: View {
                     WishlistTaskRow(
                         title: "이름 불러주기", subtitle: "내 이름은 양파카야\n네 이름은 뭐야?",
                         done: completedIntroduction, unit: unit)
+                    WishlistTaskRow(
+                        title: "당근 먹여주기", subtitle: "당근은 어떤 맛일까?\n나도 한번 먹어보고 싶어!",
+                        done: completedIntroduction, unit: unit)
                 }
             }
             WishlistRewardCard(number: selectedIndex + 1, completed: completed, unit: unit)

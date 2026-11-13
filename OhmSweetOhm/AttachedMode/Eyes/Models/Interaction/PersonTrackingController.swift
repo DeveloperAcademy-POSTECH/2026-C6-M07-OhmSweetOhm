@@ -499,12 +499,15 @@ nonisolated private final class PersonCapture: NSObject, AVCaptureVideoDataOutpu
         if let deadline = memoryPhotoDeadline {
             memoryPhotoDeadline = nil
             // The existing output already rotates upright and mirrors the front camera.
+            // Distort only the saved photo; Vision below still receives the original buffer.
             // Encode one frame; never retain the live camera buffer on the main actor.
-            let image = CIImage(cvPixelBuffer: pixelBuffer)
-            if now <= deadline, let jpeg = photoContext.jpegRepresentation(of: image,
-                colorSpace: CGColorSpaceCreateDeviceRGB(),
-                options: [kCGImageDestinationLossyCompressionQuality as CIImageRepresentationOption: 0.9]) {
-                onEvent(.memoryPhoto(jpeg))
+            if now <= deadline {
+                let image = MemoryPhotoFisheye.apply(to: CIImage(cvPixelBuffer: pixelBuffer))
+                if let jpeg = photoContext.jpegRepresentation(of: image,
+                    colorSpace: CGColorSpaceCreateDeviceRGB(),
+                    options: [kCGImageDestinationLossyCompressionQuality as CIImageRepresentationOption: 0.9]) {
+                    onEvent(.memoryPhoto(jpeg))
+                }
             }
         }
 

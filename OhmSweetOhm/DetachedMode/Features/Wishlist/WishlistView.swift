@@ -37,7 +37,7 @@ struct WishlistView: View {
                                 ? "서로를 알아가기" : selectedIndex == 1 ? "지구인 좋아하는 것 알아내기" : wish.title,
                             unit: unit
                         )
-                        .padding(.bottom, 50 * unit)
+                        .padding(.bottom, 48)
                         WishlistProgressList(
                             selectedIndex: selectedIndex, wish: wish, completed: completed,
                             completedIntroduction: completedIntroduction, unit: unit)

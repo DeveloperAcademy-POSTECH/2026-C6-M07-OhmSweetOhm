@@ -15,9 +15,10 @@ struct WishlistTaskRow: View {
                     .foregroundStyle(Color(red: 0.71, green: 0.68, blue: 0.66))
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .frame(maxWidth: .infinity, minHeight: 112 * unit, alignment: .leading)
             .padding(.horizontal, 26 * unit)
-            .overlay(RoundedRectangle(cornerRadius: 17 * unit).stroke(Color.black.opacity(0.045), lineWidth: 1))
+            .padding(.top, 24)
+            .frame(width: 282, height: 113, alignment: .topLeading)
+            .overlay(RoundedRectangle(cornerRadius: 17 * unit).stroke(Color.black.opacity(0.075), lineWidth: 1))
         }
         .accessibilityElement(children: .combine)
         .accessibilityValue(done ? "달성" : "진행 전")

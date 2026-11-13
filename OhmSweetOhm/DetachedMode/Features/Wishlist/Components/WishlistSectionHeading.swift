@@ -6,15 +6,15 @@ struct WishlistSectionHeading: View {
     var unit: CGFloat = 1
 
     var body: some View {
-        HStack(spacing: 16 * unit) {
+        HStack(spacing: 15) {
             Image("Wishlist").resizable().scaledToFit()
                 .frame(width: 44 * unit, height: 48 * unit)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4 * unit) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(ordinal + " 위시리스트")
                     .font(.jua(size: 24 * unit)).foregroundStyle(WishlistStyle.orange)
                 Text(subtitle)
-                    .font(.system(size: 14 * unit, weight: .medium))
+                    .font(.system(size: 14 * unit, weight: .semibold))
                     .foregroundStyle(Colors.Text.secondary)
             }
             Spacer(minLength: 0)
