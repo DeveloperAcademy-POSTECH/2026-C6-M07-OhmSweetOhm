@@ -6,9 +6,32 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXCopyFilesBuildPhase section */
+		ECBBDC8CBE639E3AA69AD554 = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = "$(CONTENTS_FOLDER_PATH)/Watch"; dstSubfolderSpec = 16; files = (1C2A56D95862688F5A28EEF8, ); name = "Embed Watch Content"; runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		213AEFD7C6148AB9DA3A78F4 = {isa = PBXTargetDependency; target = 1DC1101FFAD535B7B16299B0; targetProxy = 549858F041D455C5E6B49D4B; };
+/* End PBXTargetDependency section */
+
+/* Begin PBXContainerItemProxy section */
+		549858F041D455C5E6B49D4B = {isa = PBXContainerItemProxy; containerPortal = 333E87C23066BA0500EAD503; proxyType = 1; remoteGlobalIDString = 1DC1101FFAD535B7B16299B0; remoteInfo = YangpacaRemoteWatch; };
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXBuildFile section */
+		DBE44FD5B3D411C16F883D7F = {isa = PBXBuildFile; fileRef = 2E55BDFDE35324CCDF1D0E80; };
+		1B942B553B427C9451D39556 = {isa = PBXBuildFile; fileRef = DE9017CB48DE18F67345BB7E; };
+		A7903D5845A1F51237512AF0 = {isa = PBXBuildFile; fileRef = CDE2B827EFE79EC09A104B6E; };
+		1C2A56D95862688F5A28EEF8 = {isa = PBXBuildFile; fileRef = 5F3658968F4C5AC4B02484FA; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		333E87CA3066BA0500EAD503 /* OhmSweetOhm.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = OhmSweetOhm.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		FA77A44430A5D98700A605E3 /* 양파카.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "양파카.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		5F3658968F4C5AC4B02484FA = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = YangpacaRemoteWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		2E55BDFDE35324CCDF1D0E80 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OhmSweetOhm/Core/Domain/Emotion.swift; sourceTree = SOURCE_ROOT; };
+		DE9017CB48DE18F67345BB7E = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OhmSweetOhm/Core/Domain/CharacterAction.swift; sourceTree = SOURCE_ROOT; };
+		CDE2B827EFE79EC09A104B6E = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OhmSweetOhm/Core/Remote/ShowcaseCommand.swift; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -17,6 +40,7 @@
 			path = OhmSweetOhm;
 			sourceTree = "<group>";
 		};
+		A68132BB1ECECED807109989 = {isa = PBXFileSystemSynchronizedRootGroup; path = YangpacaRemoteWatch; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -34,6 +58,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C2629674ECFB2E73FB0DD4D7 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -41,6 +66,8 @@
 			isa = PBXGroup;
 			children = (
 				333E87CC3066BA0500EAD503 /* OhmSweetOhm */,
+				A68132BB1ECECED807109989,
+				5B4254BA7FD03399B67E0306,
 				333E87CB3066BA0500EAD503 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -49,11 +76,13 @@
 			isa = PBXGroup;
 			children = (
 				333E87CA3066BA0500EAD503 /* OhmSweetOhm.app */,
+				5F3658968F4C5AC4B02484FA,
 				FA77A44430A5D98700A605E3 /* 양파카.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
 		};
+		5B4254BA7FD03399B67E0306 = {isa = PBXGroup; name = "Watch Shared Sources"; children = (2E55BDFDE35324CCDF1D0E80, DE9017CB48DE18F67345BB7E, CDE2B827EFE79EC09A104B6E, ); sourceTree = "<group>"; };
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -64,10 +93,12 @@
 				333E87C63066BA0500EAD503 /* Sources */,
 				333E87C73066BA0500EAD503 /* Frameworks */,
 				333E87C83066BA0500EAD503 /* Resources */,
+				ECBBDC8CBE639E3AA69AD554,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				213AEFD7C6148AB9DA3A78F4,
 			);
 			fileSystemSynchronizedGroups = (
 				333E87CC3066BA0500EAD503 /* OhmSweetOhm */,
@@ -101,6 +132,7 @@
 			productReference = FA77A44430A5D98700A605E3 /* 양파카.app */;
 			productType = "com.apple.product-type.application";
 		};
+		1DC1101FFAD535B7B16299B0 = {isa = PBXNativeTarget; buildConfigurationList = B16B6C7478FF926EFC8F9A5A; buildPhases = (3E3137CE6C83359ED08E7EF8, C2629674ECFB2E73FB0DD4D7, 5F408B340B82FBF0029CD6F8, ); buildRules = (); dependencies = (); fileSystemSynchronizedGroups = (A68132BB1ECECED807109989, ); name = YangpacaRemoteWatch; productName = YangpacaRemoteWatch; productReference = 5F3658968F4C5AC4B02484FA; productType = "com.apple.product-type.application"; };
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -130,6 +162,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
+				1DC1101FFAD535B7B16299B0 /* YangpacaRemoteWatch */,
 				333E87C93066BA0500EAD503 /* OhmSweetOhm */,
 				FA77A43D30A5D98700A605E3 /* 양파카 */,
 			);
@@ -151,6 +184,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5F408B340B82FBF0029CD6F8 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -168,6 +202,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		3E3137CE6C83359ED08E7EF8 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (DBE44FD5B3D411C16F883D7F, 1B942B553B427C9451D39556, A7903D5845A1F51237512AF0, ); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
@@ -318,7 +353,8 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.iri.OhmSweetOhm;
+				OSO_COMPANION_BUNDLE_IDENTIFIER = com.iri.OhmSweetOhm;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(OSO_COMPANION_BUNDLE_IDENTIFIER)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -356,7 +392,8 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.iri.OhmSweetOhm;
+				OSO_COMPANION_BUNDLE_IDENTIFIER = com.iri.OhmSweetOhm;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(OSO_COMPANION_BUNDLE_IDENTIFIER)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -444,6 +481,8 @@
 			};
 			name = Release;
 		};
+		8BA097085E82511C704BC086 = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = "양파카 리모콘"; INFOPLIST_KEY_WKApplication = YES; INFOPLIST_KEY_WKCompanionAppBundleIdentifier = "$(OSO_COMPANION_BUNDLE_IDENTIFIER)"; INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO; MARKETING_VERSION = 1.0; OSO_COMPANION_BUNDLE_IDENTIFIER = com.iri.OhmSweetOhm; PRODUCT_BUNDLE_IDENTIFIER = "$(OSO_COMPANION_BUNDLE_IDENTIFIER).watchkitapp"; PRODUCT_NAME = "$(TARGET_NAME)"; SDKROOT = watchos; SUPPORTED_PLATFORMS = "watchos watchsimulator"; SWIFT_VERSION = 5.0; SWIFT_APPROACHABLE_CONCURRENCY = YES; SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor; TARGETED_DEVICE_FAMILY = 4; WATCHOS_DEPLOYMENT_TARGET = 10.0; SKIP_INSTALL = YES; LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", );}; name = Debug; };
+		00C9B24B3420D7C35ED6D8EA = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = "양파카 리모콘"; INFOPLIST_KEY_WKApplication = YES; INFOPLIST_KEY_WKCompanionAppBundleIdentifier = "$(OSO_COMPANION_BUNDLE_IDENTIFIER)"; INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO; MARKETING_VERSION = 1.0; OSO_COMPANION_BUNDLE_IDENTIFIER = com.iri.OhmSweetOhm; PRODUCT_BUNDLE_IDENTIFIER = "$(OSO_COMPANION_BUNDLE_IDENTIFIER).watchkitapp"; PRODUCT_NAME = "$(TARGET_NAME)"; SDKROOT = watchos; SUPPORTED_PLATFORMS = "watchos watchsimulator"; SWIFT_VERSION = 5.0; SWIFT_APPROACHABLE_CONCURRENCY = YES; SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor; TARGETED_DEVICE_FAMILY = 4; WATCHOS_DEPLOYMENT_TARGET = 10.0; SKIP_INSTALL = YES; LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", );}; name = Release; };
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -474,6 +513,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		B16B6C7478FF926EFC8F9A5A = {isa = XCConfigurationList; buildConfigurations = (8BA097085E82511C704BC086, 00C9B24B3420D7C35ED6D8EA, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 /* End XCConfigurationList section */
 	};
 	rootObject = 333E87C23066BA0500EAD503 /* Project object */;

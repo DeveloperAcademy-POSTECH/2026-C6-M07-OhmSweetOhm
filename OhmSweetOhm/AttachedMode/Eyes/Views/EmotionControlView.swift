@@ -19,6 +19,7 @@ struct EmotionControlView: View {
     var onSpeechFinisher: (GreetingSpeechController.DiaryFinisher?) -> Void
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
+    @EnvironmentObject private var watchRemote: WatchRemoteReceiver
     @EnvironmentObject private var deviceConnectionManager: DeviceConnectionManager
     @EnvironmentObject private var presentationController: EmotionPresentationController
     @EnvironmentObject private var seedStore: SeedStore
@@ -177,6 +178,7 @@ struct EmotionControlView: View {
             VStack(spacing: 0) {
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
+                        Text(watchRemote.status).font(.caption)
                         Text("표시 중: \(visibleEmotion.title)")
                             .accessibilityIdentifier("production-emotion-status")
                         if appleReasoner.mode == .apple {
@@ -418,6 +420,7 @@ struct EmotionControlView: View {
         .persistentSystemOverlays(.hidden)
         .accessibilityIdentifier("production-eye-landscape-screen")
         .onAppear {
+            watchRemote.isEyeScreenActive = true
             onSpeechFinisher {
                 deviceMotionController.stop()
                 personTrackingController.stop()
@@ -620,6 +623,7 @@ struct EmotionControlView: View {
             }
         }
         .onDisappear {
+            watchRemote.isEyeScreenActive = false
             onSpeechFinisher(nil)
             traceLifecycle("disappear")
             deviceMotionController.stop()
