@@ -168,6 +168,14 @@ void LowerBodyService::handle(const Message& m) {
             log_.logLine(diagnostics::Tag::kInfo, "automatic IMU mapping check: %s (no level calibration)", ok ? "confirmed" : "rejected");
             emit({ServiceEventType::kImuChecked, 0, ok}); return;
         }
+        case ServiceOp::kCalibrate: {
+            // Automatic console 'L'. Clears this boot's mapping check until 'k' runs again.
+            const bool ok = !blocked_ && loco_.startLevelCalibration() == ImuEditResult::kOk;
+            log_.logLine(diagnostics::Tag::kInfo, "automatic level calibration: %s", ok ? "started (keep still ~1 s)" : "rejected");
+            if (ok) { level_request_ = true; level_token_ = r.token; }
+            else emit({ServiceEventType::kImuCalibrated, r.token, false});
+            return;
+        }
         case ServiceOp::kRelease:
             if (work_ == Work::kWalking || work_ == Work::kFinishing) { fault(StopCause::kProtocol); return; }
             // No more runtime.step/cycle/readRegister after this point.
@@ -260,6 +268,15 @@ void LowerBodyService::run() {
             }
         } else {
             report = loco_.cycleImuOnly(dt); console_.afterCycle(report, now);
+        }
+        if (level_request_ && report.calibration.completed) {
+            level_request_ = false;
+            const auto& c = report.calibration;
+            const bool ok = !c.z_downward && std::isfinite(c.gravity_norm_g) &&
+                c.gravity_norm_g >= config_.imu_check_gravity_min && c.gravity_norm_g <= config_.imu_check_gravity_max;
+            log_.logLine(diagnostics::Tag::kInfo, "automatic level calibration: %s |g|=%.3f z-down=%d",
+                ok ? "done" : "rejected", double(c.gravity_norm_g), int(c.z_downward));
+            emit({ServiceEventType::kImuCalibrated, level_token_, ok});
         }
         if (owns_ && !blocked_ && work_ == Work::kFinishing) {
             if (poseMatches()) {

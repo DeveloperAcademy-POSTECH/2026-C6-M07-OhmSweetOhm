@@ -17,11 +17,22 @@ struct ModeConfig {
     std::uint32_t check_window_ms = 1000;
     // BOOT/recovery settle keeps retrying the IMU check (no emotion motion yet)
     // and releases as soon as it passes, or gives up after this long.
-    std::uint32_t boot_check_timeout_ms = 8000;
+    std::uint32_t boot_check_timeout_ms = 10000;
     // IMU read failures tolerated inside one check window (real motion still resets it).
     std::uint32_t check_max_misses = 3;
+    // Automatic level calibration (console 'L') before the automatic IMU check
+    // ('k'), at BOOT/recovery settle only. Walk requests reuse that result.
+    // Stillness before L is judged by variation only (max-min inside the window),
+    // so a stale gyro bias or mounting offset cannot block it.
+    std::uint32_t level_quiet_ms = 500;
+    float level_quiet_tilt_deg = 0.5f, level_quiet_rate_dps = 1.0f;
+    float level_max_tilt_deg = 20;          // never level while obviously tilted/held
+    std::uint32_t level_timeout_ms = 3000;  // L itself takes 100 samples (~1 s)
+    std::uint32_t level_check_ms = 2500;    // after L the check must pass, else L is redone
     float imu_check_still_dps = 2, imu_check_level_deg = 5;
-    float imu_check_gravity_min = .95f, imu_check_gravity_max = 1.05f;
+    // Sanity range only (tilt uses the accel direction, not its magnitude).
+    // This MPU6050 reads |g| ~= 0.93-0.96 at rest (2026-11-13), so 0.95 rejected every check.
+    float imu_check_gravity_min = .85f, imu_check_gravity_max = 1.15f;
     std::uint8_t soft_start_p = 2;
     bool ear_idle_in_walk = false;
     std::uint32_t service_stack_bytes = 8192;

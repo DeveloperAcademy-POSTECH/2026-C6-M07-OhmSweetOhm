@@ -14,7 +14,7 @@ enum class WalkArmStyle { kSwing, kHug };
 enum class ModeStage { kBootStand, kBootSettle, kBootRelease, kStable, kBusy, kNfc,
     kPose, kStart, kWalkRelease, kCancelRelease, kStopRelease, kSyncStop,
     kRecovery, kRecoverySettle, kRecoveryRelease };
-enum class ServiceOp { kRelease, kCheckPose, kWalk, kStop, kRecover, kConfirmMapping, kContext, kStopWalk };
+enum class ServiceOp { kRelease, kCheckPose, kWalk, kStop, kRecover, kConfirmMapping, kContext, kStopWalk, kCalibrate };
 enum class ConsoleRequest { kWalk, kStop, kRecover, kEStop, kStopWalk, kWalkAction };
 struct ServiceRequest {
     ServiceOp op{};
@@ -22,7 +22,7 @@ struct ServiceRequest {
     WalkPlan plan{};
 };
 enum class ServiceEventType { kBootDone, kReleased, kPoseChecked, kWalkStarted,
-    kWalkFinished, kEStop, kRecoveryDone, kImuChecked, kConsole };
+    kWalkFinished, kEStop, kRecoveryDone, kImuChecked, kConsole, kImuCalibrated };
 struct ServiceEvent {
     ServiceEventType type{};
     std::uint32_t token = 0;
@@ -87,6 +87,10 @@ private:
     void beginWalk(const WalkRequest&, const ModeFacts&, ModeActions&);
     void stopWalk(const ModeFacts&, ModeActions&);
     bool levelStill(const ModeFacts&) const;
+    bool quietForLevel(const ModeFacts&);
+    void autoLevel(const ModeFacts&, ModeActions&, bool allowed);
+    bool levelReady(const ModeFacts&) const;
+    void resetLevel();
     void checkMapping(const ModeFacts&, ModeActions&);
     ModeConfig config_;
     std::optional<WalkRequest> walk_request_;
@@ -102,5 +106,11 @@ private:
     std::uint64_t invalid_at_ = 0, still_at_ = 0, check_at_ = 0, stand_at_ = 0;
     bool initialized_ = false, previous_ready_ = false, invalid_ = false, still_ = false;
     bool checking_ = false, confirm_pending_ = false, stand_known_ = false, manual_ = false;
+    enum class LevelState { kIdle, kCalibrating, kCalibrated };
+    LevelState level_state_ = LevelState::kIdle;
+    std::uint32_t level_seq_ = 0;
+    std::uint64_t level_at_ = 0, quiet_at_ = 0;
+    bool quiet_ = false;
+    float quiet_min_[3]{}, quiet_max_[3]{};
 };
 }  // namespace tilt::locomotion

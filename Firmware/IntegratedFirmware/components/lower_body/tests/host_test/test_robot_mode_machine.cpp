@@ -7,11 +7,37 @@ struct Harness {
     RobotModeMachine machine{config};
     ModeFacts facts;
     ModeActions actions;
+    bool saw_calibrate = false, saw_confirm = false;
+    std::uint32_t calibrate_token = 0; int calibrations = 0;
     Harness() { facts.imu = {true, true, false, true, 0, 0, 0, 1, 0}; }
+    // One main tick; answers an automatic level calibration request like the service would.
+    void autoTick(bool calibration_ok = true) {
+        const int before = calibrations; tick();
+        if (calibrations != before) { ServiceEvent e{ServiceEventType::kImuCalibrated, calibrate_token, calibration_ok}; tick(10,&e,1); }
+    }
+    ServiceRequest untilRelease() {
+        for (int i=0; i<2000; ++i) {
+            bool released=false;
+            for (std::size_t j=0;j<actions.size;++j) released |= actions.items[j].type==ModeActionType::kService && actions.items[j].request.op==ServiceOp::kRelease;
+            if (released) break;
+            autoTick();
+        }
+        return request(ServiceOp::kRelease);
+    }
+    // NFC acknowledged: the pose check is requested on the next tick (no extra IMU wait).
+    void settle() {
+        facts.nfc_suspended=true; tick();
+        assert(machine.stage()==ModeStage::kPose);
+    }
     void tick(unsigned ms = 10, const ServiceEvent* events = nullptr, std::size_t n = 0, bool beat = true) {
         facts.now_ms += ms; facts.imu.sample_ms = facts.now_ms; if (beat) ++facts.heartbeat;
         actions = machine.update(facts, events, n);
         for (std::size_t i=0; i<actions.size; ++i) {
+            if (actions.items[i].type == ModeActionType::kService) {
+                const auto op = actions.items[i].request.op;
+                if (op == ServiceOp::kCalibrate) { saw_calibrate = true; calibrate_token = actions.items[i].request.token; ++calibrations; }
+                if (op == ServiceOp::kConfirmMapping) saw_confirm = true;
+            }
             if (actions.items[i].type == ModeActionType::kStopLegs) facts.legs_ready = facts.legs_playing = false;
             if (actions.items[i].type == ModeActionType::kBeginLegs) facts.legs_ready = true;
         }
@@ -31,7 +57,7 @@ struct Harness {
     void key(ConsoleRequest key) { ServiceEvent e; e.type = ServiceEventType::kConsole; e.console = key; tick(10,&e,1); }
     void boot() {
         event(ServiceEventType::kBootDone); assert(machine.stage()==ModeStage::kBootSettle);
-        tick(2520); const auto r = request(ServiceOp::kRelease);
+        const auto r = untilRelease();
         event(ServiceEventType::kReleased,r.token);
         assert(machine.mode()==RobotMode::kEmotion && machine.owner()==BusOwner::kEmotion);
         assert(has(ModeActionType::kBeginLegs)); tick();
@@ -41,7 +67,7 @@ struct Harness {
         else key(ConsoleRequest::kWalk);
         assert(machine.stage()==ModeStage::kNfc);
         assert(has(ModeActionType::kRestoreUpper) && has(ModeActionType::kSuspendNfc));
-        facts.nfc_suspended=true; tick(); auto r=request(ServiceOp::kCheckPose);
+        settle(); auto r=request(ServiceOp::kCheckPose);
         assert(machine.owner()==BusOwner::kService && !machine.updatesCharacter());
         event(ServiceEventType::kPoseChecked,r.token); r=request(ServiceOp::kWalk);
         if (plan) {
@@ -87,8 +113,7 @@ void cancelTransition() {
         h.tick();
         ServiceRequest in_flight;
         if (stage == ModeStage::kPose || stage == ModeStage::kStart) {
-            h.facts.nfc_suspended = true;
-            h.tick();
+            h.settle();
             in_flight = h.request(ServiceOp::kCheckPose);
             if (stage == ModeStage::kStart) {
                 h.event(ServiceEventType::kPoseChecked, in_flight.token);
@@ -162,8 +187,8 @@ int main() {
       h.event(ServiceEventType::kReleased,r.token); assert(h.machine.mode()==RobotMode::kEmotion);
       assert(h.has(ModeActionType::kResumeNfc) && h.has(ModeActionType::kIdleOn) && h.has(ModeActionType::kBeginLegs)); }
     { // Initialization may fail before the first ready sample is published.
-      Harness failed; failed.event(ServiceEventType::kBootDone); failed.tick(2520);
-      auto release=failed.request(ServiceOp::kRelease); failed.event(ServiceEventType::kReleased,release.token);
+      Harness failed; failed.event(ServiceEventType::kBootDone);
+      auto release=failed.untilRelease(); failed.event(ServiceEventType::kReleased,release.token);
       failed.facts.legs_ready=false; failed.tick(); failed.walk();
       failed.event(ServiceEventType::kWalkFinished); release=failed.request(ServiceOp::kRelease);
       failed.event(ServiceEventType::kReleased,release.token);
@@ -176,7 +201,7 @@ int main() {
       h.tick(h.config.busy_timeout_ms); assert(h.machine.mode()==RobotMode::kEmotion); }
     { Harness h; h.boot(); h.key(ConsoleRequest::kWalk); h.tick(h.config.nfc_ack_timeout_ms);
       assert(h.machine.mode()==RobotMode::kEmotion && h.has(ModeActionType::kResumeNfc)); }
-    { Harness h; h.boot(); h.key(ConsoleRequest::kWalk); h.facts.nfc_suspended=true; h.tick();
+    { Harness h; h.boot(); h.key(ConsoleRequest::kWalk); h.settle();
       const auto r=h.request(ServiceOp::kCheckPose); h.event(ServiceEventType::kPoseChecked,r.token,false);
       const auto release=h.request(ServiceOp::kRelease); assert(h.machine.owner()==BusOwner::kService);
       h.event(ServiceEventType::kReleased,r.token); assert(h.machine.owner()==BusOwner::kService); // stale reply
@@ -185,7 +210,7 @@ int main() {
     { Harness h; h.boot(); h.stopped(StopCause::kConsole); h.tick(2100); h.tick(2100);
       assert(h.machine.mode()==RobotMode::kEStop); h.key(ConsoleRequest::kRecover);
       const auto r=h.request(ServiceOp::kRecover); h.event(ServiceEventType::kRecoveryDone,r.token);
-      h.tick(2520); auto release=h.request(ServiceOp::kRelease); h.event(ServiceEventType::kReleased,release.token);
+      auto release=h.untilRelease(); h.event(ServiceEventType::kReleased,release.token);
       assert(h.has(ModeActionType::kBeginLegs) && h.has(ModeActionType::kRestoreUpper)); }
     { Harness h; h.boot(); h.stopped(StopCause::kTilt);
       h.facts.imu.gyro_dps=4; h.tick(2100); assert(h.machine.mode()==RobotMode::kEStop);
@@ -199,56 +224,69 @@ int main() {
       assert(h.machine.mode()==RobotMode::kEmotion); h.tick(1); assert(h.machine.cause()==StopCause::kImu); }
     { Harness h; h.boot(); h.walk(); h.event(ServiceEventType::kEStop,0,true,StopCause::kTilt);
       assert(h.machine.owner()==BusOwner::kNone && h.has(ModeActionType::kStopLegs)); }
-    { Harness h; h.boot(); h.key(ConsoleRequest::kWalk); h.facts.nfc_suspended=true; h.tick();
+    { Harness h; h.boot(); h.key(ConsoleRequest::kWalk); h.settle();
       h.event(ServiceEventType::kEStop,0,true,StopCause::kConsole); assert(h.machine.owner()==BusOwner::kNone); }
     { Harness h; h.boot(); h.walk(); h.facts.emotion_arrived=true; h.tick(); assert(h.has(ModeActionType::kDropCommand)); }
-    { Harness h; h.boot(); h.key(ConsoleRequest::kWalk); h.facts.nfc_suspended=true; h.tick();
+    { Harness h; h.boot(); h.key(ConsoleRequest::kWalk); h.settle();
       h.tick(h.config.bus_ack_timeout_ms); assert(h.machine.mode()==RobotMode::kEStop && !h.machine.updatesCharacter()); }
-    { Harness h; h.event(ServiceEventType::kBootDone); h.facts.imu.mapping_checked=false;
-      bool confirmed=false;
-      for (int i=0; i<253; ++i) { h.tick(); for (std::size_t j=0;j<h.actions.size;++j)
-          confirmed |= h.actions.items[j].type==ModeActionType::kService && h.actions.items[j].request.op==ServiceOp::kConfirmMapping; }
-      assert(confirmed); }
     { Harness h; h.boot(); h.stopped(StopCause::kConsole); h.facts.imu.gyro_dps=4; h.key(ConsoleRequest::kRecover);
       assert(h.machine.mode()==RobotMode::kEStop && h.has(ModeActionType::kRejected)); }
     { Harness h; h.boot(); ServiceEvent batch[2]; batch[0].type=ServiceEventType::kConsole; batch[0].console=ConsoleRequest::kWalk;
       batch[1].type=ServiceEventType::kConsole; batch[1].console=ConsoleRequest::kEStop; h.tick(10,batch,2);
       assert(h.machine.mode()==RobotMode::kEStop && h.machine.cause()==StopCause::kConsole); }
+
     { Harness h; h.event(ServiceEventType::kBootDone); h.facts.imu.mapping_checked=false;
-      for (int i=0;i<200;++i) h.tick();
-      // Isolated read failures inside the window are tolerated (shared I2C with NFC).
-      ++h.facts.imu.failure_count;
-      bool confirmed=false;
-      for (int i=0;i<52;++i) { h.tick(); for (std::size_t j=0;j<h.actions.size;++j)
-          confirmed |= h.actions.items[j].type==ModeActionType::kService && h.actions.items[j].request.op==ServiceOp::kConfirmMapping; }
-      assert(confirmed); }
-    { Harness h; h.event(ServiceEventType::kBootDone); h.facts.imu.mapping_checked=false;
-      for (int i=0;i<200;++i) h.tick();
-      // A burst of read failures beyond check_max_misses restarts the window.
-      h.facts.imu.failure_count += h.config.check_max_misses + 1;
-      bool confirmed=false;
-      for (int i=0;i<52;++i) { h.tick(); for (std::size_t j=0;j<h.actions.size;++j)
-          confirmed |= h.actions.items[j].type==ModeActionType::kService && h.actions.items[j].request.op==ServiceOp::kConfirmMapping; }
-      assert(!confirmed); }
-    { Harness h; h.event(ServiceEventType::kBootDone); h.facts.imu.mapping_checked=false;
-      // Shaken for 4 s after standing: BOOT keeps retrying instead of giving up at 2.5 s.
-      h.facts.imu.gyro_dps=5;
-      for (int i=0;i<400;++i) { h.tick(); assert(h.machine.mode()==RobotMode::kBoot && !h.has(ModeActionType::kImuCheckFailed)); }
-      h.facts.imu.gyro_dps=0;
-      bool confirmed=false;
-      for (int i=0;i<110 && !confirmed;++i) { h.tick(); for (std::size_t j=0;j<h.actions.size;++j)
-          if (h.actions.items[j].type==ModeActionType::kService && h.actions.items[j].request.op==ServiceOp::kConfirmMapping) confirmed=true; }
-      assert(confirmed && h.machine.stage()==ModeStage::kBootSettle);
-      // Released to EMOTION as soon as the confirmation lands, without waiting for the timeout.
+      const auto stand=h.facts.now_ms;
+      // BOOT: settle, then quiet, then automatic L. No k before a fresh L.
+      for (int i=0;i<400 && !h.saw_calibrate;++i) h.tick();
+      assert(h.saw_calibrate && !h.saw_confirm);
+      assert(h.facts.now_ms - stand >= h.config.settle_ms + h.config.level_quiet_ms);
+      for (int i=0;i<50;++i) { h.tick(); assert(!h.saw_confirm && h.machine.stage()==ModeStage::kBootSettle); }
+      h.event(ServiceEventType::kImuCalibrated, h.calibrate_token, true);
+      for (int i=0;i<120 && !h.saw_confirm;++i) h.tick();
+      assert(h.saw_confirm && h.machine.stage()==ModeStage::kBootSettle);
+      // Released to EMOTION as soon as k lands.
       h.facts.imu.mapping_checked=true; h.event(ServiceEventType::kImuChecked);
       const auto r=h.request(ServiceOp::kRelease); assert(!h.has(ModeActionType::kImuCheckFailed));
       h.event(ServiceEventType::kReleased,r.token); assert(h.machine.mode()==RobotMode::kEmotion); }
+    { Harness h; h.event(ServiceEventType::kBootDone); h.facts.imu.mapping_checked=false;
+      // Wobbling (bias-independent variation) blocks L; stillness then starts it.
+      for (int i=0;i<300;++i) { h.facts.imu.roll_deg = (i%2) ? 1.0f : 0.0f; h.tick(); }
+      assert(!h.saw_calibrate);
+      h.facts.imu.roll_deg=0;
+      for (int i=0;i<60 && !h.saw_calibrate;++i) h.tick();
+      assert(h.saw_calibrate); }
+    { Harness h; h.event(ServiceEventType::kBootDone); h.facts.imu.mapping_checked=false; h.facts.imu.gyro_dps=4;
+      // A constant (stale-bias) rate is still "quiet": L starts anyway.
+      for (int i=0;i<300 && !h.saw_calibrate;++i) h.tick();
+      assert(h.saw_calibrate); }
+    { Harness h; h.event(ServiceEventType::kBootDone); h.facts.imu.mapping_checked=false;
+      // A rejected calibration (|g| / Z) is redone.
+      for (int i=0;i<300 && !h.saw_calibrate;++i) h.tick();
+      h.event(ServiceEventType::kImuCalibrated, h.calibrate_token, false);
+      const int first=h.calibrations;
+      for (int i=0;i<100 && h.calibrations==first;++i) h.tick();
+      assert(h.calibrations==first+1 && !h.saw_confirm); }
+    { Harness h; h.event(ServiceEventType::kBootDone); h.facts.imu.mapping_checked=false;
+      // Calibration ok but one isolated read failure inside the k window is tolerated.
+      for (int i=0;i<300 && !h.saw_calibrate;++i) h.autoTick();
+      for (int i=0;i<50;++i) h.tick();
+      ++h.facts.imu.failure_count;
+      for (int i=0;i<70 && !h.saw_confirm;++i) h.tick();
+      assert(h.saw_confirm); }
+    { Harness h; h.event(ServiceEventType::kBootDone); h.facts.imu.mapping_checked=false;
+      for (int i=0;i<300 && !h.saw_calibrate;++i) h.autoTick();
+      for (int i=0;i<50;++i) h.tick();
+      // A burst beyond check_max_misses restarts the k window.
+      h.facts.imu.failure_count += h.config.check_max_misses + 1;
+      for (int i=0;i<52;++i) h.tick();
+      assert(!h.saw_confirm); }
     { Harness h; h.event(ServiceEventType::kBootDone); h.facts.imu.mapping_checked=false; h.facts.imu.gyro_dps=5;
-      // Never still: give up after settle + boot_check_timeout, report it, and still reach EMOTION.
+      // L succeeds but k never passes: L is redone, then BOOT gives up, reports it and still reaches EMOTION.
       bool failed=false;
-      for (unsigned t=0; t < h.config.settle_ms + h.config.boot_check_timeout_ms + 20 && !failed; t+=10) {
-          h.tick(); failed = h.has(ModeActionType::kImuCheckFailed); }
-      assert(failed && h.machine.mode()==RobotMode::kBoot);
+      for (unsigned t=0; t < h.config.settle_ms + h.config.boot_check_timeout_ms + 40 && !failed; t+=10) {
+          h.autoTick(); failed = h.has(ModeActionType::kImuCheckFailed); }
+      assert(failed && h.calibrations >= 2 && h.machine.mode()==RobotMode::kBoot);
       const auto r=h.request(ServiceOp::kRelease); h.event(ServiceEventType::kReleased,r.token);
       assert(h.machine.mode()==RobotMode::kEmotion); }
     std::puts("RobotModeMachine: boot, handoff, cancellation, faults and recovery passed");

@@ -77,7 +77,8 @@ private:
     bool owns_ = true, blocked_ = false, recovery_ = false, pending_fault_ = false, reset_clock_ = false;
     Work work_ = Work::kPassive;
     StopCause fault_cause_ = StopCause::kNone;
-    std::uint32_t operation_token_ = 0;
+    std::uint32_t operation_token_ = 0, level_token_ = 0;
+    bool level_request_ = false;
     std::uint64_t stand_started_ = 0, main_seen_at_ = 0, walk_stop_at_ = 0;
     std::uint32_t main_seen_ = 0, imu_failures_ = 0;
 };
