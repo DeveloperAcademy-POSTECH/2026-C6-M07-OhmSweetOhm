@@ -6,11 +6,13 @@
 enum class CharacterAction : uint8_t {
     OfferHand = 10,
     Dizzy = 11,
-    Nod = 12
+    Nod = 12,
+    Dance = 13
 };
 
 inline bool isValidCharacterAction(uint8_t value) {
     return value == static_cast<uint8_t>(CharacterAction::OfferHand) ||
         value == static_cast<uint8_t>(CharacterAction::Dizzy) ||
-        value == static_cast<uint8_t>(CharacterAction::Nod);
+        value == static_cast<uint8_t>(CharacterAction::Nod) ||
+        value == static_cast<uint8_t>(CharacterAction::Dance);
 }
