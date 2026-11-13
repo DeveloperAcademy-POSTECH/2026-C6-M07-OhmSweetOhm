@@ -27,6 +27,12 @@ public:
 
     void play(CharacterAction action, unsigned long startedAt);
 
+    bool isPlaying() const { return playing; }
+    void release();
+    void restoreNeutral();
+    // Interrupt keyframes and output a logical pose.
+    bool driveExternal(const ArmPose& pose, unsigned long now);
+
 private:
     ServoOutput* leftShoulderServo = nullptr;
     ServoOutput* leftArmServo = nullptr;
@@ -78,7 +84,7 @@ private:
         float progress
     ) const;
 
-    void writePose(
+    bool writePose(
         const ArmPose& pose,
         unsigned long now,
         bool forceLog = false

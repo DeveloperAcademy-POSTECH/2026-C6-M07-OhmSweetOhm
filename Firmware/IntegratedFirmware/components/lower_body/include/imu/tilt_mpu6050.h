@@ -4,6 +4,8 @@
 
 #include "config/tilt_config.h"
 
+struct i2c_master_bus_t;
+
 namespace tilt {
 
 struct ImuRaw {
@@ -20,7 +22,11 @@ struct Attitude {
     float pitch_rad;
 };
 
-bool imu_init();
+// Uses the board's sensor wiring. The caller owns the returned bus.
+i2c_master_bus_t* create_sensor_i2c_bus();
+// With a supplied bus, the IMU owns only its device. Standalone callers can
+// omit the bus to let the IMU create and own one.
+bool imu_init(i2c_master_bus_t* shared_bus = nullptr);
 bool imu_read_raw(ImuRaw& out);
 
 float accel_to_g(std::int16_t raw);

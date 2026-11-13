@@ -25,6 +25,7 @@ struct Fake {
     std::array<std::uint8_t, NUM_JOINTS> status{};
     int modern_writes = 0, legacy_writes = 0, register_writes = 0;
     int fail_p_joint = -1, fail_p_read_joint = -1;
+    i2c_master_bus_t* imu_bus = nullptr;
     bool imu_available = true;
     bool imu_read_ok = true;
     ImuRaw raw = {0, 0, 8192, 0, 0, 0};
@@ -51,7 +52,7 @@ std::int64_t esp_timer_get_time() { return ++clock_us; }
 void vTaskDelay(TickType_t ticks) { clock_us += ticks * 10000; }
 void esp_rom_delay_us(std::uint32_t us) { clock_us += us; }
 namespace tilt {
-bool imu_init() { fake.events.push_back(400); return fake.imu_available; }
+bool imu_init(i2c_master_bus_t* bus) { fake.imu_bus = bus; fake.events.push_back(400); return fake.imu_available; }
 bool imu_read_raw(ImuRaw& raw) { fake.events.push_back(401); raw = fake.raw; return fake.imu_read_ok; }
 }
 namespace tilt::sts3215 {

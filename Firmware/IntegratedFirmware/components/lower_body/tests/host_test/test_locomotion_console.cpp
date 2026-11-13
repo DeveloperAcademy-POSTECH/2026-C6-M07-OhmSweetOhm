@@ -1,9 +1,20 @@
 #include <cassert>
 #include <string>
+#include <vector>
 #include "locomotion/FakeHardware.h"
 #include "locomotion/LocomotionConsole.h"
 using namespace tilt::locomotion;
 using namespace tilt::diagnostics;
+
+struct ModeSink final : ConsoleModeSink {
+    std::vector<ConsoleRequest> requests;
+    std::vector<WalkPlan> plans;
+    void modeRequest(ConsoleRequest request) override { requests.push_back(request); }
+    void walkRequest(const WalkPlan& plan) override { plans.push_back(plan); }
+    bool uartAllowed() const override { return false; }
+    bool imuEditAllowed() const override { return false; }
+    void printModeStatus(TaggedLog&) const override {}
+};
 
 int main() {
     reset();
@@ -85,5 +96,21 @@ int main() {
     assert(runtime.hardwareState() == HardwareState::kDisarmed);
     input(""); assert(!console.cycleSuppressed());
     input("w"); assert(drain() == "walk rejected: reach STANDING first (o, s)\n");
+    input("123456789a"); assert(drain().empty() && loco.mode() == WalkMode::kIdle);
+    ModeSink sink;
+    console.setModeSink(&sink);
+    input("0123456789w?");
+    assert(sink.plans.size() == 9);
+    for (std::size_t i = 0; i < sink.plans.size(); ++i) {
+        const auto& plan = sink.plans[i];
+        assert(plan.steps == i + 1 && plan.stride_mm == -1.0f && plan.max_ms == 0);
+    }
+    assert(sink.requests == std::vector<ConsoleRequest>{ConsoleRequest::kWalk});
+    assert(drain().find("1-9: walk N steps") != std::string::npos);
+    input("a");
+    assert(sink.requests.back() == ConsoleRequest::kWalkAction);
+    input("a3 wx");
+    assert(sink.plans.size() == 9 && sink.requests.back() == ConsoleRequest::kEStop);
+    assert(sink.requests.size() == 3 && console.cycleSuppressed());
     assert(buffer.dropped() == 0 && failures == 0);
 }

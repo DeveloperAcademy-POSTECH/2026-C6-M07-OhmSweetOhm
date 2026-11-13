@@ -182,6 +182,7 @@ UART·I2C·태스크·USB·stdout의 생성은 기존 소유자와 앱 책임이
 재생성 스크립트는 `tests/tilt_rock/sim/make_golden_sim2real.py`다.
 [독립 sim2real 앱](tests/sim2real/README.md)에 조작법과 사용자 실물 회귀 체크리스트가 있다.
 
-현재 IntegratedFirmware의 시작 코드·기존 다른 앱에는 연결하지 않았다.
-후속 통합에서는 NFC/IMU I2C0 공유, `standOnBoot`·#101 `LegController`와 보행 사이의
-서보 UART 단일 소유, 보행 중 상체 정책, BLE 보행 명령을 별도로 결정해야 한다.
+2026-11-09 컴포넌트화 시점에는 IntegratedFirmware의 시작 코드에 연결하지 않았다.
+2026-11-10 통합 모드 구조와 현재 검증은 [본 앱 README](../../README.md)를 따른다.
+NFC/IMU I2C0 공유, `LegController`와 보행의 UART 사용권 이전, 보행 중 상체 정책은 본 앱에 구현했다.
+BLE에서 보행을 요청하는 프로토콜은 후속 범위이며 현재 시작/정지는 USB 콘솔을 사용한다.

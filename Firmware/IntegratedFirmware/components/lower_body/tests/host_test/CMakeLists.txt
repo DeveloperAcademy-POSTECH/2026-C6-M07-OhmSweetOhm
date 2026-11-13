@@ -202,3 +202,17 @@ foreach(test_name test_rocking_stepper test_walk_supervisor test_diagnostic_log
     target_compile_options(${test_name} PRIVATE -Wall -Wextra -Werror -UNDEBUG)
     set_tests_properties(${test_name} PROPERTIES TIMEOUT 30)
 endforeach()
+
+add_executable(test_robot_mode_machine test_robot_mode_machine.cpp
+    "../../src/locomotion/RobotModeMachine.cpp")
+target_include_directories(test_robot_mode_machine PRIVATE "../../include")
+target_compile_options(test_robot_mode_machine PRIVATE -Wall -Wextra -Werror -UNDEBUG)
+add_test(NAME test_robot_mode_machine COMMAND test_robot_mode_machine)
+
+add_executable(test_lower_body_service test_lower_body_service.cpp
+    "../../src/locomotion/LowerBodyService.cpp" "../../src/locomotion/RobotModeMachine.cpp")
+target_include_directories(test_lower_body_service BEFORE PRIVATE "service_stubs")
+target_link_libraries(test_lower_body_service PRIVATE locomotion_hardware_host)
+target_compile_options(test_lower_body_service PRIVATE -Wall -Wextra -Werror -UNDEBUG)
+add_test(NAME test_lower_body_service COMMAND test_lower_body_service)
+set_tests_properties(test_lower_body_service PROPERTIES TIMEOUT 30)

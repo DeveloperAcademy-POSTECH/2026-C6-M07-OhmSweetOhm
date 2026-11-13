@@ -1,5 +1,7 @@
 idf_component_register(
     SRCS
+        "src/locomotion/RobotModeMachine.cpp"
+        "src/locomotion/LowerBodyService.cpp"
         "src/locomotion/RockingStepper.cpp"
         "src/locomotion/WalkSupervisor.cpp"
         "src/locomotion/LocomotionRuntime.cpp"
@@ -32,4 +34,5 @@ idf_component_register(
         esp_driver_i2c
         freertos
         esp_timer
+        log
 )

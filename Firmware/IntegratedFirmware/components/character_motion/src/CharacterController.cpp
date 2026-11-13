@@ -48,3 +48,9 @@ void CharacterController::update(unsigned long now) {
     headPitch.update(now);
     legs.update(now);
 }
+
+bool CharacterController::isBusy() const {
+    return ears.isPlaying() || arms.isPlaying() || headPitch.isPlaying() || legs.isPlaying();
+}
+void CharacterController::releaseUpperBody() { ears.release(); arms.release(); headPitch.release(); }
+void CharacterController::restoreUpperBody() { ears.restoreNeutral(); arms.restoreNeutral(); headPitch.restoreNeutral(); }

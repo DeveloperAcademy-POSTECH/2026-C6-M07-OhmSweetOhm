@@ -1,0 +1,14 @@
+name: arm_emotion
+initial: sit
+duration: 18
+events:
+  - {at: 8, command: ':emotion 2'}
+  - {at: 12, command: ':emotion 3'}
+expect:
+  - {log: 'mode=EMOTION', between: [3, 8]}
+  - {metric: q_l_shoulder_pitch, at_least: 2.0, any: true, between: [8, 11]}
+  - {metric: q_r_shoulder_pitch, at_most: -2.0, any: true, between: [8, 11]}
+  - {metric: q_l_arm_roll, at_least: 0.3, any: true, between: [12, 15]}
+  - {metric: q_r_arm_roll, at_most: -0.3, any: true, between: [12, 15]}
+  - {metric: arm_neutral_error_rad, at_most: 0.05, between: [17, 18]}
+  - {log: 'mode=E-STOP', absent: true, between: [0, 18]}

@@ -1,0 +1,3 @@
+mujoco==3.17.0
+better-actuator-models[mujoco]==1.0.3
+PyYAML>=6.0,<7

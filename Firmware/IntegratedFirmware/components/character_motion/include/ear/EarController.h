@@ -18,6 +18,11 @@ public:
     void play(Emotion emotion, unsigned long startedAt);
     void play(CharacterAction action, unsigned long startedAt);
     void stop();
+    void setIdleEnabled(bool enabled) { idleEnabled = enabled; }
+
+    bool isPlaying() const { return playing; }
+    void release();
+    void restoreNeutral();
 
 private:
     ServoOutput leftServo;
@@ -40,6 +45,7 @@ private:
     unsigned long frameStartedAt = 0;
     unsigned long nextIdleMoveAt = 0;
 
+    bool idleEnabled = true;
     bool playing = false;
     bool holding = false;
 

@@ -9,7 +9,8 @@
 
 class LegController {
 public:
-    // 부팅 시 서기 자세로 이동을 마친 뒤에만 호출한다.
+    // 부팅/복구/보행 인계 후 UART 사용권을 받은 상태에서 호출한다.
+    // ready여도 실측 서기 자세를 다시 검증하고 내부 보간 시작점을 동기화한다.
     bool begin();
     bool play(Emotion emotion, unsigned long startedAt);
     bool play(CharacterAction action, unsigned long startedAt);
@@ -26,6 +27,7 @@ private:
     std::size_t currentFrameIndex = 0;
     LegPose currentPose{};
     LegPose frameStartPose{};
+    unsigned long firstFrameMoveDurationMs = 0;
     unsigned long frameStartedAt = 0;
     unsigned long lastUpdateAt = 0;
     bool ready = false;

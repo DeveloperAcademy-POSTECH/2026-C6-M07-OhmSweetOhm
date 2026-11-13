@@ -161,3 +161,11 @@ void HeadPitchController::writeOffset(int offsetDegrees) {
     currentOffset = static_cast<int8_t>(safeOffset);
     servo.write(AppConfig::HEAD_PITCH_CENTER_ANGLE + safeOffset);
 }
+
+void HeadPitchController::release() {
+    playing = holding = false; currentMotion = nullptr; currentFrameIndex = 0; servo.release();
+}
+void HeadPitchController::restoreNeutral() {
+    playing = holding = false; currentMotion = nullptr; currentFrameIndex = 0;
+    writePose(HeadPitchPoses::Neutral); frameStartOffset = currentOffset;
+}

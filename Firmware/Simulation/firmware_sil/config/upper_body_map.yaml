@@ -1,0 +1,16 @@
+# MJCF q=0 is the existing firmware Neutral, NOT a second copy of its calibration.
+# Ear Neutral logical=58 -> EarCalibration mirror=false:58 / mirror=true:180-58=122.
+# ArmPoses::Neutral=(0,0,0,0) -> ArmCalibration: LS=180, LA=90, RS=0, RA=90.
+# HeadPitchController Neutral offset=0 + AppConfig center=95.
+# Arms: firmware servo deltas oppose the MJCF hinge directions on both sides.
+# Use sign=-1 so raised/open poses lie inside the existing asymmetric limits.
+# Ear/head signs remain provisional for hardware calibration. No MJCF limits change.
+joints:
+  l_ear: {pin: 4, min_us: 500, max_us: 2400, neutral_servo_deg: 58, sign: 1, scale: 1, servo: SG90}
+  r_ear: {pin: 5, min_us: 500, max_us: 2400, neutral_servo_deg: 122, sign: 1, scale: 1, servo: SG90}
+  l_shoulder_pitch: {pin: 6, min_us: 500, max_us: 2400, neutral_servo_deg: 180, sign: -1, scale: 1, servo: MG996R}
+  l_arm_roll: {pin: 7, min_us: 500, max_us: 2400, neutral_servo_deg: 90, sign: -1, scale: 1, servo: MG996R}
+  r_shoulder_pitch: {pin: 15, min_us: 500, max_us: 2400, neutral_servo_deg: 0, sign: -1, scale: 1, servo: MG996R}
+  r_arm_roll: {pin: 16, min_us: 500, max_us: 2400, neutral_servo_deg: 90, sign: -1, scale: 1, servo: MG996R}
+  head_pitch: {pin: 9, min_us: 500, max_us: 2500, neutral_servo_deg: 95, sign: 1, scale: 1, servo: MG996R}
+servo_speed_deg_s: {SG90: 600, MG996R: 350}

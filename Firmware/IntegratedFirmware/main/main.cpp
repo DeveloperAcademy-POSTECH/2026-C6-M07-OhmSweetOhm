@@ -2,8 +2,11 @@
 #include "NFCBridge.h"
 #include "PhoneAttachmentSensor.h"
 #include "arm/ArmController.h"
+#include "arm/WalkArmController.h"
 #include "ble/BLEController.h"
+#include "ble/BinaryProtocolV1.h"
 #include "config/AppConfig.h"
+#include "config/ImuMountingConfig.h"
 #include "core/CharacterAction.h"
 #include "core/Emotion.h"
 #include "core/SystemTime.h"
@@ -11,109 +14,218 @@
 #include "hardware/ServoOutput.h"
 #include "head_pitch/HeadPitchController.h"
 #include "leg/LegController.h"
-#include "pose/BootStand.h"
-
+#include "locomotion/LowerBodyService.h"
+#include "imu/tilt_mpu6050.h"
+#include "driver/usb_serial_jtag.h"
+#include "driver/usb_serial_jtag_vfs.h"
+#include "esp_attr.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include <cstdio>
 
 using SystemTime::millis;
-
+using namespace tilt::locomotion;
 namespace {
-
 constexpr char TAG[] = "IntegratedFirmware";
-
+const ModeConfig config;
+constexpr WalkPlan kWalkActionPlan{AppConfig::WALK_ACTION_STEPS, AppConfig::WALK_ACTION_STRIDE_MM};
+constexpr auto kWalkActionArms = WalkArmStyle::kHug;
+constexpr ArmPose kHugPose{
+    AppConfig::WALK_ACTION_SHOULDER_DEG, AppConfig::WALK_ACTION_ARM_SPREAD_DEG,
+    AppConfig::WALK_ACTION_SHOULDER_DEG, AppConfig::WALK_ACTION_ARM_SPREAD_DEG
+};
 EarController ears;
 ArmController arms;
+WalkArmController walkArms(arms);
 HeadPitchController headPitch;
 LegController legs;
 CharacterController character(ears, arms, headPitch, legs);
 BLEController bleController;
 PhoneAttachmentSensor phoneAttachmentSensor;
+ServoOutput leftShoulder, leftArm, rightShoulder, rightArm;
+DRAM_ATTR tilt::diagnostics::DiagnosticLog diagnosticLog;
+tilt::diagnostics::TaggedLog taggedLog(diagnosticLog, esp_timer_get_time);
+tilt::runtime::LowerBodyRuntime runtime(tilt::config::defaultImuMounting());
+bool consoleReady = false, upperReady = false, serviceReady = false;
+bool requestFailed = false;
+int readConsole(std::uint8_t* data, std::size_t capacity) {
+    return consoleReady ? usb_serial_jtag_read_bytes(data, capacity, 0) : 0;
+}
+LowerBodyService service(runtime, taggedLog, config, readConsole);
+RobotModeMachine modes(config);
 
-ServoOutput leftShoulder;
-ServoOutput leftArm;
-ServoOutput rightShoulder;
-ServoOutput rightArm;
-
+void logTask(void*) {
+    tilt::diagnostics::DiagnosticLog::Line line;
+    std::uint32_t drops = 0;
+    while (true) {
+        if (!diagnosticLog.pop(line)) { vTaskDelay(1); continue; }
+        const auto next = diagnosticLog.dropped();
+        if (next != drops) { std::printf("Log warning: %lu lines dropped\n", static_cast<unsigned long>(next)); drops = next; }
+        std::fwrite(line.text, 1, line.size, stdout);
+    }
+}
+void initializeConsole() {
+    taggedLog.setBootTime(esp_timer_get_time());
+    usb_serial_jtag_driver_config_t options = USB_SERIAL_JTAG_DRIVER_CONFIG_DEFAULT();
+    options.tx_buffer_size = 4096; options.rx_buffer_size = 256;
+    const auto result = usb_serial_jtag_driver_install(&options);
+    consoleReady = result == ESP_OK;
+    if (consoleReady) usb_serial_jtag_vfs_use_driver();
+    else ESP_LOGE(TAG, "USB console init failed: %s", esp_err_to_name(result));
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+    if (xTaskCreate(logTask, "robot_log", 4096, nullptr, 1, nullptr) != pdPASS)
+        ESP_LOGE(TAG, "Diagnostic log task creation failed");
+}
+void execute(const ModeActions& actions) {
+    for (std::size_t i = 0; i < actions.size; ++i) {
+        const auto& action = actions.items[i];
+        switch (action.type) {
+            case ModeActionType::kService:
+                if (!serviceReady || !service.send(action.request)) requestFailed = true;
+                break;
+            case ModeActionType::kBeginLegs:
+                if (!legs.begin()) ESP_LOGW(TAG, "Leg emotion motion unavailable; continuing with upper body");
+                break;
+            case ModeActionType::kStopLegs: legs.emergencyStop(); break;
+            case ModeActionType::kReleaseUpper: if (upperReady) character.releaseUpperBody(); break;
+            case ModeActionType::kRestoreUpper:
+                if (upperReady && modes.mode() != RobotMode::kEStop) character.restoreUpperBody();
+                break;
+            case ModeActionType::kSuspendNfc: NFCBridge::setSuspended(true); break;
+            case ModeActionType::kResumeNfc: NFCBridge::setSuspended(false); break;
+            case ModeActionType::kIdleOff: ears.setIdleEnabled(false); break;
+            case ModeActionType::kIdleOn: ears.setIdleEnabled(true); break;
+            case ModeActionType::kDropCommand: ESP_LOGI(TAG, "Dropped emotion/action outside EMOTION"); break;
+            case ModeActionType::kImuCheckFailed: {
+                const auto s = service.imu();
+                ESP_LOGW(TAG, "IMU automatic check pending: valid=%d roll=%.2f pitch=%.2f gyro=%.2f g=%.3f z-up=%d; EMOTION retry, walk disabled",
+                    int(s.valid), double(s.roll_deg), double(s.pitch_deg), double(s.gyro_dps), double(s.gravity_g), int(s.z_up));
+                break;
+            }
+            case ModeActionType::kRejected: ESP_LOGW(TAG, "Mode request rejected/cancelled: mode=%s stage=%s IMU=%d checked=%d",
+                RobotModeMachine::name(modes.mode()), RobotModeMachine::name(modes.stage()), int(service.imu().valid), int(service.imu().mapping_checked)); break;
+        }
+    }
+}
+void updateModes(bool publish_context) {
+    service.beatMain();
+    ServiceEvent events[17]{}; std::size_t count = 0;
+    while (count < 16 && service.poll(events[count])) {
+        auto& event = events[count++];
+        if (event.type == ServiceEventType::kConsole && event.console == ConsoleRequest::kWalkAction) {
+            event.console = ConsoleRequest::kWalk;
+            event.plan = kWalkActionPlan;
+            event.walk_arms = kWalkActionArms;
+        }
+    }
+    if (requestFailed) { requestFailed = false; events[count++] = {ServiceEventType::kEStop, 0, false, StopCause::kProtocol}; }
+    ModeFacts facts;
+    facts.imu = service.imu(); facts.heartbeat = service.heartbeat();
+    facts.now_ms = esp_timer_get_time() / 1000;
+    facts.character_busy = character.isBusy(); facts.legs_playing = legs.isPlaying(); facts.legs_ready = legs.isReady();
+    facts.nfc_suspended = NFCBridge::isSuspended();
+    const auto oldMode = modes.mode(); const auto oldStage = modes.stage(); const auto oldOwner = modes.owner();
+    execute(modes.update(facts, events, count));
+    if (oldMode != RobotMode::kWalk && modes.mode() == RobotMode::kWalk) walkArms.start(millis());
+    if (oldMode == RobotMode::kWalk && modes.mode() == RobotMode::kTransition) walkArms.finish(millis());
+    if (oldMode != modes.mode() || oldStage != modes.stage() || oldOwner != modes.owner())
+        ESP_LOGI(TAG, "mode=%s stage=%s lease=%s cause=%s", RobotModeMachine::name(modes.mode()),
+            RobotModeMachine::name(modes.stage()), RobotModeMachine::name(modes.owner()), RobotModeMachine::name(modes.cause()));
+    if (publish_context && serviceReady && !service.context(modes.mode(), modes.stage(), modes.owner(), modes.cause(), !character.isBusy()))
+        requestFailed = true;
+}
+void dropOrPlay(Emotion emotion) {
+    if (modes.acceptsEmotions()) character.play(emotion);
+    else ESP_LOGI(TAG, "Dropped emotion %u in %s", unsigned(emotion), RobotModeMachine::name(modes.mode()));
+}
 }  // namespace
 
 extern "C" void app_main() {
-    // 서보 전원이 안정화될 때까지 기다립니다.
-    vTaskDelay(pdMS_TO_TICKS(500));
-
-    const esp_err_t standResult = tilt::pose::standOnBoot();
-    if (standResult != ESP_OK) {
-        ESP_LOGW(TAG, "Boot stand skipped or aborted: %s", esp_err_to_name(standResult));
-    } else if (!legs.begin()) {
-        ESP_LOGW(TAG, "Leg emotion motion unavailable; continuing with upper body");
+    vTaskDelay(pdMS_TO_TICKS(config.power_settle_ms));
+    initializeConsole();
+    // Application lifetime bus, shared by IMU and NFC even if one sensor fails.
+    const auto sensorBus = tilt::create_sensor_i2c_bus();
+    if (sensorBus) {
+        ESP_LOGI(TAG, "Created shared I2C%d bus on SDA GPIO%d / SCL GPIO%d",
+                 tilt::IMU_I2C_PORT, tilt::IMU_SDA_PIN, tilt::IMU_SCL_PIN);
+    }
+    service.initialize(sensorBus);
+    serviceReady = service.start();
+    if (!serviceReady) {
+        ESP_LOGE(TAG, "lower_body task creation failed; E-STOP");
+        const ServiceEvent failure{ServiceEventType::kBootDone, 0, false, StopCause::kBoot};
+        ModeFacts facts; facts.now_ms = esp_timer_get_time()/1000;
+        execute(modes.update(facts, &failure, 1));
+    }
+    while (serviceReady && (modes.mode() == RobotMode::kBoot)) {
+        updateModes(false); vTaskDelay(1);
     }
 
-    // 왼쪽 어깨 채널을 먼저 확보합니다. 실제 각도는 모션 시작 시 출력합니다.
+    // Preserve original upper-body initialization order and lazy arm attachment.
     leftShoulder.setPeriodHertz(50);
-    leftShoulder.attach(
-        AppConfig::LEFT_SHOULDER_PIN,
-        AppConfig::SHOULDER_SERVO_MIN_US,
-        AppConfig::SHOULDER_SERVO_MAX_US
-    );
-
-    ears.begin();
-    arms.begin(leftShoulder, leftArm, rightShoulder, rightArm);
-    headPitch.begin();
-
-    const bool phoneAttachmentSensorReady = phoneAttachmentSensor.begin();
-    if (!phoneAttachmentSensorReady) {
-        ESP_LOGE(TAG, "Phone attachment sensor initialization failed; continuing without it");
-    }
-
-    PhoneAttachmentSensor::State lastPhoneAttachmentState =
-        phoneAttachmentSensor.getState();
-    if (phoneAttachmentSensorReady) {
-        bleController.updatePhoneAttachmentState(
-            lastPhoneAttachmentState == PhoneAttachmentSensor::State::ATTACHED
-        );
-    }
-
-    if (!bleController.begin()) {
-        ESP_LOGE(TAG, "BLE initialization failed");
-    }
-
-    if (!NFCBridge::start()) {
-        ESP_LOGE(TAG, "NFC task creation failed");
-    }
+    leftShoulder.attach(AppConfig::LEFT_SHOULDER_PIN, AppConfig::SHOULDER_SERVO_MIN_US, AppConfig::SHOULDER_SERVO_MAX_US);
+    ears.begin(); arms.begin(leftShoulder, leftArm, rightShoulder, rightArm); headPitch.begin(); upperReady = true;
+    if (modes.mode() == RobotMode::kEStop) character.releaseUpperBody();
+    const bool sensorReady = phoneAttachmentSensor.begin();
+    if (!sensorReady) ESP_LOGE(TAG, "Phone attachment sensor initialization failed; continuing without it");
+    auto lastPhoneState = phoneAttachmentSensor.getState();
+    if (sensorReady) bleController.updatePhoneAttachmentState(lastPhoneState == PhoneAttachmentSensor::State::ATTACHED);
+    if (!bleController.begin()) ESP_LOGE(TAG, "BLE initialization failed");
+    if (!NFCBridge::start(sensorBus)) ESP_LOGE(TAG, "NFC task creation failed");
 
     while (true) {
         phoneAttachmentSensor.update();
-        const PhoneAttachmentSensor::State phoneAttachmentState =
-            phoneAttachmentSensor.getState();
-        if (
-            phoneAttachmentSensorReady &&
-            phoneAttachmentState != lastPhoneAttachmentState
-        ) {
-            lastPhoneAttachmentState = phoneAttachmentState;
-            bleController.updatePhoneAttachmentState(
-                phoneAttachmentState == PhoneAttachmentSensor::State::ATTACHED
-            );
+        const auto phoneState = phoneAttachmentSensor.getState();
+        if (sensorReady && phoneState != lastPhoneState) {
+            lastPhoneState = phoneState;
+            bleController.updatePhoneAttachmentState(phoneState == PhoneAttachmentSensor::State::ATTACHED);
         }
-
+        // Remember whether commands arrived before the handoff completed this tick.
+        const bool commandsAllowed = modes.acceptsEmotions();
+        updateModes(true);
+        std::uint8_t nfcEmotion = 0;
+        // Drain even while stopped; a queued walk/E-STOP command must never play later.
+        while (NFCBridge::pollEmotion(nfcEmotion)) {
+            if (commandsAllowed && isValidEmotion(nfcEmotion)) dropOrPlay(static_cast<Emotion>(nfcEmotion));
+            else ESP_LOGI(TAG, "Dropped NFC emotion in %s", RobotModeMachine::name(modes.mode()));
+        }
         CharacterCommand command{};
-        uint8_t nfcEmotion = 0;
-        if (NFCBridge::pollEmotion(nfcEmotion)) {
-            character.play(static_cast<Emotion>(nfcEmotion));
-        } else if (bleController.pollCommand(command)) {
-            if (command.type == CharacterCommandType::Emotion && isValidEmotion(command.value)) {
-                character.play(static_cast<Emotion>(command.value));
-            } else if (
-                command.type == CharacterCommandType::Action &&
-                isValidCharacterAction(command.value)
-            ) {
-                character.play(static_cast<CharacterAction>(command.value));
+        while (bleController.pollCommand(command)) {
+            if (!commandsAllowed || !modes.acceptsEmotions()) {
+                ESP_LOGI(TAG, "Dropped BLE emotion/action in %s", RobotModeMachine::name(modes.mode())); continue;
+            }
+            if (command.type == CharacterCommandType::Emotion && isValidEmotion(command.value)) character.play(static_cast<Emotion>(command.value));
+            else if (command.type == CharacterCommandType::Action) {
+                if (command.value == BinaryProtocolV1::walkAction) {
+                    modes.requestWalk(kWalkActionPlan, kWalkActionArms);
+                } else if (isValidCharacterAction(command.value)) {
+                    character.play(static_cast<CharacterAction>(command.value));
+                }
             }
         }
-
-        character.update(millis());
-
-        // CONFIG_FREERTOS_HZ=100에서 한 tick은 10ms입니다.
+        if (modes.updatesCharacter()) character.update(millis());
+        else if (config.ear_idle_in_walk && modes.mode() == RobotMode::kWalk) ears.update(millis());
+        if (modes.mode() == RobotMode::kWalk) {
+            const auto walk = service.walk();
+            using ArmPhase = WalkArmController::Phase;
+            ArmPhase phase = ArmPhase::kStill;
+            switch (walk.phase) {
+                case Phase::kPush: case Phase::kSwing: case Phase::kLand: phase = ArmPhase::kStepping; break;
+                case Phase::kDsp: phase = ArmPhase::kDsp; break;
+                default: break;
+            }
+            const auto now = millis();
+            if (modes.walkArmStyle() == WalkArmStyle::kHug) {
+                walkArms.updateFixedPose(kHugPose, walk.active && phase != ArmPhase::kStill, now);
+            } else {
+                walkArms.update(walk.active, walk.stopping, walk.stance == Leg::kLeft, phase, now);
+            }
+        }
+        if (serviceReady && !service.context(modes.mode(), modes.stage(), modes.owner(), modes.cause(), !character.isBusy()))
+            requestFailed = true;
+        // Core 0 main loop: 1 tick = 10 ms. BLE/attachment/NFC stay alive.
         vTaskDelay(1);
     }
 }

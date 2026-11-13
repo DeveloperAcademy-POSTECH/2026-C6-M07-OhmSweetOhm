@@ -20,6 +20,9 @@ public:
     void play(Emotion emotion);
     void play(CharacterAction action);
     void update(unsigned long now);
+    bool isBusy() const;
+    void releaseUpperBody();
+    void restoreUpperBody();
 
 private:
     EarController& ears;

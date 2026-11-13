@@ -37,13 +37,17 @@ bool LocomotionRuntime::beginStanding() {
 }
 
 StartResult LocomotionRuntime::startWalk() {
+    return startWalk(WalkPlan{});
+}
+
+StartResult LocomotionRuntime::startWalk(const WalkPlan& plan) {
     if (mode() != WalkMode::kIdle || runtime_.controller().state() != ControllerState::kStanding) return StartResult::kNotStanding;
     if (calibrating_) return StartResult::kCalibrating;
     if (require_imu_check_ && !checked_this_boot_) return StartResult::kMappingUnchecked;
     if (!runtime_.imuAvailable() || !runtime_.imuProcessor().sample().valid || !runtime_.imuProcessor().mounting().verified)
         return StartResult::kImuUnavailable;
     if (!runtime_.controller().beginDiagnostic()) return StartResult::kControllerRejected;
-    supervisor_.start(nowUs());
+    supervisor_.start(nowUs(), plan);
     runtime_.controller().diagnosticTarget(supervisor_.stepper().command());
     return StartResult::kStarted;
 }
@@ -154,6 +158,14 @@ CycleReport LocomotionRuntime::cycle(std::uint32_t dt_ms) {
     report.mode = mode(); report.phase = gait.phase(); report.stance = gait.stance();
     report.steps = gait.steps(); report.push = gait.pushNow(); report.peak = gait.peak(); report.last_peak = gait.lastPeak();
     report.run = supervisor_.runStats();
+    return report;
+}
+
+CycleReport LocomotionRuntime::cycleImuOnly(std::uint32_t dt_ms) {
+    CycleReport report;
+    report.calibration = runtime_.updateImu(dt_ms / 1000.0f);
+    observeImuRead();
+    if (report.calibration.completed) calibrating_ = false;
     return report;
 }
 

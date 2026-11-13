@@ -12,7 +12,7 @@ LowerBodyRuntime::LowerBodyRuntime(const imu::Mounting& mounting,
                                    const sts3215::BusConfig& bus_config)
     : bus_(bus_config), joints_(bus_), imu_(mounting) {}
 
-StartupResult LowerBodyRuntime::initialize(bool initialize_imu) {
+StartupResult LowerBodyRuntime::initialize(bool initialize_imu, i2c_master_bus_t* imu_bus) {
     StartupResult result;
     if (state_ == HardwareState::kArmed) return result;
     imu_available_ = false;
@@ -39,7 +39,7 @@ StartupResult LowerBodyRuntime::initialize(bool initialize_imu) {
         state_ = result.error == ESP_OK ? HardwareState::kDisarmed : HardwareState::kFault;
         joints_.cacheVelocityPhases();
     }
-    if (result.error == ESP_OK && initialize_imu) imu_available_ = imu_init();
+    if (result.error == ESP_OK && initialize_imu) imu_available_ = imu_init(imu_bus);
     result.imu_available = imu_available_;
     return result;
 }

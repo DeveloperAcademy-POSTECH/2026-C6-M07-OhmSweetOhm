@@ -49,7 +49,9 @@ public:
     ArmReport armWithServoProfile();
     bool beginStanding();
     StartResult startWalk();
+    StartResult startWalk(const WalkPlan& plan);
     StopRequest requestStop() { return supervisor_.requestStop(); }
+    StopRequest requestGracefulStop() { return supervisor_.requestGracefulStop(); }
     StopReport eStop(const char* reason);
     ImuEditResult stationaryForImuEdit() const;
     ImuEditResult flipAxis(int axis);
@@ -57,9 +59,11 @@ public:
     ImuEditResult startLevelCalibration();
     ImuEditResult confirmMapping();
     CycleReport cycle(std::uint32_t dt_ms);
+    CycleReport cycleImuOnly(std::uint32_t dt_ms);
     // Call at the task release, before input handling (same timing as sim2real).
     void observeLoop(std::int64_t dt_us) { stats_.observeLoop(dt_us); }
     static bool standPoseConsistent(int joint, float tolerance_rad = 1e-3f);
+    void invalidateMappingCheck() { checked_this_boot_ = false; }
     bool mappingCheckedThisBoot() const { return checked_this_boot_; }
     bool calibrating() const { return calibrating_; }
     WalkMode mode() const { return supervisor_.mode(); }

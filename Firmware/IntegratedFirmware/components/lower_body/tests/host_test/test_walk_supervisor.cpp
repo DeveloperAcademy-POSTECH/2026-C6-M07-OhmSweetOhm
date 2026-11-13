@@ -23,7 +23,92 @@ WalkInput sample(const RockingStepper& gait, std::uint32_t ms) {
     return in;
 }
 
+void finiteWalk() {
+    WalkSupervisor walk;
+    auto& gait = walk.stepper();
+    gait.params().stride_mm = 5;
+    walk.start(1000000, {3, 15.0f, 5000});
+    assert(gait.params().stride_mm == 15.0f);
+
+    unsigned swings = 0, plan_stops = 0;
+    bool finished = false;
+    for (unsigned ms = 0; ms < 5000; ms += 10) {
+        const auto steps_before = gait.steps();
+        const auto d = walk.cycle(sample(gait, ms));
+        assert(d.action != WalkAction::kEStop);
+        if (gait.steps() == 3 && steps_before == 2) {
+            assert(d.plan_stop && gait.stopRequested() && gait.phase() == Phase::kPush);
+            assert(walk.endReason() == WalkEndReason::kPlanSteps);
+            assert(walk.requestGracefulStop() == StopRequest::kIgnored);
+            assert(walk.requestGracefulStop() == StopRequest::kIgnored);
+        }
+        if (d.plan_stop) ++plan_stops;
+        // At the end of landing, the swing ankle has reached its commanded X.
+        if (d.phase_changed && gait.phase() == Phase::kDsp) {
+            const auto swing = gait.stance() == Leg::kLeft ? Leg::kRight : Leg::kLeft;
+            const float expected_x = standX() + (swings < 3 ? 7.5f : 0.0f);
+            assert(std::fabs(gait.leg(swing).x_mm - expected_x) < 1e-3f);
+            ++swings;
+        }
+        if (d.action == WalkAction::kFinished) {
+            assert(!d.returning && gait.steps() == 4);
+            gait.params().stride_mm = 25.0f; // A console edit within the override is temporary.
+            walk.finish();
+            finished = true;
+            break;
+        }
+    }
+    assert(finished && swings == 4 && plan_stops == 1 && gait.params().stride_mm == 5.0f);
+    assert(walk.endReason() == WalkEndReason::kPlanSteps);
+}
+
+void timeGuardAndRestore() {
+    WalkSupervisor walk;
+    auto& gait = walk.stepper();
+    gait.params().stride_mm = 10.0f;
+    walk.start(1000000, {3, 100.0f, 50});
+    assert(gait.params().stride_mm == walk.safety().stride_max_mm);
+    assert(!walk.cycle(sample(gait, 49)).plan_stop);
+    assert(walk.cycle(sample(gait, 50)).plan_stop);
+    assert(gait.steps() == 0 && walk.endReason() == WalkEndReason::kPlanTime);
+    assert(walk.requestGracefulStop() == StopRequest::kIgnored);
+    bool finished = false;
+    for (unsigned ms = 60; ms < 5000; ms += 10) {
+        const auto d = walk.cycle(sample(gait, ms));
+        assert(!d.plan_stop && d.action != WalkAction::kEStop);
+        if (d.action == WalkAction::kFinished) {
+            assert(!d.returning && gait.steps() == 1 && walk.endReason() == WalkEndReason::kPlanTime);
+            walk.finish();
+            finished = true;
+            break;
+        }
+    }
+    assert(finished && gait.params().stride_mm == 10.0f);
+
+    walk.start(1000000, {3, 20.0f, 50});
+    assert(walk.cycle(sample(gait, 50)).plan_stop);
+    // Console x retains the legacy abort behavior when stop is already requested.
+    assert(walk.requestStop() == StopRequest::kAborted);
+    assert(walk.endReason() == WalkEndReason::kAbort && gait.params().stride_mm == 10.0f);
+
+    walk.start(1000000, {3, 20.0f});
+    assert(walk.requestGracefulStop() == StopRequest::kRequested);
+    assert(walk.requestGracefulStop() == StopRequest::kIgnored);
+    assert(walk.mode() == WalkMode::kWalking && walk.endReason() == WalkEndReason::kStopRequest);
+    walk.emergencyStop();
+    assert(gait.params().stride_mm == 10.0f && walk.endReason() == WalkEndReason::kFault);
+
+    walk.start(1000000, {3, 0.0f});
+    assert(gait.params().stride_mm == 0.0f && walk.endReason() == WalkEndReason::kNone);
+    auto in = sample(gait, 10);
+    in.imu.roll_rad = 26 * tilt::DEG2RAD;
+    assert(walk.cycle(in).aborted);
+    assert(gait.params().stride_mm == 10.0f && walk.endReason() == WalkEndReason::kAbort);
+}
+
 int main() {
+    finiteWalk();
+    timeGuardAndRestore();
     WalkSupervisor walk;
     walk.stepper().params().stride_mm = 15;
     RockingStepper reference(walk.stepper().params());

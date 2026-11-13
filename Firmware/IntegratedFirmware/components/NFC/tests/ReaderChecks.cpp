@@ -1,4 +1,5 @@
 #include "NFCReader.h"
+#include "esp_log.h"
 #include <cassert>
 #include <cstring>
 #include <vector>
@@ -9,6 +10,7 @@ bool ackNext=false, present=true, corrupt=false, ioFailure=false;
 uint8_t uidMiddle = 0x93;
 int removals=0;
 int transientFailures=0, transmissions=0;
+esp_err_t transientError=ESP_ERR_INVALID_STATE;
 }
 int64_t esp_timer_get_time() { return nowUs; }
 void vTaskDelay(int ticks) { nowUs += ticks*1000; }
@@ -25,7 +27,7 @@ esp_err_t i2c_master_transmit(i2c_master_dev_handle_t,const uint8_t* p,size_t n,
 }
 esp_err_t i2c_master_receive(i2c_master_dev_handle_t,uint8_t* out,size_t n,int) {
     if (ioFailure) return ESP_ERR_TIMEOUT;
-    if (transientFailures>0) { --transientFailures; return ESP_ERR_INVALID_STATE; }
+    if (transientFailures>0) { --transientFailures; return transientError; }
     assert(n > 1); // Ready status must never be read separately from its frame.
     std::memset(out,0,n);
     if (ackNext) {
@@ -46,22 +48,40 @@ esp_err_t i2c_master_receive(i2c_master_dev_handle_t,uint8_t* out,size_t n,int) 
 int main() {
     NFCReader reader;
     assert(!reader.begin(nullptr));
-    assert(reader.begin(reinterpret_cast<void*>(1)));
+    const auto bus = reinterpret_cast<i2c_master_bus_handle_t>(1);
+    // Match the first firmware-version ACK receive failure seen on ESP-IDF.
+    transientError=ESP_ERR_INVALID_RESPONSE; transientFailures=1;
+    assert(reader.begin(bus));
+    assert(transientFailures==0 && transmissions==3); // Version, SAM, RF config sent once each.
+    assert(nfcTestVisibleLogs==0);
+    transientError=ESP_ERR_INVALID_STATE;
     NFCReader::Event event;
     const int beforeScan = transmissions;
     transientFailures=2;
     reader.update(); assert(reader.poll(event) && event.sequence==1 && event.uid[2]==0x93);
     assert(transientFailures==0 && transmissions==beforeScan+1); // status retries do not resend commands
+    assert(nfcTestVisibleLogs==1); // One accepted trigger, even after read retries.
     nowUs+=100000; reader.update(); assert(!reader.poll(event));
-    present=false; nowUs+=500000; reader.update(); assert(!reader.poll(event));
+    assert(nfcTestVisibleLogs==1); // Held tag does not log again.
+    present=false; transientError=ESP_ERR_INVALID_RESPONSE; transientFailures=1;
+    nowUs+=500000; reader.update(); assert(!reader.poll(event));
+    assert(transientFailures==0 && nfcTestVisibleLogs==1); // Idle retry is silent.
     present=true; uidMiddle=0x98; nowUs+=100000; reader.update(); assert(!reader.poll(event));
     nowUs=5199999; reader.update(); assert(!reader.poll(event));
+    assert(nfcTestVisibleLogs==1); // Cooldown is silent.
     nowUs=5300000; reader.update(); assert(reader.poll(event) && event.sequence==2 && event.uid[2]==0x98);
+    assert(nfcTestVisibleLogs==2);
     nowUs+=5100000; reader.update(); assert(!reader.poll(event)); // held sticker never repeats
+    assert(nfcTestVisibleLogs==2);
     present=false; nowUs+=500000; reader.update();
     present=true; nowUs+=100000; reader.update(); assert(reader.poll(event) && event.sequence==3);
+    assert(nfcTestVisibleLogs==3);
     corrupt=true; nowUs+=100000; reader.update(); assert(!reader.isInitialized() && reader.lastError()==ESP_ERR_INVALID_RESPONSE);
     reader.end(); assert(removals==1);
-    corrupt=false; assert(reader.begin(reinterpret_cast<void*>(1)));
+    corrupt=false; assert(reader.begin(reinterpret_cast<i2c_master_bus_handle_t>(1)));
     ioFailure=true; nowUs+=100000; reader.update(); assert(!reader.isInitialized() && !reader.poll(event));
+    ioFailure=false; transientError=ESP_ERR_INVALID_RESPONSE; transientFailures=5;
+    const int beforeFailedInit=transmissions;
+    assert(!reader.begin(bus) && reader.lastError()==ESP_ERR_INVALID_RESPONSE);
+    assert(transientFailures==1 && transmissions==beforeFailedInit+1); // Initial read plus three retries.
 }
