@@ -23,6 +23,9 @@ struct YangpacaEyesView: View, Animatable {
     var tracksPerson = false
     var showsCarrotGuide = false
     var showsMemorySparkles = false
+    var cameraReflectionFrame: CGImage? = nil
+    var photoPreviewActive = false
+    var photoBlinkProgress: CGFloat = 0
     var listeningIntent: ListeningIntent? = nil
     var listeningEmotion: Emotion? = nil
     var listeningSourcePose: EyePose? = nil
@@ -66,16 +69,22 @@ struct YangpacaEyesView: View, Animatable {
                 proxy.size.height / Layout.landscapeDesignSize.height
             )
             let progress = min(max(transitionProgress, 0), 1)
-            let pose = (sourcePose ?? EyePose(emotion: .idle)).interpolated(
-                to: EyePose(emotion: emotion), progress: progress
-            )
+            let pose = photoPreviewActive
+                ? EyePose(emotion: .idle)
+                : (sourcePose ?? EyePose(emotion: .idle)).interpolated(
+                    to: EyePose(emotion: emotion), progress: progress
+                )
             let configuration: EyeConfiguration = {
-                var configuration = pose.renderConfiguration(attention: attentionWeight, acknowledgement: acknowledgementProgress,
-                                                         listeningIntent: listeningIntent, listeningWeight: listeningWeight,
-                                                         listeningEmotion: listeningEmotion, listeningSourcePose: listeningSourcePose,
-                                                         listeningTransitionProgress: listeningTransitionProgress)
+                let isPhotoPreview = photoPreviewActive
+                var configuration = pose.renderConfiguration(attention: isPhotoPreview ? 0 : attentionWeight,
+                                                         acknowledgement: isPhotoPreview ? 0 : acknowledgementProgress,
+                                                         listeningIntent: isPhotoPreview ? nil : listeningIntent,
+                                                         listeningWeight: isPhotoPreview ? 0 : listeningWeight,
+                                                         listeningEmotion: isPhotoPreview ? nil : listeningEmotion,
+                                                         listeningSourcePose: isPhotoPreview ? nil : listeningSourcePose,
+                                                         listeningTransitionProgress: isPhotoPreview ? 1 : listeningTransitionProgress)
                 configuration.showsMemorySparkles = showsMemorySparkles
-                configuration.irisAssemblyScale *= speechIrisScale
+                configuration.irisAssemblyScale *= isPhotoPreview ? 1 : speechIrisScale
                 return configuration
             }()
             let gazeAttention = tracksPerson ? gazeLockWeight : max(attentionWeight, gazeLockWeight)
@@ -85,18 +94,21 @@ struct YangpacaEyesView: View, Animatable {
             )
             let listeningAperture = listeningEmotion == .surprised || listeningIntent == .surprise
                 ? max(0, 1 - 2 * listeningWeight) : 1
-            let effectiveBlink = max(blinkProgress, 0.17 * attentionWeight * listeningAperture)
+            let effectiveBlink = photoPreviewActive
+                ? photoBlinkProgress : max(blinkProgress, 0.17 * attentionWeight * listeningAperture)
+            let effectiveWink = photoPreviewActive ? 0 : winkProgress
 
             ZStack {
                 Group {
                     FinalEyesStage(
                         configuration: configuration,
                         transitionProgress: progress,
-                        blinkProgresses: [max(effectiveBlink, winkProgress), effectiveBlink],
+                        blinkProgresses: [max(effectiveBlink, effectiveWink), effectiveBlink],
                         blinkPresentationPhase: blinkPresentationPhase,
                         gazeOffset: attendedGaze,
                         renderScale: stageScale,
-                        showsCarrotGuide: showsCarrotGuide
+                        showsCarrotGuide: showsCarrotGuide,
+                        cameraReflectionFrame: cameraReflectionFrame
                     )
                     .frame(
                         width: Layout.finalStageSize.width,
@@ -113,7 +125,7 @@ struct YangpacaEyesView: View, Animatable {
                     .scaleEffect(stageScale)
                     .opacity(pose.closed)
 
-                StageBlinkCoverView(progress: effectiveBlink, phase: blinkPresentationPhase, winkProgress: winkProgress)
+                StageBlinkCoverView(progress: effectiveBlink, phase: blinkPresentationPhase, winkProgress: effectiveWink)
                     .frame(width: Layout.finalStageSize.width, height: Layout.finalStageSize.height)
                     .scaleEffect(stageScale)
 
@@ -141,10 +153,28 @@ struct AnimatedEyesView: View {
     var tracksPerson = false
     var showsCarrotGuide = false
     var showsMemorySparkles = false
+    var cameraReflectionFrame: CGImage? = nil
+    var photoPreviewActive = false
+    var photoBlinkProgress: CGFloat = 0
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 0.1,
                                 paused: accessibilityReduceMotion || presentationController.listeningGazeWeight == 0)) { context in
+            if photoPreviewActive {
+                // Use a fresh neutral eye view so an in-flight wake/blink animation
+                // cannot carry a closed pose into the camera countdown.
+                YangpacaEyesView(
+                    emotion: .idle,
+                    tracksPerson: tracksPerson,
+                    cameraReflectionFrame: cameraReflectionFrame,
+                    photoPreviewActive: true,
+                    photoBlinkProgress: photoBlinkProgress,
+                    transitionProgress: 1,
+                    blinkProgress: photoBlinkProgress,
+                    blinkPresentationPhase: .transition,
+                    gazeOffset: gazeOffset
+                )
+            } else {
             YangpacaEyesView(
                 emotion: presentationController.displayedEmotion,
                 sourcePose: presentationController.sourcePose,
@@ -157,6 +187,9 @@ struct AnimatedEyesView: View {
                 tracksPerson: tracksPerson,
                 showsCarrotGuide: showsCarrotGuide,
                 showsMemorySparkles: showsMemorySparkles,
+                cameraReflectionFrame: cameraReflectionFrame,
+                photoPreviewActive: photoPreviewActive,
+                photoBlinkProgress: photoBlinkProgress,
                 listeningIntent: presentationController.listeningIntent,
                 listeningEmotion: presentationController.listeningEmotion,
                 listeningSourcePose: presentationController.listeningSourcePose,
@@ -164,11 +197,12 @@ struct AnimatedEyesView: View {
                 listeningWeight: presentationController.listeningReactionWeight,
                 winkProgress: presentationController.winkProgress,
                 transitionProgress: presentationController.transitionProgress,
-                blinkProgress: max(presentationController.blinkProgress, presentationController.socialBlinkProgress),
-                blinkPresentationPhase: presentationController.blinkPresentationPhase,
+                blinkProgress: max(photoBlinkProgress, presentationController.blinkProgress, presentationController.socialBlinkProgress),
+                blinkPresentationPhase: photoBlinkProgress > 0 ? .transition : presentationController.blinkPresentationPhase,
                 tensionOffsetX: presentationController.tensionOffsetX,
                 gazeOffset: gazeOffset
             )
+            }
         }
         .offset(y: presentationController.listeningNodOffset)
         .onChange(of: accessibilityReduceMotion) { _, reducesMotion in
@@ -244,6 +278,7 @@ private struct FinalEyesStage: View {
     let blinkPresentationPhase: BlinkPresentationPhase
     let gazeOffset: CGSize
     let showsCarrotGuide: Bool
+    let cameraReflectionFrame: CGImage?
 
     init(
         configuration: EyeConfiguration,
@@ -252,7 +287,8 @@ private struct FinalEyesStage: View {
         blinkPresentationPhase: BlinkPresentationPhase,
         gazeOffset: CGSize = .zero,
         renderScale: CGFloat,
-        showsCarrotGuide: Bool = false
+        showsCarrotGuide: Bool = false,
+        cameraReflectionFrame: CGImage? = nil
     ) {
         self.configuration = configuration
         self.transitionProgress = transitionProgress
@@ -260,6 +296,7 @@ private struct FinalEyesStage: View {
         self.blinkPresentationPhase = blinkPresentationPhase
         self.gazeOffset = gazeOffset
         self.showsCarrotGuide = showsCarrotGuide
+        self.cameraReflectionFrame = cameraReflectionFrame
 
         #if DEBUG
         assert(configuration.irisAssemblyOffsets.count == Layout.placements.count)
@@ -293,7 +330,8 @@ private struct FinalEyesStage: View {
                     ),
                     irisAssemblySize: Layout.finalIrisGroupSize,
                     gazeOffset: gazeOffset,
-                    showsCarrotGuide: showsCarrotGuide
+                    showsCarrotGuide: showsCarrotGuide,
+                    cameraReflectionFrame: cameraReflectionFrame
                 )
                 .frame(
                     width: Layout.finalScleraSize.width,
@@ -324,6 +362,7 @@ private struct FinalEyeCompositionView: View {
     let irisAssemblySize: CGSize
     var gazeOffset: CGSize = .zero
     var showsCarrotGuide = false
+    var cameraReflectionFrame: CGImage? = nil
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -336,7 +375,8 @@ private struct FinalEyeCompositionView: View {
                 configuration: configuration,
                 transitionProgress: transitionProgress,
                 pupilOffset: pupilOffset,
-                pupilEllipseFrame: pupilEllipseFrame
+                pupilEllipseFrame: pupilEllipseFrame,
+                cameraReflectionFrame: cameraReflectionFrame
             )
             .frame(width: irisAssemblySize.width, height: irisAssemblySize.height)
             .overlay {
@@ -518,6 +558,7 @@ private struct CanonicalIrisAssemblyView: View {
     let transitionProgress: CGFloat
     let pupilOffset: CGSize
     let pupilEllipseFrame: CGRect
+    var cameraReflectionFrame: CGImage? = nil
 
     var body: some View {
         let irisVector = GradientTransform.irisBase.vector
@@ -564,6 +605,19 @@ private struct CanonicalIrisAssemblyView: View {
                         figmaRadius: configuration.pupil.figmaBlurRadius
                     )
                 )
+
+            if let cameraReflectionFrame {
+                Image(decorative: cameraReflectionFrame, scale: 1)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 250, height: 250)
+                    .clipShape(Circle())
+                    .opacity(0.7)
+                    .position(x: Layout.pupil.midX + pupilOffset.width,
+                              y: Layout.pupil.midY + pupilOffset.height)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
 
             // Upper shading stays attached to the iris, with the same light
             // direction in both eyes. The Figma matrix already encoded rotation.

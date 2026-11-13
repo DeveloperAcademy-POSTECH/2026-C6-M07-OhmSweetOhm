@@ -90,14 +90,16 @@ final class EmotionSoundPlayer: ObservableObject {
     }
 
     func play(_ emotion: Emotion, speechIsActive: Bool = false, synchronized: Bool = false,
+              onPlaybackStarted: @escaping @MainActor () -> Void = {},
               onActivityChanged: @escaping @MainActor (Bool) -> Void) {
         // A rejected duplicate or neutral return must not cut off the current voice.
         let now = ProcessInfo.processInfo.systemUptime
         guard let cue = policy.cue(for: emotion, at: now, speechIsActive: speechIsActive, synchronized: synchronized) else { return }
-        play(cue, emotion: emotion, onActivityChanged: onActivityChanged)
+        play(cue, emotion: emotion, onPlaybackStarted: onPlaybackStarted, onActivityChanged: onActivityChanged)
     }
 
     private func play(_ cue: EmotionVoiceCue, emotion: Emotion,
+                      onPlaybackStarted: @escaping @MainActor () -> Void = {},
                       onActivityChanged: @escaping @MainActor (Bool) -> Void) {
         stop()
         lastPreview = nil
@@ -172,6 +174,7 @@ final class EmotionSoundPlayer: ObservableObject {
                 self.stop()
             }
             player.play()
+            if player.isPlaying { onPlaybackStarted() }
             policy.didPlay(emotion, at: now)
         } catch {
             stop()

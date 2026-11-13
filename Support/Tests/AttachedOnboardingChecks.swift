@@ -15,7 +15,7 @@ import Foundation
         precondition(!progress.receiveCarrot())
         precondition(!progress.receivePrank(), "Only the prank step may force surprise")
         progress.finishPresentation()
-        precondition(progress.message == "기억하기 위해 사진을 찍을 수도 있어요")
+        precondition(progress.message == "이 순간을 기억하려고 사진을 찍을게요")
         precondition(progress.remainingMemoryMessages == 2)
         progress.receiveSpeech("안녕")
         precondition(progress.step == .photoNotice, "Speech must not skip the photo notice")

@@ -39,6 +39,7 @@ struct ContentView: View {
     @State private var eyeDisplayMode = EyeDisplayMode.normal
     @State private var orientationErrorMessage: String?
     @State private var hasConsumedInitialAttachedMode = false
+    @State private var waitsForPhoneDetachment = false
 
     var body: some View {
         ZStack {
@@ -160,8 +161,7 @@ struct ContentView: View {
     }
 
     private var attachedMode: some View {
-        // TEMP-ONBOARDING-DEBUG: remove onDebugFinish with the temporary controls.
-        EmotionControlView(wishID: activeWishID, onDebugFinish: finishInteractionSession, onWishCompleted: { completedWishID = $0 }, onObservationTranscript: { [sessionID = observationSessionID] text, isFinal, id in
+        EmotionControlView(wishID: activeWishID, onExit: leaveEyesManually, onWishCompleted: { completedWishID = $0 }, onObservationTranscript: { [sessionID = observationSessionID] text, isFinal, id in
             guard eyeDisplayMode.showsEyes, sessionID == observationSessionID else { return }
             observationTranscript.record(text, isFinal: isFinal, utteranceID: id)
             if isFinal {
@@ -199,7 +199,12 @@ struct ContentView: View {
     }
 
     private func handlePhoneAttachmentChange(_ isAttached: Bool?) {
-        guard let isAttached, !isFinishingInteraction else { return }
+        guard let isAttached else { return }
+        if waitsForPhoneDetachment {
+            if !isAttached { waitsForPhoneDetachment = false }
+            return
+        }
+        guard !isFinishingInteraction else { return }
 
         if isAttached {
             if eyeDisplayMode == .manualPreview {
@@ -213,9 +218,15 @@ struct ContentView: View {
         }
     }
 
+    private func leaveEyesManually() {
+        waitsForPhoneDetachment = deviceConnectionManager.isPhoneAttached == true
+        finishInteractionSession()
+    }
+
     // A manual request enters immediately; sensor-driven transitions still apply.
     private func requestManualPreview() {
         guard eyeDisplayMode == .normal else { return }
+        waitsForPhoneDetachment = false
         enterEyes(mode: deviceConnectionManager.isPhoneAttached == true ? .sensorTriggered : .manualPreview)
     }
 
