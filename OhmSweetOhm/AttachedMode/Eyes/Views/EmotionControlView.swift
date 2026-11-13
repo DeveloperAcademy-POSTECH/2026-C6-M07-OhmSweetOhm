@@ -18,6 +18,7 @@ struct EmotionControlView: View {
     var onSpeechFinisher: (GreetingSpeechController.DiaryFinisher?) -> Void
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
+    @EnvironmentObject private var watchRemote: WatchRemoteReceiver
     @EnvironmentObject private var deviceConnectionManager: DeviceConnectionManager
     @EnvironmentObject private var presentationController: EmotionPresentationController
     @EnvironmentObject private var seedStore: SeedStore
@@ -260,6 +261,7 @@ struct EmotionControlView: View {
             VStack(spacing: 0) {
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
+                        Text(watchRemote.status).font(.caption)
                         Text("표시 중: \(visibleEmotion.title)")
                             .accessibilityIdentifier("production-emotion-status")
                         if appleReasoner.mode == .apple {
@@ -551,6 +553,7 @@ struct EmotionControlView: View {
                     onActivityChanged: { companionReplyPlaying = $0 })
                 return emotionSoundPlayer.isPlaying
             }
+            watchRemote.isEyeScreenActive = true
             onSpeechFinisher {
                 companionReply.stop()
                 deviceMotionController.stop()
@@ -752,6 +755,7 @@ struct EmotionControlView: View {
         .onDisappear {
             companionReply.stop()
             companionReply.onReply = nil
+            watchRemote.isEyeScreenActive = false
             onSpeechFinisher(nil)
             traceLifecycle("disappear")
             deviceMotionController.stop()
@@ -900,7 +904,7 @@ struct EmotionControlView: View {
 
     private var controls: some View {
         HStack(spacing: 8) {
-            Button("Detached로 돌아가기", systemImage: "rectangle.portrait.and.arrow.right", action: onDebugFinish)
+            Button("Detached로 돌아가기", systemImage: "rectangle.portrait.and.arrow.right", action: onExit)
                 .font(.caption.weight(.semibold))
                 .buttonStyle(.borderedProminent)
                 .tint(Colors.Orange.main)
