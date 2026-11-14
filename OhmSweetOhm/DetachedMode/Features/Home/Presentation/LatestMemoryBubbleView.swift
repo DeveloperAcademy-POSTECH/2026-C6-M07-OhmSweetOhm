@@ -6,13 +6,9 @@ struct LatestMemoryBubbleView: View {
     /// Card width, shared by text measurement and layout.
     let width: CGFloat
     let onSelectMemory: (Memory) -> Void
-    private var lineSpacing: CGFloat { width * 0.005 }
-    private var textWidth: CGFloat { width * 0.78 }
-    private static func rounded(_ size: CGFloat, _ weight: UIFont.Weight) -> UIFont {
-        let base = UIFont.systemFont(ofSize: size, weight: weight)
-        return base.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: size) } ?? base
-    }
-    private var font: UIFont { UIFont(name: "BMJUA", size: width * 0.045) ?? Self.rounded(width * 0.045, .semibold) }
+    private var lineSpacing: CGFloat { width * 0.015 }
+    private var textWidth: CGFloat { width * 0.76 }
+    private var font: UIFont { .systemFont(ofSize: width * 0.045, weight: .bold) }
 
     /// Saved content only: the longest whole-sentence summary that fits three lines.
     private func note(_ memory: Memory?) -> String {
@@ -40,7 +36,9 @@ struct LatestMemoryBubbleView: View {
                 .frame(width: width)
 
         }
-        .buttonStyle(.plain).disabled(memory == nil)
+        .buttonStyle(.plain)
+        // Empty-state artwork keeps its full color while remaining noninteractive.
+        .allowsHitTesting(memory != nil)
         .accessibilityLabel(memory.map { "양파카의 관찰: \(note($0))" } ?? "너와의 첫 기억을 기다리고 있어")
         .accessibilityHint(memory == nil ? "" : "이 관찰 일지의 상세를 엽니다")
         .accessibilityIdentifier("homeBubble")

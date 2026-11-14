@@ -179,7 +179,10 @@ final class CharacterBehaviorController: ObservableObject {
 /// World-space depth affects only the actor; the main orb has a fixed placement.
 /// actorX 515 = home (front-left, beside the orb), 415 = in front of the cabinet.
 struct CharacterPlacement {
-    static let homeX = 436.0, homeGroundY = 1250.0
+    static let homeX = 468.0, homeGroundY = 1250.0
+    // Reference composition: 402 × 874, with the orb beside the right paw.
+    static let orbWidth = 235.0, orbHeight = 257.0
+    static let orbOffsetX = 216.5, orbOffsetY = -116.1
     static let shelfX = 326.0, shelfGroundY = 1075.0
     let x: Double
     let groundY: Double

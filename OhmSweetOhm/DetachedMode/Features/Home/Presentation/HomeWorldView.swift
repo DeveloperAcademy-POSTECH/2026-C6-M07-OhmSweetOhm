@@ -37,7 +37,7 @@ struct HomeWorldView: View {
                     .accessibilityIdentifier("memoryCabinet")
                 Text("최애 구슬")
                     .font(.jua(size: 28 * scale)).foregroundStyle(Color(red: 1, green: 0.56, blue: 0.25))
-                    .position(x: ox + 219 * scale, y: oy + 1098 * scale)
+                    .position(x: ox + 219 * scale - 4, y: oy + 1098 * scale + 1)
                     .accessibilityHidden(true)
                 ForEach(0..<4, id: \.self) { index in
                     if index < favoriteMemories.count {
@@ -61,9 +61,9 @@ struct HomeWorldView: View {
                                    showsCompletedMemory: showsCompletedMemory)
                 if let memory = memories.max(by: { $0.date < $1.date }) {
                     Button { onSelectMemory(memory) } label: { Color.clear.contentShape(Ellipse()) }
-                        .frame(width: 305.3 * scale, height: 333.9 * scale)
-                        .position(x: ox + (CharacterPlacement.homeX + 216.5) * scale,
-                                  y: stageOy + (CharacterPlacement.homeGroundY - 91.1) * scale)
+                        .frame(width: CharacterPlacement.orbWidth * scale, height: CharacterPlacement.orbHeight * scale)
+                        .position(x: ox + (CharacterPlacement.homeX + CharacterPlacement.orbOffsetX) * scale,
+                                  y: stageOy + (CharacterPlacement.homeGroundY + CharacterPlacement.orbOffsetY) * scale)
                         .accessibilityLabel("최근 기억 구슬: \(memory.title)")
                         .accessibilityIdentifier("mainMemoryOrb")
                 }

@@ -64,9 +64,9 @@ struct HomeReturnTutorialOverlay: View {
                     .position(x: size.width * 0.82, y: size.height * 0.57)
                     .accessibilityHidden(true)
                 Button(action: onOpenMemory) { Color.clear.contentShape(Rectangle()) }
-                    .frame(width: 305.3 * scale, height: 333.9 * scale)
-                    .position(x: ox + (CharacterPlacement.homeX + 216.5) * scale,
-                              y: stageOy + (CharacterPlacement.homeGroundY - 91.1) * scale)
+                    .frame(width: CharacterPlacement.orbWidth * scale, height: CharacterPlacement.orbHeight * scale)
+                    .position(x: ox + (CharacterPlacement.homeX + CharacterPlacement.orbOffsetX) * scale,
+                              y: stageOy + (CharacterPlacement.homeGroundY + CharacterPlacement.orbOffsetY) * scale)
                     .accessibilityLabel("양파카의 기억 구슬 열기")
                     .accessibilityHint("구슬을 터치하면 저장된 기억을 볼 수 있어요")
                     .accessibilityIdentifier("tutorial-open-memory-orb")

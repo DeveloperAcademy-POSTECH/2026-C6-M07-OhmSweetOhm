@@ -45,16 +45,15 @@ struct CharacterStageView: View {
     private func characterStage(scale: CGFloat, ox: CGFloat, oy: CGFloat) -> some View {
         let placement = CharacterPlacement(actorX: behavior.actorX)
         let animationLayout = CharacterAnimationLayout(resource: behavior.action.resource)
-        let unit = 530.0 / 480
+        let unit = 500.0 / 480
         let groundY = oy + placement.groundY * scale
         let side = 640 * unit * scale
         let centerY = groundY - (600.0 - 320) * unit * scale
         let photo = latestPhotoMemory.flatMap { MemoryPhotoStorage.image(for: $0) }
         // A permanent world object, drawn IN FRONT of the actor at the home spot.
-        // Fitted to the idle/murmur clips: the paw rests on the sphere and the clips'
-        // prop-cut edges stay hidden behind the glass (canvas sphere (515, 485), r 108).
-        let orbWorldX = CharacterPlacement.homeX + 216.5
-        let orbWorldY = CharacterPlacement.homeGroundY - 91.1
+        // Shared geometry also positions the home and tutorial hit targets.
+        let orbWorldX = CharacterPlacement.homeX + CharacterPlacement.orbOffsetX
+        let orbWorldY = CharacterPlacement.homeGroundY + CharacterPlacement.orbOffsetY
         return ZStack {
             Ellipse().fill(.brown.opacity(0.20))
                 .frame(width: 210 * unit * placement.scale * scale, height: 26 * unit * placement.scale * scale).blur(radius: 5)
@@ -72,7 +71,7 @@ struct CharacterStageView: View {
             .allowsHitTesting(false)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: behavior.playbackID)
             MainMemoryOrbView(photo: photo, showsPhoto: showsCompletedMemory, isPlaying: isPlaying)
-                .frame(width: 305.3 * scale, height: 333.9 * scale)
+                .frame(width: CharacterPlacement.orbWidth * scale, height: CharacterPlacement.orbHeight * scale)
                 .position(x: ox + orbWorldX * scale, y: oy + orbWorldY * scale)
                 .allowsHitTesting(false)
             Button {

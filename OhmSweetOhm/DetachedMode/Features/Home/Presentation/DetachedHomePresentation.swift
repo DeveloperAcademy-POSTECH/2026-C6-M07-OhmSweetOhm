@@ -66,6 +66,8 @@ struct DetachedHomePresentation: View {
                 VStack {
                     Image("YangpacaneFlatLogo").resizable().scaledToFit()
                         .frame(width: landscape ? 154 : geo.size.width * 0.37, height: landscape ? 40 : geo.size.width * 0.13)
+                        .scaleEffect(1.15)
+                        .offset(x: landscape ? 0 : geo.size.width * 7 / 402)
                         .padding(.top, 0)
                         .allowsHitTesting(false).accessibilityLabel("양파카네")
                     Spacer()
@@ -82,21 +84,23 @@ struct DetachedHomePresentation: View {
                         EmptyView()
                     } else if [.wishlist, .wishGuide, .attachment].contains(returnJourney.step) {
                         WishSpeechBubbleView(wish: currentWish, message: currentWishMessage, onOpen: openWishGuide)
-                            .frame(width: min(geo.size.width * 0.78, 360))
+                            .frame(width: min(geo.size.width * 313 / 402, 360))
                     } else if returnJourney.isActive {
                         TutorialThoughtBubbleView(second: returnJourney.step != .returned,
                             onNext: advanceThought)
                             .frame(width: min(geo.size.width * 0.78, 343))
                     } else {
                         LatestMemoryBubbleView(memory: latestObservation,
-                            width: min(geo.size.width * (landscape ? 0.31 : 0.78), 360),
+                            width: min(geo.size.width * (landscape ? 0.31 : 313.0 / 402), 360),
                             onSelectMemory: selectMemory)
                     }
                 }
                 .allowsHitTesting(!returnJourney.isActive)
                 .accessibilityHidden(returnJourney.isActive)
-                .position(x: geo.size.width * (landscape ? 0.80 : (showsCompletedMemory ? 0.53 : 0.51)),
-                          y: landscape ? geo.size.height * 0.31 : (showsCompletedMemory ? geo.size.height * 0.49 : geo.size.height * 0.507))
+                // Figma reference (402 × 874): bubble x=47, y=351, size=313 × 190.
+                // Saved content changes the message, not the card's margins.
+                .position(x: geo.size.width * (landscape ? 0.80 : 203.5 / 402),
+                          y: geo.size.height * (landscape ? 0.31 : 446.0 / 874))
                 if returnJourney.isActive && selectedMemory == nil && !collection && !wishlistGuide && !wishlistAttachmentGuide && !landscape {
                     HomeReturnTutorialOverlay(step: returnJourney.step, size: geo.size,
                         topInset: max(geo.safeAreaInsets.top + 10, geo.size.height * 0.076),
@@ -288,6 +292,7 @@ struct DetachedHomePresentation: View {
                     showsCompletedMemory = false
                 }
             }
+            if args.contains("--preview-home") { returnJourney.finish() }
             if args.contains("--preview-attached") { store.lastDetachedAt = Date() }
             if args.contains("--preview-journal") {
                 selectedMemory = store.recent
@@ -295,6 +300,9 @@ struct DetachedHomePresentation: View {
             #endif
         }
         .onChange(of: returnPresentationID) { _, id in
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--preview-home") { return }
+            #endif
             guard let id, handledReturnID != id else { return }
             handledReturnID = id
             showsCompletedMemory = store.recentMemory() != nil

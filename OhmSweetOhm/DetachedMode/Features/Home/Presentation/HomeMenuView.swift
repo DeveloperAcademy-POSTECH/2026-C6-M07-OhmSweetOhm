@@ -13,15 +13,17 @@ struct HomeMenuView: View {
     var body: some View {
         VStack {
             HStack(alignment: .top) {
-                VStack(spacing: compact ? 4 : 12) {
+                VStack(spacing: compact ? 4 : 10) {
                     icon("WishlistButton", label: "위시리스트", id: "openWishlistButton", action: onWishlist)
                     icon("CabinetButton", label: "구슬 보관함, \(memoryCount)개의 기억", id: "openCabinetButton",
                          action: onCollection)
                 }
+                .offset(y: compact ? 0 : -2)
                 Spacer(minLength: 0)
                 PageIconButton(symbol: "gearshape.fill", label: "환경설정", identifier: "settingsButton",
                                fill: Palette.setting.opacity(0.50), symbolSize: 24, action: onSettings)
                     .foregroundStyle(Palette.navigationIcon)
+                    .offset(y: 5)
             }
             Spacer()
         }
