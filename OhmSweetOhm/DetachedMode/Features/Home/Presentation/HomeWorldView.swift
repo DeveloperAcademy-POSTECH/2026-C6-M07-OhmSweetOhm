@@ -5,13 +5,12 @@ struct HomeWorldView: View {
     static let worldShift: CGFloat = 368
     let memories: [Memory]
     let favoriteMemories: [Memory]
-    let addedAt: Date?
-    let detachedAt: Date?
     let isPlaying: Bool
     let showsCompletedMemory: Bool
     let background: HomeBackgroundStyle
     let onOpenCollection: () -> Void
     let onSelectMemory: (Memory) -> Void
+    let onSelectFavorite: (Memory) -> Void
 
     var body: some View {
         GeometryReader { geo in
@@ -42,7 +41,7 @@ struct HomeWorldView: View {
                 ForEach(0..<4, id: \.self) { index in
                     if index < favoriteMemories.count {
                         let memory = favoriteMemories[index]
-                        Button { onSelectMemory(memory) } label: {
+                        Button { onSelectFavorite(memory) } label: {
                             MainMemoryOrbView(photo: MemoryPhotoStorage.image(for: memory), showsPhoto: true, isPlaying: false)
                         }
                         .frame(width: 100 * scale, height: 107 * scale)
@@ -57,17 +56,137 @@ struct HomeWorldView: View {
                     }
                 }
                 CharacterStageView(scale: scale, ox: ox, oy: stageOy + background.characterOffsetY * scale, memories: memories,
-                                   addedAt: addedAt, detachedAt: detachedAt, isPlaying: isPlaying,
+                                   isPlaying: isPlaying,
                                    showsCompletedMemory: showsCompletedMemory)
-                if let memory = memories.max(by: { $0.date < $1.date }) {
+                if let memory = Memory.latestCreated(in: memories) {
                     Button { onSelectMemory(memory) } label: { Color.clear.contentShape(Ellipse()) }
                         .frame(width: CharacterPlacement.orbWidth * scale, height: CharacterPlacement.orbHeight * scale)
-                        .position(x: ox + (CharacterPlacement.homeX + CharacterPlacement.orbOffsetX) * scale,
-                                  y: stageOy + (CharacterPlacement.homeGroundY + CharacterPlacement.orbOffsetY) * scale)
+                        .position(x: ox + (CharacterPlacement.homeX + CharacterPlacement.orbOffsetX) * scale + CharacterPlacement.orbHorizontalOffset,
+                                  y: stageOy + (CharacterPlacement.homeGroundY + CharacterPlacement.orbOffsetY) * scale + CharacterPlacement.orbVerticalOffset)
                         .accessibilityLabel("최근 기억 구슬: \(memory.title)")
                         .accessibilityIdentifier("mainMemoryOrb")
                 }
             }
         }
+    }
+}
+
+/// Empty shelf guidance uses the type sizes supplied in the Figma reference.
+struct EmptyFavoriteGuideView: View {
+    let onClose: () -> Void
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack {
+                Color.black.opacity(0.8)
+                    .contentShape(Rectangle())
+                Text("보관함에서 마음에 드는 구슬에\n하트를 눌러 전시해보세요")
+                    .font(.jua(size: 25))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(4)
+                    .frame(width: geo.size.width - 40)
+                    .position(x: geo.size.width / 2, y: geo.size.height * 273 / 874)
+                Text("텅...")
+                    .font(.jua(size: 122))
+                    .foregroundStyle(Color(red: 250.0 / 255, green: 140.0 / 255, blue: 86.0 / 255))
+                    .position(x: geo.size.width / 2, y: geo.size.height * 439 / 874)
+                Button(action: onClose) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 24, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 48, height: 48)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .position(x: geo.size.width - 40, y: geo.size.height * 86 / 874)
+                .accessibilityLabel("최애 구슬 안내 닫기")
+                .accessibilityIdentifier("closeEmptyFavoriteGuide")
+            }
+        }
+        .ignoresSafeArea()
+        .accessibilityAddTraits(.isModal)
+    }
+}
+
+/// A page per favorite, reusing the same photograph and glass as the home shelf.
+struct FavoriteOrbGalleryView: View {
+    let memories: [Memory]
+    let onClose: () -> Void
+    @State private var selectedID: String
+
+    init(memories: [Memory], initialID: String, onClose: @escaping () -> Void) {
+        self.memories = memories
+        self.onClose = onClose
+        _selectedID = State(initialValue: initialID)
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack {
+                Color.black.opacity(0.9).contentShape(Rectangle())
+                Label("최애 구슬", systemImage: "heart.fill")
+                    .font(.jua(size: 14))
+                    .foregroundStyle(Color(red: 1, green: 0.45, blue: 0))
+                    .padding(.horizontal, 14).padding(.vertical, 7)
+                    .background(Color(red: 1, green: 0.95, blue: 0.87), in: Capsule())
+                    .position(x: geo.size.width / 2, y: geo.size.height * 251 / 874)
+                TabView(selection: $selectedID) {
+                    ForEach(memories) { memory in
+                        MainMemoryOrbView(photo: MemoryPhotoStorage.image(for: memory),
+                                          showsPhoto: true, isPlaying: false)
+                            .frame(width: geo.size.width * 0.66, height: geo.size.width * 0.75)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .tag(memory.id)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("최애 구슬: " + memory.title)
+                    }
+                }
+                .tabViewStyle(.page(indexDisplayMode: .never))
+                .frame(height: min(geo.size.width * 0.80, geo.size.height * 0.48))
+                .position(x: geo.size.width / 2, y: geo.size.height * 435 / 874)
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 0) {
+                            ForEach(Array(memories.enumerated()), id: \.element.id) { index, memory in
+                                Button {
+                                    withAnimation { selectedID = memory.id }
+                                } label: {
+                                    Circle()
+                                        .fill(selectedID == memory.id ? Color(red: 1, green: 0.45, blue: 0) : Color.white)
+                                        .frame(width: 8, height: 8)
+                                        .frame(width: 24, height: 44)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .id(memory.id)
+                                .accessibilityLabel("최애 구슬 \(index + 1) / \(memories.count)")
+                                .accessibilityAddTraits(selectedID == memory.id ? [.isSelected] : [])
+                            }
+                        }
+                        .padding(.horizontal, 8)
+                    }
+                    .onChange(of: selectedID) { _, id in
+                        withAnimation { proxy.scrollTo(id, anchor: .center) }
+                    }
+                    .onAppear { proxy.scrollTo(selectedID, anchor: .center) }
+                }
+                .frame(width: min(CGFloat(memories.count) * 24 + 16, geo.size.width - 48), height: 44)
+                .position(x: geo.size.width / 2, y: geo.size.height * 629 / 874)
+                Button(action: onClose) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 24, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 48, height: 48)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .position(x: geo.size.width - 40, y: geo.size.height * 86 / 874)
+                .accessibilityLabel("최애 구슬 닫기")
+                .accessibilityIdentifier("closeFavoriteGallery")
+            }
+        }
+        .ignoresSafeArea()
+        .accessibilityAddTraits(.isModal)
     }
 }

@@ -1,88 +1,45 @@
 import SwiftUI
 
-/// Only this subtree observes the 10 Hz character movement updates.
+/// One supplied home GIF; the glass stays behind its stroking paws.
 struct CharacterStageView: View {
     let scale: CGFloat
     let ox: CGFloat
     let oy: CGFloat
     let memories: [Memory]
-    let addedAt: Date?
-    let detachedAt: Date?
     let isPlaying: Bool
     let showsCompletedMemory: Bool
-    @StateObject private var behavior = CharacterBehaviorController()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        characterStage(scale: scale, ox: ox, oy: oy)
-            .task(id: isPlaying) {
-                updateBehavior()
-                guard isPlaying else { return }
-                while !Task.isCancelled {
-                    let travelling = behavior.action == .walking || behavior.action == .returning
-                    do { try await Task.sleep(for: .seconds(travelling ? 0.1 : 0.25)) }
-                    catch { return }
-                    updateBehavior()
-                }
-            }
-            .onChange(of: addedAt) { _, _ in updateBehavior() }
-            .onChange(of: detachedAt) { _, _ in updateBehavior() }
-            .onAppear {
-                #if DEBUG
-                if let value = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("--behavior-preview=") })?.split(separator: "=").last,
-                   let action = CharacterBehavior(rawValue: String(value)) { behavior.preview(action) }
-                #endif
-            }
-    }
-
-    private func updateBehavior() {
-        behavior.tick(now: Date(), addedAt: addedAt, detachedAt: detachedAt, visible: isPlaying)
-    }
-    private var latestPhotoMemory: Memory? {
-        memories.sorted { ($0.addedAt ?? $0.date) > ($1.addedAt ?? $1.date) }
-            .first { MemoryPhotoStorage.image(for: $0) != nil }
-    }
-    private func characterStage(scale: CGFloat, ox: CGFloat, oy: CGFloat) -> some View {
-        let placement = CharacterPlacement(actorX: behavior.actorX)
-        let animationLayout = CharacterAnimationLayout(resource: behavior.action.resource)
-        let unit = 500.0 / 480
-        let groundY = oy + placement.groundY * scale
+        let animationLayout = CharacterAnimationLayout()
+        let unit = CharacterAnimationLayout.stageUnit
+        let groundY = oy + CharacterPlacement.homeGroundY * scale
         let side = 640 * unit * scale
         let centerY = groundY - (600.0 - 320) * unit * scale
-        let photo = latestPhotoMemory.flatMap { MemoryPhotoStorage.image(for: $0) }
-        // A permanent world object, drawn IN FRONT of the actor at the home spot.
-        // Shared geometry also positions the home and tutorial hit targets.
-        let orbWorldX = CharacterPlacement.homeX + CharacterPlacement.orbOffsetX
-        let orbWorldY = CharacterPlacement.homeGroundY + CharacterPlacement.orbOffsetY
-        return ZStack {
+        let photo = Memory.latestCreated(in: memories).flatMap { MemoryPhotoStorage.image(for: $0) }
+        ZStack {
             Ellipse().fill(.brown.opacity(0.20))
-                .frame(width: 210 * unit * placement.scale * scale, height: 26 * unit * placement.scale * scale).blur(radius: 5)
-                .position(x: ox + placement.x * scale, y: groundY).allowsHitTesting(false)
-            ZStack {
-                CharacterGIFView(action: behavior.action, reduceMotion: reduceMotion, isPlaying: isPlaying)
-                    .scaleEffect(animationLayout.scale, anchor: UnitPoint(x: 0.5, y: 600.0 / 640))
-                    .offset(y: animationLayout.verticalOffset * unit * scale)
-                    .scaleEffect(x: behavior.action == .returning ? -1 : 1, y: 1)
-                    .id(behavior.playbackID).transition(.opacity)
-            }
-            .frame(width: side, height: side)
-            .scaleEffect(placement.scale, anchor: UnitPoint(x: 0.5, y: 600.0 / 640))
-            .position(x: ox + placement.x * scale, y: centerY)
-            .allowsHitTesting(false)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: behavior.playbackID)
+                .frame(width: 210 * unit * scale, height: 26 * unit * scale).blur(radius: 5)
+                .position(x: ox + CharacterPlacement.homeX * scale, y: groundY)
+                .allowsHitTesting(false)
             MainMemoryOrbView(photo: photo, showsPhoto: showsCompletedMemory, isPlaying: isPlaying)
                 .frame(width: CharacterPlacement.orbWidth * scale, height: CharacterPlacement.orbHeight * scale)
-                .position(x: ox + orbWorldX * scale, y: oy + orbWorldY * scale)
+                .position(x: ox + (CharacterPlacement.homeX + CharacterPlacement.orbOffsetX) * scale + CharacterPlacement.orbHorizontalOffset,
+                          y: oy + (CharacterPlacement.homeGroundY + CharacterPlacement.orbOffsetY) * scale + CharacterPlacement.orbVerticalOffset)
+                .allowsHitTesting(false)
+            CharacterGIFView(reduceMotion: reduceMotion, isPlaying: isPlaying)
+                .scaleEffect(animationLayout.scale, anchor: UnitPoint(x: 0.5, y: 600.0 / 640))
+                .offset(y: animationLayout.verticalOffset * unit * scale)
+                .frame(width: side, height: side)
+                .position(x: ox + CharacterPlacement.homeX * scale, y: centerY)
                 .allowsHitTesting(false)
             Button {
-                behavior.touch()
                 UIImpactFeedbackGenerator(style: .soft).impactOccurred()
             } label: { Color.clear.contentShape(Rectangle()) }
-                .frame(width: 310 * unit * placement.scale * scale, height: 420 * unit * placement.scale * scale)
-                .position(x: ox + placement.x * scale, y: groundY - 210 * unit * placement.scale * scale)
-                .accessibilityLabel("양파카 터치, 가볍게 기지개 켜기")
+                .frame(width: 310 * unit * scale, height: 420 * unit * scale)
+                .position(x: ox + CharacterPlacement.homeX * scale, y: groundY - 210 * unit * scale)
+                .accessibilityLabel("양파카 터치")
                 .accessibilityIdentifier("characterTouch")
         }
-        .animation(reduceMotion ? nil : .linear(duration: 0.12), value: behavior.actorX)
     }
 }

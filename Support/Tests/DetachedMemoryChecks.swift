@@ -152,9 +152,28 @@ import Foundation
                 title: "기억 \(index)", note: "", response: "", artwork: "", isExample: false)
         }
         let shelf = MemoryStore(defaults: shelfDefaults, records: shelfRecords)
+        // Home uses creation time, not event date, photo availability or example records.
+        var newlyCreated = shelfRecords[5]
+        newlyCreated.id = "newest-created"
+        newlyCreated.addedAt = Date(timeIntervalSince1970: 100)
+        newlyCreated.observationDiary = "가장 최근에 만든 기억의 관찰일지다."
+        var example = shelfRecords[0]
+        example.id = "newer-example"
+        example.isExample = true
+        example.addedAt = Date(timeIntervalSince1970: 200)
+        let homeDefaults = UserDefaults(suiteName: suite + ".latestHome")!
+        defer { homeDefaults.removePersistentDomain(forName: suite + ".latestHome") }
+        let homeStore = MemoryStore(defaults: homeDefaults, records: shelfRecords + [example, newlyCreated])
+        precondition(homeStore.latestHomeMemory?.id == newlyCreated.id)
+        precondition(homeStore.latestHomeMemory?.observationDiary == newlyCreated.observationDiary)
+        precondition(Memory.latestCreated(in: homeStore.visibleMemories)?.id == homeStore.latestHomeMemory?.id)
+        precondition(homeStore.deleteMemory(newlyCreated))
+        precondition(homeStore.latestHomeMemory?.id == shelfRecords[0].id)
+        precondition(Memory.latestCreated(in: [example]) == nil)
         precondition(shelf.homeFavoriteMemories.isEmpty)
         for memory in shelfRecords { shelf.toggleFavorite(memory) }
         precondition(shelf.homeFavoriteMemories.map(\.id) == ["shelf-5", "shelf-4", "shelf-3", "shelf-2"])
+        precondition(shelf.favoriteMemories.map(\.id) == ["shelf-5", "shelf-4", "shelf-3", "shelf-2", "shelf-1", "shelf-0"])
         let shelfReload = MemoryStore(defaults: shelfDefaults, records: shelfRecords)
         precondition(shelfReload.homeFavoriteMemories.map(\.id) == shelf.homeFavoriteMemories.map(\.id))
         shelfReload.toggleFavorite(shelfRecords[5])
@@ -164,6 +183,11 @@ import Foundation
         precondition(shelfReload.homeFavoriteMemories.map(\.id) == ["shelf-4", "shelf-2", "shelf-1", "shelf-0"])
         let deletedShelfReload = MemoryStore(defaults: shelfDefaults, records: shelfRecords)
         precondition(deletedShelfReload.homeFavoriteMemories.map(\.id) == shelfReload.homeFavoriteMemories.map(\.id))
+        precondition(deletedShelfReload.favoriteMemories.map(\.id) == ["shelf-4", "shelf-2", "shelf-1", "shelf-0"])
+        // Liking an older memory again makes it the newest favorite on the shelf.
+        deletedShelfReload.toggleFavorite(shelfRecords[0])
+        deletedShelfReload.toggleFavorite(shelfRecords[0])
+        precondition(deletedShelfReload.homeFavoriteMemories.map(\.id) == ["shelf-0", "shelf-4", "shelf-2", "shelf-1"])
         // Deletion stays deleted after ledger reconnection without erasing rewards.
         favoriteReload.toggleFavorite(achieved)
         precondition(favoriteReload.deleteMemory(achieved))

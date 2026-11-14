@@ -301,11 +301,14 @@ final class MemoryStore: ObservableObject {
 
     func isFavorite(_ memory: Memory) -> Bool { favoriteIDs.contains(memory.id) }
 
-    /// Most recently liked first, with only the four available home shelf slots.
-    var homeFavoriteMemories: [Memory] {
+    /// All visible favorites, most recently liked first, for the paged gallery.
+    var favoriteMemories: [Memory] {
         let visible = Dictionary(visibleMemories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        return Array(favoriteIDs.compactMap { visible[$0] }.prefix(4))
+        return favoriteIDs.compactMap { visible[$0] }
     }
+
+    /// The home shelf has four slots; the gallery can show every favorite.
+    var homeFavoriteMemories: [Memory] { Array(favoriteMemories.prefix(4)) }
 
     func toggleFavorite(_ memory: Memory) {
         guard canWrite, visibleMemories.contains(where: { $0.id == memory.id }) else { return }
@@ -324,6 +327,9 @@ final class MemoryStore: ObservableObject {
         defaults.set(favoriteIDs, forKey: Self.favoritesKey)
         return true
     }
+
+    /// Home orb and diary always share the same latest real, visible memory.
+    var latestHomeMemory: Memory? { Memory.latestCreated(in: visibleMemories) }
 
     var recent: Memory? {
         visibleMemories.max { ($0.addedAt ?? $0.date) < ($1.addedAt ?? $1.date) }
@@ -367,6 +373,14 @@ final class MemoryStore: ObservableObject {
 }
 
 extension Memory {
+    static func latestCreated(in memories: [Memory]) -> Memory? {
+        memories.filter { !$0.isExample }.max {
+            let lhs = $0.addedAt ?? $0.date
+            let rhs = $1.addedAt ?? $1.date
+            return lhs == rhs ? $0.id < $1.id : lhs < rhs
+        }
+    }
+
     /// Home bubble text candidates, longest first. Cuts only after a whole sentence
     /// ending in "…다" (e.g. "흔들었다"), then appends "...". The full note comes first.
     var bubbleCandidates: [String] {

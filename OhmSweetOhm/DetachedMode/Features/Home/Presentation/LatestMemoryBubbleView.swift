@@ -16,7 +16,7 @@ struct LatestMemoryBubbleView: View {
         if let memory, memory.sessionData != nil, memory.observationDiary == nil {
             return memory.diaryError == nil ? "양파카가 관찰 일지를 쓰고 있어요." : "보관한 이야기로 일지를 다시 만들 수 있어요."
         }
-        if let memory { display?.note = memory.cardDiary ?? memory.observationDiary ?? memory.note }
+        if let memory { display?.note = memory.observationDiary ?? memory.cardDiary ?? memory.note }
         let candidates = display?.bubbleCandidates ?? ["너와의 첫 기억을 기다리고 있어."]
         let textWidth = max(1, self.textWidth)
         let style = NSMutableParagraphStyle(); style.lineSpacing = lineSpacing

@@ -20,6 +20,8 @@ struct DetachedHomePresentation: View {
     @State private var showsWishCompletion = false
     @State private var achievementMemory: Memory?
     @State private var collection = false
+    @State private var showsEmptyFavorites = false
+    @State private var favoriteGalleryID: String?
     @State private var wishlist = false
     @State private var wishlistGuide = false
     @State private var wishlistAttachmentGuide = false
@@ -58,11 +60,13 @@ struct DetachedHomePresentation: View {
             ZStack {
                 let landscape = geo.size.width > geo.size.height
                 HomeWorldView(memories: store.visibleMemories, favoriteMemories: store.homeFavoriteMemories,
-                              addedAt: store.latestAddedAt,
-                              detachedAt: store.lastDetachedAt, isPlaying: homeIsVisible,
-                              showsCompletedMemory: showsCompletedMemory,
+                              isPlaying: homeIsVisible,
+                              showsCompletedMemory: store.latestHomeMemory != nil,
                               background: background,
-                              onOpenCollection: openCollection, onSelectMemory: selectMemory)
+                              onOpenCollection: {
+                                  openFavoriteGallery()
+                              }, onSelectMemory: selectMemory,
+                              onSelectFavorite: { openFavoriteGallery(startingAt: $0.id) })
                 VStack {
                     Image("YangpacaneFlatLogo").resizable().scaledToFit()
                         .frame(width: landscape ? 154 : geo.size.width * 0.37, height: landscape ? 40 : geo.size.width * 0.13)
@@ -79,28 +83,24 @@ struct DetachedHomePresentation: View {
                              memoryCount: store.visibleMemories.count,
                              onWishlist: openWishlist,
                              onSettings: openSettings, onCollection: openCollection)
-                Group {
-                    if returnJourney.step == .poof {
-                        EmptyView()
-                    } else if [.wishlist, .wishGuide, .attachment].contains(returnJourney.step) {
-                        WishSpeechBubbleView(wish: currentWish, message: currentWishMessage, onOpen: openWishGuide)
-                            .frame(width: min(geo.size.width * 313 / 402, 360))
-                    } else if returnJourney.isActive {
-                        TutorialThoughtBubbleView(second: returnJourney.step != .returned,
-                            onNext: advanceThought)
-                            .frame(width: min(geo.size.width * 0.78, 343))
-                    } else {
-                        LatestMemoryBubbleView(memory: latestObservation,
-                            width: min(geo.size.width * (landscape ? 0.31 : 313.0 / 402), 360),
-                            onSelectMemory: selectMemory)
+                HomeSpeechBubblePlacement(size: geo.size) { width in
+                    Group {
+                        // The portrait return overlay owns the active guide bubble.
+                        if returnJourney.step == .poof || (returnJourney.isActive && !landscape) {
+                            EmptyView()
+                        } else if [.wishlist, .wishGuide, .attachment].contains(returnJourney.step) {
+                            WishSpeechBubbleView(wish: currentWish, message: currentWishMessage, onOpen: openWishGuide)
+                        } else if returnJourney.isActive {
+                            TutorialThoughtBubbleView(second: returnJourney.step != .returned,
+                                onNext: advanceThought)
+                        } else if let memory = store.latestHomeMemory {
+                            LatestMemoryBubbleView(memory: memory, width: width,
+                                onSelectMemory: selectMemory)
+                        }
                     }
+                    .allowsHitTesting(!returnJourney.isActive)
+                    .accessibilityHidden(returnJourney.isActive)
                 }
-                .allowsHitTesting(!returnJourney.isActive)
-                .accessibilityHidden(returnJourney.isActive)
-                // Figma reference (402 × 874): bubble x=47, y=351, size=313 × 190.
-                // Saved content changes the message, not the card's margins.
-                .position(x: geo.size.width * (landscape ? 0.80 : 203.5 / 402),
-                          y: geo.size.height * (landscape ? 0.31 : 446.0 / 874))
                 if returnJourney.isActive && selectedMemory == nil && !collection && !wishlistGuide && !wishlistAttachmentGuide && !landscape {
                     HomeReturnTutorialOverlay(step: returnJourney.step, size: geo.size,
                         topInset: max(geo.safeAreaInsets.top + 10, geo.size.height * 0.076),
@@ -155,6 +155,15 @@ struct DetachedHomePresentation: View {
                 #endif
             }.foregroundStyle(Palette.ink)
         }.ignoresSafeArea()
+        .overlay {
+            if showsEmptyFavorites {
+                EmptyFavoriteGuideView { showsEmptyFavorites = false }
+            } else if let favoriteGalleryID {
+                FavoriteOrbGalleryView(memories: store.favoriteMemories, initialID: favoriteGalleryID) {
+                    self.favoriteGalleryID = nil
+                }
+            }
+        }
         .fullScreenCover(isPresented: $collection, onDismiss: {
             returnJourney.closedCabinet()
             if returnJourney.step == .wishlist { showsCompletedMemory = false }
@@ -233,7 +242,7 @@ struct DetachedHomePresentation: View {
                     })
             }
         }
-        .memoryDetailPopup(store: store, selection: $selectedMemory)
+        .memoryDetailPopup(store: store, selection: $selectedMemory, allowsBrowsing: false)
         // TEMP-ONBOARDING-DEBUG
         #if DEBUG
         .overlay(alignment: .bottom) {
@@ -292,7 +301,13 @@ struct DetachedHomePresentation: View {
                     showsCompletedMemory = false
                 }
             }
-            if args.contains("--preview-home") { returnJourney.finish() }
+            if args.contains("--preview-home") && !args.contains("--preview-return-onboarding") {
+                returnJourney.finish()
+            }
+            if args.contains("--preview-favorites") {
+                returnJourney.finish()
+                openFavoriteGallery()
+            }
             if args.contains("--preview-attached") { store.lastDetachedAt = Date() }
             if args.contains("--preview-journal") {
                 selectedMemory = store.recent
@@ -349,6 +364,14 @@ struct DetachedHomePresentation: View {
         showsWishCompletion = true
     }
 
+    private func openFavoriteGallery(startingAt memoryID: String? = nil) {
+        guard let first = store.favoriteMemories.first else {
+            showsEmptyFavorites = true
+            return
+        }
+        favoriteGalleryID = memoryID ?? first.id
+    }
+
     private func openCollection() {
         if returnJourney.step == .cabinet {
             returnJourney.openedCabinet()
@@ -390,13 +413,8 @@ struct DetachedHomePresentation: View {
     private var currentWishMessage: String {
         currentWish?.thought ?? "다음에 만나면 함께 찾아보고 싶어."
     }
-    private var latestObservation: Memory? {
-        store.visibleMemories
-            .filter { $0.sessionData != nil || $0.hasSavedDiary }
-            .max { ($0.addedAt ?? $0.date) < ($1.addedAt ?? $1.date) }
-    }
     private var homeIsVisible: Bool {
-        scenePhase == .active && !decorativeScenesPaused && !returnJourney.isActive && !collection && !wishlist && !wishlistGuide && !wishlistAttachmentGuide && !settings && !showsWishCompletion && selectedMemory == nil
+        scenePhase == .active && !showsEmptyFavorites && favoriteGalleryID == nil && !decorativeScenesPaused && !returnJourney.isActive && !collection && !wishlist && !wishlistGuide && !wishlistAttachmentGuide && !settings && !showsWishCompletion && selectedMemory == nil
     }
 
 }

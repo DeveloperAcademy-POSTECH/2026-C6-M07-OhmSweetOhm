@@ -31,7 +31,6 @@ struct HomeReturnTutorialOverlay: View {
     private var scale: CGFloat { max(size.width / 852, size.height / 1846) }
     private var ox: CGFloat { (size.width - 852 * scale) / 2 }
     private var stageOy: CGFloat { (size.height - 1846 * scale) / 2 + HomeWorldView.worldShift * scale }
-    private var bubbleWidth: CGFloat { min(size.width * 0.78, 343) }
 
     var body: some View {
         ZStack {
@@ -47,12 +46,12 @@ struct HomeReturnTutorialOverlay: View {
                     .position(x: size.width * 245 / 402, y: size.height * 673 / 874)
                     .allowsHitTesting(false)
             case .returned, .saveMemory:
-                TutorialThoughtBubbleView(second: step == .saveMemory, onNext: onNextThought)
-                    .frame(width: bubbleWidth)
-                    .position(x: size.width * 0.53, y: size.height * 0.49)
+                HomeSpeechBubblePlacement(size: size) { _ in
+                    TutorialThoughtBubbleView(second: step == .saveMemory, onNext: onNextThought)
+                }
             case .orb:
                 CharacterStageView(scale: scale, ox: ox, oy: stageOy + background.characterOffsetY * scale,
-                    memories: memories, addedAt: nil, detachedAt: Date(), isPlaying: false,
+                    memories: memories, isPlaying: false,
                     showsCompletedMemory: true)
                     .allowsHitTesting(false).accessibilityHidden(true)
                 Text("양파카의 구슬을 터치하면\n저장된 기억을 볼 수 있어요")
@@ -65,8 +64,8 @@ struct HomeReturnTutorialOverlay: View {
                     .accessibilityHidden(true)
                 Button(action: onOpenMemory) { Color.clear.contentShape(Rectangle()) }
                     .frame(width: CharacterPlacement.orbWidth * scale, height: CharacterPlacement.orbHeight * scale)
-                    .position(x: ox + (CharacterPlacement.homeX + CharacterPlacement.orbOffsetX) * scale,
-                              y: stageOy + (CharacterPlacement.homeGroundY + CharacterPlacement.orbOffsetY) * scale)
+                    .position(x: ox + (CharacterPlacement.homeX + CharacterPlacement.orbOffsetX) * scale + CharacterPlacement.orbHorizontalOffset,
+                              y: stageOy + (CharacterPlacement.homeGroundY + CharacterPlacement.orbOffsetY) * scale + CharacterPlacement.orbVerticalOffset)
                     .accessibilityLabel("양파카의 기억 구슬 열기")
                     .accessibilityHint("구슬을 터치하면 저장된 기억을 볼 수 있어요")
                     .accessibilityIdentifier("tutorial-open-memory-orb")
@@ -98,9 +97,9 @@ struct HomeReturnTutorialOverlay: View {
                     .rotationEffect(.degrees(-20))
                     .position(x: size.width * 0.88, y: size.height * 0.35)
                     .accessibilityHidden(true)
-                WishSpeechBubbleView(wish: wish, message: wishMessage, onOpen: onOpenWish)
-                    .frame(width: min(size.width * 0.724, 360))
-                    .position(x: size.width * 0.51, y: size.height * 0.503)
+                HomeSpeechBubblePlacement(size: size) { _ in
+                    WishSpeechBubbleView(wish: wish, message: wishMessage, onOpen: onOpenWish)
+                }
             default: EmptyView()
             }
             Button(action: advanceStep) { Color.clear.contentShape(Rectangle()) }
@@ -123,32 +122,14 @@ struct TutorialThoughtBubbleView: View {
         second ? "너무 재밌는 경험이었어...!\n이건 기록해야돼!" : "오, 다시 돌아왔다...!"
     }
     var body: some View {
-        GeometryReader { geo in
-            Button(action: onNext) {
-                ZStack(alignment: .topLeading) {
-                    Image("TutorialThoughtBubble").resizable().scaledToFit()
-                        .frame(width: geo.size.width, height: geo.size.height)
-                    Text("양파카의 혼잣말")
-                        .font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
-                        .padding(.horizontal, 14).padding(.vertical, 8)
-                        .background(Colors.Orange.main, in: Capsule())
-                        .offset(x: 18, y: -8)
-                    Text(message)
-                        .font(.system(size: 14, weight: .bold)).lineSpacing(5)
-                        .foregroundStyle(Colors.Text.secondary)
-                        .frame(width: geo.size.width * 0.76, alignment: .leading)
-                        .position(x: geo.size.width * 0.5, y: geo.size.height * 0.34)
-                    Image(systemName: "play.fill")
-                        .font(.system(size: 17)).foregroundStyle(Colors.Orange.main)
-                        .position(x: geo.size.width * 0.87, y: geo.size.height * 0.59)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("양파카의 혼잣말, " + message)
-            .accessibilityHint("터치하면 다음 단계로 진행해요")
-            .accessibilityIdentifier(second ? "tutorial-thought-two" : "tutorial-thought-one")
+        Button(action: onNext) {
+            HomeSpeechBubbleLayout(title: "양파카의 혼잣말", message: message,
+                                   showsNextIndicator: true)
         }
-        .aspectRatio(313 / 189.829, contentMode: .fit)
+        .foregroundStyle(Palette.ink)
+        .buttonStyle(.plain)
+        .accessibilityLabel("양파카의 혼잣말, " + message)
+        .accessibilityHint("터치하면 다음 단계로 진행해요")
+        .accessibilityIdentifier(second ? "tutorial-thought-two" : "tutorial-thought-one")
     }
 }

@@ -2,11 +2,11 @@ import SwiftUI
 
 /// Shared popup presentation for both the home shelf and the collection.
 extension View {
-    func memoryDetailPopup(store: MemoryStore, selection: Binding<Memory?>) -> some View {
+    func memoryDetailPopup(store: MemoryStore, selection: Binding<Memory?>, allowsBrowsing: Bool = true) -> some View {
         appOverlay(isPresented: Binding(get: { selection.wrappedValue != nil }, set: {
             if !$0 { selection.wrappedValue = nil }
         })) {
-            JournalView(store: store, selection: selection)
+            JournalView(store: store, selection: selection, allowsBrowsing: allowsBrowsing)
         }
     }
 }
@@ -16,12 +16,16 @@ struct JournalView: View {
     @ObservedObject var store: MemoryStore
     @EnvironmentObject private var diaryService: ObservationDiaryService
     @Binding var selection: Memory?
+    var allowsBrowsing = true
     @State private var expandedMemory: Memory?
     @State private var reviewSession: AttachedObservationDraft?
     @State private var memoryToDelete: Memory?
     @State private var shareContent: MemoryShareContent?
 
-    private var records: [Memory] { store.visibleMemories.sorted { $0.date > $1.date } }
+    private var records: [Memory] {
+        store.visibleMemories.filter { allowsBrowsing || $0.id == selection?.id }
+            .sorted { $0.date > $1.date }
+    }
     private var current: Memory? { store.visibleMemories.first { $0.id == selection?.id } }
     private var index: Int { records.firstIndex { $0.id == selection?.id } ?? 0 }
 
@@ -64,8 +68,10 @@ struct JournalView: View {
                     .position(x: width * 0.5, y: height * 574 / 1208)
                     .accessibilityLabel("기억 구슬 크게 보기")
                     .accessibilityIdentifier("expand-journal-memory-orb")
-                    navigationArrow(previous: true, width: width, height: height)
-                    navigationArrow(previous: false, width: width, height: height)
+                    if allowsBrowsing {
+                        navigationArrow(previous: true, width: width, height: height)
+                        navigationArrow(previous: false, width: width, height: height)
+                    }
 
                     Text("구슬을 터치해 확인해보세요")
                         .font(.system(size: width * 24 / 804, weight: .medium))
@@ -202,7 +208,7 @@ struct JournalView: View {
         let destination = index + (previous ? -1 : 1)
         let available = records.indices.contains(destination)
         return Button {
-            if available { selection = records[destination] }
+            if allowsBrowsing && available { selection = records[destination] }
         } label: {
             Image(systemName: previous ? "arrowtriangle.left.fill" : "arrowtriangle.right.fill")
                 .font(.system(size: width * 35 / 804))

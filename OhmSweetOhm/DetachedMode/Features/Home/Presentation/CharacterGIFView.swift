@@ -3,7 +3,6 @@ import ImageIO
 
 /// UIKit owns frame playback; a pause holds the current pose instead of resetting to frame one.
 struct CharacterGIFView: UIViewRepresentable {
-    var action: CharacterBehavior = .idle
     var reduceMotion: Bool
     var isPlaying: Bool
     var resourceOverride: String? = nil
@@ -29,7 +28,7 @@ struct CharacterGIFView: UIViewRepresentable {
         return container
     }
     func updateUIView(_ image: UIView, context: Context) {
-        context.coordinator.configure(resource: resourceOverride ?? action.resource, playing: isPlaying && !reduceMotion)
+        context.coordinator.configure(resource: resourceOverride ?? "BehaviorIdle", playing: isPlaying && !reduceMotion)
     }
     static func dismantleUIView(_ image: UIView, coordinator: Coordinator) { coordinator.stop() }
 
