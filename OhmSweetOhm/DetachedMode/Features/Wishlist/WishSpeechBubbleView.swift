@@ -30,7 +30,7 @@ struct HomeSpeechBubbleLayout: View {
     var body: some View {
             GeometryReader { geo in
                 ZStack(alignment: .topLeading) {
-                    Image("CabinetSpeech").resizable()
+                    Image("HomeSpeechBubble").resizable()
                         .frame(width: geo.size.width, height: geo.size.height)
                     Text(title)
                         .font(.jua(size: geo.size.width * 0.045))

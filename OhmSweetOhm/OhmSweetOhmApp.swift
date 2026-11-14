@@ -42,6 +42,11 @@ struct OhmSweetOhmApp: App {
                 }
             )
         )
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--preview-journal") {
+            _launchStage = State(initialValue: .home)
+        }
+        #endif
     }
 
     var body: some Scene {

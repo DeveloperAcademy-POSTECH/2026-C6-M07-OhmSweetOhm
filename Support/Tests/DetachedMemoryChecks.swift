@@ -110,8 +110,20 @@ import Foundation
         let wishReload = MemoryStore(defaults: defaults)
         precondition(wishReload.completedWishIDs.contains("wink"))
         let achieved = wishReload.memories.first { $0.id == wishDraft.id.uuidString }!
-        precondition(achieved.isSpecial && achieved.completedWishTitle == "윙크하기")
+        precondition(achieved.completedWishTitle == "윙크하기")
         precondition(achieved.photoFilename == "wish-photo.jpg")
+        let migrationSuite = suite + ".legacyWish"
+        let migrationDefaults = UserDefaults(suiteName: migrationSuite)!
+        defer { migrationDefaults.removePersistentDomain(forName: migrationSuite) }
+        var legacyWish = try JSONSerialization.jsonObject(with: JSONEncoder().encode(achieved)) as! [String: Any]
+        legacyWish["isSpecial"] = true
+        legacyWish.removeValue(forKey: "completedWishTitle")
+        migrationDefaults.set(try JSONSerialization.data(withJSONObject: [legacyWish]), forKey: "oso.detached.memories.v1")
+        let migratedWish = MemoryStore(defaults: migrationDefaults)
+        precondition(migratedWish.completedWishIDs.contains("wink"))
+        precondition(migratedWish.memories.first?.completedWishTitle == "윙크하기")
+        let newRecord = try JSONSerialization.jsonObject(with: JSONEncoder().encode(migratedWish.memories[0])) as! [String: Any]
+        precondition(newRecord["isSpecial"] == nil)
         wishReload.updateDiary(sessionID: wishDraft.id, title: "윙크한 날", diary: "함께 윙크했다.")
         precondition(MemoryStore(defaults: defaults).completedWishIDs.contains("wink"))
         precondition(WarpWish.all.map(\.id) == ["greeting", "wink", "hand", "goodNews"])
@@ -123,9 +135,52 @@ import Foundation
         precondition(firstMeeting.title == "양파카의 관찰 일지")
         precondition(firstMeeting.note == firstDiary && firstMeeting.observationDiary == firstDiary)
         precondition(firstMeeting.cardDiary == firstDiary && firstMeeting.hasSavedDiary)
-        precondition(firstMeeting.photoFilename == "first-meeting.jpg" && !firstMeeting.isSpecial)
+        precondition(firstMeeting.photoFilename == "first-meeting.jpg" && firstMeeting.completedWishTitle == nil)
         firstMeetingStore.updateDiary(sessionID: onboardingDraft.id, title: "자동 생성", diary: "다른 내용")
         precondition(MemoryStore(defaults: defaults).memories.first { $0.id == onboardingDraft.id.uuidString }?.observationDiary == firstDiary)
+        // Favorites survive reload, independently of wish-achievement badges.
+        firstMeetingStore.toggleFavorite(firstMeeting)
+        let favoriteReload = MemoryStore(defaults: defaults)
+        precondition(favoriteReload.isFavorite(firstMeeting))
+        favoriteReload.toggleFavorite(firstMeeting)
+        precondition(!MemoryStore(defaults: defaults).isFavorite(firstMeeting))
+        let shelfSuite = suite + ".favoriteShelf"
+        let shelfDefaults = UserDefaults(suiteName: shelfSuite)!
+        defer { shelfDefaults.removePersistentDomain(forName: shelfSuite) }
+        let shelfRecords = (0..<6).map { index in
+            Memory(id: "shelf-\(index)", date: Date(timeIntervalSince1970: Double(6 - index)),
+                title: "기억 \(index)", note: "", response: "", artwork: "", isExample: false)
+        }
+        let shelf = MemoryStore(defaults: shelfDefaults, records: shelfRecords)
+        precondition(shelf.homeFavoriteMemories.isEmpty)
+        for memory in shelfRecords { shelf.toggleFavorite(memory) }
+        precondition(shelf.homeFavoriteMemories.map(\.id) == ["shelf-5", "shelf-4", "shelf-3", "shelf-2"])
+        let shelfReload = MemoryStore(defaults: shelfDefaults, records: shelfRecords)
+        precondition(shelfReload.homeFavoriteMemories.map(\.id) == shelf.homeFavoriteMemories.map(\.id))
+        shelfReload.toggleFavorite(shelfRecords[5])
+        precondition(!shelfReload.isFavorite(shelfRecords[5]))
+        precondition(shelfReload.homeFavoriteMemories.map(\.id) == ["shelf-4", "shelf-3", "shelf-2", "shelf-1"])
+        precondition(shelfReload.deleteMemory(shelfRecords[3]))
+        precondition(shelfReload.homeFavoriteMemories.map(\.id) == ["shelf-4", "shelf-2", "shelf-1", "shelf-0"])
+        let deletedShelfReload = MemoryStore(defaults: shelfDefaults, records: shelfRecords)
+        precondition(deletedShelfReload.homeFavoriteMemories.map(\.id) == shelfReload.homeFavoriteMemories.map(\.id))
+        // Deletion stays deleted after ledger reconnection without erasing rewards.
+        favoriteReload.toggleFavorite(achieved)
+        precondition(favoriteReload.deleteMemory(achieved))
+        let deletionReload = MemoryStore(defaults: defaults)
+        deletionReload.connect(to: seeds)
+        precondition(!deletionReload.visibleMemories.contains { $0.id == achieved.id })
+        precondition(!deletionReload.isFavorite(achieved))
+        precondition(deletionReload.completedWishIDs.contains("wink"))
+        precondition(seeds.seeds.map(\.id) == originalLedger.map(\.id))
+        let ledgerDefaults = UserDefaults(suiteName: suite + ".ledgerDeletion")!
+        defer { ledgerDefaults.removePersistentDomain(forName: suite + ".ledgerDeletion") }
+        let ledgerOnly = MemoryStore(defaults: ledgerDefaults)
+        ledgerOnly.connect(to: seeds)
+        precondition(ledgerOnly.deleteMemory(legacy))
+        let ledgerReload = MemoryStore(defaults: ledgerDefaults)
+        ledgerReload.connect(to: seeds)
+        precondition(!ledgerReload.visibleMemories.contains { $0.id == legacy.id })
         precondition(restored.resetAll())
         precondition(MemoryStore(defaults: defaults).memories.isEmpty)
         let corrupt = Data("unreadable existing records".utf8)

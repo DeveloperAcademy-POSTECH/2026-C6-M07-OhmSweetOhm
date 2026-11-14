@@ -10,7 +10,6 @@ struct Memory: Identifiable, Codable {
     var response: String
     var artwork: String
     var isExample: Bool
-    var isSpecial: Bool = false
     var isDemo: Bool = false
     var photoFilename: String? = nil
     var addedAt: Date? = nil
@@ -75,12 +74,22 @@ struct WarpWish: Identifiable {
 @MainActor
 /// Detached presentation records backed by real host sessions and the reward ledger.
 final class MemoryStore: ObservableObject {
+    /// Read the retired flag only to preserve achievements from older saved records.
+    private struct LegacyWishMemory: Decodable {
+        let id: String
+        let response: String
+        let isSpecial: Bool?
+    }
     static let currentDiaryVersion = 5
     @Published var memories: [Memory]
     @Published var storageError: String?
     /// Input from the owning app, used only to choose a home animation.
     @Published var lastDetachedAt: Date?
     private static let key = "oso.detached.memories.v1"
+    private static let favoritesKey = "oso.detached.memoryFavorites.v1"
+    private static let deletedKey = "oso.detached.deletedMemories.v1"
+    @Published private var favoriteIDs: [String] = []
+    @Published private var deletedIDs: Set<String> = []
     private let defaults: UserDefaults
     private var persistedRecords: [Memory] = []
     private var ledgerRecords: [Memory] = []
@@ -90,11 +99,22 @@ final class MemoryStore: ObservableObject {
     private let detachedKey = "oso.detached.lastDate"
     init(defaults: UserDefaults = .standard, records: [Memory]? = nil, detachedAt: Date? = nil) {
         self.defaults = defaults
+        favoriteIDs = defaults.stringArray(forKey: Self.favoritesKey) ?? []
+        deletedIDs = Set(defaults.stringArray(forKey: Self.deletedKey) ?? [])
         lastDetachedAt = detachedAt
         if let records {
             memories = records
         } else if let data = defaults.data(forKey: Self.key) {
-            do { memories = try JSONDecoder().decode([Memory].self, from: data) }
+            do {
+                memories = try JSONDecoder().decode([Memory].self, from: data)
+                let legacy = (try? JSONDecoder().decode([LegacyWishMemory].self, from: data)) ?? []
+                for record in legacy where record.isSpecial == true {
+                    guard let index = memories.firstIndex(where: { $0.id == record.id }),
+                          memories[index].completedWishTitle == nil,
+                          let wish = WarpWish.all.first(where: { $0.id == record.response }) else { continue }
+                    memories[index].completedWishTitle = wish.title
+                }
+            }
             catch {
                 memories = []
                 canWrite = false
@@ -174,7 +194,6 @@ final class MemoryStore: ObservableObject {
             record.diaryVersion = Self.currentDiaryVersion
         }
         if let wish = WarpWish.all.first(where: { $0.id == completedWishID }) {
-            record.isSpecial = true
             record.response = wish.id
             record.completedWishTitle = wish.title
         }
@@ -270,15 +289,48 @@ final class MemoryStore: ObservableObject {
         ledgerRecords = []
         lastDetachedAt = nil
         defaults.removeObject(forKey: detachedKey)
+        favoriteIDs = []
+        deletedIDs = []
+        defaults.removeObject(forKey: Self.favoritesKey)
+        defaults.removeObject(forKey: Self.deletedKey)
+        return true
+    }
+
+    /// Presentation deletion does not change the reward ledger or wish achievements.
+    var visibleMemories: [Memory] { memories.filter { !deletedIDs.contains($0.id) } }
+
+    func isFavorite(_ memory: Memory) -> Bool { favoriteIDs.contains(memory.id) }
+
+    /// Most recently liked first, with only the four available home shelf slots.
+    var homeFavoriteMemories: [Memory] {
+        let visible = Dictionary(visibleMemories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return Array(favoriteIDs.compactMap { visible[$0] }.prefix(4))
+    }
+
+    func toggleFavorite(_ memory: Memory) {
+        guard canWrite, visibleMemories.contains(where: { $0.id == memory.id }) else { return }
+        if favoriteIDs.contains(memory.id) { favoriteIDs.removeAll { $0 == memory.id } }
+        else { favoriteIDs.insert(memory.id, at: 0) }
+        defaults.set(favoriteIDs, forKey: Self.favoritesKey)
+    }
+
+    @discardableResult
+    func deleteMemory(_ memory: Memory) -> Bool {
+        guard canWrite, visibleMemories.contains(where: { $0.id == memory.id }) else { return false }
+        // Keep a tombstone so reconnecting the seed ledger cannot restore the orb.
+        deletedIDs.insert(memory.id)
+        favoriteIDs.removeAll { $0 == memory.id }
+        defaults.set(Array(deletedIDs).sorted(), forKey: Self.deletedKey)
+        defaults.set(favoriteIDs, forKey: Self.favoritesKey)
         return true
     }
 
     var recent: Memory? {
-        memories.max { ($0.addedAt ?? $0.date) < ($1.addedAt ?? $1.date) }
+        visibleMemories.max { ($0.addedAt ?? $0.date) < ($1.addedAt ?? $1.date) }
     }
-    var latestAddedAt: Date? { memories.filter { !$0.isExample }.map { $0.addedAt ?? $0.date }.max() }
+    var latestAddedAt: Date? { visibleMemories.filter { !$0.isExample }.map { $0.addedAt ?? $0.date }.max() }
     func recentMemory(now: Date = Date()) -> Memory? {
-        memories.filter { !$0.isExample && (0..<7200).contains(now.timeIntervalSince($0.addedAt ?? $0.date)) }
+        visibleMemories.filter { !$0.isExample && (0..<7200).contains(now.timeIntervalSince($0.addedAt ?? $0.date)) }
             .max { ($0.addedAt ?? $0.date) < ($1.addedAt ?? $1.date) }
     }
     /// "오늘 Attach 했는지" for the home bubble: a Detach time from the host app, or a real
@@ -287,7 +339,7 @@ final class MemoryStore: ObservableObject {
         if let lastDetachedAt, calendar.isDate(lastDetachedAt, inSameDayAs: now) { return true }
         return memories.contains { !$0.isExample && calendar.isDate($0.addedAt ?? $0.date, inSameDayAs: now) }
     }
-    var completedWishIDs: Set<String> { Set(memories.filter { !$0.isExample && $0.isSpecial }.map(\.response)) }
+    var completedWishIDs: Set<String> { Set(memories.filter { !$0.isExample && $0.completedWishTitle != nil }.map(\.response)) }
     @discardableResult
     func setPhoto(filename: String, for memoryID: String, mission: Bool = false) -> Bool {
         guard let index = memories.firstIndex(where: { $0.id == memoryID }) else { return false }

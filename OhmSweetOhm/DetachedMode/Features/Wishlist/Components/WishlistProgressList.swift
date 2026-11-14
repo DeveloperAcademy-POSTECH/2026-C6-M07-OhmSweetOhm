@@ -4,7 +4,7 @@ struct WishlistProgressList: View {
     let selectedIndex: Int
     let wish: WarpWish
     let completed: Bool
-    let completedIntroduction: Bool
+    let greetingCompletedSteps: Int
     var unit: CGFloat = 1
 
     var body: some View {
@@ -26,14 +26,14 @@ struct WishlistProgressList: View {
                 WishlistTaskRow(
                     title: selectedIndex == 0 ? "눈을 마주보고 인사하기" : wish.title,
                     subtitle: selectedIndex == 0 ? "처음 만나서 반가워!" : wish.thought,
-                    done: completed, unit: unit)
+                    done: selectedIndex == 0 ? greetingCompletedSteps >= 1 : completed, unit: unit)
                 if selectedIndex == 0 {
                     WishlistTaskRow(
                         title: "이름 불러주기", subtitle: "내 이름은 양파카야\n네 이름은 뭐야?",
-                        done: completedIntroduction, unit: unit)
+                        done: greetingCompletedSteps >= 2, unit: unit)
                     WishlistTaskRow(
                         title: "당근 먹여주기", subtitle: "당근은 어떤 맛일까?\n나도 한번 먹어보고 싶어!",
-                        done: completedIntroduction, unit: unit)
+                        done: greetingCompletedSteps >= 3, unit: unit)
                 }
             }
             WishlistRewardCard(number: selectedIndex + 1, completed: completed, unit: unit)
@@ -58,11 +58,11 @@ struct WishlistProgressList: View {
     }
 }
 #Preview("첫번째 진행 목록") {
-    WishlistProgressList(selectedIndex: 0, wish: WarpWish.all[0], completed: false, completedIntroduction: false)
+    WishlistProgressList(selectedIndex: 0, wish: WarpWish.all[0], completed: false, greetingCompletedSteps: 0)
         .padding().foregroundStyle(WishlistStyle.ink)
 }
 
 #Preview("두번째 진행 목록") {
-    WishlistProgressList(selectedIndex: 1, wish: WarpWish.all[1], completed: false, completedIntroduction: false)
+    WishlistProgressList(selectedIndex: 1, wish: WarpWish.all[1], completed: false, greetingCompletedSteps: 0)
         .padding().foregroundStyle(WishlistStyle.ink)
 }

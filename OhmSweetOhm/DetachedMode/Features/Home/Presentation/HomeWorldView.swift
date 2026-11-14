@@ -4,6 +4,7 @@ import SwiftUI
 struct HomeWorldView: View {
     static let worldShift: CGFloat = 368
     let memories: [Memory]
+    let favoriteMemories: [Memory]
     let addedAt: Date?
     let detachedAt: Date?
     let isPlaying: Bool
@@ -39,14 +40,15 @@ struct HomeWorldView: View {
                     .position(x: ox + 219 * scale, y: oy + 1098 * scale)
                     .accessibilityHidden(true)
                 ForEach(0..<4, id: \.self) { index in
-                    if index < memories.count {
-                        let memory = memories[index]
+                    if index < favoriteMemories.count {
+                        let memory = favoriteMemories[index]
                         Button { onSelectMemory(memory) } label: {
                             MainMemoryOrbView(photo: MemoryPhotoStorage.image(for: memory), showsPhoto: true, isPlaying: false)
                         }
                         .frame(width: 100 * scale, height: 107 * scale)
                         .position(x: ox + background.shelfCenter(index).x * scale, y: oy + background.shelfCenter(index).y * scale)
-                        .accessibilityLabel("기억 구슬: \(memory.title)")
+                        .accessibilityLabel("최애 구슬: \(memory.title)")
+                        .accessibilityIdentifier("favoriteMemoryOrb-\(index)")
                     } else {
                         MainMemoryOrbView(photo: nil, showsPhoto: false, isPlaying: false)
                             .frame(width: 100 * scale, height: 107 * scale)

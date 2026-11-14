@@ -10,7 +10,7 @@ struct CollectionView: View {
     @ObservedObject var store: MemoryStore
     var onClose: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
-    @State private var specialOnly = false
+    @State private var favoritesOnly = false
     @State private var month = CabinetCalendar.monthStart(Date())
     @State private var selectedDay: Date?
     @State private var showsHelp = false
@@ -19,10 +19,9 @@ struct CollectionView: View {
     @AppStorage("yangpaca.debug.cabinetLayout.v2") private var layoutRaw = CabinetLayout.grid.rawValue
     #endif
 
-    init(store: MemoryStore, onClose: (() -> Void)? = nil, specialOnly: Bool = false) {
+    init(store: MemoryStore, onClose: (() -> Void)? = nil) {
         self.store = store
         self.onClose = onClose
-        _specialOnly = State(initialValue: specialOnly)
     }
 
     private var layout: CabinetLayout {
@@ -33,28 +32,31 @@ struct CollectionView: View {
         #endif
     }
     private var memories: [Memory] {
-        store.memories.filter { !specialOnly || $0.isSpecial }.sorted { $0.date > $1.date }
+        store.visibleMemories.filter { !favoritesOnly || store.isFavorite($0) }.sorted { $0.date > $1.date }
     }
     private let muted = Color(red: 0.48, green: 0.39, blue: 0.34)
 
     var body: some View {
         GeometryReader { geo in
-            let headerHeight = geo.size.width * 0.66
+            // Reference canvas: 402 pt wide; white list begins 248 pt from the screen top.
+            let scale = geo.size.width / 402
+            let headerHeight = max(170 * scale, 248 * scale - geo.safeAreaInsets.top)
             VStack(spacing: 0) {
-                header.frame(height: headerHeight)
+                header(width: geo.size.width, topInset: geo.safeAreaInsets.top)
+                    .frame(height: headerHeight)
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 22) {
+                    VStack(alignment: .leading, spacing: 25 * scale) {
                         if layout == .calendar {
                             if let recent = memories.first { recentCard(recent) }
                             monthView
                             if let selectedDay { dayRecords(selectedDay) }
                         } else {
                             filters
-                            grid
+                            grid(scale: scale)
                         }
                     }
-                    .padding(.horizontal, AppLayout.pageInset)
-                    .padding(.top, layout == .calendar ? 76 : 24).padding(.bottom, 36)
+                    .padding(.horizontal, 22 * scale)
+                    .padding(.top, layout == .calendar ? 76 : 23 * scale).padding(.bottom, 36)
                     .frame(maxWidth: .infinity,
                            minHeight: max(0, geo.size.height - headerHeight + geo.safeAreaInsets.bottom),
                            alignment: .topLeading)
@@ -64,16 +66,19 @@ struct CollectionView: View {
             }
             .overlay(alignment: .top) {
                 Image("CabinetBox").resizable().scaledToFit()
-                    .frame(width: 76, height: 82)
-                    .offset(x: geo.size.width * 0.30, y: headerHeight - 72)
+                    .frame(width: 76 * scale, height: 82 * scale)
+                    .offset(x: geo.size.width * 122 / 402, y: headerHeight - 55 * scale)
                     .allowsHitTesting(false).accessibilityHidden(true)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: headerHeight, alignment: .top)
+                    .clipped()
             }
             .ignoresSafeArea(edges: .bottom)
 
         }
         .background {
             GeometryReader { background in
-                Image("HomeBackground")
+                Image("CabinetBackground")
                     .resizable()
                     .scaledToFill()
                     .frame(width: background.size.width, height: background.size.height)
@@ -84,10 +89,8 @@ struct CollectionView: View {
         .foregroundStyle(Palette.ink)
         .toolbar(.hidden, for: .navigationBar)
         .memoryDetailPopup(store: store, selection: $selectedMemory)
-        .alert("구슬보관함", isPresented: $showsHelp) {
-            Button("확인", role: .cancel) { }
-        } message: {
-            Text("양파카와 함께한 기억을 모아두는 곳이에요. 구슬을 누르면 사진과 기록을 볼 수 있어요. 별 표시가 있는 구슬에는 함께 성공한 위시리스트가 담겨 있어요.")
+        .appOverlay(isPresented: $showsHelp) {
+            CabinetHelpView { showsHelp = false }
         }
         .onAppear {
             #if DEBUG
@@ -98,31 +101,41 @@ struct CollectionView: View {
         }
     }
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 0) {
+    private func header(width: CGFloat, topInset: CGFloat) -> some View {
+        ZStack(alignment: .topLeading) {
             ZStack {
-                Text("구슬보관함").font(.jua(size: 25)).foregroundStyle(Palette.setting)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 64)
-                HStack(spacing: 6) {
-                PageIconButton(symbol: "chevron.left", label: "홈으로 돌아가기",
-                               identifier: "closeCabinet", fill: Palette.setting.opacity(0.5)) {
-                    if let onClose { onClose() } else { dismiss() }
-                }
-                Spacer(minLength: 0)
-                PageIconButton(symbol: "questionmark.circle.fill", label: "구슬보관함 도움말",
-                               identifier: "cabinetHelp", fill: Palette.setting.opacity(0.5), symbolSize: 23) { showsHelp = true }
+                Text("구슬보관함")
+                    .font(.jua(size: 20)).foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                HStack {
+                    PageIconButton(symbol: "chevron.left", label: "홈으로 돌아가기",
+                                   identifier: "closeCabinet", fill: Palette.setting.opacity(0.5)) {
+                        if let onClose { onClose() } else { dismiss() }
+                    }
+                    Spacer(minLength: 0)
+                    PageIconButton(symbol: "questionmark", label: "구슬보관함 도움말",
+                                   identifier: "cabinetHelp", fill: Palette.setting.opacity(0.5),
+                                   symbolSize: 23) { showsHelp = true }
                 }
                 .foregroundStyle(Palette.navigationIcon)
             }
-            Spacer(minLength: 0)
-            Text("양파카와 함께한\n구슬이 \(store.memories.count)개나 쌓였어요")
-                .font(.jua(size: 16)).lineSpacing(3)
-                .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 22)
-                .background { Image("CabinetSpeech").resizable() }
-                .frame(width: 190).padding(.leading, 64)
-            Spacer(minLength: 0)
-        }.frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 26).padding(.top, 8).padding(.bottom, 24)
+            .padding(.horizontal, 16)
+            .position(x: width / 2, y: max(24, width * 84 / 402 - topInset))
+
+            Image("CabinetSpeech")
+                .resizable().scaledToFit()
+                .frame(width: 173, height: 69)
+                .overlay(alignment: .topLeading) {
+                    Text("양파카와 함께한\n구슬이 \(store.visibleMemories.count)개나 쌓였어요")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(muted)
+                        .padding(.horizontal, width * 20 / 402)
+                        .padding(.top, width * 16 / 402)
+                }
+                .position(x: width * 186 / 402,
+                          y: max(80, width * 172 / 402 - topInset))
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     private var filters: some View {
@@ -130,10 +143,10 @@ struct CollectionView: View {
             Text("구슬 \(memories.count)개").font(.jua(size: 13, weight: .semibold))
             Spacer()
             Menu {
-                Button { specialOnly = false } label: { Label("전체 기록", systemImage: specialOnly ? "circle" : "checkmark") }
-                Button { specialOnly = true } label: { Label("특별 구슬", systemImage: specialOnly ? "checkmark" : "sparkle") }
+                Button { favoritesOnly = false } label: { Label("전체 기록", systemImage: favoritesOnly ? "circle" : "checkmark") }
+                Button { favoritesOnly = true } label: { Label("최애 구슬", systemImage: favoritesOnly ? "checkmark" : "heart") }
             } label: {
-                HStack(spacing: 7) { Text(specialOnly ? "특별 구슬" : "전체 기록"); Image(systemName: "chevron.down").font(.jua(size: 10, weight: .semibold)) }
+                HStack(spacing: 7) { Text(favoritesOnly ? "최애 구슬" : "전체 기록"); Image(systemName: "chevron.down").font(.jua(size: 10, weight: .semibold)) }
                     .font(.jua(size: 12, weight: .medium)).foregroundStyle(muted)
                     .padding(.horizontal, 13).frame(minHeight: 36)
                     .overlay(Capsule().stroke(Palette.orange.opacity(0.18)))
@@ -223,12 +236,12 @@ struct CollectionView: View {
         }
     }
 
-    private var grid: some View {
+    private func grid(scale: CGFloat) -> some View {
         Group {
             if memories.isEmpty {
-                Text(specialOnly ? "아직 특별 구슬이 없어요." : "아직 담긴 기억이 없어요.").font(.jua(size: 14)).foregroundStyle(muted).frame(maxWidth: .infinity).padding(.vertical, 45)
+                Text(favoritesOnly ? "아직 최애 구슬이 없어요." : "아직 담긴 기억이 없어요.").font(.jua(size: 14)).foregroundStyle(muted).frame(maxWidth: .infinity).padding(.vertical, 45)
             } else {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), alignment: .center, spacing: 18) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12 * scale), count: 4), alignment: .center, spacing: 18 * scale) {
                     ForEach(memories) { memory in
                         Button { selectedMemory = memory } label: {
                             VStack(spacing: 3) {
@@ -243,5 +256,106 @@ struct CollectionView: View {
                 }
             }
         }
+    }
+}
+
+/// Cabinet help, laid out in the proportions of the supplied reference.
+private struct CabinetHelpView: View {
+    let onClose: () -> Void
+    private let ink = Color(red: 0.34, green: 0.32, blue: 0.31)
+    private let orange = Color(red: 1, green: 0.57, blue: 0.36)
+
+    var body: some View {
+        GeometryReader { geometry in
+            let scale = min((geometry.size.width - 36) / 638,
+                            (geometry.size.height - 24) / 1082, 1)
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 58).fill(.white)
+                VStack(alignment: .leading, spacing: 0) {
+                    cabinetIcon
+                        .frame(width: 80, height: 80)
+                        .padding(.bottom, 24)
+                    Text("구슬 보관함이 뭔가요?")
+                        .font(.jua(size: 44))
+                        .padding(.bottom, 14)
+                    Text("양파카가 나와 함께한 기억을 구슬에\n기록해두었어요.\n양파카가 본 나의 모습과 생각이 담겨 있어요.")
+                        .font(.system(size: 27)).lineSpacing(6)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(width: 510, alignment: .leading)
+                .offset(x: 90, y: 182)
+
+                VStack(alignment: .leading, spacing: 0) {
+                    attachmentIcon
+                        .frame(width: 110, height: 110)
+                        .padding(.bottom, 24)
+                    Text("구슬은 어떻게 생기나요?")
+                        .font(.jua(size: 44))
+                        .padding(.bottom, 14)
+                    Text("아이폰을 피지컬 디바이스에 부착한 뒤\n떼어내면 자동으로 생겨요.\n양파카와 했던 다양한 상호작용을 바탕으로,\n양파카의 생각이 담긴 구슬이 생겨요.")
+                        .font(.system(size: 27)).lineSpacing(6)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(width: 510, alignment: .leading)
+                .offset(x: 90, y: 554)
+
+                Button(action: onClose) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 43, weight: .regular))
+                        .foregroundStyle(orange)
+                        .frame(width: 72, height: 72)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("구슬보관함 도움말 닫기")
+                .accessibilityIdentifier("closeCabinetHelp")
+                .offset(x: 519, y: 45)
+            }
+            .foregroundStyle(ink)
+            .frame(width: 638, height: 1082)
+            .scaleEffect(scale)
+            .frame(width: 638 * scale, height: 1082 * scale)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(.escape, onClose)
+    }
+
+    private var cabinetIcon: some View {
+        ZStack(alignment: .top) {
+            RoundedRectangle(cornerRadius: 2)
+                .fill(Color(red: 1, green: 0.92, blue: 0.87))
+                .frame(width: 77, height: 65).offset(y: 15)
+            RoundedRectangle(cornerRadius: 3)
+                .fill(Color(red: 1, green: 0.92, blue: 0.87))
+                .frame(width: 91, height: 21)
+            Rectangle().fill(Color(red: 1, green: 0.85, blue: 0.75))
+                .frame(width: 77, height: 5).offset(y: 20)
+            Capsule().fill(Color(red: 1, green: 0.44, blue: 0.08))
+                .frame(width: 25, height: 7).offset(y: 24)
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var attachmentIcon: some View {
+        ZStack {
+            Circle().stroke(Color(red: 1, green: 0.79, blue: 0.67),
+                            style: StrokeStyle(lineWidth: 6, dash: [7, 6]))
+                .padding(5)
+            Circle().trim(from: 0.40, to: 0.72)
+                .stroke(Color(red: 1, green: 0.42, blue: 0),
+                        style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                .rotationEffect(.degrees(12)).padding(5)
+            Image(systemName: "arrow.down")
+                .font(.system(size: 29, weight: .bold))
+                .rotationEffect(.degrees(-24))
+                .foregroundStyle(Color(red: 1, green: 0.42, blue: 0))
+                .offset(x: -43, y: 23)
+            RoundedRectangle(cornerRadius: 6)
+                .fill(Color(white: 0.32))
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(white: 0.23), lineWidth: 4))
+                .frame(width: 57, height: 29)
+        }
+        .accessibilityHidden(true)
     }
 }

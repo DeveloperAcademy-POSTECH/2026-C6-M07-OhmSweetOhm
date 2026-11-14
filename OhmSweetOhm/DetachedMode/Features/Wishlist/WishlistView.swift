@@ -9,12 +9,16 @@ struct WishlistView: View {
     @State private var showsHelp = false
     @State private var selectedGiftID: Int? = 0
     private var selectedIndex: Int { selectedGiftID ?? 0 }
-    @AppStorage(AppPreferences.hasCompletedUTKey) private var completedIntroduction = false
+    @AppStorage(AppPreferences.greetingWishStepsKey) private var greetingCompletedSteps = 0
 
     private var wish: WarpWish { WarpWish.all[selectedIndex] }
-    private var completed: Bool { completedIDs.contains(wish.id) }
+    private var displayedCompletedIDs: Set<String> {
+        // Older greeting-only sessions do not complete the new three-step wish.
+        greetingCompletedSteps >= 3 ? completedIDs : completedIDs.subtracting(["greeting"])
+    }
+    private var completed: Bool { displayedCompletedIDs.contains(wish.id) }
     private var memory: Memory? {
-        memories.filter { !$0.isExample && $0.isSpecial && $0.response == wish.id }.max { $0.date < $1.date }
+        memories.filter { !$0.isExample && $0.completedWishTitle != nil && $0.response == wish.id }.max { $0.date < $1.date }
     }
     private var ordinal: String { ["첫번째", "두번째", "세번째", "네번째"][selectedIndex] }
 
@@ -24,7 +28,7 @@ struct WishlistView: View {
             let headerHeight = min(geo.size.height * 0.381, 386 * unit)
             VStack(spacing: 0) {
                 WishlistHeader(
-                    selectedGiftID: $selectedGiftID, completedIDs: completedIDs,
+                    selectedGiftID: $selectedGiftID, completedIDs: displayedCompletedIDs,
                     unit: unit, topInset: max(geo.safeAreaInsets.top, 58 * unit),
                     onClose: onClose, onHelp: { showsHelp = true }
                 )
@@ -40,12 +44,12 @@ struct WishlistView: View {
                         .padding(.bottom, 48)
                         WishlistProgressList(
                             selectedIndex: selectedIndex, wish: wish, completed: completed,
-                            completedIntroduction: completedIntroduction, unit: unit)
+                            greetingCompletedSteps: greetingCompletedSteps, unit: unit)
                         WishlistActionButton(
                             completed: completed, isDisabled: completed && memory == nil,
                             identifier: "wishlistOrb-" + wish.id, unit: unit
                         ) {
-                            if let memory { onSelectMemory(memory) } else if !completed { onSelect(wish) }
+                            if completed, let memory { onSelectMemory(memory) } else if !completed { onSelect(wish) }
                         }
                         .padding(.top, 35 * unit)
                     }

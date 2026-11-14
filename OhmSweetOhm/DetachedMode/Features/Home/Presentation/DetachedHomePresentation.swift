@@ -19,12 +19,11 @@ struct DetachedHomePresentation: View {
     @State private var handledReturnID: UUID?
     @State private var showsWishCompletion = false
     @State private var achievementMemory: Memory?
-    @State private var collectionSpecialOnly = false
     @State private var collection = false
     @State private var wishlist = false
     @State private var wishlistGuide = false
     @State private var wishlistAttachmentGuide = false
-    @State private var pendingWishlistGuide = false
+    @State private var pendingWishlistAttachment = false
     @AppStorage("oso.detached.activeWishID.v2") private var selectedWishID = "greeting"
     @State private var settings = false
     @State private var pendingConnection = false
@@ -33,7 +32,7 @@ struct DetachedHomePresentation: View {
     @State private var showsCompletedMemory = false
     @State private var selectedMemory: Memory?
     #if DEBUG
-    @AppStorage("yangpaca.debug.selectedHomeBackground.v2") private var backgroundRaw = HomeBackgroundStyle.skyWall.rawValue
+    @State private var backgroundRaw = HomeBackgroundStyle.skyWall.rawValue
     #endif
     private var background: HomeBackgroundStyle {
         #if DEBUG
@@ -58,7 +57,8 @@ struct DetachedHomePresentation: View {
         GeometryReader { geo in
             ZStack {
                 let landscape = geo.size.width > geo.size.height
-                HomeWorldView(memories: store.memories, addedAt: store.latestAddedAt,
+                HomeWorldView(memories: store.visibleMemories, favoriteMemories: store.homeFavoriteMemories,
+                              addedAt: store.latestAddedAt,
                               detachedAt: store.lastDetachedAt, isPlaying: homeIsVisible,
                               showsCompletedMemory: showsCompletedMemory,
                               background: background,
@@ -74,18 +74,11 @@ struct DetachedHomePresentation: View {
                 HomeMenuView(compact: landscape,
                              topInset: landscape ? 8 : max(geo.safeAreaInsets.top + 10, geo.size.height * 0.076),
                              bottomInset: max(geo.safeAreaInsets.bottom, 20) + 22,
-                             memoryCount: store.memories.count,
+                             memoryCount: store.visibleMemories.count,
                              onWishlist: openWishlist,
                              onSettings: openSettings, onCollection: openCollection)
                 Group {
-                    if showsCompletedMemory, let memory = completedWishMemory {
-                        WishSpeechBubbleView(title: "양파카의 혼잣말", maximumLines: 4,
-                            actionHint: "달성한 위시리스트를 엽니다",
-                            wish: nil,
-                            message: "위시리스트를 달성해서 기분이 너무 너무 좋다! 기분이 너무 좋아서 춤을 췄다!",
-                            onOpen: { openWishAchievement(memory) })
-                            .frame(width: min(geo.size.width * (landscape ? 0.31 : 0.78), 360))
-                    } else if returnJourney.step == .poof {
+                    if returnJourney.step == .poof {
                         EmptyView()
                     } else if [.wishlist, .wishGuide, .attachment].contains(returnJourney.step) {
                         WishSpeechBubbleView(wish: currentWish, message: currentWishMessage, onOpen: openWishGuide)
@@ -94,13 +87,10 @@ struct DetachedHomePresentation: View {
                         TutorialThoughtBubbleView(second: returnJourney.step != .returned,
                             onNext: advanceThought)
                             .frame(width: min(geo.size.width * 0.78, 343))
-                    } else if showsCompletedMemory {
-                        LatestMemoryBubbleView(content: .memory(store.recent),
-                            width: min(geo.size.width * (landscape ? 0.31 : 0.78), 360),
-                            onSelectMemory: selectMemory, onSelectMission: openWishlist)
                     } else {
-                        WishSpeechBubbleView(wish: currentWish, message: currentWishMessage, onOpen: openWishGuide)
-                            .frame(width: min(geo.size.width * (landscape ? 0.31 : 0.78), 360))
+                        LatestMemoryBubbleView(memory: latestObservation,
+                            width: min(geo.size.width * (landscape ? 0.31 : 0.78), 360),
+                            onSelectMemory: selectMemory)
                     }
                 }
                 .allowsHitTesting(!returnJourney.isActive)
@@ -110,7 +100,7 @@ struct DetachedHomePresentation: View {
                 if returnJourney.isActive && selectedMemory == nil && !collection && !wishlistGuide && !wishlistAttachmentGuide && !landscape {
                     HomeReturnTutorialOverlay(step: returnJourney.step, size: geo.size,
                         topInset: max(geo.safeAreaInsets.top + 10, geo.size.height * 0.076),
-                        memories: store.memories, background: background,
+                        memories: store.visibleMemories, background: background,
                         onPoofFinished: { returnJourney.animationFinished() },
                         onNextThought: advanceThought,
                         onOpenMemory: { if let memory = store.recent { selectMemory(memory) } },
@@ -122,7 +112,7 @@ struct DetachedHomePresentation: View {
                         wishlistAttachmentGuide = false
                         UserDefaults.standard.removeObject(forKey: AppPreferences.pendingWishIDKey)
                         returnJourney.returnedToWish()
-                        wishlistGuide = true
+                        wishlist = true
                     }, onAttached: enterAttachedFromWish)
                 }
                 // TEMP-ONBOARDING-DEBUG
@@ -165,7 +155,7 @@ struct DetachedHomePresentation: View {
             returnJourney.closedCabinet()
             if returnJourney.step == .wishlist { showsCompletedMemory = false }
         }) {
-            NavigationStack { CollectionView(store: store, onClose: { collection = false }, specialOnly: collectionSpecialOnly) }.tint(Palette.orange)
+            NavigationStack { CollectionView(store: store, onClose: { collection = false }) }.tint(Palette.orange)
                 // TEMP-ONBOARDING-DEBUG
                 #if DEBUG
                 .overlay(alignment: .bottom) {
@@ -176,16 +166,21 @@ struct DetachedHomePresentation: View {
                 #endif
         }
         .fullScreenCover(isPresented: $wishlist, onDismiss: {
-            if pendingWishlistGuide { pendingWishlistGuide = false; wishlistGuide = true }
+            if pendingWishlistAttachment {
+                pendingWishlistAttachment = false
+                UserDefaults.standard.set(selectedWishID, forKey: AppPreferences.pendingWishIDKey)
+                returnJourney.startedAttachment()
+                wishlistAttachmentGuide = true
+            }
         }) {
-            WishlistView(completedIDs: store.completedWishIDs, memories: store.memories,
+            WishlistView(completedIDs: store.completedWishIDs, memories: store.visibleMemories,
                 onSelectMemory: { memory in
                     wishlist = false
                     openWishAchievement(memory)
                 }, onClose: { wishlist = false }) { wish in
                 selectedWishID = wish.id
                 showsCompletedMemory = false
-                pendingWishlistGuide = true
+                pendingWishlistAttachment = true
                 wishlist = false
             }
         }
@@ -230,7 +225,6 @@ struct DetachedHomePresentation: View {
                         wishlist = true
                     }, onCollection: {
                         showsWishCompletion = false
-                        collectionSpecialOnly = true
                         collection = true
                     })
             }
@@ -296,7 +290,7 @@ struct DetachedHomePresentation: View {
             }
             if args.contains("--preview-attached") { store.lastDetachedAt = Date() }
             if args.contains("--preview-journal") {
-                selectedMemory = args.contains("--journal-ordinary") ? store.memories.first(where: { !$0.isSpecial }) : store.recent
+                selectedMemory = store.recent
             }
             #endif
         }
@@ -348,7 +342,6 @@ struct DetachedHomePresentation: View {
     }
 
     private func openCollection() {
-        collectionSpecialOnly = false
         if returnJourney.step == .cabinet {
             returnJourney.openedCabinet()
         }
@@ -377,7 +370,7 @@ struct DetachedHomePresentation: View {
     private func openSettings() { settings = true; onSettingsRequested() }
     private func openWishlist() { wishlist = true }
     private var completedWishMemory: Memory? {
-        guard let memory = store.recentMemory(), memory.isSpecial,
+        guard let memory = store.recentMemory(),
               memory.completedWishTitle != nil else { return nil }
         return memory
     }
@@ -388,6 +381,11 @@ struct DetachedHomePresentation: View {
     // Both surfaces receive exactly the same selected character line.
     private var currentWishMessage: String {
         currentWish?.thought ?? "다음에 만나면 함께 찾아보고 싶어."
+    }
+    private var latestObservation: Memory? {
+        store.visibleMemories
+            .filter { $0.sessionData != nil || $0.hasSavedDiary }
+            .max { ($0.addedAt ?? $0.date) < ($1.addedAt ?? $1.date) }
     }
     private var homeIsVisible: Bool {
         scenePhase == .active && !decorativeScenesPaused && !returnJourney.isActive && !collection && !wishlist && !wishlistGuide && !wishlistAttachmentGuide && !settings && !showsWishCompletion && selectedMemory == nil

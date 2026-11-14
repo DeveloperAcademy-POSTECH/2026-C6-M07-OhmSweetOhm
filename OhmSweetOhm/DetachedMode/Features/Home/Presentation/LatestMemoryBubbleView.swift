@@ -1,20 +1,11 @@
 import SwiftUI
 
-/// What Yangpaca says in the home memory card.
-enum HomeBubbleContent {
-    /// Before today's Attach: the current wish (nil = every wish completed).
-    case mission(WarpWish?)
-    /// After today's Attach: the single latest memory.
-    case memory(Memory?)
-}
-
 /// Supplied cloud artwork with one three-line text block.
 struct LatestMemoryBubbleView: View {
-    let content: HomeBubbleContent
+    let memory: Memory?
     /// Card width, shared by text measurement and layout.
     let width: CGFloat
     let onSelectMemory: (Memory) -> Void
-    let onSelectMission: () -> Void
     private var lineSpacing: CGFloat { width * 0.005 }
     private var textWidth: CGFloat { width * 0.78 }
     private static func rounded(_ size: CGFloat, _ weight: UIFont.Weight) -> UIFont {
@@ -42,44 +33,18 @@ struct LatestMemoryBubbleView: View {
     }
 
     var body: some View {
-        Button(action: select) {
-            HomeSpeechBubbleLayout(title: "양파카의 혼잣말", message: displayText)
+        Button {
+            if let memory { onSelectMemory(memory) }
+        } label: {
+            HomeSpeechBubbleLayout(title: "양파카의 혼잣말", message: note(memory))
                 .frame(width: width)
 
         }
-        .buttonStyle(.plain).disabled(isEmptyMemory)
-        .accessibilityLabel(accessibilityText)
-        .accessibilityHint(hint)
+        .buttonStyle(.plain).disabled(memory == nil)
+        .accessibilityLabel(memory.map { "양파카의 관찰: \(note($0))" } ?? "너와의 첫 기억을 기다리고 있어")
+        .accessibilityHint(memory == nil ? "" : "이 관찰 일지의 상세를 엽니다")
         .accessibilityIdentifier("homeBubble")
         .foregroundStyle(Palette.ink)
     }
 
-    // Keep the saved content within the shared three-line budget.
-    private var displayText: String {
-        switch content {
-        case .memory(let memory): note(memory)
-        case .mission(let wish): (wish?.title ?? "새로운 모험을 함께 찾아보기") + "\n" + (wish?.invitation ?? "너와 함께라면 다음 모험도 즐거울 것 같아!")
-        }
-    }
-
-    private var isEmptyMemory: Bool { if case .memory(nil) = content { true } else { false } }
-    private func select() {
-        switch content {
-        case .mission: onSelectMission()
-        case .memory(let memory): if let memory { onSelectMemory(memory) }
-        }
-    }
-    private var accessibilityText: String {
-        switch content {
-        case .mission(let wish): "지구에 가면 해보고 싶은 것: \(wish?.title ?? "새로운 모험을 함께 찾아보기")"
-        case .memory(let memory): memory.map { "가장 최신 기억: \($0.note)" } ?? "너와의 첫 기억을 기다리고 있어"
-        }
-    }
-    private var hint: String {
-        switch content {
-        case .mission: "위시리스트를 엽니다"
-        case .memory(let memory): memory == nil ? "" : "이 기억의 상세를 엽니다"
-        }
-    }
 }
-

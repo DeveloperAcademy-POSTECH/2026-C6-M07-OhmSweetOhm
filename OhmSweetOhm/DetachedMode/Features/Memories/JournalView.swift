@@ -18,75 +18,72 @@ struct JournalView: View {
     @Binding var selection: Memory?
     @State private var expandedMemory: Memory?
     @State private var reviewSession: AttachedObservationDraft?
+    @State private var memoryToDelete: Memory?
+    @State private var shareContent: MemoryShareContent?
 
-    private var records: [Memory] { store.memories.sorted { $0.date > $1.date } }
-    private var current: Memory? { store.memories.first { $0.id == selection?.id } }
+    private var records: [Memory] { store.visibleMemories.sorted { $0.date > $1.date } }
+    private var current: Memory? { store.visibleMemories.first { $0.id == selection?.id } }
     private var index: Int { records.firstIndex { $0.id == selection?.id } ?? 0 }
 
     var body: some View {
         GeometryReader { geometry in
-            let width = min(geometry.size.width - 8, 500, (geometry.size.height - 24) * 3216 / 5008)
-            let height = width * 5008 / 3216
+            let width = min(geometry.size.width - 8, 500, (geometry.size.height - 24) * 804 / 1208)
+            let height = width * 1208 / 804
             ZStack(alignment: .topLeading) {
                 Image("MemoryDetailFrame").resizable().scaledToFit()
                     .frame(width: width, height: height).accessibilityHidden(true)
                 if let memory = current {
-                    Text(memory.title)
-                        .font(.jua(size: width * 0.056, weight: .bold, design: .rounded))
-                        .foregroundStyle(Palette.orange).lineLimit(1).minimumScaleFactor(0.75)
-                        .frame(width: width * 0.65)
-                        .position(x: width * 0.5, y: height * 0.235)
-                        .accessibilityIdentifier("detailMemoryTitle")
-                    Text(memory.date, format: .dateTime.month().day().weekday(.wide))
-                        .font(.jua(size: width * 0.033, weight: .semibold))
-                        .foregroundStyle(Palette.ink.opacity(0.8))
-                        .position(x: width * 0.5, y: height * 0.282)
+                    VStack(spacing: width * 7 / 402) {
+                        Text(memory.title)
+                            .font(.jua(size: width * 24 / 402, weight: .bold, design: .rounded))
+                            .foregroundStyle(Palette.orange).lineLimit(1).minimumScaleFactor(0.75)
+                            .accessibilityIdentifier("detailMemoryTitle")
+                        Text(memory.date.formatted(.dateTime.month().day().weekday(.wide).locale(Locale(identifier: "ko_KR"))))
+                            .font(.system(size: width * 12 / 402, weight: .semibold))
+                            .foregroundStyle(Palette.ink.opacity(0.8))
+                    }
+                    .frame(width: width * 0.65)
+                    .position(x: width * 0.5, y: height * 354 / 1208)
 
-                    // The card artwork includes an empty glass orb. Hide it before
-                    // drawing the live photo/emotion orb so its rim appears only once.
-                    Circle().fill(.white)
-                        .frame(width: width * 0.30, height: width * 0.30)
-                        .position(x: width * 0.5, y: height * 0.435)
-                        .accessibilityHidden(true)
                     Button { expandedMemory = memory } label: {
-                        OrbView(memory: memory, showsSpecialBadge: false)
-                            .frame(width: width * 0.27, height: width * 0.27)
+                        OrbView(memory: memory)
+                            .frame(width: width * 220 / 804, height: width * 220 / 804)
+                            .overlay(alignment: .bottomTrailing) {
+                                if store.isFavorite(memory) {
+                                    Image(systemName: "heart.fill")
+                                        .font(.system(size: width * 28 / 804))
+                                        .foregroundStyle(.white)
+                                        .frame(width: width * 56 / 804, height: width * 56 / 804)
+                                        .background(Palette.orange, in: Circle())
+                                        .accessibilityHidden(true)
+                                }
+                            }
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
-                    .position(x: width * 0.5, y: height * 0.435)
+                    .position(x: width * 0.5, y: height * 574 / 1208)
                     .accessibilityLabel("기억 구슬 크게 보기")
                     .accessibilityIdentifier("expand-journal-memory-orb")
                     navigationArrow(previous: true, width: width, height: height)
                     navigationArrow(previous: false, width: width, height: height)
 
+                    Text("구슬을 터치해 확인해보세요")
+                        .font(.system(size: width * 24 / 804, weight: .medium))
+                        .foregroundStyle(Palette.ink.opacity(0.45))
+                        .position(x: width * 0.5, y: height * 725 / 1208)
+
                     diaryText(memory, width: width, height: height)
+                    footer(memory, width: width, height: height)
 
-                    if let draft = store.diaryDraft(for: memory) {
-                        Button("전체 일지 · 발화 원문 보기") { reviewSession = draft }
-                            .font(.jua(size: width * 0.026)).foregroundStyle(Palette.orange)
-                            .frame(width: width * 0.61, height: height * 0.028)
-                            .position(x: width * 0.5, y: height * 0.771)
-                    }
-
-                    Text(wishText(memory))
-                        .font(.jua(size: width * 0.034, weight: .medium, design: .rounded))
-                        .foregroundStyle(Palette.orange)
-                        .lineLimit(2).minimumScaleFactor(0.8)
-                        .multilineTextAlignment(.leading)
-                        // Match the title's left edge baked into MemoryDetailFrame.
-                        // A fixed top edge also keeps one- and two-line wishes aligned.
-                        .frame(width: width * 0.48, height: height * 0.044, alignment: .topLeading)
-                        .position(x: width * 0.57, y: height * 0.878)
                 } else {
                     Text("기억을 찾을 수 없어요")
                         .position(x: width * 0.5, y: height * 0.45)
                 }
-                PageIconButton(symbol: "", label: "기억 상세 닫기", identifier: "closeJournal", symbolSize: 23) {
+                PageIconButton(symbol: "xmark", label: "기억 상세 닫기", identifier: "closeJournal", symbolSize: width * 40 / 804) {
                     selection = nil
                 }
-                .foregroundStyle(Palette.settingsIcon)
-                .position(x: width * 0.80, y: height * 0.153)
+                .foregroundStyle(Color(red: 1, green: 0.58, blue: 0.37))
+                .position(x: width * 654 / 804, y: height * 190 / 1208)
             }
             .frame(width: width, height: height)
             .foregroundStyle(Palette.ink)
@@ -101,6 +98,25 @@ struct JournalView: View {
             }
         }
         .onChange(of: current?.id) { _, _ in expandedMemory = nil }
+        .confirmationDialog("이 기억을 삭제할까요?", isPresented: Binding(
+            get: { memoryToDelete != nil },
+            set: { if !$0 { memoryToDelete = nil } }
+        ), titleVisibility: .visible, presenting: memoryToDelete) { memory in
+            Button("기억 삭제", role: .destructive) {
+                let remaining = records.filter { $0.id != memory.id }
+                let next = remaining.isEmpty ? nil : remaining[min(index, remaining.count - 1)]
+                if store.deleteMemory(memory) {
+                    selection = next
+                }
+                memoryToDelete = nil
+            }
+            Button("취소", role: .cancel) { memoryToDelete = nil }
+        } message: { _ in
+            Text("홈과 구슬 모음에서 삭제해요. 위시 달성 기록은 유지돼요.")
+        }
+        .sheet(item: $shareContent) { content in
+            MemoryShareSheet(items: content.items)
+        }
         .task(id: current?.id) {
             if let memory = current {
 #if DEBUG
@@ -152,16 +168,14 @@ struct JournalView: View {
     }
 
     private func diaryText(_ memory: Memory, width: CGFloat, height: CGFloat) -> some View {
-        AppTypography.register()
-        let font = UIFont(name: "BMJUA", size: width * 0.035)
-            ?? UIFont.systemFont(ofSize: width * 0.035)
-        // The four printed rules in the 3216 × 5008 artwork are 281px apart.
-        let linePitch = height * 281 / 5008
+        let font = UIFont.systemFont(ofSize: width * 28 / 804, weight: .medium)
+        // The three rules in the 804 × 1208 artwork sit at y=858, 928, 998.
+        let linePitch = height * 70 / 1208
         let lineSpacing = max(0, linePitch - font.lineHeight)
-        let textHeight = font.lineHeight * 4 + lineSpacing * 3
-        let firstBaseline = height * 2908 / 5008 - width * 0.004
+        let textHeight = font.lineHeight * 3 + lineSpacing * 2
+        let firstBaseline = height * 842 / 1208
         let top = firstBaseline - font.ascender
-        // Paragraph separators must not consume the four ruled writing lines.
+        // Paragraph separators must not consume the three ruled writing lines.
         let diary = memory.cardDiary ?? memory.observationDiary
             ?? (memory.sessionData == nil && !memory.id.hasPrefix("seed/") ? memory.note : nil)
         let sessionID = store.diaryDraft(for: memory)?.id
@@ -175,7 +189,7 @@ struct JournalView: View {
         return Text(text)
             .font(Font(font))
             .lineSpacing(lineSpacing)
-            .lineLimit(4)
+            .lineLimit(3)
             .truncationMode(.tail)
             .multilineTextAlignment(.leading)
             .frame(width: width * 0.61, height: textHeight, alignment: .topLeading)
@@ -190,24 +204,71 @@ struct JournalView: View {
         return Button {
             if available { selection = records[destination] }
         } label: {
-            Color.clear
-                .font(.jua(size: width * 0.044))
-                .foregroundStyle(Palette.settingsIcon)
+            Image(systemName: previous ? "arrowtriangle.left.fill" : "arrowtriangle.right.fill")
+                .font(.system(size: width * 35 / 804))
+                .foregroundStyle(Palette.ink.opacity(available ? 0.45 : 0.12))
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain).disabled(!available)
-        .position(x: width * (previous ? 0.20 : 0.81), y: height * 0.435)
+        .position(x: width * (previous ? 170 : 666) / 804, y: height * 574 / 1208)
         .accessibilityLabel(previous ? "이전 기억" : "다음 기억")
         .accessibilityIdentifier(previous ? "previousMemory" : "nextMemory")
     }
 
-    private func wishText(_ memory: Memory) -> String {
-        memory.completedWishTitle
-            ?? WarpWish.all.first(where: { $0.id == memory.response })?.thought
-            ?? WarpWish.all.first?.thought
-            ?? "다음에 함께 새로운 일을 해보고 싶어"
+    private func footer(_ memory: Memory, width: CGFloat, height: CGFloat) -> some View {
+        let buttonSize = width * 38 / 402
+        return HStack(spacing: 0) {
+            footerButton(symbol: store.isFavorite(memory) ? "heart.fill" : "heart",
+                label: store.isFavorite(memory) ? "좋아요 취소" : "좋아요",
+                identifier: "favoriteJournal", width: width, size: buttonSize) {
+                store.toggleFavorite(memory)
+            }
+            .foregroundStyle(store.isFavorite(memory) ? Palette.orange : Color(uiColor: .systemGray))
+
+            footerButton(symbol: "square.and.arrow.up", label: "기억 공유",
+                identifier: "shareJournal", width: width, size: buttonSize) {
+                let text = [memory.title, memory.date.formatted(date: .long, time: .omitted),
+                    memory.observationDiary ?? memory.cardDiary ?? memory.note].joined(separator: "\n\n")
+                var items: [Any] = [text]
+                if let photo = MemoryPhotoStorage.image(for: memory) { items.insert(photo, at: 0) }
+                shareContent = MemoryShareContent(items: items)
+            }
+            Spacer(minLength: 0)
+            footerButton(symbol: "trash", label: "기억 삭제", identifier: "deleteJournal",
+                width: width, size: buttonSize) { memoryToDelete = memory }
+        }
+        .foregroundStyle(Color(uiColor: .systemGray))
+        .frame(width: width * 244 / 402, height: buttonSize)
+        .position(x: width * 197 / 402, y: height * 1075 / 1208)
     }
+
+    private func footerButton(symbol: String, label: String, identifier: String,
+                              width: CGFloat, size: CGFloat, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: width * 18 / 402, weight: .semibold))
+                .frame(width: size, height: size)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(identifier)
+    }
+
+}
+
+private struct MemoryShareContent: Identifiable {
+    let id = UUID()
+    let items: [Any]
+}
+
+private struct MemoryShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
 /// Presented above the journal; dismissing it keeps the current diary open.
@@ -222,7 +283,7 @@ private struct ExpandedMemoryOrbView: View {
                     .contentShape(Rectangle()).onTapGesture(perform: onClose)
                     .accessibilityHidden(true)
                 Button(action: onClose) {
-                    OrbView(memory: memory, showsSpecialBadge: false)
+                    OrbView(memory: memory)
                         .frame(width: min(geo.size.width - 32, geo.size.height * 0.75),
                                height: min(geo.size.width - 32, geo.size.height * 0.75))
                         .contentShape(Circle())

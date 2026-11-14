@@ -7,6 +7,7 @@ import Foundation
 
 nonisolated enum AppPreferences {
     static let pendingWishIDKey = "wishlist.pendingAttachedWishID"
+    static let greetingWishStepsKey = "wishlist.greeting.completedSteps.v1"
     static let userNameKey = "onboarding.userName"
     static let yampacaNameKey = "yangpaca.name"
     static let defaultPetName = "양파카"
@@ -16,7 +17,7 @@ nonisolated enum AppPreferences {
     static let firstMeetingDateKey = "onboarding.firstMeetingDate"
 
     static func reset(defaults: UserDefaults = .standard) {
-        for key in [pendingWishIDKey, userNameKey, yampacaNameKey, firstMeetingDateKey, hasCompletedUTKey,
+        for key in [pendingWishIDKey, greetingWishStepsKey, userNameKey, yampacaNameKey, firstMeetingDateKey, hasCompletedUTKey,
                     hasStartedTutorialKey, hasCompletedTutorialMemoryGuideKey,
                     "personGazeNeutralX", "personGazeNeutralY",
                     "yampaca.audio.50cm.calibration.v5", "yampaca.audio.listening.50cm.v5",

@@ -3,7 +3,6 @@ import SwiftUI
 /// Independent layers: circle-cropped photograph first, supplied glass PNG on top.
 struct OrbView: View {
     let memory: Memory
-    var showsSpecialBadge = true
     var body: some View {
         GeometryReader { geometry in
             let diameter = min(geometry.size.width, geometry.size.height)
@@ -25,13 +24,6 @@ struct OrbView: View {
                     .allowsHitTesting(false)
             }
             .frame(width: diameter, height: diameter)
-            .overlay(alignment: .bottomTrailing) {
-                if memory.isSpecial && showsSpecialBadge {
-                    Image("WishAchievementBadge").resizable().scaledToFit()
-                        .frame(width: diameter * 0.40, height: diameter * 0.40)
-                        .offset(x: 3, y: 3)
-                }
-            }
             .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
         }
         .shadow(color: .orange.opacity(0.18), radius: 8, y: 3)
