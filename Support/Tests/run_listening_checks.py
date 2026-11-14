@@ -20,6 +20,7 @@ SOURCES = list((ROOT / "OhmSweetOhm/Core/Domain").glob("*.swift")) + [
     "EmotionVoiceCue", "ListeningCueScheduler",
 )]
 CHECKS = (
+    "NameCallRecognitionChecks", "AttachedOnboardingChecks", "AttachedWishChecks",
     "AttachedObservationChecks", "ObservationDiaryCompositionChecks", "ObservationInteractionNarrationChecks", "ObservationDiaryReviewChecks",
     "SnackHistoryChecks",
     "InteractionRewardChecks",
@@ -37,6 +38,10 @@ def check(name):
         extra_sources = [MODEL_SOURCES[item] for item in (
             "GreetingInteractionController", "HandTrackingTarget", "FistGestureRule", "OfferhandGestureRule", "SurpriseGestureRule", "ShakeDetector"
         )] if name == "InteractionRoutingChecks" else []
+        if name == "AttachedOnboardingChecks":
+            extra_sources = [MODEL_SOURCES["GreetingRule"], ROOT / "OhmSweetOhm/DetachedMode/Features/Onboarding/AttachedOnboardingProgress.swift"]
+        if name == "AttachedWishChecks":
+            extra_sources = [ROOT / "OhmSweetOhm/DetachedMode/Features/Wishlist/AttachedWishProgress.swift"]
         if name in ("FistGestureChecks", "OfferhandGestureChecks", "SurpriseGestureChecks"):
             extra_sources = [MODEL_SOURCES["HandTrackingTarget"], MODEL_SOURCES["FistGestureRule"], MODEL_SOURCES["OfferhandGestureRule"], MODEL_SOURCES["SurpriseGestureRule"]]
         if name == "SeedStoreChecks":

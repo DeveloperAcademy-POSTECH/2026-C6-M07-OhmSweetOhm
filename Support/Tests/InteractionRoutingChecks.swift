@@ -40,6 +40,8 @@ import CoreGraphics
     @MainActor static func main() async throws {
         try await checkSeedEvents()
         try await checkNameCalls()
+        await checkGuidedSpeechIsolation()
+        await checkImmediateNameGuidance()
         var prompts = 0
         var expressions: [CharacterExpressionRequest] = []
         var speechEmotion: Emotion = .happy
@@ -323,15 +325,75 @@ import CoreGraphics
         print("PASS: production routing emits hand/positive/hand/negative seed events, independently of motion cooldown")
     }
 
+    @MainActor private static func checkGuidedSpeechIsolation() async {
+        let interaction = GreetingInteractionController()
+        var wishTurns = 0
+        var tutorialTurns = 0
+        await interaction.start(onGreeting: {}, consumeWishSpeech: { _, _, _ in
+            wishTurns += 1
+            return true
+        }, consumeTutorialSpeech: { _, _, _ in
+            tutorialTurns += 1
+            return true
+        })
+        interaction.speech.preview("손", id: 1)
+        interaction.speech.utter("손", id: 1)
+        precondition(wishTurns > 0 && tutorialTurns == 0,
+                     "Wish speech must not advance the onboarding handler")
+        interaction.stop()
+        wishTurns = 0
+        await interaction.start(onGreeting: {}, consumeTutorialSpeech: { _, _, _ in
+            tutorialTurns += 1
+            return true
+        })
+        interaction.speech.utter("안녕", id: 2)
+        precondition(wishTurns == 0 && tutorialTurns > 0,
+                     "A fresh onboarding session must not retain the wishlist handler")
+        interaction.stop()
+    }
+
+    @MainActor private static func checkImmediateNameGuidance() async {
+        let interaction = GreetingInteractionController()
+        var names: [String] = []
+        var genericEmotions = 0
+        var guidedTurns = 0
+        var allowsNames = true
+        await interaction.start(onGreeting: {}, onEmotion: { _ in genericEmotions += 1 },
+            canReactToName: { allowsNames }, onNameCall: { text, _ in names.append(text) },
+            consumeWishSpeech: { _, _, _ in guidedTurns += 1; return true },
+            consumeTutorialSpeech: { _, _, _ in guidedTurns += 1; return true })
+        interaction.speech.preview("양파", id: 1)
+        precondition(names == ["양파"] && guidedTurns == 0 && genericEmotions == 0,
+                     "Names must reach their dedicated immediate callback before either guide")
+        interaction.speech.preview("양파카", id: 1)
+        interaction.speech.utter("양파카야", id: 1)
+        precondition(names.count == 1, "A longer revision and final result must not replay a call")
+        interaction.speech.preview("양파파", id: 2)
+        precondition(names.count == 2, "A new physical call must react again")
+        allowsNames = false
+        interaction.speech.preview("양파카", id: 3)
+        precondition(names.count == 2 && guidedTurns > 0,
+                     "Earlier onboarding steps retain control of their own progression")
+        allowsNames = true
+        interaction.speech.preview("양파카", id: 3)
+        precondition(names.count == 3, "A disabled guide must not consume the name detector's ID")
+        interaction.stop()
+    }
+
     @MainActor private static func checkNameCalls() async throws {
         var aliasOutput: [Emotion] = []
         let aliasInteraction = GreetingInteractionController(petName: { "양파카" })
         await aliasInteraction.start(onGreeting: {}, onEmotion: { aliasOutput.append($0) })
+        aliasInteraction.speech.preview("양파", id: 80)
+        precondition(aliasOutput == [.happy], "The two-syllable prefix must react before completion")
+        aliasInteraction.speech.preview("양파카", id: 80)
         aliasInteraction.speech.utter("얌파까야", id: 80, isFinal: false)
-        precondition(aliasOutput.isEmpty, "Wait for the complete similar-name utterance")
+        precondition(aliasOutput == [.happy], "Similar-name partial results react immediately")
         aliasInteraction.speech.utter("얌파까야", id: 80)
         aliasInteraction.speech.utter("얌파까야", id: 80)
         precondition(aliasOutput == [.happy], "Similar calls reach Happy once per utterance")
+        aliasInteraction.speech.preview("양파파", id: 81)
+        precondition(aliasOutput == [.happy, .happy], "Yangpapa must immediately reach the expression callback")
         aliasInteraction.stop()
 
         let suite = "oso-name-checks-" + UUID().uuidString
@@ -341,14 +403,14 @@ import CoreGraphics
         defaults.set("  ", forKey: AppPreferences.yampacaNameKey)
         precondition(AppPreferences.petName(defaults: defaults) == "양파카")
         precondition(PetNameRule.isCall("양파카야!", name: "양파카"))
-        for call in ["양파까", "얌파카야", "양파가", "양파커", "양파캐야", "양파코", "양바카", "양빠카",
+        for call in ["양파", "양파파", "양파파야", "양 파 파", "양 파", "양파야!", "양파까", "얌파카야", "양파가", "양파커", "양파캐야", "양파코", "양바카", "양빠카",
                      "양박카", "알파카야", "얀파카", "앙파카", "영파카", "양 파 까", "저기 얌파카야아~",
                      "양파까! 양파카야!", "양파카요"] {
             precondition(PetNameRule.isCall(call, name: "양파카"), "Similar name call: \(call)")
             precondition(OnboardingNameCallRule.isCall(call), "Tutorial uses the same aliases")
             precondition(!PetNameRule.isCall(call, name: "초코"), "Aliases do not override a renamed pet")
         }
-        for story in ["양파", "양파가 맛있어", "알파카를 봤어", "양파값", "양파카는 귀여워", "양파카야 오늘 뭐 해"] {
+        for story in ["양", "양파가 맛있어", "알파카를 봤어", "양파값", "양파카는 귀여워", "양파카야 오늘 뭐 해"] {
             precondition(!PetNameRule.isCall(story, name: "양파카"), "Do not turn narration into a call")
         }
         precondition(PetNameRule.isCall("콩아", name: "콩"))
@@ -360,6 +422,15 @@ import CoreGraphics
         precondition(!PetNameRule.isCall("양파카야 안녕", name: "양파카"))
         precondition(!PetNameRule.isCall("아무 말", name: ".*"))
 
+        var storyOutput: [Emotion] = []
+        let storyInteraction = GreetingInteractionController(petName: { "양파카" })
+        await storyInteraction.start(onGreeting: {}, onEmotion: { storyOutput.append($0) })
+        for (index, story) in ["양", "양파가 맛있어", "양파카는 귀여워", "알파카를 봤어"].enumerated() {
+            storyInteraction.speech.preview(story, id: UInt64(100 + index))
+        }
+        precondition(storyOutput.isEmpty, "Eager recognition must still reject non-call transcripts")
+        storyInteraction.stop()
+
         var longOutput: [Emotion] = []
         let longInteraction = GreetingInteractionController(petName: { "양파카" })
         await longInteraction.start(onGreeting: {}, onEmotion: { longOutput.append($0) })
@@ -367,7 +438,7 @@ import CoreGraphics
         longInteraction.speech.utter("양파카", id: 90, isFinal: false)
         longInteraction.speech.preview("양파카 내가 오늘 무슨 일이 있었냐면", id: 90)
         longInteraction.speech.utter("양파카 내가 오늘 무슨 일이 있었냐면", id: 90)
-        precondition(!longOutput.contains(.happy), "A name prefix growing into narration must not emit Happy")
+        precondition(longOutput == [.happy], "A recognized name reacts immediately even if speech later continues")
         longInteraction.stop()
 
         var output: [Emotion] = []
@@ -379,8 +450,9 @@ import CoreGraphics
                                 onDiaryTranscript: { observation.record($0, isFinal: $1, utteranceID: $2) },
                                 onSeed: { observation.recordEvent($0) })
         interaction.speech.preview("양파카야", id: 1)
+        precondition(output == [.happy], "Transcript changes must react before debounced or final callbacks")
         interaction.speech.utter("양파카야", id: 1, isFinal: false)
-        precondition(output.isEmpty, "A partial name must wait for the end of the utterance")
+        precondition(output == [.happy], "Partial callbacks must not repeat the immediate reaction")
         interaction.speech.utter("양파카야", id: 1)
         precondition(output == [.happy], "name calls take priority and partial/final callbacks react once")
         interaction.speech.utter("양파카", id: 2)
@@ -393,6 +465,7 @@ import CoreGraphics
         interaction.speech.utter("초코우유", id: 4)
         precondition(output.count == 2, "old names and longer words must not trigger Happy")
         interaction.speech.preview("초코야", id: 5)
+        precondition(output.count == 3, "Saved names also react to the first transcript update")
         interaction.speech.utter("초코야", id: 5)
         precondition(output == [.happy, .happy, .happy], "renamed calls reach production Happy output")
         let draft = observation.draft()

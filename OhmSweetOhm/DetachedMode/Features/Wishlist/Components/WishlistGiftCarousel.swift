@@ -17,8 +17,17 @@ struct WishlistGiftCarousel: View {
                             }
                         } label: {
                             VStack(spacing: 32 * unit) {
-                                WishlistGift(asset: "WishlistHeaderGift").frame(width: 92 * unit, height: 96 * unit)
-                                    .scaleEffect(index == selectedIndex ? 1.65 : 0.9625)
+                                WishlistGift(asset: completedIDs.contains(item.id) ? "WishlistCompletedGift" : "WishlistHeaderGift").frame(width: 92 * unit, height: 96 * unit)
+                                    .scaleEffect((index == selectedIndex ? 1.65 : 0.9625)
+                                                 * (completedIDs.contains(item.id) ? 1.55 : 1))
+                                    .overlay {
+                                        if completedIDs.contains(item.id), index == selectedIndex {
+                                            TutorialGIFView(resource: "WishlistGiftConfetti")
+                                                .frame(width: 260 * unit, height: 260 * unit)
+                                                .offset(x: 0, y: -90 * unit)
+                                                .allowsHitTesting(false)
+                                        }
+                                    }
                                 Text(completedIDs.contains(item.id) ? "✓" : "\(index + 1)")
                                     .font(.system(size: 14 * unit, weight: .bold)).foregroundStyle(.white)
                                     .frame(width: 26 * unit, height: 26 * unit)
@@ -53,6 +62,7 @@ struct WishlistGiftCarousel: View {
             .contentMargins(.horizontal, max(0, (carousel.size.width - 86 * unit) / 2), for: .scrollContent)
             .scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
             .scrollPosition(id: $selectedGiftID, anchor: .center)
+            .scrollClipDisabled()
             .accessibilityIdentifier("wishlistGiftCarousel")
         }
         .frame(height: 190 * unit)
@@ -69,10 +79,15 @@ private struct WishlistNumberAnchors: PreferenceKey {
     WishlistGiftCarouselPreview()
 }
 
+#Preview("완료 선물 · 축하 효과") {
+    WishlistGiftCarouselPreview(completedIDs: ["greeting"])
+}
+
 private struct WishlistGiftCarouselPreview: View {
     @State private var selection: Int? = 0
+    var completedIDs: Set<String> = []
     var body: some View {
-        WishlistGiftCarousel(selectedGiftID: $selection, completedIDs: [])
+        WishlistGiftCarousel(selectedGiftID: $selection, completedIDs: completedIDs)
             .background(WishlistStyle.peach)
     }
 }

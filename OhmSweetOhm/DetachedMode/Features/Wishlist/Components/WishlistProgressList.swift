@@ -29,10 +29,10 @@ struct WishlistProgressList: View {
                     done: selectedIndex == 0 ? greetingCompletedSteps >= 1 : completed, unit: unit)
                 if selectedIndex == 0 {
                     WishlistTaskRow(
-                        title: "이름 불러주기", subtitle: "내 이름은 양파카야\n네 이름은 뭐야?",
+                        title: "사진 찍기", subtitle: "이 순간을 사진으로 찍고싶어!\n오래오래 기억해야지",
                         done: greetingCompletedSteps >= 2, unit: unit)
                     WishlistTaskRow(
-                        title: "당근 먹여주기", subtitle: "당근은 어떤 맛일까?\n나도 한번 먹어보고 싶어!",
+                        title: "이름 불러주기", subtitle: "내 이름은 양파카야\n지구인 이름은 뭐야?",
                         done: greetingCompletedSteps >= 3, unit: unit)
                 }
             }

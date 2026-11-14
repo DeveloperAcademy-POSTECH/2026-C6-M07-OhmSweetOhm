@@ -1018,6 +1018,60 @@ Recognition latency and the existing expression animation still apply; microphon
 to visible-expression latency needs device verification. InteractionRoutingChecks
 covers this path with both legacy and production listening intelligence offline.
 
+Name calls also select Happy directly from raw partial transcription, before the
+250-ms debounce and recognizer finalization. Existing name aliases and saved names
+use the same matching rules; duplicate partial/final callbacks react once per
+utterance. A recognized name prefix can react before its continuation becomes a
+story. Already-complete narration such as `양파가 맛있어` is still excluded.
+The early `양파` prefix and `양파파` are accepted calls and recognition hints.
+`Core/Domain/NameCallRecognition.swift` owns normalization, matching, vocabulary
+and bounded per-utterance deduplication. Name calls have a dedicated callback before
+either guide consumer, enabled during the onboarding/first-wish name step and other
+wish/free sessions. The callback requests an immediate expression and sends a validated name
+event to the relevant milestone model. Neither guide waits for a final transcript
+to advance its name step. Changing guide steps no longer restarts recognition.
+`name_call_recognized` and `name_call_forwarded` latency events bracket dispatch;
+the recognizer's existing voice/transcript events distinguish acoustic latency.
+`InteractionRoutingChecks` verifies immediate default/alias/saved-name reactions,
+deduplication and non-call rejection. Actual acoustic recognition needs device testing.
+
+Wishlist attachment has its own entry callback carrying the selected wish ID.
+Each attached session creates fresh eye-screen state; wishlist speech is routed to
+`consumeWishSpeech`, separately from `consumeTutorialSpeech`. Wish milestones stay
+in `AttachedWishProgress` and onboarding milestones in `AttachedOnboardingProgress`.
+`InteractionRoutingChecks` verifies wish-handler priority and that restarting as
+onboarding does not retain the old wish handler.
+
+The first wish uses greeting with a visible face → successful camera capture →
+live name call. Speech cannot skip the photo milestone, and feeding has no role.
+Its progress uses `wishlist.greeting.completedSteps.v2`, so the earlier
+greeting/name/feeding sequence cannot mark photo steps complete. Each first-wish
+guide has a distinct ID and disappears after five seconds; cancellation prevents
+an older toast timer from hiding a newer step. Photo capture starts after its
+five-second guide and exposes a retry on failure. The achieved guide lasts five
+seconds, followed by the celebration subtitle, song subtitle/audio, then the
+detachment guide only after successful playback. Interrupted/failed playback
+stays retryable. `AttachedWishChecks` covers order, real-capture requirements,
+name completion, resume, duplicates and the reward sequence.
+
+`AttachedSubtitleView` is the shared photo, companion-reply and reward subtitle
+component. It uses white bold 12-pt text with 12-pt horizontal/8-pt vertical padding
+and a content-sized frame. Its SwiftUI preview shows short and long subtitles.
+
+First-wish guides wait for `canPresentGuide` (entry/reaction complete and eyes open)
+before their five-second display timer starts. The photo/reward tasks wait for that
+same guide completion instead of racing independent timers. `WakeUpChecks` covers
+readiness while opening, after entry, and when care interrupts the opening.
+
+Completing the three first-wish milestones unlocks the singing reward card and its
+looping `YangpacaSinging.gif`. Completed carousel items use `WishlistCompletedGift`.
+The performance button carries a separate pending-performance flag into attachment.
+Replay starts at `openingPerformance`, waits for the eyes to finish opening, then
+plays the song without repeating milestones or reporting a new wish achievement.
+Locked/other wishes cannot request this replay. `AttachedWishChecks` covers the
+replay gate, opening stage, audio failure and successful detachment transition.
+The detached completion animation plays once at 1.25 times its original size.
+
 `GreetingInteractionController` routes speech judgments directly to expression
 or acknowledgement callbacks, without requiring a matching gesture. Greeting,
 Happy and other direct speech reactions therefore work with no visible hand.

@@ -184,14 +184,6 @@ final class GreetingSpeechController: ObservableObject {
         }
     }
 
-    private var expectsOnboardingNameCall = false
-
-    func setOnboardingNameCallExpected(_ expected: Bool) {
-        guard expected != expectsOnboardingNameCall else { return }
-        expectsOnboardingNameCall = expected
-        refreshPetName()
-    }
-
     func refreshPetName() {
         guard isActive, !isInterrupted, !isPetVocalizing else { return }
         restartTask?.cancel()
@@ -257,8 +249,7 @@ final class GreetingSpeechController: ObservableObject {
             // Bias acoustic decoding toward ordinary Korean utterances too.
             // These are recognition hints, never transcript replacement rules.
             // Include negations so hints do not favor positive statements alone.
-            let nameHints = expectsOnboardingNameCall || petName == AppPreferences.defaultPetName
-                ? YangpacaNameCallRule.vocabulary : [petName]
+            let nameHints = NameCallRecognition.vocabulary(for: petName)
             request.contextualStrings = nameHints + [
                 petName, "양파카", "오소", "궁디팡팡", "궁디 팡팡", "안녕", "안녕하세요",
                 "하이", "바이바이", "헬로", "hello", "hi", "같이 놀자", "잘했어", "귀엽다",

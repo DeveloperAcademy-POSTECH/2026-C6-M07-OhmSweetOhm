@@ -190,12 +190,18 @@ nonisolated struct AttachedOnboardingProgress {
         step = .beforeMeeting
     }
 
+    /// A validated live name event advances without waiting for final transcription.
+    mutating func receiveNameCall() {
+        guard step == .callName else { return }
+        step = .carrot
+    }
+
     mutating func receiveSpeech(_ text: String, utteranceID: UInt64? = nil) {
         switch step {
         case .greeting:
             if GreetingRule.keywordCount(in: text) > 0 { step = .callName }
         case .callName:
-            if OnboardingNameCallRule.isCall(text) { step = .carrot }
+            if OnboardingNameCallRule.isCall(text) { receiveNameCall() }
         case .beforeMeeting, .favoriteSong, .dislikedFood:
             guard text.contains(where: { $0.isLetter || $0.isNumber }),
                   utteranceID == nil || utteranceID != lastConversationUtteranceID else { return }

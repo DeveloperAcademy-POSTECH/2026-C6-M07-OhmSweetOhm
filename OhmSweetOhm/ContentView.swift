@@ -25,6 +25,7 @@ struct ContentView: View {
     @EnvironmentObject private var memoryStore: MemoryStore
     @EnvironmentObject private var diaryService: ObservationDiaryService
     @State private var activeWishID: String?
+    @State private var playsWishlistPerformance = false
     @State private var completedWishID: String?
     @State private var isAttachedOnboardingSession = false
     @State private var nfcFeedingMessage: String?
@@ -47,10 +48,12 @@ struct ContentView: View {
                 attachedMode
             } else {
                 HomeView(
+                    onShowWishlistEyes: requestWishlistPreview,
                     onShowEyes: requestManualPreview,
                     onPreviewEyes: requestManualPreview,
                     onReset: onReset,
-                    returnPresentationID: returnPresentationID
+                    returnPresentationID: returnPresentationID,
+                    completedWishID: completedWishID
                 )
             }
         }
@@ -161,7 +164,7 @@ struct ContentView: View {
     }
 
     private var attachedMode: some View {
-        EmotionControlView(wishID: activeWishID, onExit: leaveEyesManually, onWishCompleted: { completedWishID = $0 }, onObservationTranscript: { [sessionID = observationSessionID] text, isFinal, id in
+        EmotionControlView(wishID: activeWishID, playsWishlistPerformance: playsWishlistPerformance, onExit: leaveEyesManually, onWishCompleted: { completedWishID = $0 }, onObservationTranscript: { [sessionID = observationSessionID] text, isFinal, id in
             guard eyeDisplayMode.showsEyes, sessionID == observationSessionID else { return }
             observationTranscript.record(text, isFinal: isFinal, utteranceID: id)
             if isFinal {
@@ -185,6 +188,7 @@ struct ContentView: View {
             guard sessionID == observationSessionID else { return }
             speechFinisher = finisher
         })
+            .id(observationSessionID)
             .overlay(alignment: .center) {
                 if isFinishingInteraction {
                     ProgressView("마지막 이야기를 정리하고 있어요…")
@@ -223,6 +227,14 @@ struct ContentView: View {
         finishInteractionSession()
     }
 
+    /// Wishlist entry always carries its selected wish, independent of onboarding completion.
+    private func requestWishlistPreview(_ wishID: String) {
+        guard eyeDisplayMode == .normal,
+              AttachedWishProgress(wishID: wishID) != nil else { return }
+        UserDefaults.standard.set(wishID, forKey: AppPreferences.pendingWishIDKey)
+        requestManualPreview()
+    }
+
     // A manual request enters immediately; sensor-driven transitions still apply.
     private func requestManualPreview() {
         guard eyeDisplayMode == .normal else { return }
@@ -234,7 +246,11 @@ struct ContentView: View {
         guard mode.showsEyes else { return }
         let requestedWishID = UserDefaults.standard.string(forKey: AppPreferences.pendingWishIDKey)
         activeWishID = AttachedWishProgress(wishID: requestedWishID)?.kind.rawValue
+        playsWishlistPerformance = UserDefaults.standard.bool(forKey: AppPreferences.pendingWishPerformanceKey)
+            && activeWishID == "greeting"
+            && UserDefaults.standard.integer(forKey: AppPreferences.greetingWishStepsKey) >= 3
         UserDefaults.standard.removeObject(forKey: AppPreferences.pendingWishIDKey)
+        UserDefaults.standard.removeObject(forKey: AppPreferences.pendingWishPerformanceKey)
         completedWishID = nil
         isAttachedOnboardingSession = activeWishID == nil && !hasCompletedUT
         if isAttachedOnboardingSession {

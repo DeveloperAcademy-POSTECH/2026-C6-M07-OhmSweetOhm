@@ -1,10 +1,12 @@
 import SwiftUI
 
 struct HomeView: View {
+    var onShowWishlistEyes: (String) -> Void = { _ in }
     var onShowEyes: () -> Void = {}
     var onPreviewEyes: () -> Void = {}
     var onReset: () -> Bool = { false }
     var returnPresentationID: UUID?
+    var completedWishID: String? = nil
     @EnvironmentObject private var memoryStore: MemoryStore
     @EnvironmentObject private var device: DeviceConnectionManager
     @State private var showsConnection = false
@@ -17,7 +19,8 @@ struct HomeView: View {
                 connectedDeviceName: connectedName,
                 onConnectDeviceRequested: { showsConnection = true },
                 onEnterAttachedMode: onShowEyes,
-                onOpenHostSettings: { showsSettings = true }, onReset: onReset)
+                onEnterWishlistMode: onShowWishlistEyes,
+                onOpenHostSettings: { showsSettings = true }, onReset: onReset, completedWishID: completedWishID)
                 .toolbar(.hidden, for: .navigationBar)
                 .preferredColorScheme(.light)
                 .sheet(isPresented: $showsConnection) {

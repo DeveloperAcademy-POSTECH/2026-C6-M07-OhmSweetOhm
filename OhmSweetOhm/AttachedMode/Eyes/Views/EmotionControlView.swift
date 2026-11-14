@@ -38,6 +38,9 @@ struct EmotionControlView: View {
     @StateObject private var snackSoundPlayer = IdleVoicePlayer()
     @StateObject private var wishSongPlayer = IdleVoicePlayer()
     @State private var wishSongRetryID = 0
+    @State private var showsWishGuide = false
+    @State private var finishedWishGuideID: String?
+    @State private var wishPhotoRetryID = 0
     @State private var photoCaption: String?
     @State private var showsPhotoReflection = false
     @State private var photoBlinkProgress: CGFloat = 0
@@ -60,6 +63,7 @@ struct EmotionControlView: View {
     @StateObject private var companionReply = CompanionReplyController(generate: CompanionReplyGenerator.generate)
 
     init(wishID: String? = nil,
+         playsWishlistPerformance: Bool = false,
          onExit: @escaping () -> Void = {},
          onWishCompleted: @escaping (String) -> Void = { _ in },
          onObservationTranscript: @escaping (String, Bool, UInt64) -> Void = { _, _, _ in },
@@ -70,7 +74,8 @@ struct EmotionControlView: View {
         self.onExit = onExit
         self.onWishCompleted = onWishCompleted
         _wishProgress = State(initialValue: AttachedWishProgress(wishID: wishID,
-            greetingCompletedSteps: UserDefaults.standard.integer(forKey: AppPreferences.greetingWishStepsKey)))
+            greetingCompletedSteps: UserDefaults.standard.integer(forKey: AppPreferences.greetingWishStepsKey),
+            replaysPerformance: playsWishlistPerformance))
         self.onMemoryPhoto = onMemoryPhoto
         self.onObservationTranscript = onObservationTranscript
         self.onObservationEvent = onObservationEvent
@@ -123,12 +128,14 @@ struct EmotionControlView: View {
     }
 
     private var showsCarrotGuide: Bool {
-        (needsInteractionGuide && onboarding.step == .carrot) || wishProgress?.awaitsCarrot == true
+        needsInteractionGuide && onboarding.step == .carrot
     }
 
     private var interactionGuide: (message: LocalizedStringKey, identifier: String)? {
         if let wishProgress {
-            return (LocalizedStringKey(wishProgress.message), "eye-wish-\(wishProgress.kind.rawValue)-\(wishProgress.step)")
+            if wishProgress.step == .openingPerformance { return nil }
+            if wishProgress.kind == .greeting && !wishProgress.usesSubtitle && !showsWishGuide { return nil }
+            return (LocalizedStringKey(wishProgress.message), "eye-wish-\(wishProgress.guideID)")
         }
         if needsInteractionGuide, onboarding.step == .photoNotice, photoSequenceFinished {
             return (photoCaptured ? "이 순간을 사진으로 남겼어요" : "사진을 찍지 못했어요", "eye-onboarding-photoNotice")
@@ -166,6 +173,16 @@ struct EmotionControlView: View {
     }
 
     @MainActor
+    /// Reuse the toast's actual completion instead of starting independent timers.
+    private func waitForWishGuide(_ guideID: String) async -> Bool {
+        while finishedWishGuideID != guideID {
+            guard !Task.isCancelled, scenePhase == .active,
+                  wishProgress?.guideID == guideID else { return false }
+            do { try await Task.sleep(for: .milliseconds(50)) } catch { return false }
+        }
+        return !Task.isCancelled && scenePhase == .active
+    }
+
     private func takeEntryPhoto() async {
         guard scenePhase == .active, !photoSequenceFinished, !photoSequenceCancelled else { return }
         defer {
@@ -311,34 +328,29 @@ struct EmotionControlView: View {
         }
         .overlay(alignment: .bottom) {
             if let photoCaption {
-                Text(photoCaption)
-                    .font(.system(size: 28, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 18).padding(.vertical, 8)
-                    .background(.black.opacity(0.6), in: Capsule())
+                AttachedSubtitleView(photoCaption)
                     .padding(.bottom, 20)
                     .accessibilityIdentifier("memory-photo-caption")
                     .allowsHitTesting(false)
+            } else if wishProgress?.awaitsPhoto == true, photoSequenceFinished, !photoCaptured {
+                Button("사진 다시 찍기") {
+                    photoSequenceFinished = false
+                    wishPhotoRetryID += 1
+                }
+                .buttonStyle(.bordered)
+                .tint(.white)
+                .padding(.bottom, 20)
+                .accessibilityIdentifier("retry-wishlist-photo")
             } else if let subtitle = companionReply.subtitle {
-                Text(subtitle)
-                    .font(.system(size: 22, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2).minimumScaleFactor(0.8)
-                    .padding(.horizontal, 18).padding(.vertical, 8)
-                    .background(.black.opacity(0.7), in: Capsule())
-                    .padding(.horizontal, 72).padding(.bottom, 20)
+                AttachedSubtitleView(subtitle)
+                    .padding(.horizontal, 24).padding(.bottom, 20)
                     .accessibilityLabel("양파카: \(subtitle)")
                     .accessibilityIdentifier("companion-reply-subtitle")
                     .allowsHitTesting(false)
             } else if let guide = interactionGuide {
                 Group {
                     if let subtitle = interactionSubtitle {
-                        Text(subtitle)
-                            .font(.system(size: 32, weight: .bold))
-                            .foregroundStyle(.white)
-                            .multilineTextAlignment(.center)
+                        AttachedSubtitleView(subtitle)
                     } else {
                         GuidingMessageView(guide.message)
                     }
@@ -449,6 +461,15 @@ struct EmotionControlView: View {
 
         .task(id: "wish-\(String(describing: wishProgress?.step))-\(scenePhase)-\(wishSongRetryID)") {
             guard scenePhase == .active else { wishSongPlayer.stop(); return }
+            if wishProgress?.step == .openingPerformance {
+                while !isLandscape || !presentationController.canPresentGuide {
+                    guard !Task.isCancelled, scenePhase == .active else { return }
+                    do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+                }
+                guard !Task.isCancelled else { return }
+                wishProgress?.finishPerformanceOpening()
+                return
+            }
             if wishProgress?.step == .singing {
                 idleVoicePlayer.stop()
                 snackSoundPlayer.stop()
@@ -466,11 +487,15 @@ struct EmotionControlView: View {
                 return
             }
             guard wishProgress?.step == .achieved || wishProgress?.step == .celebration else { return }
-            // Let the feeding acknowledgement finish before starting the reward song.
+            // Let any existing acknowledgement finish before starting the reward song.
             while snackSoundPlayer.isSpeaking {
                 do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
             }
-            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            if let progress = wishProgress, progress.kind == .greeting, progress.step == .achieved {
+                guard await waitForWishGuide(progress.guideID) else { return }
+            } else {
+                do { try await Task.sleep(for: .seconds(wishProgress?.celebrationDelay ?? 2)) } catch { return }
+            }
             guard !Task.isCancelled, scenePhase == .active else { return }
             wishProgress?.finishCelebration()
         }
@@ -500,10 +525,6 @@ struct EmotionControlView: View {
             .disabled(draftName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         } message: {
             Text("이 이름으로 부르면 Happy 표정으로 반응해요.")
-        }
-        .onChange(of: (needsInteractionGuide && onboarding.step == .callName)
-            || (wishProgress?.kind == .greeting && wishProgress?.greetingCompletedSteps == 1), initial: true) { _, expected in
-            greetingInteractionController.speech.setOnboardingNameCallExpected(expected)
         }
         .onChange(of: petName) { _, _ in
             greetingInteractionController.speech.refreshPetName()
@@ -544,7 +565,8 @@ struct EmotionControlView: View {
         .persistentSystemOverlays(.hidden)
         .accessibilityIdentifier("production-eye-landscape-screen")
         .onAppear {
-            if wishProgress?.kind == .greeting, wishProgress?.greetingCompletedSteps == 3 {
+            if wishProgress?.kind == .greeting, wishProgress?.greetingCompletedSteps == 3,
+               wishProgress?.isPerformanceReplay == false {
                 onWishCompleted("greeting")
             }
             companionReply.start()
@@ -600,7 +622,37 @@ struct EmotionControlView: View {
 #endif
             }
         }
-        .task(id: scenePhase) { await takeEntryPhoto() }
+        .task(id: "entry-photo-\(scenePhase)-\(wishProgress?.awaitsPhoto == true)-\(wishPhotoRetryID)") {
+            if let progress = wishProgress {
+                guard progress.awaitsPhoto, scenePhase == .active else { return }
+                // The five seconds begin when the eyes are ready and the guide actually appears.
+                guard await waitForWishGuide(progress.guideID),
+                      wishProgress?.awaitsPhoto == true else { return }
+                await takeEntryPhoto()
+                guard !Task.isCancelled, scenePhase == .active, photoCaptured else { return }
+                if wishProgress?.receivePhotoCaptured() == true, let progress = wishProgress {
+                    greetingWishSteps = progress.greetingCompletedSteps
+                }
+            } else {
+                await takeEntryPhoto()
+            }
+        }
+        .task(id: "wish-guide-\(scenePhase)-\(wishProgress?.guideID ?? "none")") {
+            showsWishGuide = false
+            finishedWishGuideID = nil
+            guard scenePhase == .active, wishProgress?.kind == .greeting,
+                  wishProgress?.step != .openingPerformance,
+                  let guideID = wishProgress?.guideID else { return }
+            while !isLandscape || !presentationController.canPresentGuide {
+                guard !Task.isCancelled, scenePhase == .active else { return }
+                do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+            }
+            guard !Task.isCancelled else { return }
+            showsWishGuide = true
+            do { try await Task.sleep(for: .seconds(AttachedWishProgress.guideDuration)) } catch { return }
+            withAnimation(.easeOut(duration: 0.2)) { showsWishGuide = false }
+            finishedWishGuideID = guideID
+        }
         .task(id: interactionSessionID) {
             appleReasoner.refreshAvailability()
             traceLifecycle("phase_task_enter")
@@ -645,6 +697,23 @@ struct EmotionControlView: View {
                         presentationController.presentWink()
                     },
                     onEmotion: { presentationController.presentEmotion($0) },
+                    canReactToName: {
+                        if let progress = wishProgress, progress.kind == .greeting { return progress.awaitsNameCall }
+                        return !needsInteractionGuide || onboarding.step == .callName
+                    },
+                    onNameCall: { _, id in
+                        // Name recognition is immediate; guide milestones consume the same event
+                        // without waiting for a final result that speaker playback may interrupt.
+                        if needsInteractionGuide, onboarding.step == .callName {
+                            onboarding.receiveNameCall()
+                        } else if wishProgress?.awaitsNameCall == true,
+                                  wishProgress?.receiveNameCall(utteranceID: id) == true,
+                                  let progress = wishProgress {
+                            greetingWishSteps = progress.greetingCompletedSteps
+                            onWishCompleted(progress.kind.rawValue)
+                        }
+                        presentationController.presentImmediateEmotion(.happy)
+                    },
                     onAcknowledgement: { emotion in
                         presentationController.acknowledgeEmotion(emotion)
                     },
@@ -668,7 +737,7 @@ struct EmotionControlView: View {
                         onObservationTranscript(text, isFinal, id)
                         companionReply.observeTranscript(text, isFinal: isFinal, id: id)
                     },
-                    consumeTutorialSpeech: { text, isFinal, id in
+                    consumeWishSpeech: { text, isFinal, id in
                         if wishProgress != nil {
                             if wishProgress?.receiveSpeech(text, isFinal: isFinal,
                                 faceDetected: personTrackingController.canCalibrate,
@@ -683,6 +752,10 @@ struct EmotionControlView: View {
                             // The committed turn still uses the normal wink/hand/greeting response.
                             return !isFinal
                         }
+                        return false
+                    },
+                    consumeTutorialSpeech: { text, isFinal, id in
+                        guard wishProgress == nil else { return false }
                         if waitsForOnboardingEyeCover { return true }
                         guard needsInteractionGuide, onboarding.step != .finished else { return false }
                         if isFinal {
@@ -690,8 +763,6 @@ struct EmotionControlView: View {
                             onboarding.receiveSpeech(text, utteranceID: id)
                             if previous == .greeting && onboarding.step == .callName {
                                 presentationController.presentImmediateEmotion(.greeting)
-                            } else if previous == .callName && onboarding.step == .carrot {
-                                presentationController.presentImmediateEmotion(.happy)
 
                             }
                         }
@@ -850,14 +921,6 @@ struct EmotionControlView: View {
     }
 
     private func completeCarrotGuide() {
-        if scenePhase == .active, wishProgress?.awaitsCarrot == true {
-            playCarrotAcknowledgement()
-            if wishProgress?.receiveCarrot() == true {
-                greetingWishSteps = 3
-                onWishCompleted("greeting")
-            }
-            return
-        }
         guard scenePhase == .active, needsInteractionGuide, onboarding.receiveCarrot() else { return }
         playCarrotAcknowledgement()
     }

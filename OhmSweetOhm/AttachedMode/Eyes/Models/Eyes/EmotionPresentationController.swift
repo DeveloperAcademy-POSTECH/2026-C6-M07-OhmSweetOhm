@@ -107,6 +107,12 @@ final class EmotionPresentationController: ObservableObject {
     private var restingEmotion: Emotion = .idle
     private var careProtectedUntil: TimeInterval = 0
 
+    /// A guide may start only after the opening/reaction sequence has fully opened the eyes.
+    var canPresentGuide: Bool {
+        isActive && !isReacting && !isTransitioning && !ordinaryBlinkIsRunning
+            && !socialCueIsRunning && winkTask == nil && blinkProgress == 0
+    }
+
     func presentCareEmotion(_ emotion: Emotion, fromHardware: Bool = false) {
         // A newer direct care action may replace the previous one.
         careProtectedUntil = 0

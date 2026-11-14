@@ -11,6 +11,7 @@ struct WakeUpChecks {
         eyes.start()
         eyes.presentWakeUp()
         assert(eyes.blinkProgress == 1 && eyes.displayedEmotion == .idle)
+        assert(!eyes.canPresentGuide, "Guides must wait for the entry blinks")
         try await Task.sleep(for: .milliseconds(450))
         assert(eyes.blinkProgress == 0.55 && eyes.blinkPresentationPhase == .generalOpening)
         // Repeated lifecycle starts must not replace the wake-up sequence.
@@ -19,9 +20,15 @@ struct WakeUpChecks {
         assert(eyes.blinkProgress == 1 && eyes.blinkPresentationPhase == .generalClosing)
         try await Task.sleep(for: .milliseconds(650))
         assert(eyes.blinkProgress == 0 && eyes.blinkPresentationPhase == .generalOpening)
+        assert(!eyes.canPresentGuide, "An opening animation's target value is not visual completion")
         try await Task.sleep(for: .milliseconds(1700))
         assert(eyes.displayedEmotion == .greeting)
         assert(eyelids.contains(0.55))
+        let guideDeadline = ProcessInfo.processInfo.systemUptime + 4
+        while !eyes.canPresentGuide && ProcessInfo.processInfo.systemUptime < guideDeadline {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        assert(eyes.canPresentGuide, "Guides become ready after the complete wake-up and entry reaction")
 
         // Every new attached session starts closed, even on the same controller.
         eyes.stop()
@@ -39,6 +46,7 @@ struct WakeUpChecks {
         eyes.presentCareEmotion(.happy)
         try await Task.sleep(for: .milliseconds(500))
         assert(eyes.displayedEmotion == .happy)
+        assert(!eyes.canPresentGuide, "An interrupted wake-up must wait for its replacement reaction")
         eyes.stop()
 
         eyes.start(reducesMotion: true)

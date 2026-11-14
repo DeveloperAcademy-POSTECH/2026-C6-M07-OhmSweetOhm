@@ -7,6 +7,7 @@ struct DetachedHomePresentation: View {
     var onConnectDeviceRequested: (() -> Void)?
     @ObservedObject private var store: MemoryStore
     var onEnterAttachedMode: () -> Void = {}
+    var onEnterWishlistMode: (String) -> Void = { _ in }
     var onOpenHostSettings: () -> Void = {}
     var onReset: () -> Bool = { false }
     @Binding var collectionRequested: Bool
@@ -15,10 +16,10 @@ struct DetachedHomePresentation: View {
     @AppStorage(AppPreferences.hasStartedTutorialKey) private var hasStartedTutorial = false
     @AppStorage(AppPreferences.hasCompletedTutorialMemoryGuideKey) private var hasCompletedMemoryGuide = false
     let returnPresentationID: UUID?
+    let completedWishID: String?
     @State private var returnJourney = HomeReturnJourney(startingOnEntry: true)
     @State private var handledReturnID: UUID?
     @State private var showsWishCompletion = false
-    @State private var achievementMemory: Memory?
     @State private var collection = false
     @State private var showsEmptyFavorites = false
     @State private var favoriteGalleryID: String?
@@ -26,6 +27,7 @@ struct DetachedHomePresentation: View {
     @State private var wishlistGuide = false
     @State private var wishlistAttachmentGuide = false
     @State private var pendingWishlistAttachment = false
+    @State private var pendingWishlistPerformance = false
     @AppStorage("oso.detached.activeWishID.v2") private var selectedWishID = "greeting"
     @State private var settings = false
     @State private var pendingConnection = false
@@ -43,10 +45,12 @@ struct DetachedHomePresentation: View {
         .skyWall
         #endif
     }
-    @MainActor init(store: MemoryStore? = nil, returnPresentationID: UUID? = nil, onSettingsRequested: @escaping () -> Void = {}, connectedDeviceName: String? = nil, onConnectDeviceRequested: (() -> Void)? = nil, collectionRequested: Binding<Bool> = .constant(false), onEnterAttachedMode: @escaping () -> Void = {}, onOpenHostSettings: @escaping () -> Void = {}, onReset: @escaping () -> Bool = { false }) {
+    @MainActor init(store: MemoryStore? = nil, returnPresentationID: UUID? = nil, onSettingsRequested: @escaping () -> Void = {}, connectedDeviceName: String? = nil, onConnectDeviceRequested: (() -> Void)? = nil, collectionRequested: Binding<Bool> = .constant(false), onEnterAttachedMode: @escaping () -> Void = {}, onEnterWishlistMode: @escaping (String) -> Void = { _ in }, onOpenHostSettings: @escaping () -> Void = {}, onReset: @escaping () -> Bool = { false }, completedWishID: String? = nil) {
         self.returnPresentationID = returnPresentationID
+        self.completedWishID = completedWishID
         _collectionRequested = collectionRequested
         self.onEnterAttachedMode = onEnterAttachedMode
+        self.onEnterWishlistMode = onEnterWishlistMode
         self.onOpenHostSettings = onOpenHostSettings
         self.onReset = onReset
         self.connectedDeviceName = connectedDeviceName
@@ -115,6 +119,7 @@ struct DetachedHomePresentation: View {
                     AttachmentGuideView(showsStoryBackground: false, onBack: returnJourney.step == .attachment ? nil : {
                         wishlistAttachmentGuide = false
                         UserDefaults.standard.removeObject(forKey: AppPreferences.pendingWishIDKey)
+                        UserDefaults.standard.removeObject(forKey: AppPreferences.pendingWishPerformanceKey)
                         returnJourney.returnedToWish()
                         wishlist = true
                     }, onAttached: enterAttachedFromWish)
@@ -182,6 +187,8 @@ struct DetachedHomePresentation: View {
             if pendingWishlistAttachment {
                 pendingWishlistAttachment = false
                 UserDefaults.standard.set(selectedWishID, forKey: AppPreferences.pendingWishIDKey)
+                UserDefaults.standard.set(pendingWishlistPerformance, forKey: AppPreferences.pendingWishPerformanceKey)
+                pendingWishlistPerformance = false
                 returnJourney.startedAttachment()
                 wishlistAttachmentGuide = true
             }
@@ -189,9 +196,15 @@ struct DetachedHomePresentation: View {
             WishlistView(completedIDs: store.completedWishIDs, memories: store.visibleMemories,
                 onSelectMemory: { memory in
                     wishlist = false
-                    openWishAchievement(memory)
+                    selectMemory(memory)
+                }, onPlayPerformance: { wish in
+                    selectedWishID = wish.id
+                    pendingWishlistPerformance = true
+                    pendingWishlistAttachment = true
+                    wishlist = false
                 }, onClose: { wishlist = false }) { wish in
                 selectedWishID = wish.id
+                pendingWishlistPerformance = false
                 showsCompletedMemory = false
                 pendingWishlistAttachment = true
                 wishlist = false
@@ -202,7 +215,11 @@ struct DetachedHomePresentation: View {
                 wishlistGuide = false
                 returnJourney.closedWish()
             }) {
-                UserDefaults.standard.set(currentWish?.id, forKey: AppPreferences.pendingWishIDKey)
+                if let wish = currentWish {
+                    selectedWishID = wish.id
+                    UserDefaults.standard.set(wish.id, forKey: AppPreferences.pendingWishIDKey)
+                    UserDefaults.standard.removeObject(forKey: AppPreferences.pendingWishPerformanceKey)
+                }
                 wishlistGuide = false
                 returnJourney.startedAttachment()
                 wishlistAttachmentGuide = true
@@ -212,7 +229,10 @@ struct DetachedHomePresentation: View {
             .overlay(alignment: .bottom) {
                 if returnJourney.step == .wishGuide {
                     OnboardingDebugNextButton {
-                        UserDefaults.standard.set(currentWish?.id, forKey: AppPreferences.pendingWishIDKey)
+                        if let wish = currentWish {
+                            selectedWishID = wish.id
+                            UserDefaults.standard.set(wish.id, forKey: AppPreferences.pendingWishIDKey)
+                        }
                         wishlistGuide = false
                         returnJourney.startedAttachment()
                         wishlistAttachmentGuide = true
@@ -230,16 +250,14 @@ struct DetachedHomePresentation: View {
                          onClose: { settings = false }, onHostSettings: { pendingHostSettings = true; settings = false },
                          onStartInteraction: { pendingInteraction = true; settings = false }, onReset: onReset)
         }
-        .appOverlay(isPresented: $showsWishCompletion) {
-            if let memory = achievementMemory {
-                WishAchievementPopup(memory: memory, onClose: { showsWishCompletion = false },
-                    onWishlist: {
-                        showsWishCompletion = false
-                        wishlist = true
-                    }, onCollection: {
-                        showsWishCompletion = false
-                        collection = true
-                    })
+        .accessibilityHidden(showsWishCompletion)
+        .overlay {
+            if showsWishCompletion, let wishID = completedWishID {
+                WishlistCompletionOverlay(wishID: wishID) {
+                    showsWishCompletion = false
+                    wishlist = true
+                }
+                .transition(.opacity)
             }
         }
         .memoryDetailPopup(store: store, selection: $selectedMemory, allowsBrowsing: false)
@@ -255,12 +273,12 @@ struct DetachedHomePresentation: View {
         .onAppear {
             AppTypography.register()
             showsCompletedMemory = store.recentMemory() != nil
-            if completedWishMemory != nil { returnJourney.finish() }
+            if completedWishID != nil { returnJourney.finish() }
             if let id = returnPresentationID, handledReturnID != id {
                 handledReturnID = id
-                if let memory = completedWishMemory {
+                if completedWishID != nil {
                     returnJourney.finish()
-                    openWishAchievement(memory)
+                    showsWishCompletion = true
                 } else { returnJourney.begin() }
             }
             if collectionRequested { collection = true; collectionRequested = false }
@@ -321,9 +339,9 @@ struct DetachedHomePresentation: View {
             guard let id, handledReturnID != id else { return }
             handledReturnID = id
             showsCompletedMemory = store.recentMemory() != nil
-            if let memory = completedWishMemory {
+            if completedWishID != nil {
                 returnJourney.finish()
-                openWishAchievement(memory)
+                showsWishCompletion = true
             } else { returnJourney.begin() }
         }
         .onChange(of: wishlistGuide) { _, isPresented in
@@ -359,11 +377,6 @@ struct DetachedHomePresentation: View {
         selectedMemory = memory
     }
 
-    private func openWishAchievement(_ memory: Memory) {
-        achievementMemory = memory
-        showsWishCompletion = true
-    }
-
     private func openFavoriteGallery(startingAt memoryID: String? = nil) {
         guard let first = store.favoriteMemories.first else {
             showsEmptyFavorites = true
@@ -391,7 +404,7 @@ struct DetachedHomePresentation: View {
             hasCompletedMemoryGuide = true
         }
         wishlistAttachmentGuide = false
-        onEnterAttachedMode()
+        onEnterWishlistMode(selectedWishID)
     }
 
     private func advanceThought() {
@@ -400,11 +413,6 @@ struct DetachedHomePresentation: View {
 
     private func openSettings() { settings = true; onSettingsRequested() }
     private func openWishlist() { wishlist = true }
-    private var completedWishMemory: Memory? {
-        guard let memory = store.recentMemory(),
-              memory.completedWishTitle != nil else { return nil }
-        return memory
-    }
     private var currentWish: WarpWish? {
         let available = WarpWish.all.filter { !store.completedWishIDs.contains($0.id) }
         return available.first { $0.id == selectedWishID } ?? available.first

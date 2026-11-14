@@ -29,12 +29,17 @@ import Foundation
         precondition(progress.step == .callName)
         progress.receiveSpeech("나는 민수야")
         precondition(progress.step == .callName)
-        for call in ["양파카", "양파카야!", "양 파카", "양파 카", "양파까", "양파가", "양파캬", "얌파카야", "양파카야아아~", "양파카 양파카야", "저기 양파카야", "양파카요", "양박아"] {
+        var liveName = progress
+        liveName.receiveNameCall()
+        precondition(liveName.step == .carrot, "A validated partial name advances without final speech")
+        liveName.receiveNameCall()
+        precondition(liveName.step == .carrot, "Duplicate live names do not skip the next guide")
+        for call in ["양파파", "양파파야", "양파", "양 파", "양파야", "양파카", "양파카야!", "양 파카", "양파 카", "양파까", "양파가", "양파캬", "얌파카야", "양파카야아아~", "양파카 양파카야", "저기 양파카야", "양파카요", "양박아"] {
             var named = progress
             named.receiveSpeech(call)
             precondition(named.step == .carrot, "Name tutorial must tolerate spacing and close transcriptions")
         }
-        for story in ["양파", "양파가 맛있어", "양파카는 귀여워", "양파카라고 했어", "양파카야 오늘 뭐 해", "양파카 노래", "", "어", "아아아"] {
+        for story in ["양", "양파가 맛있어", "양파카는 귀여워", "양파카라고 했어", "양파카야 오늘 뭐 해", "양파카 노래", "", "어", "아아아"] {
             var named = progress
             named.receiveSpeech(story)
             precondition(named.step == .callName, "Ordinary stories must not count as a name call")
