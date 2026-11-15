@@ -1,0 +1,41 @@
+import Foundation
+
+@main
+struct ShowcaseCommandChecks {
+    static func main() throws {
+        let expected: [ShowcaseButton: [UInt8]] = [
+            .idle: [1, 1, 0], .greeting: [1, 1, 1],
+            .expectation: [1, 1, 2], .happy: [1, 1, 2],
+            .questioned: [1, 1, 4], .surprised: [1, 1, 3],
+            .disappointed: [1, 1, 5], .angry: [1, 1, 6],
+            .dizzy: [1, 2, 11], .offerHand: [1, 2, 10],
+            .nod: [1, 2, 12], .dance: [1, 2, 13]
+        ]
+        assert(ShowcaseButton.allCases.count == 12)
+        for button in ShowcaseButton.allCases {
+            assert(BinaryProtocolV1.encodeExpression(button.expression) == Data(expected[button]!))
+            assert(![Emotion.closedUp, .closedDownFast, .closedDownSlow].contains(button.expression.eyeEmotion)
+                   || button == .nod, "Only the existing Nod choreography can close the eyes")
+        }
+        assert(ShowcaseButton.offerHand.expression == .action(.offerHand))
+        assert(ShowcaseButton.dance.expression == .action(.dance))
+        assert(CharacterAction.dance.rawValue == 13)
+        assert(ShowcaseButton.dance.expression != ShowcaseButton.happy.expression)
+        assert(CharacterAction.dance.eyeEmotion == .happy)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        var gate = ShowcaseCommandGate()
+        let first = ShowcaseCommand(button: .offerHand, createdAt: now)
+        let roundTrip = try JSONDecoder().decode(ShowcaseCommand.self, from: JSONEncoder().encode(first))
+        assert(roundTrip.id == first.id && roundTrip.button == .offerHand)
+        assert(gate.accept(roundTrip, now: now))
+        assert(!gate.accept(roundTrip, now: now), "Replayed message must not move the body again")
+        assert(gate.accept(ShowcaseCommand(button: .offerHand, createdAt: now), now: now),
+               "A fresh tap may replay the same action")
+        assert(!gate.accept(ShowcaseCommand(button: .dance, createdAt: now.addingTimeInterval(-6)), now: now))
+        assert(!gate.accept(ShowcaseCommand(button: .dance, createdAt: now.addingTimeInterval(3)), now: now))
+        assert(!gate.accept(ShowcaseCommand(button: .dance, createdAt: now, version: 2), now: now))
+        let invalid = Data("{\"version\":1,\"id\":\"\(UUID())\",\"createdAt\":0,\"button\":\"closedUp\"}".utf8)
+        assert((try? JSONDecoder().decode(ShowcaseCommand.self, from: invalid)) == nil)
+        print("Showcase checks passed: 12 button packets, existing enum mapping, round trip, replay, expiry, invalid inputs")
+    }
+}
