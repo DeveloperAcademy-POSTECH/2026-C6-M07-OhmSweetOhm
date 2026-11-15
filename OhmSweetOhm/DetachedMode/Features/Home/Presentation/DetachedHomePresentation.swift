@@ -7,14 +7,18 @@ struct DetachedHomePresentation: View {
     var onConnectDeviceRequested: (() -> Void)?
     @ObservedObject private var store: MemoryStore
     var onEnterAttachedMode: () -> Void = {}
+    var onStartStep1: () -> Void = {}
     var onEnterWishlistMode: (String) -> Void = { _ in }
     var onOpenHostSettings: () -> Void = {}
     var onReset: () -> Bool = { false }
+    var onShowOnboarding: () -> Void = {}
     @Binding var collectionRequested: Bool
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.decorativeScenesPaused) private var decorativeScenesPaused
     @AppStorage(AppPreferences.hasStartedTutorialKey) private var hasStartedTutorial = false
     @AppStorage(AppPreferences.hasCompletedTutorialMemoryGuideKey) private var hasCompletedMemoryGuide = false
+    let isStep1Return: Bool
+    @EnvironmentObject private var diaryService: ObservationDiaryService
     let returnPresentationID: UUID?
     let completedWishID: String?
     @State private var returnJourney = HomeReturnJourney(startingOnEntry: true)
@@ -33,6 +37,8 @@ struct DetachedHomePresentation: View {
     @State private var pendingConnection = false
     @State private var pendingHostSettings = false
     @State private var pendingInteraction = false
+    @State private var pendingStep1 = false
+    @State private var pendingOnboarding = false
     @State private var showsCompletedMemory = false
     @State private var selectedMemory: Memory?
     #if DEBUG
@@ -45,14 +51,20 @@ struct DetachedHomePresentation: View {
         .skyWall
         #endif
     }
-    @MainActor init(store: MemoryStore? = nil, returnPresentationID: UUID? = nil, onSettingsRequested: @escaping () -> Void = {}, connectedDeviceName: String? = nil, onConnectDeviceRequested: (() -> Void)? = nil, collectionRequested: Binding<Bool> = .constant(false), onEnterAttachedMode: @escaping () -> Void = {}, onEnterWishlistMode: @escaping (String) -> Void = { _ in }, onOpenHostSettings: @escaping () -> Void = {}, onReset: @escaping () -> Bool = { false }, completedWishID: String? = nil) {
+    @MainActor init(store: MemoryStore? = nil, returnPresentationID: UUID? = nil, isStep1Return: Bool = false, onSettingsRequested: @escaping () -> Void = {}, connectedDeviceName: String? = nil, onConnectDeviceRequested: (() -> Void)? = nil, collectionRequested: Binding<Bool> = .constant(false), onEnterAttachedMode: @escaping () -> Void = {}, onStartStep1: @escaping () -> Void = {}, onEnterWishlistMode: @escaping (String) -> Void = { _ in }, onOpenHostSettings: @escaping () -> Void = {}, onReset: @escaping () -> Bool = { false }, onShowOnboarding: @escaping () -> Void = {}, completedWishID: String? = nil) {
+        self.isStep1Return = isStep1Return
         self.returnPresentationID = returnPresentationID
         self.completedWishID = completedWishID
         _collectionRequested = collectionRequested
         self.onEnterAttachedMode = onEnterAttachedMode
+        self.onStartStep1 = onStartStep1
         self.onEnterWishlistMode = onEnterWishlistMode
         self.onOpenHostSettings = onOpenHostSettings
         self.onReset = onReset
+        self.onShowOnboarding = onShowOnboarding
+        #if DAYTIME
+        _returnJourney = State(initialValue: HomeReturnJourney(startingOnEntry: UserDefaults.standard.bool(forKey: AppPreferences.hasStartedTutorialKey)))
+        #endif
         self.connectedDeviceName = connectedDeviceName
         self.onConnectDeviceRequested = onConnectDeviceRequested
         self.store = store ?? MemoryStore()
@@ -111,6 +123,7 @@ struct DetachedHomePresentation: View {
                         memories: store.visibleMemories, background: background,
                         onPoofFinished: { returnJourney.animationFinished() },
                         onNextThought: advanceThought,
+                        onRetryDiary: retryReturnDiary,
                         onOpenMemory: { if let memory = store.recent { selectMemory(memory) } },
                         onOpenCabinet: openCollection,
                         wish: currentWish, wishMessage: currentWishMessage, onOpenWish: openWishGuide)
@@ -124,24 +137,6 @@ struct DetachedHomePresentation: View {
                         wishlist = true
                     }, onAttached: enterAttachedFromWish)
                 }
-                // TEMP-ONBOARDING-DEBUG
-                #if DEBUG
-                if returnJourney.isActive && selectedMemory == nil && !collection && !wishlistGuide && !wishlistAttachmentGuide && !landscape {
-                    OnboardingDebugNextButton {
-                        switch returnJourney.step {
-                        case .poof: returnJourney.animationFinished()
-                        case .returned, .saveMemory: advanceThought()
-                        case .orb:
-                            if let memory = store.recent { selectMemory(memory) }
-                            else { returnJourney.openedMemory(); returnJourney.closedMemory() }
-                        case .cabinet: openCollection()
-                        case .wishlist: openWishGuide()
-                        default: break
-                        }
-                    }.padding(.bottom, max(geo.safeAreaInsets.bottom, 20) + 20)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                }
-                #endif
                 #if DEBUG
                 if ProcessInfo.processInfo.arguments.contains("--show-detached-debug-controls") {
                 VStack(alignment: .leading, spacing: 8) {
@@ -174,14 +169,6 @@ struct DetachedHomePresentation: View {
             if returnJourney.step == .wishlist { showsCompletedMemory = false }
         }) {
             NavigationStack { CollectionView(store: store, onClose: { collection = false }) }.tint(Palette.orange)
-                // TEMP-ONBOARDING-DEBUG
-                #if DEBUG
-                .overlay(alignment: .bottom) {
-                    if returnJourney.step == .collection {
-                        OnboardingDebugNextButton { collection = false }.padding(.bottom, 35)
-                    }
-                }
-                #endif
         }
         .fullScreenCover(isPresented: $wishlist, onDismiss: {
             if pendingWishlistAttachment {
@@ -224,31 +211,17 @@ struct DetachedHomePresentation: View {
                 returnJourney.startedAttachment()
                 wishlistAttachmentGuide = true
             }
-            // TEMP-ONBOARDING-DEBUG
-            #if DEBUG
-            .overlay(alignment: .bottom) {
-                if returnJourney.step == .wishGuide {
-                    OnboardingDebugNextButton {
-                        if let wish = currentWish {
-                            selectedWishID = wish.id
-                            UserDefaults.standard.set(wish.id, forKey: AppPreferences.pendingWishIDKey)
-                        }
-                        wishlistGuide = false
-                        returnJourney.startedAttachment()
-                        wishlistAttachmentGuide = true
-                    }.padding(.bottom, 35)
-                }
-            }
-            #endif
         }
         .fullScreenCover(isPresented: $settings, onDismiss: {
+            if pendingOnboarding { pendingOnboarding = false; onShowOnboarding() }
             if pendingConnection { pendingConnection = false; onConnectDeviceRequested?() }
             if pendingHostSettings { pendingHostSettings = false; onOpenHostSettings() }
+            if pendingStep1 { pendingStep1 = false; onStartStep1() }
             if pendingInteraction { pendingInteraction = false; onEnterAttachedMode() }
         }) {
             SettingsView(connectedDeviceName: connectedDeviceName, onConnectDeviceRequested: { pendingConnection = true; settings = false },
                          onClose: { settings = false }, onHostSettings: { pendingHostSettings = true; settings = false },
-                         onStartInteraction: { pendingInteraction = true; settings = false }, onReset: onReset)
+                         onStartInteraction: { pendingInteraction = true; settings = false }, onStartStep1: { pendingStep1 = true; settings = false }, onReset: onReset, onShowOnboarding: { pendingOnboarding = true; settings = false })
         }
         .accessibilityHidden(showsWishCompletion)
         .overlay {
@@ -261,14 +234,6 @@ struct DetachedHomePresentation: View {
             }
         }
         .memoryDetailPopup(store: store, selection: $selectedMemory, allowsBrowsing: false)
-        // TEMP-ONBOARDING-DEBUG
-        #if DEBUG
-        .overlay(alignment: .bottom) {
-            if returnJourney.step == .memory && selectedMemory != nil {
-                OnboardingDebugNextButton { selectedMemory = nil }.padding(.bottom, 35)
-            }
-        }
-        #endif
 
         .onAppear {
             AppTypography.register()
@@ -279,7 +244,7 @@ struct DetachedHomePresentation: View {
                 if completedWishID != nil {
                     returnJourney.finish()
                     showsWishCompletion = true
-                } else { returnJourney.begin() }
+                } else { beginReturnJourney() }
             }
             if collectionRequested { collection = true; collectionRequested = false }
             // TEMP-ONBOARDING-DEBUG
@@ -342,7 +307,7 @@ struct DetachedHomePresentation: View {
             if completedWishID != nil {
                 returnJourney.finish()
                 showsWishCompletion = true
-            } else { returnJourney.begin() }
+            } else { beginReturnJourney() }
         }
         .onChange(of: wishlistGuide) { _, isPresented in
             if !isPresented { returnJourney.closedWish() }
@@ -407,7 +372,18 @@ struct DetachedHomePresentation: View {
         onEnterWishlistMode(selectedWishID)
     }
 
+    private func beginReturnJourney() {
+        if isStep1Return { returnJourney.beginStep1() }
+        else { returnJourney.begin() }
+    }
+
+    private func retryReturnDiary() {
+        guard let memory = store.recent, let draft = store.diaryDraft(for: memory) else { return }
+        diaryService.generate(draft, store: store)
+    }
+
     private func advanceThought() {
+        if returnJourney.step == .diary, store.recent?.hasSavedDiary != true { return }
         returnJourney.nextThought(hasMemoryGuide: needsMemoryTutorial)
     }
 

@@ -14,6 +14,9 @@ enum LandscapeAudioSession {
 
     static func prepare() throws {
         let session = AVAudioSession.sharedInstance()
+        // The inaudible Ring/Silent probe must work while microphone capture is active.
+        try session.setAllowHapticsAndSystemSoundsDuringRecording(true)
+        DeviceSoundPolicy.shared.start()
         if isPlayingCelebration {
             // Long songs use media playback, without the microphone's voice-chat ducking.
             try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])

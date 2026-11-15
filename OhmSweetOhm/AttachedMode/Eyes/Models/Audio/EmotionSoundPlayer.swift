@@ -9,6 +9,7 @@ import Combine
 /// Original per-emotion vocal cues synchronized with the closed-lid pose swap.
 @MainActor
 final class EmotionSoundPlayer: ObservableObject {
+    private var muteSubscription: AnyCancellable?
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
     var isPlaying: Bool { player.isPlaying }
@@ -85,6 +86,9 @@ final class EmotionSoundPlayer: ObservableObject {
     init() {
         if let data = UserDefaults.standard.data(forKey: calibrationKey),
            let saved = try? JSONDecoder().decode([String: Calibration].self, from: data) { calibrations = saved }
+        muteSubscription = DeviceSoundPolicy.shared.$isMuted.sink { [weak self] muted in
+            self?.engine.mainMixerNode.outputVolume = muted ? 0 : 1
+        }
         engine.attach(player)
         engine.connect(player, to: engine.mainMixerNode, format: nil)
     }
@@ -148,7 +152,7 @@ final class EmotionSoundPlayer: ObservableObject {
             self.onActivityChanged = onActivityChanged
             onActivityChanged(true)
             player.volume = 1
-            engine.mainMixerNode.outputVolume = 1
+            engine.mainMixerNode.outputVolume = DeviceSoundPolicy.shared.volume
             engine.connect(player, to: engine.mainMixerNode, format: file.processingFormat)
             engine.prepare()
             try engine.start()
@@ -210,6 +214,7 @@ final class ListeningSoundPlayer: NSObject, ObservableObject, AVAudioPlayerDeleg
     // A changed waveform requires a fresh acoustic measurement.
     private let calibrationKey = "yampaca.audio.listening.50cm.v6"
     private var calibration: Calibration?
+    private var muteSubscription: AnyCancellable?
     private var player: AVAudioPlayer?
     private var onActivityChanged: (@MainActor (Bool) -> Void)?
     private var completionTask: Task<Void, Never>?
@@ -240,6 +245,9 @@ final class ListeningSoundPlayer: NSObject, ObservableObject, AVAudioPlayerDeleg
 
     override init() {
         super.init()
+        muteSubscription = DeviceSoundPolicy.shared.$isMuted.sink { [weak self] muted in
+            self?.player?.volume = muted ? 0 : 1
+        }
         if let data = UserDefaults.standard.data(forKey: calibrationKey) {
             calibration = try? JSONDecoder().decode(Calibration.self, from: data)
         }
@@ -265,7 +273,7 @@ final class ListeningSoundPlayer: NSObject, ObservableObject, AVAudioPlayerDeleg
             let audio = try AVAudioPlayer(data: AudioPCM.waveData(samples: samples,
                 sampleRate: buffer.format.sampleRate, channels: 1))
             audio.delegate = self
-            audio.volume = 1
+            audio.volume = DeviceSoundPolicy.shared.volume
             audio.prepareToPlay()
             self.onActivityChanged = onActivityChanged
             onActivityChanged(true)

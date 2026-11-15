@@ -6,7 +6,9 @@ struct SettingsView: View {
     var onClose: () -> Void
     var onHostSettings: () -> Void = {}
     var onStartInteraction: () -> Void = {}
+    var onStartStep1: () -> Void = {}
     var onReset: () -> Bool = { false }
+    var onShowOnboarding: () -> Void = {}
     @State private var showsResetConfirmation = false
     @State private var isResetting = false
     @Environment(\.scenePhase) private var scenePhase
@@ -20,6 +22,14 @@ struct SettingsView: View {
                         Label("함께 교감하기", systemImage: "heart")
                     }
                     .accessibilityIdentifier("startInteractionButton")
+                    #if DAYTIME
+                    Button(action: onShowOnboarding) {
+                        Label("온보딩 보기", systemImage: "book")
+                    }
+                    .accessibilityIdentifier("showOnboardingButton")
+                    #endif
+                    Button("step1 : 인사→사진→이름 부르기→자유 발화", action: onStartStep1)
+                        .accessibilityIdentifier("startStep1Button")
                     Button("이름 · 앱 설정", action: onHostSettings)
                     NavigationLink {
                         DeviceConnectionSettingsView(deviceName: connectedDeviceName,

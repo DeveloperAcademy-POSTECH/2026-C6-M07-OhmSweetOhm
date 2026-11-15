@@ -16,6 +16,15 @@ final class IdleVoicePlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     private var currentResource: String?
     private var player: AVAudioPlayer?
     private var onActivityChanged: (@MainActor (Bool) -> Void)?
+    private var muteSubscription: AnyCancellable?
+
+    override init() {
+        super.init()
+        muteSubscription = DeviceSoundPolicy.shared.$isMuted.sink { [weak self] muted in
+            self?.player?.volume = muted ? 0 : 1
+        }
+    }
+
     private var completionTask: Task<Void, Never>?
 
     func speak(_ phrase: IdleVoicePhrase, onActivityChanged: @escaping @MainActor (Bool) -> Void) {
@@ -38,7 +47,7 @@ final class IdleVoicePlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
             try LandscapeAudioSession.prepare()
             let player = try AVAudioPlayer(contentsOf: url)
             player.delegate = self
-            player.volume = 1
+            player.volume = DeviceSoundPolicy.shared.volume
             guard player.prepareToPlay() else {
                 stop()
                 fail("Idle 음성을 재생할 준비를 하지 못했어요.")

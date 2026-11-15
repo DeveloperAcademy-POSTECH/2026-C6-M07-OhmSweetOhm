@@ -15,7 +15,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "FA00611330A9A43E00DE5FBF"
+               BlueprintIdentifier = "FA0061F430A9A83200DE5FBF"
                BuildableName = "&#x110b;&#x1163;&#x11bc;&#x1111;&#x1161;&#x110f;&#x1161;(&#x1102;&#x1161;&#x11bd;).app"
                BlueprintName = "&#xc591;&#xd30c;&#xce74;(&#xb0ae;)"
                ReferencedContainer = "container:OhmSweetOhm.xcodeproj">
@@ -45,7 +45,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "FA00611330A9A43E00DE5FBF"
+            BlueprintIdentifier = "FA0061F430A9A83200DE5FBF"
             BuildableName = "&#x110b;&#x1163;&#x11bc;&#x1111;&#x1161;&#x110f;&#x1161;(&#x1102;&#x1161;&#x11bd;).app"
             BlueprintName = "&#xc591;&#xd30c;&#xce74;(&#xb0ae;)"
             ReferencedContainer = "container:OhmSweetOhm.xcodeproj">
@@ -62,21 +62,12 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "FA00611330A9A43E00DE5FBF"
+            BlueprintIdentifier = "FA0061F430A9A83200DE5FBF"
             BuildableName = "&#x110b;&#x1163;&#x11bc;&#x1111;&#x1161;&#x110f;&#x1161;(&#x1102;&#x1161;&#x11bd;).app"
             BlueprintName = "&#xc591;&#xd30c;&#xce74;(&#xb0ae;)"
             ReferencedContainer = "container:OhmSweetOhm.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
-      <MacroExpansion>
-         <BuildableReference
-            BuildableIdentifier = "primary"
-            BlueprintIdentifier = "FA00611330A9A43E00DE5FBF"
-            BuildableName = "&#x110b;&#x1163;&#x11bc;&#x1111;&#x1161;&#x110f;&#x1161;(&#x1102;&#x1161;&#x11bd;).app"
-            BlueprintName = "&#xc591;&#xd30c;&#xce74;(&#xb0ae;)"
-            ReferencedContainer = "container:OhmSweetOhm.xcodeproj">
-         </BuildableReference>
-      </MacroExpansion>
    </ProfileAction>
    <AnalyzeAction
       buildConfiguration = "Debug">

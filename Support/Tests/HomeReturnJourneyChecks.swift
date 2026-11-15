@@ -1,6 +1,22 @@
 import Foundation
 @main struct HomeReturnJourneyChecks {
     static func main() {
+        var step1 = HomeReturnJourney()
+        step1.beginStep1()
+        step1.animationFinished()
+        precondition(step1.step == .returned)
+        step1.nextThought(hasMemoryGuide: false)
+        precondition(step1.step == .saveMemory)
+        step1.nextThought(hasMemoryGuide: false)
+        precondition(step1.step == .diary, "Step1 shows the diary before highlighting the orb")
+        step1.openedMemory()
+        precondition(step1.step == .diary, "The diary cannot be skipped by opening an orb")
+        step1.nextThought(hasMemoryGuide: false)
+        precondition(step1.step == .orb)
+        step1.openedMemory()
+        precondition(step1.step == .memory)
+        step1.closedMemory()
+        precondition(step1.step == .finished, "Step1 ends after the memory explanation")
         let entry = HomeReturnJourney(startingOnEntry: true)
         precondition(entry.step == .poof, "Detached entry must hide the default bubble on its first frame")
         var journey = HomeReturnJourney()

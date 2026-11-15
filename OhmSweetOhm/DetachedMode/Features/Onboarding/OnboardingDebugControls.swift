@@ -7,7 +7,7 @@ enum OnboardingDebug {
 }
 
 struct OnboardingDebugNextButton: View {
-    var title = "다음 (디버그)"
+    var title: String
     var action: () -> Void
     var body: some View {
         Button(title, action: action)

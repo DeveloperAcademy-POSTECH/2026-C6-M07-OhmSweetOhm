@@ -102,12 +102,6 @@ struct TutorialOnboardingView: View {
             .frame(width: geo.size.width, height: geo.size.height).clipped()
         }
         .ignoresSafeArea().statusBarHidden().preferredColorScheme(.light)
-        // TEMP-ONBOARDING-DEBUG
-        #if DEBUG
-        .overlay(alignment: .topTrailing) {
-            OnboardingDebugNextButton(action: advance).padding(.top, 70).padding(.trailing, 20)
-        }
-        #endif
 
     }
     private func advance() {
@@ -124,19 +118,21 @@ struct TutorialConnectionView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
+                #if DAYTIME
+                Text("양파카가 세상을 볼 준비를 마쳤어요")
+                    .font(.title3.bold()).multilineTextAlignment(.center).padding(24)
+                #else
                 Text("양파카가 세상을 볼 수 있게\n블루투스로 연결해 주세요")
                     .font(.title3.bold()).multilineTextAlignment(.center).padding(24)
+                #endif
                 ConnectionView(manager: device)
                 Button("양파카에게 아이폰 붙이기", action: onFinished)
                     .buttonStyle(.borderedProminent).controlSize(.large)
-                    .disabled(!device.state.isReady).padding(20)
+                    #if !DAYTIME
+                    .disabled(!device.state.isReady)
+                    #endif
+                    .padding(20)
                     .accessibilityIdentifier("tutorial-connection-next")
-                // TEMP-ONBOARDING-DEBUG
-                #if DEBUG
-                OnboardingDebugNextButton(title: "연결 없이 넘어가기 (디버그)", action: onFinished)
-                    .padding(.bottom, 20)
-                    .accessibilityIdentifier("tutorial-connection-skip-debug")
-                #endif
             }
             .navigationTitle("양파카 연결")
             .toolbar {

@@ -260,7 +260,7 @@ struct JournalView: View {
             }
             .foregroundStyle(store.isFavorite(memory) ? Palette.orange : Color(uiColor: .systemGray))
 
-            footerButton(symbol: "square.and.arrow.up", label: "기억 공유",
+            footerButton(symbol: "square.and.arrow.down", label: "기억 공유",
                 identifier: "shareJournal", width: width, size: buttonSize) {
                 let text = [memory.title, memory.date.formatted(date: .long, time: .omitted),
                     memory.observationDiary ?? memory.cardDiary ?? memory.note].joined(separator: "\n\n")

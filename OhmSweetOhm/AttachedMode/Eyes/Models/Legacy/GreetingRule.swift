@@ -51,7 +51,7 @@ nonisolated struct GreetingRule {
 
     static func keywordCount(in text: String) -> Int {
         // Match Korean greetings in a sentence, but not "하이킹" or English "high".
-        let pattern = "안녕|하이(?:요)?(?=$|[\\s\\p{P}])|헬로(?=$|[\\s\\p{P}])|(?<![a-z])(?:hello|hi|hey)(?![a-z])"
+        let pattern = "안녕|반가워(?=$|[\\s\\p{P}])|하이(?:요)?(?=$|[\\s\\p{P}])|헬로(?=$|[\\s\\p{P}])|(?<![a-z])(?:hello|hi|hey)(?![a-z])"
         guard let expression = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else { return 0 }
         return expression.numberOfMatches(in: text, range: NSRange(text.startIndex..., in: text))
     }

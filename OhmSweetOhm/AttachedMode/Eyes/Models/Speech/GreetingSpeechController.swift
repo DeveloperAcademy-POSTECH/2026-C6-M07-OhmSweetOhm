@@ -252,7 +252,7 @@ final class GreetingSpeechController: ObservableObject {
             let nameHints = NameCallRecognition.vocabulary(for: petName)
             request.contextualStrings = nameHints + [
                 petName, "양파카", "오소", "궁디팡팡", "궁디 팡팡", "안녕", "안녕하세요",
-                "하이", "바이바이", "헬로", "hello", "hi", "같이 놀자", "잘했어", "귀엽다",
+                "하이", "반가워", "바이바이", "헬로", "hello", "hi", "같이 놀자", "잘했어", "귀엽다",
                 "고마워", "이리 와", "오늘은 못 놀아", "윙크", "윙크해줘", "워", "워어", "어흥",
                 // Short daily needs, including common spacing and ending variants.
                 "배고파", "배고파요", "배고프다", "배가 고파", "나 배고파", "너무 배고파",

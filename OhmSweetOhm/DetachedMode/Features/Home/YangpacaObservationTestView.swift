@@ -163,7 +163,7 @@ struct YangpacaObservationTestView: View {
                     }
                     if !result.observation.diary.isEmpty {
                         ShareLink(item: result.observation.title + "\n\n" + result.observation.diary) {
-                            Label("일지 공유", systemImage: "square.and.arrow.up")
+                            Label("일지 공유", systemImage: "square.and.arrow.down")
                         }
                     }
                 }

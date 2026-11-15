@@ -19,11 +19,14 @@ struct OhmSweetOhmApp: App {
     @State private var sessionID = UUID()
     @State private var startsInAttachedMode = false
 
-    // 스플래시 → 양파카 튜토리얼 → 연결 → 부착 → 첫 경험 → 구슬 안내
+    // 온보딩 보기 → 양파카 튜토리얼 → 연결 → 부착 → 첫 경험 → 구슬 안내
     @State private var tutorialReentryPage = 0
     @State private var launchStage = OnboardingLaunchStage.splash
 
     init() {
+        #if DAYTIME
+        Self.prepareHomeLaunch()
+        #endif
         DiaryFlowAudit.record("app_started", fields: ["build": "diary-no-count-20261110-v6"])
         let deviceConnectionManager = DeviceConnectionManager()
         _deviceConnectionManager = StateObject(
@@ -54,7 +57,13 @@ struct OhmSweetOhmApp: App {
             Group {
                 switch launchStage {
                 case .splash:
-                    SplashView { beginTutorial() }
+                    SplashView {
+                        #if DAYTIME
+                        launchStage = .home
+                        #else
+                        beginTutorial()
+                        #endif
+                    }
 
                 case .tutorial:
                     TutorialOnboardingView(initialPage: tutorialReentryPage) {
@@ -78,25 +87,11 @@ struct OhmSweetOhmApp: App {
                         })
 
                 case .home:
-                    ContentView(onReset: resetApp,
+                    ContentView(onReset: resetApp, onShowOnboarding: beginTutorial,
                                 startsInAttachedMode: startsInAttachedMode)
                 }
             }
             .id(sessionID)
-            // TEMP-ONBOARDING-DEBUG
-            #if DEBUG
-            .overlay(alignment: .topLeading) {
-                if launchStage == .splash || launchStage == .tutorial {
-                    OnboardingDebugNextButton(title: "온보딩 전체 건너뛰기 (디버그)") {
-                        hasCompletedUT = true
-                        UserDefaults.standard.set(true, forKey: AppPreferences.hasCompletedTutorialMemoryGuideKey)
-                        UserDefaults.standard.set(true, forKey: OnboardingDebug.skipHomeGuideKey)
-                        startsInAttachedMode = false
-                        launchStage = .home
-                    }.padding(.top, 70).padding(.leading, 20)
-                }
-            }
-            #endif
             .environmentObject(deviceConnectionManager)
             .environmentObject(emotionPresentationController)
             .environmentObject(seedStore)
@@ -104,6 +99,7 @@ struct OhmSweetOhmApp: App {
             .environmentObject(diaryService)
             .task { memoryStore.connect(to: seedStore) }
             .task {
+                DeviceSoundPolicy.shared.start()
                 updateOrientation()
 
                 // 제거된 농장 기능에서 예약한 알림을 정리합니다.
@@ -132,7 +128,10 @@ struct OhmSweetOhmApp: App {
             }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active {
+                    DeviceSoundPolicy.shared.start()
                     updateOrientation()
+                } else {
+                    DeviceSoundPolicy.shared.suspend()
                 }
             }
             .onChange(of: launchStage) { _, _ in
@@ -141,7 +140,15 @@ struct OhmSweetOhmApp: App {
         }
     }
 
+    private static func prepareHomeLaunch() {
+        // 일반 교감은 바로 사용하고, 온보딩은 설정에서 요청할 때 시작합니다.
+        UserDefaults.standard.set(true, forKey: AppPreferences.hasCompletedUTKey)
+        UserDefaults.standard.set(false, forKey: AppPreferences.hasStartedTutorialKey)
+        UserDefaults.standard.set(true, forKey: AppPreferences.hasCompletedTutorialMemoryGuideKey)
+    }
+
     private func beginTutorial() {
+        startsInAttachedMode = false
         tutorialReentryPage = 0
         hasCompletedUT = false
         UserDefaults.standard.removeObject(forKey: AppPreferences.pendingWishIDKey)
@@ -156,6 +163,9 @@ struct OhmSweetOhmApp: App {
         deviceConnectionManager.forgetDevice()
         emotionPresentationController.stop(reason: "app_reset")
         AppPreferences.reset()
+        #if DAYTIME
+        Self.prepareHomeLaunch()
+        #endif
         let center = UNUserNotificationCenter.current()
         center.removeAllPendingNotificationRequests()
         center.removeAllDeliveredNotifications()
