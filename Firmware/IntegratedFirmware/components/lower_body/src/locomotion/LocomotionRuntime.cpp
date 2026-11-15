@@ -32,8 +32,8 @@ ArmReport LocomotionRuntime::armWithServoProfile() {
     return report;
 }
 
-bool LocomotionRuntime::beginStanding() {
-    return !calibrating_ && mode() == WalkMode::kIdle && runtime_.beginStanding();
+bool LocomotionRuntime::beginStanding(bool allow_outside_start) {
+    return !calibrating_ && mode() == WalkMode::kIdle && runtime_.beginStanding(allow_outside_start);
 }
 
 StartResult LocomotionRuntime::startWalk() {
@@ -87,6 +87,10 @@ ImuEditResult LocomotionRuntime::startLevelCalibration() {
     checked_this_boot_ = false; calibrating_ = true;
     runtime_.imuProcessor().startLevelCalibration();
     return ImuEditResult::kOk;
+}
+void LocomotionRuntime::cancelLevelCalibration() {
+    runtime_.imuProcessor().cancelLevelCalibration();
+    calibrating_ = false;
 }
 ImuEditResult LocomotionRuntime::confirmMapping() {
     const auto result = stationaryForImuEdit();

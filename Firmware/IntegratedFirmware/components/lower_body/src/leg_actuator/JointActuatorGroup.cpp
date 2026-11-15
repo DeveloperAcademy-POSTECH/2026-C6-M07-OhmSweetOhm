@@ -97,22 +97,29 @@ JointReadback JointActuatorGroup::readPositions(const JointReadOptions& options)
     return result;
 }
 
-esp_err_t JointActuatorGroup::writePositions(const JointArray& command,
-                                            const JointMotionOptions& options,
-                                            int* invalid_joint) {
+namespace {
+bool commandToTicks(const JointArray& command, const pose::StandJointRange* stand,
+                    JointTicks& ticks, int* invalid_joint) {
     int bad_joint = -1;
-    JointTicks ticks{};
-    if (!pose::withinLimits(command, bad_joint)) {
-        if (invalid_joint != nullptr) *invalid_joint = bad_joint;
-        return ESP_ERR_INVALID_ARG;
-    }
-    for (int joint = 0; joint < NUM_JOINTS; ++joint) {
-        if (!pose::radToTick(joint, command[joint], ticks[joint])) {
-            if (invalid_joint != nullptr) *invalid_joint = joint;
-            return ESP_ERR_INVALID_ARG;
+    if (pose::withinLimits(command, bad_joint, stand)) {
+        for (int joint = 0; joint < NUM_JOINTS; ++joint) {
+            if (!pose::radToTick(joint, command[joint], ticks[joint])) {
+                bad_joint = joint;
+                break;
+            }
         }
     }
-    if (invalid_joint != nullptr) *invalid_joint = -1;
+    if (invalid_joint) *invalid_joint = bad_joint;
+    return bad_joint < 0;
+}
+}  // namespace
+
+esp_err_t JointActuatorGroup::writePositions(const JointArray& command,
+                                            const JointMotionOptions& options,
+                                            int* invalid_joint,
+                                            const pose::StandJointRange* stand) {
+    JointTicks ticks{};
+    if (!commandToTicks(command, stand, ticks, invalid_joint)) return ESP_ERR_INVALID_ARG;
     return bus_.syncWritePositions(SERVO_ID, ticks.data(), ticks.size(),
                                   options.speed, options.move_time, options.acceleration);
 }
@@ -155,20 +162,10 @@ JointReadback JointActuatorGroup::readState() {
     return result;
 }
 
-esp_err_t JointActuatorGroup::writeGoalPositions(const JointArray& command, int* invalid_joint) {
-    int bad_joint = -1;
+esp_err_t JointActuatorGroup::writeGoalPositions(const JointArray& command, int* invalid_joint,
+                                                const pose::StandJointRange* stand) {
     JointTicks ticks{};
-    if (!pose::withinLimits(command, bad_joint)) {
-        if (invalid_joint) *invalid_joint = bad_joint;
-        return ESP_ERR_INVALID_ARG;
-    }
-    for (int j = 0; j < NUM_JOINTS; ++j) {
-        if (!pose::radToTick(j, command[j], ticks[j])) {
-            if (invalid_joint) *invalid_joint = j;
-            return ESP_ERR_INVALID_ARG;
-        }
-    }
-    if (invalid_joint) *invalid_joint = -1;
+    if (!commandToTicks(command, stand, ticks, invalid_joint)) return ESP_ERR_INVALID_ARG;
     return bus_.syncWriteGoalPositions(SERVO_ID, ticks.data(), ticks.size());
 }
 esp_err_t JointActuatorGroup::holdMeasuredPositionOnly(const JointReadback& measured) {

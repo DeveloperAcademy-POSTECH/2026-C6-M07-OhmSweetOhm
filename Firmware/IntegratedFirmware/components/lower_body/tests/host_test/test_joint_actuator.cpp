@@ -133,6 +133,34 @@ void testRejectsBeforeSending(JointActuatorGroup& joints) {
     CHECK(bad_joint == L_HIP_PITCH && fake.writes == 0);
 }
 
+void testStandWriteLimits(JointActuatorGroup& joints) {
+    reset();
+    constexpr int joint = L_HIP_ROLL;
+    pose::StandJointRange range{};
+    range.start[joint] = -30 * DEG2RAD;
+    auto command = range.start;
+    for (const bool modern : {false, true}) {
+        const auto write = [&](const pose::StandJointRange* bounds, int* invalid) {
+            return modern ? joints.writeGoalPositions(command, invalid, bounds)
+                          : joints.writePositions(command, {}, invalid, bounds);
+        };
+        int invalid = -1;
+        CHECK(write(nullptr, &invalid) == ESP_ERR_INVALID_ARG && invalid == joint);
+        CHECK(write(&range, &invalid) == ESP_OK && invalid == -1);
+        const auto packets = fake.writes;
+        command[joint] = -31 * DEG2RAD;
+        CHECK(write(&range, &invalid) == ESP_ERR_INVALID_ARG && invalid == joint);
+        auto beyond_ticks = range;
+        beyond_ticks.start[joint] = command[joint] = -400 * DEG2RAD;
+        CHECK(write(&beyond_ticks, &invalid) == ESP_ERR_INVALID_ARG && invalid == joint);
+        auto bad_target = range;
+        bad_target.target[joint] = command[joint] = -25 * DEG2RAD;
+        CHECK(write(&bad_target, &invalid) == ESP_ERR_INVALID_ARG && invalid == joint);
+        CHECK(fake.writes == packets);
+        command = range.start;
+    }
+}
+
 void testMeasuredHoldAndTorque(JointActuatorGroup& joints) {
     reset();
     // Arming must hold measured raw ticks even if a manually moved joint is
@@ -292,6 +320,7 @@ int main() {
     testCommandAndOptions(joints);
     testRejectsBeforeSending(joints);
     testMeasuredHoldAndTorque(joints);
+    testStandWriteLimits(joints);
     testModernAndConfiguration(joints);
     std::printf("Joint actuator tests: %d failure(s)\n", failures);
     return failures == 0 ? 0 : 1;

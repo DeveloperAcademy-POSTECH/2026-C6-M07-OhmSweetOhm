@@ -12,9 +12,9 @@ enum class BusOwner { kNone, kService, kEmotion };
 enum class StopCause { kNone, kTilt, kConsole, kServo, kImu, kHeartbeat, kBoot, kProtocol };
 enum class WalkArmStyle { kSwing, kHug, kNeutral };
 enum class ModeStage { kBootStand, kBootSettle, kBootRelease, kStable, kBusy, kNfc,
-    kPose, kStart, kWalkRelease, kCancelRelease, kStopRelease, kSyncStop,
+    kWalkLevel, kWalkCheck, kPose, kStart, kWalkRelease, kCancelRelease, kStopRelease, kSyncStop,
     kRecovery, kRecoverySettle, kRecoveryRelease };
-enum class ServiceOp { kRelease, kCheckPose, kWalk, kStop, kRecover, kConfirmMapping, kContext, kStopWalk, kCalibrate };
+enum class ServiceOp { kRelease, kCheckPose, kWalk, kStop, kRecover, kConfirmMapping, kContext, kStopWalk, kCalibrate, kCancelCalibration };
 enum class ConsoleRequest { kWalk, kStop, kRecover, kEStop, kStopWalk, kWalkAction, kWalkActionNoArms };
 struct ServiceRequest {
     ServiceOp op{};
@@ -48,7 +48,8 @@ struct ModeFacts {
     bool nfc_suspended = false, emotion_arrived = false;
 };
 enum class ModeActionType { kService, kBeginLegs, kStopLegs, kReleaseUpper,
-    kRestoreUpper, kSuspendNfc, kResumeNfc, kIdleOff, kIdleOn, kDropCommand, kImuCheckFailed, kRejected };
+    kRestoreUpper, kSuspendNfc, kResumeNfc, kIdleOff, kIdleOn, kDropCommand, kWalkLevelDone, kWalkCheckDone,
+    kWalkPreLevelFailed, kRecoveryExhausted, kRejected };
 struct ModeAction { ModeActionType type{}; ServiceRequest request{}; };
 struct ModeActions {
     std::array<ModeAction, 64> items{};
@@ -86,11 +87,10 @@ private:
     struct WalkRequest { WalkPlan plan; WalkArmStyle arms; };
     void beginWalk(const WalkRequest&, const ModeFacts&, ModeActions&);
     void stopWalk(const ModeFacts&, ModeActions&);
-    bool levelStill(const ModeFacts&) const;
+    bool uprightForRecovery(const ModeFacts&) const;
     bool quietForLevel(const ModeFacts&);
-    void autoLevel(const ModeFacts&, ModeActions&, bool allowed);
-    bool levelReady(const ModeFacts&) const;
-    void resetLevel();
+    void autoLevel(const ModeFacts&, ModeActions&);
+    void resetLevel(ModeActions&);
     void checkMapping(const ModeFacts&, ModeActions&);
     ModeConfig config_;
     std::optional<WalkRequest> walk_request_;
@@ -103,11 +103,11 @@ private:
     StopCause cause_ = StopCause::kNone;
     std::uint32_t token_ = 0, heartbeat_ = 0, imu_failures_ = 0, check_misses_ = 0;
     std::uint64_t since_ = 0, started_ = 0, heartbeat_at_ = 0, stopped_at_ = 0;
-    std::uint64_t invalid_at_ = 0, still_at_ = 0, check_at_ = 0, stand_at_ = 0;
-    bool initialized_ = false, previous_ready_ = false, invalid_ = false, still_ = false;
-    bool checking_ = false, confirm_pending_ = false, stand_known_ = false, manual_ = false;
-    enum class LevelState { kIdle, kCalibrating, kCalibrated };
-    LevelState level_state_ = LevelState::kIdle;
+    std::uint64_t invalid_at_ = 0, upright_at_ = 0, check_at_ = 0, walk_level_at_ = 0;
+    std::uint8_t auto_recover_failures_ = 0;
+    bool initialized_ = false, previous_ready_ = false, invalid_ = false, upright_ = false;
+    bool checking_ = false, confirm_pending_ = false, mapping_confirmed_ = false, manual_ = false;
+    bool level_pending_ = false;
     std::uint32_t level_seq_ = 0;
     std::uint64_t level_at_ = 0, quiet_at_ = 0;
     bool quiet_ = false;

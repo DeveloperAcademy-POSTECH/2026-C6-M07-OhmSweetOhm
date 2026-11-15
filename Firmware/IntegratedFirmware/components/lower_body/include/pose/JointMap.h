@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -36,14 +37,32 @@ inline float tickToRad(int joint, std::uint16_t tick) {
            RAD_PER_TICK;
 }
 
-inline bool withinLimits(const JointArray& q, int& bad_joint) {
+struct StandJointRange {
+    JointArray start, target;
+};
+
+inline bool withinLimits(const JointArray& q, int& bad_joint,
+                         const StandJointRange* stand = nullptr) {
     for (int joint = 0; joint < NUM_JOINTS; ++joint) {
         const JointLimit& limit = jointLimit(joint);
-        if (!std::isfinite(q[joint]) || q[joint] < limit.minimum_rad ||
-            q[joint] > limit.maximum_rad) {
-            bad_joint = joint;
-            return false;
+        const float position = q[joint];
+        if (std::isfinite(position) && position >= limit.minimum_rad && position <= limit.maximum_rad)
+            continue;
+        // An out-of-range target is never a valid endpoint for a STAND transition.
+        if (stand) {
+            const float start = stand->start[joint], target = stand->target[joint];
+            const bool same_side = (position < limit.minimum_rad && start < limit.minimum_rad) ||
+                (position > limit.maximum_rad && start > limit.maximum_rad);
+            if (same_side && std::isfinite(start) && target >= limit.minimum_rad && target <= limit.maximum_rad) {
+                constexpr float epsilon = 0.1f * DEG2RAD;
+                const auto [lo, hi] = std::minmax(start, target);
+                std::uint16_t tick = 0;
+                if (position >= lo - epsilon && position <= hi + epsilon && radToTick(joint, position, tick))
+                    continue;
+            }
         }
+        bad_joint = joint;
+        return false;
     }
     bad_joint = -1;
     return true;

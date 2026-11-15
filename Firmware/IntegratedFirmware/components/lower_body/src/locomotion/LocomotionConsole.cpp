@@ -248,7 +248,10 @@ void LocomotionConsole::handleInput(std::uint8_t c) {
         if (c == 'b') { mode_sink_->modeRequest(ConsoleRequest::kWalkActionNoArms); return; }
         if (c == 'r') { mode_sink_->modeRequest(ConsoleRequest::kRecover); return; }
         if (c == 'o' || c == 's') { log_.logLine(Tag::kInfo, "mode manager handles arm/stand"); return; }
-        if (c == 'x' && !mode_sink_->uartAllowed()) return;
+        if (c == 'x' && !mode_sink_->uartAllowed()) {
+            mode_sink_->modeRequest(ConsoleRequest::kStopWalk);
+            return;
+        }
     }
     switch (c) {
         case 'o':

@@ -12,7 +12,8 @@ LowerBodyRuntime::LowerBodyRuntime(const imu::Mounting& mounting,
                                    const sts3215::BusConfig& bus_config)
     : bus_(bus_config), joints_(bus_), imu_(mounting) {}
 
-StartupResult LowerBodyRuntime::initialize(bool initialize_imu, i2c_master_bus_t* imu_bus) {
+StartupResult LowerBodyRuntime::initialize(bool initialize_imu, i2c_master_bus_t* imu_bus,
+                                          bool imu_on_servo_error) {
     StartupResult result;
     if (state_ == HardwareState::kArmed) return result;
     imu_available_ = false;
@@ -26,20 +27,19 @@ StartupResult LowerBodyRuntime::initialize(bool initialize_imu, i2c_master_bus_t
     if (result.bus_error != ESP_OK) {
         result.error = result.bus_error;
         state_ = HardwareState::kFault;
-        return result;
-    }
-    result.joints = joints_.probe();
-    // Always request torque-off, including when one or more probes failed.
-    result.torque_off_error = joints_.setTorque(false);
-    const int failed = result.joints.firstFailedJoint();
-    result.error = failed >= 0 ? result.joints.error[failed] : result.torque_off_error;
-    state_ = result.error == ESP_OK ? HardwareState::kDisarmed : HardwareState::kFault;
-    if (result.error == ESP_OK) {
-        result.error = restoreP();
+    } else {
+        result.joints = joints_.probe();
+        // Always request torque-off, including when one or more probes failed.
+        result.torque_off_error = joints_.setTorque(false);
+        const int failed = result.joints.firstFailedJoint();
+        result.error = failed >= 0 ? result.joints.error[failed] : result.torque_off_error;
+        if (result.error == ESP_OK) {
+            result.error = restoreP();
+            joints_.cacheVelocityPhases();
+        }
         state_ = result.error == ESP_OK ? HardwareState::kDisarmed : HardwareState::kFault;
-        joints_.cacheVelocityPhases();
     }
-    if (result.error == ESP_OK && initialize_imu) imu_available_ = imu_init(imu_bus);
+    if (initialize_imu && (result.error == ESP_OK || imu_on_servo_error)) imu_available_ = imu_init(imu_bus);
     result.imu_available = imu_available_;
     return result;
 }
@@ -110,10 +110,15 @@ actuator::JointReadback LowerBodyRuntime::readPositions(const actuator::JointRea
 
 esp_err_t LowerBodyRuntime::writePositions(const actuator::JointArray& command,
     const actuator::JointMotionOptions& options, int* invalid_joint) {
+    return writePositions(command, options, invalid_joint, nullptr);
+}
+
+esp_err_t LowerBodyRuntime::writePositions(const actuator::JointArray& command,
+    const actuator::JointMotionOptions& options, int* invalid_joint, const pose::StandJointRange* stand) {
     if (invalid_joint != nullptr) *invalid_joint = -1;
     if (state_ != HardwareState::kArmed) return ESP_ERR_INVALID_STATE;
-    return io_path_ == IoPath::kModern ? joints_.writeGoalPositions(command, invalid_joint)
-                                      : joints_.writePositions(command, options, invalid_joint);
+    return io_path_ == IoPath::kModern ? joints_.writeGoalPositions(command, invalid_joint, stand)
+                                      : joints_.writePositions(command, options, invalid_joint, stand);
 }
 
 esp_err_t LowerBodyRuntime::readRegister(int joint, std::uint8_t address,
@@ -176,7 +181,8 @@ diagnostics::ControlCycleSample LowerBodyRuntime::step(std::uint32_t dt_ms, bool
     sample.write_begin_us = esp_timer_get_time();
     if (controller_.active()) {
         sample.write_attempted = true;
-        sample.write_error = writePositions(sample.command_rad, motion_, &sample.events.invalid_joint);
+        sample.write_error = writePositions(sample.command_rad, motion_, &sample.events.invalid_joint,
+                                            controller_.standJointRange());
         if (sample.write_error != ESP_OK) {
             sample.stop_error = disarm(); state_ = HardwareState::kFault;
         }

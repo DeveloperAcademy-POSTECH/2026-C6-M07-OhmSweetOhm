@@ -45,7 +45,8 @@ class LowerBodyRuntime {
 public:
     explicit LowerBodyRuntime(const imu::Mounting& mounting = {},
         const sts3215::BusConfig& bus_config = actuator::lowerBodyBusConfig());
-    StartupResult initialize(bool initialize_imu = true, i2c_master_bus_t* imu_bus = nullptr);
+    StartupResult initialize(bool initialize_imu = true, i2c_master_bus_t* imu_bus = nullptr,
+                             bool imu_on_servo_error = false);
     ArmResult arm(const actuator::JointMotionOptions& motion = {},
                   const actuator::JointReadOptions& read = {3, true});
     esp_err_t disarm();
@@ -63,7 +64,9 @@ public:
     std::uint32_t servoTimeoutUs() const { return joints_.loopTimeoutUs(); }
     actuator::AccelerationLimitResult setAccelerationLimit(std::uint8_t value, std::uint8_t policy = 0);
     void setMotionOptions(const actuator::JointMotionOptions& options) { motion_ = options; }
-    bool beginStanding() { return state_ == HardwareState::kArmed && controller_.beginStand(); }
+    bool beginStanding(bool allow_outside_start = false) {
+        return state_ == HardwareState::kArmed && controller_.beginStand(allow_outside_start);
+    }
 
     actuator::JointReadback readPositions(const actuator::JointReadOptions& options = {});
     esp_err_t writePositions(const actuator::JointArray& command,
@@ -81,6 +84,8 @@ public:
     const ImuReadObservation& imuReadObservation() const { return imu_read_; }
 
 private:
+    esp_err_t writePositions(const actuator::JointArray& command,
+        const actuator::JointMotionOptions& options, int* invalid_joint, const pose::StandJointRange* stand);
     bool stationary() const;
     esp_err_t restoreP();
     IoPath io_path_ = IoPath::kModern;

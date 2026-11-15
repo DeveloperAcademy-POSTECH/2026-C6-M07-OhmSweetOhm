@@ -20,7 +20,9 @@ LowerBodyService::LowerBodyService(runtime::LowerBodyRuntime& runtime, diagnosti
 }
 runtime::StartupResult LowerBodyService::initialize(i2c_master_bus_t* sensor_bus) {
     runtime_.controller().configure(LocomotionRuntime::defaultControllerConfig());
-    startup_ = runtime_.initialize(sensor_bus != nullptr, sensor_bus);
+    // The shared IMU can still qualify recovery when the servo startup checks fail.
+    startup_ = runtime_.initialize(sensor_bus != nullptr, sensor_bus, true);
+    if (startup_.bus_error != ESP_OK) owns_ = false;
     console_.printStartup(startup_);
     return startup_;
 }
@@ -101,6 +103,7 @@ void LowerBodyService::fault(StopCause cause) {
     emit({ServiceEventType::kEStop, 0, released, cause});
 }
 bool LowerBodyService::beginStand(bool recovery) {
+    if (startup_.bus_error != ESP_OK) return false;
     owns_ = true; blocked_ = false; fault_cause_ = StopCause::kNone; recovery_ = recovery;
     work_ = Work::kPassive; reset_clock_ = true;
     if (recovery) loco_.invalidateMappingCheck();
@@ -116,7 +119,7 @@ bool LowerBodyService::beginStand(bool recovery) {
         log_.logLine(diagnostics::Tag::kInfo, "armed %s reg85/reg41=%u/%u (volatile)", JOINT_NAME[j], unsigned(a.r85), unsigned(a.r41));
         if (a.r85 != 0 || a.r41 != 0) return false;
     }
-    if (!loco_.beginStanding()) return false;
+    if (!loco_.beginStanding(true)) return false;
     work_ = Work::kStanding; stand_started_ = nowMs(); return true;
 }
 bool LowerBodyService::poseMatches() {
@@ -158,7 +161,8 @@ void LowerBodyService::handle(const Message& m) {
         case ServiceOp::kContext: context_ = m; return;
         case ServiceOp::kStop:
             // Main has already stopped the emotion writer before sending this grant.
-            owns_ = true; loco_.eStop("mode manager stop"); owns_ = false;
+            if (startup_.bus_error == ESP_OK) loco_.eStop("mode manager stop");
+            owns_ = false;
             blocked_ = true; work_ = Work::kPassive; emit({ServiceEventType::kReleased, r.token}); return;
         case ServiceOp::kRecover:
             operation_token_ = r.token;
@@ -167,7 +171,7 @@ void LowerBodyService::handle(const Message& m) {
         case ServiceOp::kConfirmMapping: {
             const bool ok = !blocked_ && r.imu_failures == imu_failures_ && !loco_.calibrating() && loco_.confirmMapping() == ImuEditResult::kOk;
             log_.logLine(diagnostics::Tag::kInfo, "automatic IMU mapping check: %s (no level calibration)", ok ? "confirmed" : "rejected");
-            emit({ServiceEventType::kImuChecked, 0, ok}); return;
+            emit({ServiceEventType::kImuChecked, r.token, ok}); return;
         }
         case ServiceOp::kCalibrate: {
             // Automatic console 'L'. Clears this boot's mapping check until 'k' runs again.
@@ -177,6 +181,12 @@ void LowerBodyService::handle(const Message& m) {
             else emit({ServiceEventType::kImuCalibrated, r.token, false});
             return;
         }
+        case ServiceOp::kCancelCalibration:
+            if (level_request_ && level_token_ == r.token) {
+                loco_.cancelLevelCalibration();
+                level_request_ = false;
+            }
+            return;
         case ServiceOp::kRelease:
             if (work_ == Work::kWalking || work_ == Work::kFinishing) { fault(StopCause::kProtocol); return; }
             // No more runtime.step/cycle/readRegister after this point.
@@ -199,6 +209,7 @@ void LowerBodyService::handle(const Message& m) {
 }
 void LowerBodyService::modeRequest(ConsoleRequest r) {
     if (r == ConsoleRequest::kEStop) { fault(StopCause::kConsole); return; }
+    if (r == ConsoleRequest::kStopWalk && context_.mode != RobotMode::kTransition) return;
     ServiceEvent e; e.type = ServiceEventType::kConsole; e.console = r; emit(e);
 }
 void LowerBodyService::walkRequest(const WalkPlan& plan) {

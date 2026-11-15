@@ -1,4 +1,5 @@
 #pragma once
+#include <optional>
 #include "gait/DcmStepping.h"
 #include "gait/GaitFeedback.h"
 #include "gait/WalkStride.h"
@@ -64,7 +65,10 @@ public:
     void configure(const ControllerConfig& config);
     void onArmed(const JointArray& measured);
     void emergencyStop();
-    bool beginStand();
+    bool beginStand(bool allow_outside_start = false);
+    const pose::StandJointRange* standJointRange() const {
+        return state_ == ControllerState::kMovingToStand && stand_joint_range_ ? &*stand_joint_range_ : nullptr;
+    }
     bool startStepping(dcm_gait::Mode mode, std::uint32_t steps,
                        dcm_gait::Side first, bool imu_available, bool imu_verified);
     bool requestStop();  // true while ramping stride to zero; second request stops now.
@@ -106,6 +110,7 @@ private:
     dcm_gait::WalkStride walk_;
     estimation::DcmEstimator estimator_;
     pose::JointTransition stand_;
+    std::optional<pose::StandJointRange> stand_joint_range_;
     JointArray command_{}, output_{}, measured_{};
     bool readback_ = true, readback_changed_ = false;
     std::uint32_t read_failures_ = 0, read_failure_elapsed_ms_ = 0;

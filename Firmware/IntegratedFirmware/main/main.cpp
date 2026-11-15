@@ -93,16 +93,29 @@ void execute(const ModeActions& actions) {
             case ModeActionType::kStopLegs: legs.emergencyStop(); break;
             case ModeActionType::kReleaseUpper: if (upperReady) character.releaseUpperBody(); break;
             case ModeActionType::kRestoreUpper:
-                if (upperReady && modes.mode() != RobotMode::kEStop) character.restoreUpperBody();
+                if (!upperReady || modes.mode() == RobotMode::kEStop) break;
+                if (modes.mode() == RobotMode::kTransition ||
+                    (leftShoulder.attached() && leftArm.attached() && rightShoulder.attached() && rightArm.attached())) {
+                    character.restoreUpperBody();
+                } else {
+                    // Recovery must leave lazy arm channel allocation to the next motion.
+                    ears.restoreNeutral();
+                    headPitch.restoreNeutral();
+                }
                 break;
             case ModeActionType::kSuspendNfc: NFCBridge::setSuspended(true); break;
             case ModeActionType::kResumeNfc: NFCBridge::setSuspended(false); break;
             case ModeActionType::kIdleOff: ears.setIdleEnabled(false); break;
             case ModeActionType::kIdleOn: ears.setIdleEnabled(true); break;
             case ModeActionType::kDropCommand: ESP_LOGI(TAG, "Dropped emotion/action outside EMOTION"); break;
-            case ModeActionType::kImuCheckFailed: {
+            case ModeActionType::kWalkLevelDone: ESP_LOGI(TAG, "walk pre-level: L done"); break;
+            case ModeActionType::kWalkCheckDone: ESP_LOGI(TAG, "walk pre-level: k confirmed"); break;
+            case ModeActionType::kRecoveryExhausted:
+                ESP_LOGW(TAG, "auto recovery exhausted (%u failures); press r", unsigned(config.auto_recover_max_failures));
+                break;
+            case ModeActionType::kWalkPreLevelFailed: {
                 const auto s = service.imu();
-                ESP_LOGW(TAG, "IMU automatic check pending: valid=%d roll=%.2f pitch=%.2f gyro=%.2f g=%.3f z-up=%d; EMOTION retry, walk disabled",
+                ESP_LOGW(TAG, "walk pre-level failed: timeout, valid=%d roll=%.2f pitch=%.2f gyro=%.2f g=%.3f z-up=%d",
                     int(s.valid), double(s.roll_deg), double(s.pitch_deg), double(s.gyro_dps), double(s.gravity_g), int(s.z_up));
                 break;
             }

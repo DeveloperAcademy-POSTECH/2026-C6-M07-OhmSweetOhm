@@ -37,7 +37,7 @@ bool anyUart(const std::vector<int>& events) {
     for (int event:events) if (event!=400 && event!=401) return true;
     return false;
 }
-int main() {
+void testWalkService() {
     reset();
     LowerBodyRuntime runtime;
     DiagnosticLog buffer; TaggedLog log(buffer,esp_timer_get_time);
@@ -143,5 +143,95 @@ int main() {
     assert(completed == 2 && sawNumber && sawRightStance && sawStopping && sawFinishing);
     assert(walkLog == "exp change rejected while walking\nexp change rejected while walking\n"
                       "plan stop: steps=3 (target 3)\n");
-    std::puts("LowerBodyService: UART handoff, E-STOP, walk plans and snapshots passed");
+}
+
+void testRecoveryAndPreLevel(bool bad_bus) {
+    reset();
+    tickCount = 0;
+    input.clear();
+    if (bad_bus) fake.initialize = ESP_FAIL;
+
+    constexpr int joint = L_HIP_ROLL;
+    std::uint16_t outside = 0;
+    assert(pose::radToTick(joint, -30 * DEG2RAD, outside));
+    fake.ticks[joint] = outside;
+
+    LowerBodyRuntime runtime;
+    DiagnosticLog buffer;
+    TaggedLog log(buffer, esp_timer_get_time);
+    ModeConfig config;
+    LowerBodyService service(runtime, log, config, readInput);
+    RobotModeMachine modes(config);
+    const auto startup = service.initialize(reinterpret_cast<i2c_master_bus_t*>(1));
+    assert(startup.imu_available && (startup.error != ESP_OK) == bad_bus);
+    assert(service.start());
+    fake.events.clear();
+
+    int recoveries = 0, emotion_entries = 0, level_requests = 0, suspends = 0;
+    bool nfc_suspended = false, drop_leg_ready = false, sent_x = false, cancelled = false;
+    script = [&] {
+        service.beatMain();
+        if (bad_bus) assert(!anyUart(fake.events));
+        if (fake.modern_writes && modes.mode() != RobotMode::kEStop) fake.ticks = fake.sent;
+        if (modes.mode() == RobotMode::kEStop) fake.ticks[joint] = outside;
+        fake.events.clear();
+
+        ServiceEvent events[16];
+        std::size_t count = 0;
+        while (count < 16 && service.poll(events[count])) ++count;
+        const ModeFacts facts{static_cast<std::uint64_t>(clock_us / 1000), service.heartbeat(), service.imu(),
+                              false, false, !drop_leg_ready, nfc_suspended, false};
+        const auto actions = modes.update(facts, events, count);
+        for (std::size_t i = 0; i < actions.size; ++i) {
+            const auto& action = actions.items[i];
+            switch (action.type) {
+                case ModeActionType::kService:
+                    assert(service.send(action.request));
+                    if (action.request.op == ServiceOp::kRecover) ++recoveries;
+                    if (action.request.op == ServiceOp::kCalibrate) ++level_requests;
+                    if (action.request.op == ServiceOp::kCancelCalibration) cancelled = true;
+                    break;
+                case ModeActionType::kBeginLegs:
+                    ++emotion_entries;
+                    assert(!service.imu().mapping_checked);
+                    break;
+                case ModeActionType::kSuspendNfc: nfc_suspended = true; ++suspends; break;
+                case ModeActionType::kResumeNfc: nfc_suspended = false; break;
+                default: break;
+            }
+        }
+        assert(service.context(modes.mode(), modes.stage(), modes.owner(), modes.cause(), true));
+        if (bad_bus && tickCount == 600) {
+            assert(recoveries == config.auto_recover_max_failures && emotion_entries == 0);
+            assert(modes.mode() == RobotMode::kEStop);
+            throw Done{};
+        }
+        if (!bad_bus) {
+            if (emotion_entries == 1 && modes.acceptsEmotions()) drop_leg_ready = true;
+            if (modes.mode() == RobotMode::kEStop) drop_leg_ready = false;
+            if (emotion_entries == 2 && modes.acceptsEmotions() && level_requests == 0) {
+                assert(recoveries == 1 && suspends == 0);
+                modes.requestWalk({1});
+            }
+            if (modes.stage() == ModeStage::kWalkLevel && service.imu().calibrating && !sent_x) {
+                input = "x";
+                sent_x = true;
+            }
+            if (cancelled && !service.imu().calibrating) {
+                assert(sent_x && modes.acceptsEmotions() && !nfc_suspended);
+                assert(level_requests == 1 && !service.imu().mapping_checked);
+                throw Done{};
+            }
+        }
+        assert(tickCount < 1200);
+    };
+    try { taskEntry(taskArg); } catch (const Done&) {}
+    assert(failures == 0);
+}
+
+int main() {
+    testWalkService();
+    testRecoveryAndPreLevel(false);
+    testRecoveryAndPreLevel(true);
+    std::puts("LowerBodyService: UART handoff, E-STOP recovery, walk pre-level and snapshots passed");
 }

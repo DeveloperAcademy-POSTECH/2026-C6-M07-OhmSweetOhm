@@ -229,6 +229,51 @@ void testCycleStepAndFault() {
     CHECK(tilted.hardwareState() == HardwareState::kDisarmed);
     CHECK(fake.events.size() == 1 && fake.events[0] == 40);
 }
+void testStandingFromOutsideJointLimits() {
+    constexpr int joint = L_HIP_ROLL;
+    constexpr float outside = -30 * DEG2RAD;
+    for (const auto io : {IoPath::kModern, IoPath::kLegacy}) {
+        reset();
+        LowerBodyRuntime runtime;
+        CHECK(runtime.setIoPath(io));
+        CHECK(runtime.initialize(false).error == ESP_OK);
+        CHECK(pose::radToTick(joint, outside, fake.ticks[joint]));
+        const auto armed = runtime.arm();
+        CHECK(armed.error == ESP_OK);
+        auto previous = armed.measured.position_rad[joint];
+        CHECK(runtime.beginStanding(true));
+        int invalid = -1;
+        CHECK(runtime.writePositions(armed.measured.position_rad, {}, &invalid) == ESP_ERR_INVALID_ARG);
+        CHECK(invalid == joint); // Direct writes stay strict even while STAND is moving.
+        for (unsigned i = 1; i <= 200; ++i) {
+            const auto cycle = runtime.step(10);
+            CHECK(cycle.events.fault == ControlFault::kNone);
+            CHECK(cycle.write_attempted && cycle.write_error == ESP_OK);
+            CHECK(cycle.command_rad[joint] >= previous);
+            CHECK(cycle.events.stand_reached == (i == 200));
+            previous = cycle.command_rad[joint];
+        }
+        CHECK(runtime.controller().state() == ControllerState::kStanding);
+
+        // Walking publishes through the strict direct-write API. Diagnostic
+        // cycles use the strict controller check after leaving MovingToStand.
+        invalid = -1;
+        CHECK(runtime.writePositions(armed.measured.position_rad, {}, &invalid) == ESP_ERR_INVALID_ARG);
+        CHECK(invalid == joint);
+        CHECK(runtime.controller().beginDiagnostic());
+        runtime.controller().diagnosticTarget(armed.measured.position_rad);
+        const auto fault = runtime.step(10);
+        CHECK(fault.events.fault == ControlFault::kJointLimit && fault.events.invalid_joint == joint);
+    }
+
+    reset();
+    LowerBodyRuntime diagnostic;
+    CHECK(diagnostic.initialize(false).error == ESP_OK);
+    CHECK(pose::radToTick(joint, outside, fake.ticks[joint]));
+    CHECK(diagnostic.arm().error == ESP_OK && diagnostic.beginStanding());
+    CHECK(diagnostic.step(10).events.fault == ControlFault::kJointLimit);
+}
+
 void testIoAndSoftStart() {
     reset(); LowerBodyRuntime modern;
     CHECK(modern.ioPath() == IoPath::kModern);
@@ -365,6 +410,7 @@ int main() {
     testImuObservation();
     testCycleStepAndFault();
     testIoAndSoftStart();
+    testStandingFromOutsideJointLimits();
     std::printf("Runtime tests: %d failure(s)\n", failures);
     return failures == 0 ? 0 : 1;
 }
