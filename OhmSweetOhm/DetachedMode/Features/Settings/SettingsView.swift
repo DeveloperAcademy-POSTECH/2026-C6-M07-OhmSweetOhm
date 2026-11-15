@@ -22,7 +22,7 @@ struct SettingsView: View {
                         Label("함께 교감하기", systemImage: "heart")
                     }
                     .accessibilityIdentifier("startInteractionButton")
-                    #if DAYTIME
+                    #if SHARED_HOME_FLOW
                     Button(action: onShowOnboarding) {
                         Label("온보딩 보기", systemImage: "book")
                     }

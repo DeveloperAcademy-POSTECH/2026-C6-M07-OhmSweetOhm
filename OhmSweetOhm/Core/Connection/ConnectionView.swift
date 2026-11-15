@@ -13,7 +13,7 @@ struct ConnectionView: View {
     }
 
     var body: some View {
-        #if DAYTIME
+        #if SHARED_HOME_FLOW
         demonstrationConnection
         #else
         liveConnection

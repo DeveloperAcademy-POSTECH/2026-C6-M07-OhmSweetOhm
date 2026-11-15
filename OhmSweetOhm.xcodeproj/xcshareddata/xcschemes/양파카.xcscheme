@@ -16,7 +16,8 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "FA77A43D30A5D98700A605E3"
-               BuildableName = "&#x110b;&#x1163;&#x11bc;&#x1111;&#x1161;&#x110f;&#x1161;.app"
+               BuildableName = "&#x110b;&#x1163;&#x11bc;&#x1111;&#x1161;&#x110f;&#x1161;(&#x1107;&#x1161;&#x11b7;).app"
+               BlueprintName = "&#xc591;&#xd30c;&#xce74;(&#xbc24;)"
                ReferencedContainer = "container:OhmSweetOhm.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
@@ -45,7 +46,8 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "FA77A43D30A5D98700A605E3"
-            BuildableName = "&#x110b;&#x1163;&#x11bc;&#x1111;&#x1161;&#x110f;&#x1161;.app"
+            BuildableName = "&#x110b;&#x1163;&#x11bc;&#x1111;&#x1161;&#x110f;&#x1161;(&#x1107;&#x1161;&#x11b7;).app"
+            BlueprintName = "&#xc591;&#xd30c;&#xce74;(&#xbc24;)"
             ReferencedContainer = "container:OhmSweetOhm.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
@@ -61,7 +63,8 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "FA77A43D30A5D98700A605E3"
-            BuildableName = "&#x110b;&#x1163;&#x11bc;&#x1111;&#x1161;&#x110f;&#x1161;.app"
+            BuildableName = "&#x110b;&#x1163;&#x11bc;&#x1111;&#x1161;&#x110f;&#x1161;(&#x1107;&#x1161;&#x11b7;).app"
+            BlueprintName = "&#xc591;&#xd30c;&#xce74;(&#xbc24;)"
             ReferencedContainer = "container:OhmSweetOhm.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>

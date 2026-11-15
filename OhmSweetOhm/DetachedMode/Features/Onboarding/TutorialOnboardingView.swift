@@ -118,7 +118,7 @@ struct TutorialConnectionView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                #if DAYTIME
+                #if SHARED_HOME_FLOW
                 Text("양파카가 세상을 볼 준비를 마쳤어요")
                     .font(.title3.bold()).multilineTextAlignment(.center).padding(24)
                 #else
@@ -128,7 +128,7 @@ struct TutorialConnectionView: View {
                 ConnectionView(manager: device)
                 Button("양파카에게 아이폰 붙이기", action: onFinished)
                     .buttonStyle(.borderedProminent).controlSize(.large)
-                    #if !DAYTIME
+                    #if !SHARED_HOME_FLOW
                     .disabled(!device.state.isReady)
                     #endif
                     .padding(20)

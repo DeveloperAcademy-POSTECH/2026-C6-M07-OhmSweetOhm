@@ -48,7 +48,7 @@ struct DetachedHomePresentation: View {
         self.onOpenHostSettings = onOpenHostSettings
         self.onReset = onReset
         self.onShowOnboarding = onShowOnboarding
-        #if DAYTIME
+        #if SHARED_HOME_FLOW
         _returnJourney = State(initialValue: HomeReturnJourney(startingOnEntry: UserDefaults.standard.bool(forKey: AppPreferences.hasStartedTutorialKey)))
         #endif
         self.connectedDeviceName = connectedDeviceName

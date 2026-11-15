@@ -24,7 +24,7 @@ struct OhmSweetOhmApp: App {
     @State private var launchStage = OnboardingLaunchStage.splash
 
     init() {
-        #if DAYTIME
+        #if SHARED_HOME_FLOW
         Self.prepareHomeLaunch()
         #endif
         DiaryFlowAudit.record("app_started", fields: ["build": "diary-no-count-20261110-v6"])
@@ -53,7 +53,7 @@ struct OhmSweetOhmApp: App {
                 switch launchStage {
                 case .splash:
                     SplashView {
-                        #if DAYTIME
+                        #if SHARED_HOME_FLOW
                         launchStage = .home
                         #else
                         beginTutorial()
@@ -158,7 +158,7 @@ struct OhmSweetOhmApp: App {
         deviceConnectionManager.forgetDevice()
         emotionPresentationController.stop(reason: "app_reset")
         AppPreferences.reset()
-        #if DAYTIME
+        #if SHARED_HOME_FLOW
         Self.prepareHomeLaunch()
         #endif
         let center = UNUserNotificationCenter.current()

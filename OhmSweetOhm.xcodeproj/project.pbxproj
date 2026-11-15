@@ -58,12 +58,12 @@
 
 /* Begin PBXFileReference section */
 		2E55BDFDE35324CCDF1D0E80 /* OhmSweetOhm/Core/Domain/Emotion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OhmSweetOhm/Core/Domain/Emotion.swift; sourceTree = SOURCE_ROOT; };
-		333E87CA3066BA0500EAD503 /* OhmSweetOhm.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = OhmSweetOhm.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		333E87CA3066BA0500EAD503 /* 양파카.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "양파카.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		5F3658968F4C5AC4B02484FA /* YangpacaRemoteWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = YangpacaRemoteWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		CDE2B827EFE79EC09A104B6E /* OhmSweetOhm/Core/Remote/ShowcaseCommand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OhmSweetOhm/Core/Remote/ShowcaseCommand.swift; sourceTree = SOURCE_ROOT; };
 		DE9017CB48DE18F67345BB7E /* OhmSweetOhm/Core/Domain/CharacterAction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OhmSweetOhm/Core/Domain/CharacterAction.swift; sourceTree = SOURCE_ROOT; };
 		FA0061FF30A9A83200DE5FBF /* 양파카(낮).app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "양파카(낮).app"; sourceTree = BUILT_PRODUCTS_DIR; };
-		FA77A44430A5D98700A605E3 /* 양파카.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "양파카.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		FA77A44430A5D98700A605E3 /* 양파카(밤).app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "양파카(밤).app"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -124,9 +124,9 @@
 		333E87CB3066BA0500EAD503 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				333E87CA3066BA0500EAD503 /* OhmSweetOhm.app */,
+				333E87CA3066BA0500EAD503 /* 양파카.app */,
 				5F3658968F4C5AC4B02484FA /* YangpacaRemoteWatch.app */,
-				FA77A44430A5D98700A605E3 /* 양파카.app */,
+				FA77A44430A5D98700A605E3 /* 양파카(밤).app */,
 				FA0061FF30A9A83200DE5FBF /* 양파카(낮).app */,
 			);
 			name = Products;
@@ -165,9 +165,9 @@
 			productReference = 5F3658968F4C5AC4B02484FA /* YangpacaRemoteWatch.app */;
 			productType = "com.apple.product-type.application";
 		};
-		333E87C93066BA0500EAD503 /* OhmSweetOhm */ = {
+		333E87C93066BA0500EAD503 /* 양파카 */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 333E87D53066BA0600EAD503 /* Build configuration list for PBXNativeTarget "OhmSweetOhm" */;
+			buildConfigurationList = 333E87D53066BA0600EAD503 /* Build configuration list for PBXNativeTarget "양파카" */;
 			buildPhases = (
 				333E87C63066BA0500EAD503 /* Sources */,
 				333E87C73066BA0500EAD503 /* Frameworks */,
@@ -182,11 +182,11 @@
 			fileSystemSynchronizedGroups = (
 				333E87CC3066BA0500EAD503 /* OhmSweetOhm */,
 			);
-			name = OhmSweetOhm;
+			name = "양파카";
 			packageProductDependencies = (
 			);
 			productName = OhmSweetOhm;
-			productReference = 333E87CA3066BA0500EAD503 /* OhmSweetOhm.app */;
+			productReference = 333E87CA3066BA0500EAD503 /* 양파카.app */;
 			productType = "com.apple.product-type.application";
 		};
 		FA0061F430A9A83200DE5FBF /* 양파카(낮) */ = {
@@ -213,9 +213,9 @@
 			productReference = FA0061FF30A9A83200DE5FBF /* 양파카(낮).app */;
 			productType = "com.apple.product-type.application";
 		};
-		FA77A43D30A5D98700A605E3 /* 양파카 */ = {
+		FA77A43D30A5D98700A605E3 /* 양파카(밤) */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = FA77A44130A5D98700A605E3 /* Build configuration list for PBXNativeTarget "양파카" */;
+			buildConfigurationList = FA77A44130A5D98700A605E3 /* Build configuration list for PBXNativeTarget "양파카(밤)" */;
 			buildPhases = (
 				FA77A43E30A5D98700A605E3 /* Sources */,
 				FA77A43F30A5D98700A605E3 /* Frameworks */,
@@ -228,11 +228,11 @@
 			fileSystemSynchronizedGroups = (
 				333E87CC3066BA0500EAD503 /* OhmSweetOhm */,
 			);
-			name = "양파카";
+			name = "양파카(밤)";
 			packageProductDependencies = (
 			);
 			productName = OhmSweetOhm;
-			productReference = FA77A44430A5D98700A605E3 /* 양파카.app */;
+			productReference = FA77A44430A5D98700A605E3 /* 양파카(밤).app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -265,8 +265,8 @@
 			projectRoot = "";
 			targets = (
 				1DC1101FFAD535B7B16299B0 /* YangpacaRemoteWatch */,
-				333E87C93066BA0500EAD503 /* OhmSweetOhm */,
-				FA77A43D30A5D98700A605E3 /* 양파카 */,
+				333E87C93066BA0500EAD503 /* 양파카 */,
+				FA77A43D30A5D98700A605E3 /* 양파카(밤) */,
 				FA0061F430A9A83200DE5FBF /* 양파카(낮) */,
 			);
 		};
@@ -641,7 +641,7 @@
 				"PRODUCT_BUNDLE_IDENTIFIER[sdk=iphoneos*]" = com.iri3.OhmSweetOhm;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) DAYTIME";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) DAYTIME SHARED_HOME_FLOW";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -682,7 +682,7 @@
 				"PRODUCT_BUNDLE_IDENTIFIER[sdk=iphoneos*]" = com.iri3.OhmSweetOhm;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) DAYTIME";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) DAYTIME SHARED_HOME_FLOW";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -709,7 +709,7 @@
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "부착 모드에서 말을 이해하고 감정으로 반응하기 위해 음성 인식을 사용합니다.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
-				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
+				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreenNight;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
@@ -721,6 +721,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.iri2.OhmSweetOhm;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) NIGHTTIME SHARED_HOME_FLOW";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -747,7 +748,7 @@
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "부착 모드에서 말을 이해하고 감정으로 반응하기 위해 음성 인식을 사용합니다.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
-				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
+				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreenNight;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
@@ -759,6 +760,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.iri2.OhmSweetOhm;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) NIGHTTIME SHARED_HOME_FLOW";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -780,7 +782,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		333E87D53066BA0600EAD503 /* Build configuration list for PBXNativeTarget "OhmSweetOhm" */ = {
+		333E87D53066BA0600EAD503 /* Build configuration list for PBXNativeTarget "양파카" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				333E87D63066BA0600EAD503 /* Debug */,
@@ -807,7 +809,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		FA77A44130A5D98700A605E3 /* Build configuration list for PBXNativeTarget "양파카" */ = {
+		FA77A44130A5D98700A605E3 /* Build configuration list for PBXNativeTarget "양파카(밤)" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				FA77A44230A5D98700A605E3 /* Debug */,

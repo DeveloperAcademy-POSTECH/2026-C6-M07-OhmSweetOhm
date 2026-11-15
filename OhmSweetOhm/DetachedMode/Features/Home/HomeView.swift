@@ -37,7 +37,7 @@ struct HomeView: View {
     }
 
     private var connectedName: String? {
-        #if DAYTIME
+        #if SHARED_HOME_FLOW
         if demoConnected { return "양파카" }
         #endif
         if case let .ready(deviceName) = device.state { return deviceName }
