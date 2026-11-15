@@ -380,6 +380,22 @@ struct EmotionControlView: View {
 
                 Spacer(minLength: 0)
 
+                if needsInteractionGuide && onboarding.canAdvanceManually {
+                    Button {
+                        onboarding.advanceToNextStep()
+                        restartManualOnboardingStep()
+                    } label: {
+                        Label("말하지 않고 다음 단계", systemImage: "chevron.right")
+                            .frame(minHeight: 44)
+                            .padding(.horizontal, 16)
+                    }
+                    .font(.callout.weight(.semibold))
+                    .buttonStyle(.borderedProminent)
+                    .tint(Colors.Orange.main)
+                    .accessibilityHint("발화 없이 현재 안내를 건너뛰고 다음 온보딩 단계로 이동해요")
+                    .accessibilityIdentifier("next-attached-onboarding-step")
+                }
+
                 controls
             }
             .safeAreaPadding(12)
@@ -583,7 +599,15 @@ struct EmotionControlView: View {
             SpeechTranscriptView(
                 speech: greetingInteractionController.speech,
                 intelligence: greetingInteractionController.intelligence,
-                presentation: presentationController
+                presentation: presentationController,
+                onSubmitText: { text in
+                    if greetingInteractionController.speech.submitText(text),
+                       needsInteractionGuide, onboarding.step == .beforeMeeting {
+                        let now = ProcessInfo.processInfo.systemUptime
+                        _ = onboarding.updateBeforeMeeting(at: now, lastVoiceAt: now, speaking: true)
+                        _ = onboarding.updateBeforeMeeting(at: now, lastVoiceAt: now, speaking: false)
+                    }
+                }
             )
         }
         .sheet(isPresented: $showsSoundSettings) {
@@ -1082,18 +1106,6 @@ struct EmotionControlView: View {
                 .accessibilityHint("이전 온보딩 안내로 돌아가 다시 진행해요")
                 .accessibilityIdentifier("previous-attached-onboarding-step")
             }
-            if needsInteractionGuide && onboarding.canAdvanceManually {
-                Button("다음 단계", systemImage: "chevron.right") {
-                    onboarding.advanceToNextStep()
-                    restartManualOnboardingStep()
-                }
-                .font(.caption.weight(.semibold))
-                .buttonStyle(.borderedProminent)
-                .tint(Colors.Orange.main)
-                .frame(minHeight: 44)
-                .accessibilityHint("현재 안내만 건너뛰고 다음 온보딩 단계로 이동해요")
-                .accessibilityIdentifier("next-attached-onboarding-step")
-            }
 
             if needsInteractionGuide {
                 Button("온보딩 건너뛰기") {
@@ -1166,7 +1178,7 @@ struct EmotionControlView: View {
             .accessibilityValue(AppPreferences.normalizedPetName(petName))
             .accessibilityIdentifier("production-pet-name")
 
-            Button("전사문", systemImage: "text.bubble") { showsTranscript = true }
+            Button("텍스트 입력 · 전사문", systemImage: "text.bubble") { showsTranscript = true }
                 .font(.caption.weight(.semibold))
                 .buttonStyle(.bordered)
                 .controlSize(.small)
@@ -1341,12 +1353,34 @@ private struct SpeechTranscriptView: View {
     @ObservedObject var speech: GreetingSpeechController
     @ObservedObject var intelligence: EmotionIntelligenceController
     @ObservedObject var presentation: EmotionPresentationController
+    let onSubmitText: (String) -> Void
+    @State private var typedText = ""
+    @FocusState private var isTextFocused: Bool
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("말 대신 텍스트로 입력").font(.headline)
+                        TextField("양파카에게 할 말을 입력하세요", text: $typedText, axis: .vertical)
+                            .lineLimit(2...5)
+                            .textFieldStyle(.roundedBorder)
+                            .focused($isTextFocused)
+                            .accessibilityIdentifier("attached-text-input")
+                        Button("입력 보내기", systemImage: "paperplane.fill") {
+                            let text = typedText.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard !text.isEmpty else { return }
+                            onSubmitText(text)
+                            typedText = ""
+                            isTextFocused = false
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(typedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .accessibilityIdentifier("attached-text-submit")
+                    }
+
                     Label(
                         speech.isListening ? "음성 인식 중" : "음성 인식 대기 중",
                         systemImage: speech.isListening ? "mic.fill" : "mic.slash"

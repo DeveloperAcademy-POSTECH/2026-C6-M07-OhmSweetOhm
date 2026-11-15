@@ -59,7 +59,6 @@ struct ContentView: View {
                     onShowWishlistEyes: requestWishlistPreview,
                     onShowEyes: requestManualPreview,
                     onStartStep1: requestStep1,
-                    onPreviewEyes: requestManualPreview,
                     onReset: onReset,
                     onShowOnboarding: onShowOnboarding,
                     isStep1Return: isStep1Return,
@@ -85,10 +84,6 @@ struct ContentView: View {
                 if eyeDisplayMode == .normal && deviceConnectionManager.isPhoneAttached == true {
                     enterEyes(mode: .sensorTriggered)
                 }
-                // TEMP-ONBOARDING-DEBUG
-                #if DEBUG
-                if eyeDisplayMode == .normal { enterEyes(mode: .manualPreview) }
-                #endif
             }
             applyCurrentOrientation()
         }

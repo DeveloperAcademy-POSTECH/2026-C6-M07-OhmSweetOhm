@@ -21,9 +21,7 @@ SOURCES = list((ROOT / "OhmSweetOhm/Core/Domain").glob("*.swift")) + [
 )]
 CHECKS = (
     "NameCallRecognitionChecks", "AttachedOnboardingChecks", "AttachedWishChecks",
-    "AttachedObservationChecks", "ObservationDiaryCompositionChecks", "ObservationInteractionNarrationChecks", "ObservationDiaryReviewChecks",
-    "SnackHistoryChecks",
-    "InteractionRewardChecks",
+    "AttachedObservationChecks", "ObservationDiaryCompositionChecks", "ObservationInteractionNarrationChecks",
     "SeedStoreChecks",
     "IdleVoiceChecks", "AppleContextChecks", "SpeechCompletionChecks", "LocalEmotionChecks", "InteractionRoutingChecks", "FistGestureChecks", "OfferhandGestureChecks", "SurpriseGestureChecks",
     "NodExpressionChecks", "StreamingListeningChecks", "SpeechEyeChecks", "StoryListeningChecks", "EmotionIntelligenceChecks",
@@ -44,8 +42,6 @@ def check(name):
             extra_sources = [ROOT / "OhmSweetOhm/DetachedMode/Features/Wishlist/AttachedWishProgress.swift"]
         if name in ("FistGestureChecks", "OfferhandGestureChecks", "SurpriseGestureChecks"):
             extra_sources = [MODEL_SOURCES["HandTrackingTarget"], MODEL_SOURCES["FistGestureRule"], MODEL_SOURCES["OfferhandGestureRule"], MODEL_SOURCES["SurpriseGestureRule"]]
-        if name == "SeedStoreChecks":
-            extra_sources = [ROOT / "OhmSweetOhm/DetachedMode/Features/Refrigerator/FeedingMemoryContent.swift"]
         result = subprocess.run([
             "swiftc", "-module-cache-path", "/tmp/oso-swift-module-cache",
             "-target", "arm64-apple-macos26.0", *map(str, SOURCES + extra_sources),

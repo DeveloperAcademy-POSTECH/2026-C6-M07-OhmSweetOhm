@@ -1,8 +1,6 @@
 import SwiftUI
 
 struct DetachedHomePresentation: View {
-    /// Optional event emitted when the built-in settings screen opens.
-    var onSettingsRequested: () -> Void
     var connectedDeviceName: String?
     var onConnectDeviceRequested: (() -> Void)?
     @ObservedObject private var store: MemoryStore
@@ -12,7 +10,6 @@ struct DetachedHomePresentation: View {
     var onOpenHostSettings: () -> Void = {}
     var onReset: () -> Bool = { false }
     var onShowOnboarding: () -> Void = {}
-    @Binding var collectionRequested: Bool
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.decorativeScenesPaused) private var decorativeScenesPaused
     @AppStorage(AppPreferences.hasStartedTutorialKey) private var hasStartedTutorial = false
@@ -39,23 +36,12 @@ struct DetachedHomePresentation: View {
     @State private var pendingInteraction = false
     @State private var pendingStep1 = false
     @State private var pendingOnboarding = false
-    @State private var showsCompletedMemory = false
     @State private var selectedMemory: Memory?
-    #if DEBUG
-    @State private var backgroundRaw = HomeBackgroundStyle.skyWall.rawValue
-    #endif
-    private var background: HomeBackgroundStyle {
-        #if DEBUG
-        HomeBackgroundStyle(rawValue: backgroundRaw) ?? .skyWall
-        #else
-        .skyWall
-        #endif
-    }
-    @MainActor init(store: MemoryStore? = nil, returnPresentationID: UUID? = nil, isStep1Return: Bool = false, onSettingsRequested: @escaping () -> Void = {}, connectedDeviceName: String? = nil, onConnectDeviceRequested: (() -> Void)? = nil, collectionRequested: Binding<Bool> = .constant(false), onEnterAttachedMode: @escaping () -> Void = {}, onStartStep1: @escaping () -> Void = {}, onEnterWishlistMode: @escaping (String) -> Void = { _ in }, onOpenHostSettings: @escaping () -> Void = {}, onReset: @escaping () -> Bool = { false }, onShowOnboarding: @escaping () -> Void = {}, completedWishID: String? = nil) {
+    private let background = HomeBackgroundStyle.skyWall
+    @MainActor init(store: MemoryStore? = nil, returnPresentationID: UUID? = nil, isStep1Return: Bool = false, connectedDeviceName: String? = nil, onConnectDeviceRequested: (() -> Void)? = nil, onEnterAttachedMode: @escaping () -> Void = {}, onStartStep1: @escaping () -> Void = {}, onEnterWishlistMode: @escaping (String) -> Void = { _ in }, onOpenHostSettings: @escaping () -> Void = {}, onReset: @escaping () -> Bool = { false }, onShowOnboarding: @escaping () -> Void = {}, completedWishID: String? = nil) {
         self.isStep1Return = isStep1Return
         self.returnPresentationID = returnPresentationID
         self.completedWishID = completedWishID
-        _collectionRequested = collectionRequested
         self.onEnterAttachedMode = onEnterAttachedMode
         self.onStartStep1 = onStartStep1
         self.onEnterWishlistMode = onEnterWishlistMode
@@ -68,7 +54,6 @@ struct DetachedHomePresentation: View {
         self.connectedDeviceName = connectedDeviceName
         self.onConnectDeviceRequested = onConnectDeviceRequested
         self.store = store ?? MemoryStore()
-        self.onSettingsRequested = onSettingsRequested
     }
 
     var body: some View {
@@ -137,22 +122,6 @@ struct DetachedHomePresentation: View {
                         wishlist = true
                     }, onAttached: enterAttachedFromWish)
                 }
-                #if DEBUG
-                if ProcessInfo.processInfo.arguments.contains("--show-detached-debug-controls") {
-                VStack(alignment: .leading, spacing: 8) {
-                    HomePreviewButton(title: "배경 비교 · " + (background == .orange ? "주황" : "밝은 낮"),
-                                      symbol: "arrow.left.arrow.right", identifier: "backgroundPreviewToggle") {
-                        backgroundRaw = (background == .orange ? HomeBackgroundStyle.skyWall : .orange).rawValue
-                    }
-                    HomePreviewButton(title: showsCompletedMemory ? "위시리스트 보기" : "기억 완성 말풍선 보기",
-                                      symbol: "bubble.left.and.bubble.right", identifier: "bubblePreviewToggle") {
-                        withAnimation(.easeInOut(duration: 0.22)) { showsCompletedMemory.toggle() }
-                    }
-                }
-                .padding(.leading, 18).padding(.bottom, max(geo.safeAreaInsets.bottom, 20) + 22)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                }
-                #endif
             }.foregroundStyle(Palette.ink)
         }.ignoresSafeArea()
         .overlay {
@@ -166,7 +135,6 @@ struct DetachedHomePresentation: View {
         }
         .fullScreenCover(isPresented: $collection, onDismiss: {
             returnJourney.closedCabinet()
-            if returnJourney.step == .wishlist { showsCompletedMemory = false }
         }) {
             NavigationStack { CollectionView(store: store, onClose: { collection = false }) }.tint(Palette.orange)
         }
@@ -192,7 +160,6 @@ struct DetachedHomePresentation: View {
                 }, onClose: { wishlist = false }) { wish in
                 selectedWishID = wish.id
                 pendingWishlistPerformance = false
-                showsCompletedMemory = false
                 pendingWishlistAttachment = true
                 wishlist = false
             }
@@ -237,7 +204,6 @@ struct DetachedHomePresentation: View {
 
         .onAppear {
             AppTypography.register()
-            showsCompletedMemory = store.recentMemory() != nil
             if completedWishID != nil { returnJourney.finish() }
             if let id = returnPresentationID, handledReturnID != id {
                 handledReturnID = id
@@ -246,64 +212,10 @@ struct DetachedHomePresentation: View {
                     showsWishCompletion = true
                 } else { beginReturnJourney() }
             }
-            if collectionRequested { collection = true; collectionRequested = false }
-            // TEMP-ONBOARDING-DEBUG
-            #if DEBUG
-            if UserDefaults.standard.bool(forKey: OnboardingDebug.skipHomeGuideKey) {
-                returnJourney.finish()
-                UserDefaults.standard.removeObject(forKey: OnboardingDebug.skipHomeGuideKey)
-            }
-            #endif
-            #if DEBUG
-            let args = ProcessInfo.processInfo.arguments
-            if let value = args.first(where: { $0.hasPrefix("--home-background=") })?.split(separator: "=").last,
-               let style = HomeBackgroundStyle(rawValue: String(value)) { backgroundRaw = style.rawValue }
-            if args.contains("--preview-collection") { collection = true }
-            if args.contains("--preview-wishlist") { wishlist = true }
-            if args.contains("--preview-wishlist-guide") { wishlistGuide = true }
-            if args.contains("--preview-wishlist-attachment") { wishlistAttachmentGuide = true }
-            if args.contains("--preview-settings") { settings = true }
-            if args.contains("--preview-memory-bubble") { showsCompletedMemory = true }
-            if args.contains("--preview-landscape") {
-                Task { @MainActor in
-                    // Preview only: wait for the window and any settings sheet to appear.
-                    try? await Task.sleep(for: .seconds(1))
-                    onEnterAttachedMode()
-                }
-            }
-            if args.contains("--preview-return-onboarding") { returnJourney.begin() }
-            if args.contains("--preview-return-orb") || args.contains("--preview-return-memory") || args.contains("--preview-return-cabinet") || args.contains("--preview-return-wishlist") {
-                returnJourney.begin(); returnJourney.animationFinished()
-                returnJourney.nextThought(hasMemoryGuide: true); returnJourney.nextThought(hasMemoryGuide: true)
-                if args.contains("--preview-return-memory"), let memory = store.recent { selectMemory(memory) }
-                if args.contains("--preview-return-cabinet") || args.contains("--preview-return-wishlist") {
-                    returnJourney.openedMemory(); returnJourney.closedMemory()
-                }
-                if args.contains("--preview-return-wishlist") {
-                    returnJourney.openedCabinet(); returnJourney.closedCabinet()
-                    showsCompletedMemory = false
-                }
-            }
-            if args.contains("--preview-home") && !args.contains("--preview-return-onboarding") {
-                returnJourney.finish()
-            }
-            if args.contains("--preview-favorites") {
-                returnJourney.finish()
-                openFavoriteGallery()
-            }
-            if args.contains("--preview-attached") { store.lastDetachedAt = Date() }
-            if args.contains("--preview-journal") {
-                selectedMemory = store.recent
-            }
-            #endif
         }
         .onChange(of: returnPresentationID) { _, id in
-            #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("--preview-home") { return }
-            #endif
             guard let id, handledReturnID != id else { return }
             handledReturnID = id
-            showsCompletedMemory = store.recentMemory() != nil
             if completedWishID != nil {
                 returnJourney.finish()
                 showsWishCompletion = true
@@ -315,12 +227,6 @@ struct DetachedHomePresentation: View {
         .onChange(of: selectedMemory?.id) { _, memoryID in
             if memoryID == nil { returnJourney.closedMemory() }
         }
-        .onChange(of: collectionRequested) { _, requested in
-            if requested { collection = true; collectionRequested = false }
-        }
-        .onChange(of: store.latestAddedAt) { _, addedAt in
-            if addedAt != nil { showsCompletedMemory = true }
-        }
         .task {
             await ArtworkCache.prepareWishlist()
         }
@@ -328,12 +234,7 @@ struct DetachedHomePresentation: View {
             Button("확인") { store.storageError = nil }
         } message: { Text(store.storageError ?? "") }
     }
-    /// Downward offset (pt) of the background and every world-anchored element.
-    private static let worldShift = HomeWorldView.worldShift
     private var needsMemoryTutorial: Bool {
-#if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("--preview-return-onboarding") { return store.recent != nil }
-#endif
         return hasStartedTutorial && !hasCompletedMemoryGuide && store.recent != nil
     }
 
@@ -359,7 +260,6 @@ struct DetachedHomePresentation: View {
 
     private func openWishGuide() {
         returnJourney.openedWish()
-        showsCompletedMemory = false
         wishlistGuide = true
     }
 
@@ -387,7 +287,7 @@ struct DetachedHomePresentation: View {
         returnJourney.nextThought(hasMemoryGuide: needsMemoryTutorial)
     }
 
-    private func openSettings() { settings = true; onSettingsRequested() }
+    private func openSettings() { settings = true }
     private func openWishlist() { wishlist = true }
     private var currentWish: WarpWish? {
         let available = WarpWish.all.filter { !store.completedWishIDs.contains($0.id) }
@@ -402,20 +302,3 @@ struct DetachedHomePresentation: View {
     }
 
 }
-
-#if DEBUG
-private struct HomePreviewButton: View {
-    let title: String
-    let symbol: String
-    let identifier: String
-    let action: () -> Void
-    var body: some View {
-        Button(action: action) {
-            Label(title, systemImage: symbol)
-                .font(.jua(size: 11, weight: .semibold))
-                .padding(.horizontal, 13).padding(.vertical, 11)
-                .background(.white.opacity(0.88), in: Capsule())
-        }.buttonStyle(.plain).accessibilityIdentifier(identifier)
-    }
-}
-#endif

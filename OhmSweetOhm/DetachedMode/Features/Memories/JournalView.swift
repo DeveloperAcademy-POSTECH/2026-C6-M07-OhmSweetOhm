@@ -41,6 +41,8 @@ struct JournalView: View {
                         Text(memory.title)
                             .font(.jua(size: width * 24 / 402, weight: .bold, design: .rounded))
                             .foregroundStyle(Palette.orange).lineLimit(1).minimumScaleFactor(0.75)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity, alignment: .center)
                             .accessibilityIdentifier("detailMemoryTitle")
                         Text(memory.date.formatted(.dateTime.month().day().weekday(.wide).locale(Locale(identifier: "ko_KR"))))
                             .font(.system(size: width * 12 / 402, weight: .semibold))
@@ -119,9 +121,6 @@ struct JournalView: View {
         }
         .task(id: current?.id) {
             if let memory = current {
-#if DEBUG
-                if ProcessInfo.processInfo.arguments.contains("--preview-expanded-memory") { expandedMemory = memory }
-#endif
                 DiaryFlowAudit.record("orb_opened", session: memory.id,
                     fields: ["hasDiary": String(memory.hasSavedDiary), "fullCharacters": String(memory.observationDiary?.count ?? 0),
                         "cardCharacters": String(memory.cardDiary?.count ?? 0), "version": String(memory.diaryVersion ?? 0)])

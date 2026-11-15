@@ -1,3 +1,8 @@
+> 2026-11-15 정리: 현재 앱에서 사용하지 않는 정원 3D 모델·경로·카메라·애니메이션,
+> 간식 이력 표시·교감 보상 요약·이전 일지 검토/시점 도우미와 해당 전용 검사를 제거했습니다.
+> 아래의 관련 과거 검증 기록은 이력이며, 현재 실행 목록은 `run_*.sh`와 `run_listening_checks.py`를 기준으로 합니다.
+> 저장·NFC 검사는 소비 상태를 직접 검증하며 온보딩 검사는 유지합니다.
+
 ## Attached-mode observation diary
 
 Ending attached mode opens the current visit's diary. Every recognized utterance is

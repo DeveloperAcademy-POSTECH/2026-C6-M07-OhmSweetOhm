@@ -4,7 +4,6 @@ struct HomeView: View {
     var onShowWishlistEyes: (String) -> Void = { _ in }
     var onShowEyes: () -> Void = {}
     var onStartStep1: () -> Void = {}
-    var onPreviewEyes: () -> Void = {}
     var onReset: () -> Bool = { false }
     var onShowOnboarding: () -> Void = {}
     var isStep1Return = false
@@ -15,7 +14,6 @@ struct HomeView: View {
     @AppStorage(AppPreferences.demoConnectionKey) private var demoConnected = false
     @State private var showsConnection = false
     @State private var showsSettings = false
-    @State private var requestsDebugLandscape = false
 
     var body: some View {
         NavigationStack {
@@ -31,13 +29,8 @@ struct HomeView: View {
                 .sheet(isPresented: $showsConnection) {
                     NavigationStack { ConnectionView(manager: device) }
                 }
-                .sheet(isPresented: $showsSettings, onDismiss: {
-                    if requestsDebugLandscape {
-                        requestsDebugLandscape = false
-                        onPreviewEyes()
-                    }
-                }) {
-                    HomeSettingsView(onDebugAttachedMode: { requestsDebugLandscape = true }, onReset: onReset)
+                .sheet(isPresented: $showsSettings) {
+                    HomeSettingsView(onReset: onReset)
                 }
                 .accessibilityIdentifier("home-screen")
         }
