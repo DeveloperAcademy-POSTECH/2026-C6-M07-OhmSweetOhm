@@ -5,8 +5,8 @@
 namespace AppConfig {
 
 // BLE 액션 14의 목표 걸음 수와 보폭. 정상 종료 시 0mm 마무리 걸음이 추가된다.
-constexpr uint16_t WALK_ACTION_STEPS = 20;
-constexpr float WALK_ACTION_STRIDE_MM = 15.0f;
+constexpr uint16_t WALK_ACTION_STEPS = 60;
+constexpr float WALK_ACTION_STRIDE_MM = 10.0f;
 constexpr uint8_t WALK_ACTION_SHOULDER_DEG = 120;
 constexpr uint8_t WALK_ACTION_ARM_SPREAD_DEG = 20;
 
@@ -40,7 +40,7 @@ constexpr uint8_t RIGHT_ARM_PIN = 16;
 // GPIO 7 왼팔: 90도(아래)에서 30도(최대) 방향으로 움직인다.
 constexpr uint8_t LEFT_ARM_SERVO_MIN_ANGLE = 30;
 constexpr uint8_t LEFT_ARM_SERVO_CENTER_ANGLE = 60;
-constexpr uint8_t LEFT_ARM_SERVO_MAX_ANGLE = 90;
+constexpr uint8_t LEFT_ARM_SERVO_MAX_ANGLE = 90; 
 
 // GPIO 16 오른팔: 90도(아래)에서 150도(최대) 방향으로 움직인다.
 constexpr uint8_t RIGHT_ARM_SERVO_MIN_ANGLE = 90;
