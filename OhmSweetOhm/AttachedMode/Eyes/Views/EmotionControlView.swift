@@ -480,7 +480,7 @@ struct EmotionControlView: View {
                 }
                 // Playback preparation can fail, so trigger only after audio starts.
                 if wishSongPlayer.isSpeaking, deviceConnectionManager.state.isReady {
-                    deviceConnectionManager.sendAction(.dancing)
+                    deviceConnectionManager.sendAction(.dance)
                 }
                 while wishSongPlayer.isSpeaking {
                     do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
