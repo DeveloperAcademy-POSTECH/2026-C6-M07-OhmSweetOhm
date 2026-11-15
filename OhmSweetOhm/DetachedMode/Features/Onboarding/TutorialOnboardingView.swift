@@ -61,6 +61,7 @@ struct TutorialOnboardingView: View {
                             VStack(alignment: .leading, spacing: 12) {
                                 Text(dialogue).font(.system(size: 16, weight: .bold))
                                     .lineSpacing(5).foregroundStyle(Colors.Text.secondary)
+                                    .lineLimit(nil)
                                     .fixedSize(horizontal: false, vertical: true)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                 HStack {
@@ -74,6 +75,9 @@ struct TutorialOnboardingView: View {
                             .background { Image("TutorialDialogue").resizable() }
                             .padding(.top, -17)
                         }
+                        // Reserve the full dialogue height, including wrapped lines,
+                        // before the bottom-aligned stack distributes its space.
+                        .fixedSize(horizontal: false, vertical: true)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
