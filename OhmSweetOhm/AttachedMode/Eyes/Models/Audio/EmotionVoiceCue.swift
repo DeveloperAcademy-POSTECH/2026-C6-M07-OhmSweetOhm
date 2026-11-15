@@ -29,14 +29,13 @@ nonisolated struct EmotionVoiceCue {
 
 /// Visual reactions remain available when a repeated vocalization is suppressed.
 nonisolated struct VocalizationPolicy {
-    private var lastPlayedAt: TimeInterval?
     private var lastEmotionAt: [Emotion: TimeInterval] = [:]
     private var nextTake: [Emotion: Int] = [:]
 
-    func cue(for emotion: Emotion, at time: TimeInterval, speechIsActive: Bool) -> EmotionVoiceCue? {
+    func cue(for emotion: Emotion, at time: TimeInterval, speechIsActive: Bool, synchronized: Bool = false) -> EmotionVoiceCue? {
         guard time.isFinite, !speechIsActive, emotion != .idle else { return nil }
-        if let lastPlayedAt, time - lastPlayedAt < 1.5 { return nil }
-        if let last = lastEmotionAt[emotion], time - last < 8 { return nil }
+        // Debounce duplicate events, without silencing a new emotion or the next response.
+        if !synchronized, let last = lastEmotionAt[emotion], time - last < 0.8 { return nil }
         var intensity: Float = 1
         if let lastPlayed = lastEmotionAt[emotion] {
             if time - lastPlayed < 25 {
@@ -48,7 +47,6 @@ nonisolated struct VocalizationPolicy {
     }
 
     mutating func didPlay(_ emotion: Emotion, at time: TimeInterval) {
-        lastPlayedAt = time
         lastEmotionAt[emotion] = time
         nextTake[emotion] = (nextTake[emotion, default: 0] + 1) % EmotionVoiceCue.variantCount
     }

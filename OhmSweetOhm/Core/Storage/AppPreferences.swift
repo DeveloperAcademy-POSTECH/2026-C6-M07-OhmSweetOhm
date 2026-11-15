@@ -5,23 +5,22 @@
 
 import Foundation
 
-nonisolated enum UTMode: String {
-    case a, b
-}
-
 nonisolated enum AppPreferences {
+    static let hasSeenWishlistIntroductionKey = "wishlist.hasSeenIntroduction.v1"
+    static let pendingWishPerformanceKey = "wishlist.pendingPerformance"
+    static let pendingWishIDKey = "wishlist.pendingAttachedWishID"
+    static let greetingWishStepsKey = "wishlist.greeting.completedSteps.v2"
+    static let userNameKey = "onboarding.userName"
     static let yampacaNameKey = "yangpaca.name"
     static let defaultPetName = "양파카"
-    static let hasCompletedNamingKey = "onboarding.hasCompletedNaming"
     static let hasCompletedUTKey = "onboarding.hasCompletedAWorkflow"
-    static let selectedUTModeKey = "onboarding.selectedUTMode"
-    static let hasCompletedBInteractionGuideKey = "onboarding.hasCompletedBInteractionGuide"
-    static let hasCompletedBFeedingIntroKey = "onboarding.hasCompletedBFeedingIntro"
+    static let hasStartedTutorialKey = "onboarding.hasStartedFigmaTutorial"
+    static let hasCompletedTutorialMemoryGuideKey = "onboarding.hasCompletedTutorialMemoryGuide"
     static let firstMeetingDateKey = "onboarding.firstMeetingDate"
 
     static func reset(defaults: UserDefaults = .standard) {
-        for key in [yampacaNameKey, hasCompletedNamingKey, firstMeetingDateKey, hasCompletedUTKey, selectedUTModeKey,
-                    hasCompletedBInteractionGuideKey, hasCompletedBFeedingIntroKey,
+        for key in ["wishlist.greeting.completedSteps.v1", hasSeenWishlistIntroductionKey, pendingWishIDKey, pendingWishPerformanceKey, greetingWishStepsKey, userNameKey, yampacaNameKey, firstMeetingDateKey, hasCompletedUTKey,
+                    hasStartedTutorialKey, hasCompletedTutorialMemoryGuideKey,
                     "personGazeNeutralX", "personGazeNeutralY",
                     "yampaca.audio.50cm.calibration.v5", "yampaca.audio.listening.50cm.v5",
                     "yampaca.audio.listening.50cm.v6"] {
@@ -45,25 +44,20 @@ nonisolated enum AppPreferences {
     }
 }
 
+// Compatibility entry points for wish milestones and the onboarding guide.
+// All matching and vocabulary now belong to NameCallRecognition.
 nonisolated enum PetNameRule {
     static func isCall(_ text: String, name: String) -> Bool {
-        let name = AppPreferences.normalizedPetName(name).precomposedStringWithCanonicalMapping
-        let nameWords = name.split(whereSeparator: \.isWhitespace)
-        var escapedWords: [String] = []
-        for word in nameWords {
-            let escapedWord = NSRegularExpression.escapedPattern(for: String(word))
-            escapedWords.append(escapedWord)
-        }
-        let escapedName = escapedWords.joined(separator: #"\s+"#)
-        // Match the name itself or a Korean vocative (초코야 / 콩아),
-        // without matching it inside a longer word such as 초코우유.
-        // 이름 앞뒤가 다른 단어에 붙어 있으면 제외합니다. 정규식의 경계 조건은 유지합니다.
-        let wordStart = #"(?<![\p{L}\p{N}_])"#
-        let optionalCallingSuffix = #"(?:\s*[야아])?"#
-        let wordEnd = #"(?![\p{L}\p{N}_])"#
-        let pattern = wordStart + escapedName + optionalCallingSuffix + wordEnd
-        guard let expression = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return false }
-        let text = text.precomposedStringWithCanonicalMapping
-        return expression.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
+        NameCallRecognition.matches(text, name: name)
     }
+}
+
+nonisolated enum YangpacaNameCallRule {
+    static var vocabulary: [String] { NameCallRecognition.vocabulary(for: AppPreferences.defaultPetName) }
+    static func isCall(_ text: String) -> Bool { NameCallRecognition.matches(text) }
+}
+
+nonisolated enum OnboardingNameCallRule {
+    static var vocabulary: [String] { YangpacaNameCallRule.vocabulary }
+    static func isCall(_ text: String) -> Bool { NameCallRecognition.matches(text) }
 }

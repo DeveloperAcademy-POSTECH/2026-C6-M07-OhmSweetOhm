@@ -37,12 +37,19 @@ struct HomeSettingsView: View {
                     }
                     .accessibilityIdentifier("settings-reset-app")
                 } footer: {
-                    Text("이름, 간식과 기록, 온보딩 진행 상태 및 기기 연결을 초기화하고 스플래시부터 다시 시작해요.")
+                    Text("이름, 기억과 기록, 온보딩 진행 상태 및 기기 연결을 초기화하고 스플래시부터 다시 시작해요.")
                 }
 
 #if DEBUG
                 // Temporary development shortcut; remove this section after device testing.
                 Section("디버깅") {
+                    NavigationLink {
+                        YangpacaObservationTestView()
+                    } label: {
+                        Label("양파카 관찰 일지 테스트", systemImage: "book.closed")
+                    }
+                    .accessibilityIdentifier("debug-open-observation-diary")
+
                     Button("가로모드로 돌리기", systemImage: "rotate.right") {
                         saveName()
                         onDebugAttachedMode()

@@ -1,5 +1,5 @@
 // OhmSweetOhmApp.swift
-// 앱 시작 시 공통 관리자를 생성하고 선택한 UT 모드의 화면 흐름을 구성합니다.
+// 앱 시작 시 공통 관리자를 생성하고 양파카 튜토리얼의 화면 흐름을 구성합니다.
 // 일반 화면은 세로로 고정하고, 부착 스위치 또는 설정의 수동 요청으로 가로 전환합니다.
 
 import SwiftUI
@@ -13,20 +13,18 @@ struct OhmSweetOhmApp: App {
     @StateObject private var deviceConnectionManager: DeviceConnectionManager
     @StateObject private var emotionPresentationController: EmotionPresentationController
     @StateObject private var seedStore = SeedStore()
-    @StateObject private var characterAssets = CharacterAssetStore()
-    @State private var homeGarden = HomeGardenStore()
+    @StateObject private var memoryStore = MemoryStore()
+    @StateObject private var diaryService = ObservationDiaryService()
     @AppStorage(AppPreferences.hasCompletedUTKey) private var hasCompletedUT = false
-    @AppStorage(AppPreferences.selectedUTModeKey) private var selectedUTMode = UTMode.a
     @State private var sessionID = UUID()
-    @State private var startsWithFeedingGuide = false
     @State private var startsInAttachedMode = false
-    @State private var startsInManualPreview = false
 
-    // A UT: 스플래시 → 선택 → 인사 → 이름 짓기 → 서사 → 부착 안내 → 홈
-    // B UT: 인사 → 이름 짓기 → 전체 서사 9장 → 홈 간식 안내 → 간식 창고
-    @State private var launchStage = UTLaunchStage.splash
+    // 스플래시 → 양파카 튜토리얼 → 연결 → 부착 → 첫 경험 → 구슬 안내
+    @State private var tutorialReentryPage = 0
+    @State private var launchStage = OnboardingLaunchStage.splash
 
     init() {
+        DiaryFlowAudit.record("app_started", fields: ["build": "diary-no-count-20261110-v6"])
         let deviceConnectionManager = DeviceConnectionManager()
         _deviceConnectionManager = StateObject(
             wrappedValue: deviceConnectionManager
@@ -44,6 +42,11 @@ struct OhmSweetOhmApp: App {
                 }
             )
         )
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--preview-journal") || ProcessInfo.processInfo.arguments.contains("--preview-home") {
+            _launchStage = State(initialValue: .home)
+        }
+        #endif
     }
 
     var body: some Scene {
@@ -51,63 +54,55 @@ struct OhmSweetOhmApp: App {
             Group {
                 switch launchStage {
                 case .splash:
-                    SplashView {
-                        launchStage = hasCompletedUT ? .home : .selection
-                    }
+                    SplashView { beginTutorial() }
 
-                case .selection:
-                    UTSelectionView(onStartA: {
-                        selectedUTMode = .a
-                        launchStage = .onboarding
-                    }, onStartB: {
-                        selectedUTMode = .b
-                        UserDefaults.standard.set(false, forKey: AppPreferences.hasCompletedBInteractionGuideKey)
-                        UserDefaults.standard.set(false, forKey: AppPreferences.hasCompletedBFeedingIntroKey)
-                        launchStage = .onboarding
-                    }, onSkipOnboarding: skipOnboardingForDebug)
-
-                case .onboarding:
-                    NamingOnboardingView {
-                        launchStage = launchStage.next
-                    }
-
-                case .naming:
-                    PetNamingView {
-                        launchStage = launchStage.next
-                    }
-
-                case .story:
-                    UTStoryView(chapter: selectedUTMode == .b ? .fullStory : .introduction) {
-                        if selectedUTMode == .b {
-                            seedStore.prepareTestCarrot()
-                            startsWithFeedingGuide = true
-                            launchStage = .home
-                        } else {
-                            launchStage = launchStage.next
+                case .tutorial:
+                    TutorialOnboardingView(initialPage: tutorialReentryPage) {
+                        if UserDefaults.standard.double(forKey: AppPreferences.firstMeetingDateKey) == 0 {
+                            UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: AppPreferences.firstMeetingDateKey)
                         }
+                        launchStage = .tutorialConnection
                     }
+
+                case .tutorialConnection:
+                    TutorialConnectionView(onBack: {
+                        tutorialReentryPage = 2
+                        launchStage = .tutorial
+                    }) { launchStage = .attachmentGuide }
 
                 case .attachmentGuide:
-                    AttachmentGuideView(onAttached: {
-                        startsInAttachedMode = true
-                        launchStage = launchStage.next
-                    }, onDebugPreview: {
-                        startsInManualPreview = true
-                        launchStage = launchStage.next
-                    })
+                    AttachmentGuideView(backgroundImageName: "TutorialSky",
+                        onBack: { launchStage = .tutorialConnection }, onAttached: {
+                            startsInAttachedMode = true
+                            launchStage = .home
+                        })
 
                 case .home:
-                    ContentView(onReset: resetApp, startsWithFeedingGuide: startsWithFeedingGuide,
-                                startsInAttachedMode: startsInAttachedMode,
-                                startsInManualPreview: startsInManualPreview)
+                    ContentView(onReset: resetApp,
+                                startsInAttachedMode: startsInAttachedMode)
                 }
             }
             .id(sessionID)
+            // TEMP-ONBOARDING-DEBUG
+            #if DEBUG
+            .overlay(alignment: .topLeading) {
+                if launchStage == .splash || launchStage == .tutorial {
+                    OnboardingDebugNextButton(title: "온보딩 전체 건너뛰기 (디버그)") {
+                        hasCompletedUT = true
+                        UserDefaults.standard.set(true, forKey: AppPreferences.hasCompletedTutorialMemoryGuideKey)
+                        UserDefaults.standard.set(true, forKey: OnboardingDebug.skipHomeGuideKey)
+                        startsInAttachedMode = false
+                        launchStage = .home
+                    }.padding(.top, 70).padding(.leading, 20)
+                }
+            }
+            #endif
             .environmentObject(deviceConnectionManager)
             .environmentObject(emotionPresentationController)
             .environmentObject(seedStore)
-            .environmentObject(characterAssets)
-            .environmentObject(homeGarden)
+            .environmentObject(memoryStore)
+            .environmentObject(diaryService)
+            .task { memoryStore.connect(to: seedStore) }
             .task {
                 updateOrientation()
 
@@ -120,6 +115,20 @@ struct OhmSweetOhmApp: App {
                 center.removeDeliveredNotifications(
                     withIdentifiers: identifiers
                 )
+                #if DEBUG
+                if ProcessInfo.processInfo.arguments.contains("--diary-guardrail-diagnosis") {
+                    await DiaryDeviceProbe.diagnoseGuardrails()
+                }
+                if ProcessInfo.processInfo.arguments.contains("--diary-prompt-compare") {
+                    await DiaryDeviceProbe.comparePlainPrompts()
+                }
+                if ProcessInfo.processInfo.arguments.contains("--diary-audit-sample") {
+                    await DiaryDeviceProbe.run(shortPrompt: false)
+                }
+                if ProcessInfo.processInfo.arguments.contains("--diary-audit-short-samples") {
+                    await DiaryDeviceProbe.run(shortPrompt: true)
+                }
+                #endif
             }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active {
@@ -132,36 +141,26 @@ struct OhmSweetOhmApp: App {
         }
     }
 
-    private func skipOnboardingForDebug() {
-        let defaults = UserDefaults.standard
-        defaults.set(true, forKey: AppPreferences.hasCompletedNamingKey)
-        defaults.set(true, forKey: AppPreferences.hasCompletedBInteractionGuideKey)
-        defaults.set(true, forKey: AppPreferences.hasCompletedBFeedingIntroKey)
-        if defaults.double(forKey: AppPreferences.firstMeetingDateKey) == 0 {
-            defaults.set(Date.now.timeIntervalSince1970, forKey: AppPreferences.firstMeetingDateKey)
-        }
-        hasCompletedUT = true
-        startsWithFeedingGuide = false
-        startsInAttachedMode = false
-        startsInManualPreview = false
-        launchStage = .home
+    private func beginTutorial() {
+        tutorialReentryPage = 0
+        hasCompletedUT = false
+        UserDefaults.standard.removeObject(forKey: AppPreferences.pendingWishIDKey)
+        UserDefaults.standard.set(false, forKey: AppPreferences.hasCompletedTutorialMemoryGuideKey)
+        UserDefaults.standard.set(true, forKey: AppPreferences.hasStartedTutorialKey)
+        launchStage = .tutorial
     }
 
     private func resetApp() -> Bool {
-        guard seedStore.resetAll() else { return false }
+        guard memoryStore.resetAll(), seedStore.resetAll() else { return false }
+        diaryService.cancelAll()
         deviceConnectionManager.forgetDevice()
         emotionPresentationController.stop(reason: "app_reset")
         AppPreferences.reset()
-        homeGarden.scene?.setActive(false, reduceMotion: true)
-        homeGarden.presentationScene?.setActive(false, reduceMotion: true)
-        homeGarden = HomeGardenStore()
         let center = UNUserNotificationCenter.current()
         center.removeAllPendingNotificationRequests()
         center.removeAllDeliveredNotifications()
         launchStage = .splash
-        startsWithFeedingGuide = false
         startsInAttachedMode = false
-        startsInManualPreview = false
         sessionID = UUID()
         updateOrientation()
         return true

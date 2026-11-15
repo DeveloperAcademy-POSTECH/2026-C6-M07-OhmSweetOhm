@@ -7,6 +7,14 @@
 import Foundation
 
 enum BluetoothGATT {
+    static let preferredDeviceName = "OhmSweetOhm-BLE-TEST"
+
+    static func isPreferredDeviceName(_ name: String?) -> Bool {
+        guard let name else { return false }
+        let normalized = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return [preferredDeviceName.lowercased(), "ohmsweethohm-ble-test"].contains(normalized)
+    }
+
     // Original PN532SnackBLE (OsO_Yangpaca): NFC Notify only, no Command/PING.
     static let legacySnackServiceUUID = CBUUID(string: "7F5A0001-7C3E-4A62-9B1A-123456789001")
     static let legacySnackCharacteristicUUID = CBUUID(string: "7F5A0002-7C3E-4A62-9B1A-123456789001")

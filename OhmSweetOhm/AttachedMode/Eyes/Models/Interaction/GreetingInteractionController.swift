@@ -17,7 +17,6 @@ final class GreetingInteractionController: ObservableObject {
     private var surpriseRule = SurpriseGestureRule()
     private var onSurprised: (@MainActor () -> Void)?
     private var fistRule = FistGestureRule()
-    private var offerhandRule = OfferhandGestureRule()
     private var onOfferhand: (@MainActor () -> Void)?
     private var onSpeechEmotion: (@MainActor (Emotion) -> Void)?
     private var onSpeechAcknowledgement: (@MainActor (Emotion) -> Void)?
@@ -25,7 +24,9 @@ final class GreetingInteractionController: ObservableObject {
     private var onAngry: (@MainActor () -> Void)?
     private var onWink: (@MainActor () -> Void)?
     private let petName: () -> String
-    private var lastNameSpeechID: UInt64?
+    private var nameCallDetector = NameCallDetector()
+    private var canReactToName: () -> Bool = { true }
+    private var onNameCall: (@MainActor (String, UInt64) -> Void)?
     private var lastOfferhandSpeechID: UInt64?
     private var lastWinkSpeechID: UInt64?
     private var lastWinkRequestCount = 0
@@ -52,10 +53,15 @@ final class GreetingInteractionController: ObservableObject {
         onSurprised: @escaping @MainActor () -> Void = {},
         onWink: @escaping @MainActor () -> Void = {},
         onEmotion: @escaping @MainActor (Emotion) -> Void = { _ in },
+        canReactToName: @escaping () -> Bool = { true },
+        onNameCall: (@MainActor (String, UInt64) -> Void)? = nil,
         onAcknowledgement: @escaping @MainActor (Emotion) -> Void = { _ in },
         onVoiceActivity: @escaping @MainActor (Bool) -> Void = { _ in },
         onVoiceScale: @escaping @MainActor (Double) -> Void = { _ in },
         onListeningTranscript: @escaping @MainActor (String, Bool) -> Void = { _, _ in },
+        onDiaryTranscript: @escaping @MainActor (String, Bool, UInt64) -> Void = { _, _, _ in },
+        consumeWishSpeech: @escaping @MainActor (String, Bool, UInt64) -> Bool = { _, _, _ in false },
+        consumeTutorialSpeech: @escaping @MainActor (String, Bool, UInt64) -> Bool = { _, _, _ in false },
         onListeningInvalidated: @escaping @MainActor () -> Void = {},
         onListeningReaction: @escaping @MainActor (ListeningDecision) -> Void = { _ in },
         onSeed: @escaping @MainActor (SeedEvent) -> Void = { _ in },
@@ -71,6 +77,8 @@ final class GreetingInteractionController: ObservableObject {
         self.onWink = onWink
         self.onSurprised = onSurprised
         onSpeechEmotion = onEmotion
+        self.canReactToName = canReactToName
+        self.onNameCall = onNameCall
         onSpeechAcknowledgement = onAcknowledgement
         intelligence.start(onEmotion: { [weak self] emotion in
             self?.receiveSpeechEmotion(emotion)
@@ -93,6 +101,12 @@ final class GreetingInteractionController: ObservableObject {
                 guard let self else { return }
                 let now = ProcessInfo.processInfo.systemUptime
                 onListeningTranscript(text, isFinal)
+                if self.receiveNameCall(text, id: id, at: now) {
+                    if isFinal { self.recordFinalUtterance(text, id: id, at: now) }
+                    return
+                }
+                if consumeWishSpeech(text, isFinal, id) { return }
+                if consumeTutorialSpeech(text, isFinal, id) { return }
                 self.handleUtterance(text, isFinal: isFinal, id: id, at: now)
             },
             onTranscriptChanged: { [weak self] text, id in
@@ -100,6 +114,9 @@ final class GreetingInteractionController: ObservableObject {
                 // Pending eye feedback must see revisions before the debounced
                 // utterance callback, so an obsolete queued reaction cannot leak.
                 onListeningTranscript(text, false)
+                if self.receiveNameCall(text, id: id, at: ProcessInfo.processInfo.systemUptime) { return }
+                if consumeWishSpeech(text, false, id) { return }
+                if consumeTutorialSpeech(text, false, id) { return }
                 self.handleTranscriptChange(text, id: id, onInvalidated: onListeningInvalidated)
             },
             onVoiceActivity: { [weak self] active in
@@ -107,31 +124,19 @@ final class GreetingInteractionController: ObservableObject {
                 onVoiceActivity(active)
                 self.intelligence.receiveVoiceActivity(active, utteranceID: self.speech.utteranceID)
             },
-            onVoiceScale: onVoiceScale
+            onVoiceScale: onVoiceScale,
+            onDiaryTranscript: onDiaryTranscript
         )
     }
 
     // 복합 놀래키기와 명시적인 요청을 일반 감정 판단보다 먼저 처리합니다.
     private func handleUtterance(_ text: String, isFinal: Bool, id: UInt64, at time: TimeInterval) {
-        if isFinal {
-            speechTexts[id] = text
-            if speechDates[id] == nil {
-                let capturedAt = speech.captureTiming.startedAt ?? time
-                speechDates[id] = Date().addingTimeInterval(capturedAt - ProcessInfo.processInfo.systemUptime)
-                for old in speechDates.keys.sorted().dropLast(32) {
-                    speechDates.removeValue(forKey: old)
-                    speechTexts.removeValue(forKey: old)
-                }
-            }
-            // Inventory counts finalized requests independently of expression cooldowns.
-            recordSpeechInteraction(text, id: id)
-        }
+        if isFinal { recordFinalUtterance(text, id: id, at: time) }
         if receiveScare(text, id: id, at: time) { return }
-        if receiveNameCall(text, id: id, at: time) {
-            return
-        }
-        if receiveOfferhandRequest(text, id: id, at: time) {
-            return
+        if SpeechPhrasePolicy.isOfferhandRequest(text) {
+            // A partial “손” can still become “손님”; execute a spoken command only after commitment.
+            if !isFinal { return }
+            if receiveOfferhandRequest(text, id: id, at: time) { return }
         }
         if receiveWinkRequest(text, id: id, at: time) {
             return
@@ -143,9 +148,6 @@ final class GreetingInteractionController: ObservableObject {
     // 실시간 결과에서는 놀래키기·이름·인사를 먼저 처리합니다.
     private func handleTranscriptChange(_ text: String, id: UInt64, onInvalidated: () -> Void) {
         if receiveScare(text, id: id, at: ProcessInfo.processInfo.systemUptime) { return }
-        if receiveNameCall(text, id: id, at: ProcessInfo.processInfo.systemUptime) {
-            return
-        }
         if SpeechPhrasePolicy.isOfferhandRequest(text) || SpeechPhrasePolicy.isWinkRequest(text) {
             return
         }
@@ -175,6 +177,15 @@ final class GreetingInteractionController: ObservableObject {
     func receiveRaisedHands(_ hands: [HandTrackingTarget.Candidate], face: CGPoint?, at time: TimeInterval) {
         guard time >= motionProtectedUntil else { surpriseRule.resetHand(); return }
         if surpriseRule.receiveHands(hands, face: face, at: time) { triggerSurprise(at: time) }
+    }
+
+    /// The tutorial accepts any prank without changing the normal gesture rules.
+    func protectOnboardingSurprise() {
+        let time = ProcessInfo.processInfo.systemUptime
+        motionProtectedUntil = time + 2
+        resetHand()
+        intelligence.invalidateSpeech(reason: "온보딩 장난 · 이전 판단 취소")
+        intelligence.protectImmediateEmotion(.surprised, at: time)
     }
 
     private func triggerSurprise(at time: TimeInterval) {
@@ -229,27 +240,26 @@ final class GreetingInteractionController: ObservableObject {
     }
 
     private func receiveNameCall(_ text: String, id: UInt64, at time: TimeInterval) -> Bool {
-        guard PetNameRule.isCall(text, name: petName()) else { return false }
-        // 주먹/흔들기 반응 보호 중이거나 같은 발화에서 이미 반응했다면 다시 출력하지 않습니다.
+        guard canReactToName(), NameCallRecognition.matches(text, name: petName()) else { return false }
         guard time >= motionProtectedUntil else { return true }
-        if lastNameSpeechID == id {
-            return true
-        }
-        lastNameSpeechID = id
+        guard nameCallDetector.receive(text, utteranceID: id, name: petName()) else { return true }
+        LatencyAudit.record("name_call_recognized", utterance: id)
         intelligence.protectImmediateEmotion(.happy, at: time)
-        receiveSpeechEmotion(.happy)
+        status = "이름 호출 · Happy"
+        if let onNameCall {
+            onNameCall(text, id)
+        } else {
+            receiveSpeechEmotion(.happy)
+        }
+        LatencyAudit.record("name_call_forwarded", utterance: id)
         return true
     }
 
     func receiveFist(_ hand: HandTrackingTarget.Candidate?, at time: TimeInterval) {
         // Keep observing the pose; the detector allows another local reaction every three seconds.
-        let offersHand = offerhandRule.receive(hand, at: time)
         guard onAngry != nil, time >= motionProtectedUntil else { return }
-        if offersHand {
-            recordGesture(.offerHand, emotion: .happy)
-            fistStatus = "아래로 펼친 손 감지 · Offerhand"
-            triggerOfferhand(at: time)
-        } else if fistRule.receive(hand, at: time) {
+        // Showing a palm never requests Offerhand. Only the spoken command does.
+        if fistRule.receive(hand, at: time) {
             recordGesture(.fist, emotion: .angry)
             // A confirmed forceful fist movement.
             // Its cooldown and camera-noise rejection remain in the detector.
@@ -307,11 +317,12 @@ final class GreetingInteractionController: ObservableObject {
     func resetHand() {
         surpriseRule.resetHand()
         fistRule.resetHand()
-        offerhandRule.resetHand()
         intelligence.resetHand()
         fistStatus = "주먹 휘두르기 대기"
         status = "발화 반응 대기"
     }
+
+    func finishForDiary() async { await speech.finishForDiary() }
 
     func stop() {
         speech.stop()
@@ -319,7 +330,6 @@ final class GreetingInteractionController: ObservableObject {
         fistRule.reset()
         surpriseRule = SurpriseGestureRule()
         onSurprised = nil
-        offerhandRule = OfferhandGestureRule()
         onSpeechEmotion = nil
         onSpeechAcknowledgement = nil
         motionProtectedUntil = 0
@@ -327,7 +337,9 @@ final class GreetingInteractionController: ObservableObject {
         onAngry = nil
         onOfferhand = nil
         onWink = nil
-        lastNameSpeechID = nil
+        nameCallDetector = NameCallDetector()
+        canReactToName = { true }
+        onNameCall = nil
         lastOfferhandSpeechID = nil
         lastWinkSpeechID = nil
         lastWinkRequestCount = 0
@@ -341,6 +353,20 @@ final class GreetingInteractionController: ObservableObject {
 
     private func speechEventID(_ id: UInt64) -> String {
         "\(seedSessionID.uuidString)/speech/\(id)"
+    }
+
+    private func recordFinalUtterance(_ text: String, id: UInt64, at time: TimeInterval) {
+        speechTexts[id] = text
+        if speechDates[id] == nil {
+            let capturedAt = speech.captureTiming.startedAt ?? time
+            speechDates[id] = Date().addingTimeInterval(capturedAt - ProcessInfo.processInfo.systemUptime)
+            for old in speechDates.keys.sorted().dropLast(32) {
+                speechDates.removeValue(forKey: old)
+                speechTexts.removeValue(forKey: old)
+            }
+        }
+        // Inventory counts finalized requests independently of expression cooldowns.
+        recordSpeechInteraction(text, id: id)
     }
 
     private func recordSpeechInteraction(_ text: String, id: UInt64) {

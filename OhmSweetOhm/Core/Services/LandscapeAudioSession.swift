@@ -9,10 +9,17 @@ import AVFoundation
 /// a quiet receiver route when it reactivates the recording session.
 @MainActor
 enum LandscapeAudioSession {
+    static var isPlayingCelebration = false
     static var usesVoiceProcessing = false // Enabled only while attached speech owns capture.
 
     static func prepare() throws {
         let session = AVAudioSession.sharedInstance()
+        if isPlayingCelebration {
+            // Long songs use media playback, without the microphone's voice-chat ducking.
+            try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            try session.setActive(true)
+            return
+        }
         let required: AVAudioSession.CategoryOptions = [.defaultToSpeaker, .mixWithOthers]
         let mode: AVAudioSession.Mode = usesVoiceProcessing ? .voiceChat : .measurement
         if session.category != .playAndRecord || session.mode != mode

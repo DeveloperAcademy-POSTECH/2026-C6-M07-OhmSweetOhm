@@ -48,6 +48,7 @@ nonisolated struct EyeConfiguration: Equatable, Sendable {
     var pupilEllipseFrames: [CGRect]? = nil
     let overlays: [FlattenedEmotionOverlay]
     var largeHighlightOpacity: CGFloat? = nil
+    var showsMemorySparkles = false
     var starHighlightOpacity: CGFloat = 0
     var dizzyOpacity: CGFloat = 0
     var heartHighlightOpacity: CGFloat = 0

@@ -24,7 +24,7 @@ nonisolated enum SeedSource: String, Codable, Sendable {
     case story, offerHand, wink, fist, nameCall
 }
 
-nonisolated struct SeedEvent: Sendable {
+nonisolated struct SeedEvent: Codable, Sendable {
     let eventID: String
     let evidence: String?
     let emotion: Emotion
