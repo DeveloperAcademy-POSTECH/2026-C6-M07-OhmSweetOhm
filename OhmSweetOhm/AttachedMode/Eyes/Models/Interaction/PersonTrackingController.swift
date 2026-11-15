@@ -5,6 +5,7 @@
 // 중앙 보정값은 UserDefaults에 저장됩니다.
 
 import AVFoundation
+import CoreImage
 import Combine
 import SwiftUI
 import Vision
@@ -17,7 +18,11 @@ final class PersonTrackingController: ObservableObject {
     @Published private(set) var gazePhase: GazeMotion.Phase = .searching
     @Published private(set) var cameraMessage: String?
     @Published private(set) var trackingStatus = "얼굴 찾는 중"
+    @Published private(set) var reflectionFrame: CGImage?
+    @Published private(set) var cameraReady = false
+    private var reflectionEnabled = false
 
+    private var onMemoryPhoto: (@MainActor (Data) -> Void)?
     private var capture: PersonCapture?
     private var generation = 0
     private var lastFaceTime: TimeInterval?
@@ -31,6 +36,9 @@ final class PersonTrackingController: ObservableObject {
     private var onHandSample: (@MainActor (CGPoint?, TimeInterval) -> Void)?
     private var onRaisedHandsSample: (@MainActor ([HandTrackingTarget.Candidate], CGPoint?, TimeInterval) -> Void)?
     private var onFistSample: (@MainActor (HandTrackingTarget.Candidate?, TimeInterval) -> Void)?
+    var cameraCoverageSensitivity: CameraCoverageSensitivity = .standard {
+        didSet { capture?.setCameraCoverageSensitivity(cameraCoverageSensitivity) }
+    }
     private var onCameraCovered: (@MainActor (TimeInterval) -> Void)?
     private var onTrackingReset: (@MainActor () -> Void)?
 
@@ -105,6 +113,10 @@ final class PersonTrackingController: ObservableObject {
             Task { @MainActor [weak self] in
                 guard let self, self.generation == token else { return }
                 switch event {
+                case .ready:
+                    self.cameraReady = true
+                case let .reflection(frame):
+                    if self.reflectionEnabled { self.reflectionFrame = frame }
                 case let .sample(faceCenter, hand, hands):
                     let now = ProcessInfo.processInfo.systemUptime
                     let center = faceCenter
@@ -119,6 +131,10 @@ final class PersonTrackingController: ObservableObject {
                     if !self.canCalibrate { self.canCalibrate = true }
                     self.motion.receive(target, at: ProcessInfo.processInfo.systemUptime)
                     if self.cameraMessage != nil { self.cameraMessage = nil }
+                case let .memoryPhoto(data):
+                    let completion = self.onMemoryPhoto
+                    self.onMemoryPhoto = nil
+                    completion?(data)
                 case .cameraCovered:
                     self.onCameraCovered?(ProcessInfo.processInfo.systemUptime)
                 case .orientationChanged:
@@ -131,6 +147,8 @@ final class PersonTrackingController: ObservableObject {
                     self.gazePhase = .searching
                     self.gazeOffset = .zero
                 case .unavailable:
+                    self.cameraReady = false
+                    self.reflectionFrame = nil
                     self.onTrackingReset?()
                     self.cameraMessage = "지금은 카메라를 사용할 수 없어 사람 따라보기가 쉬고 있어요"
                     self.lastFaceTime = nil
@@ -144,6 +162,7 @@ final class PersonTrackingController: ObservableObject {
             }
         }
         self.capture = capture
+        capture.setCameraCoverageSensitivity(cameraCoverageSensitivity)
         capture.start()
 
     }
@@ -176,7 +195,22 @@ final class PersonTrackingController: ObservableObject {
         if trackingStatus != status { trackingStatus = status }
     }
 
+    var canCaptureMemoryPhoto: Bool { cameraReady && capture != nil && cameraMessage == nil }
+
+    func setReflectionEnabled(_ enabled: Bool) {
+        reflectionEnabled = enabled
+        if !enabled { reflectionFrame = nil }
+        capture?.setReflectionEnabled(enabled)
+    }
+
+    func captureMemoryPhoto(before deadline: TimeInterval, onPhoto: @escaping @MainActor (Data) -> Void) {
+        guard let capture else { return }
+        onMemoryPhoto = onPhoto
+        capture.requestMemoryPhoto(before: deadline)
+    }
+
     func stop() {
+        onMemoryPhoto = nil
         onHandSample = nil
         onFistSample = nil
         onRaisedHandsSample = nil
@@ -187,6 +221,9 @@ final class PersonTrackingController: ObservableObject {
         displayLink = nil
         capture?.stop()
         capture = nil
+        cameraReady = false
+        reflectionEnabled = false
+        reflectionFrame = nil
         lastFaceTime = nil
         latestFaceCenter = nil
         canCalibrate = false
@@ -218,17 +255,25 @@ nonisolated private final class PersonCapture: NSObject, AVCaptureVideoDataOutpu
     enum Event: Sendable {
         case sample(face: CGPoint?, hand: HandTrackingTarget.Candidate?, hands: [HandTrackingTarget.Candidate])
         case orientationChanged
+        case ready
+        case reflection(CGImage)
         case cameraCovered
+        case memoryPhoto(Data)
         case unavailable
     }
 
     private let queue = DispatchQueue(label: "com.ohmsweetohm.person-tracking", qos: .userInitiated)
     private let session = AVCaptureSession()
+    private let photoContext = CIContext(options: [.cacheIntermediates: false])
+    private var reflectionEnabled = false
+    private var lastReflectionTime: TimeInterval = -.infinity
+    private var memoryPhotoDeadline: TimeInterval?
     private let camera: AVCaptureDevice
     private let rotationCoordinator: AVCaptureDevice.RotationCoordinator
     private var rotationObservation: NSKeyValueObservation?
     private var rotationAngle: CGFloat?
     private let onEvent: @Sendable (Event) -> Void
+    private var coverageSensitivity: CameraCoverageSensitivity = .standard
     private var coverageRule = CameraCoverageRule()
     private var handTarget = HandTrackingTarget()
     private var faceTarget = PersonTrackingTarget()
@@ -308,12 +353,37 @@ nonisolated private final class PersonCapture: NSObject, AVCaptureVideoDataOutpu
             lastDetectedTargetTime = nil
             isActive = true
             session.startRunning()
-            if !session.isRunning { onEvent(.unavailable) }
+            if session.isRunning { onEvent(.ready) }
+            else { onEvent(.unavailable) }
+        }
+    }
+
+    func setCameraCoverageSensitivity(_ sensitivity: CameraCoverageSensitivity) {
+        queue.async { [self] in
+            guard coverageSensitivity != sensitivity else { return }
+            coverageSensitivity = sensitivity
+            coverageRule = CameraCoverageRule(holdDuration: sensitivity.holdDuration, sensitivity: sensitivity)
+        }
+    }
+
+    func requestMemoryPhoto(before deadline: TimeInterval) {
+        queue.async { [self] in
+            guard isActive, ProcessInfo.processInfo.systemUptime <= deadline else { return }
+            memoryPhotoDeadline = deadline
+        }
+    }
+
+    func setReflectionEnabled(_ enabled: Bool) {
+        queue.async { [self] in
+            reflectionEnabled = enabled
+            lastReflectionTime = -.infinity
         }
     }
 
     func stop() {
         queue.async { [self] in
+            memoryPhotoDeadline = nil
+            reflectionEnabled = false
             isActive = false
             rotationObservation?.invalidate()
             rotationObservation = nil
@@ -333,7 +403,7 @@ nonisolated private final class PersonCapture: NSObject, AVCaptureVideoDataOutpu
                   connection.isVideoRotationAngleSupported(angle) else { return }
             connection.videoRotationAngle = angle
             // Old bounding boxes belonged to a different image coordinate space.
-            coverageRule = CameraCoverageRule()
+            coverageRule = CameraCoverageRule(holdDuration: coverageSensitivity.holdDuration, sensitivity: coverageSensitivity)
             handTarget = HandTrackingTarget()
             faceTarget = PersonTrackingTarget()
             onEvent(.orientationChanged)
@@ -422,7 +492,7 @@ nonisolated private final class PersonCapture: NSObject, AVCaptureVideoDataOutpu
 
     /// Estimate lens obstruction from dark regions or blurred, red light through a finger.
     /// This is an image heuristic; a camera frame cannot measure physical lens coverage.
-    private static func coveredFraction(in buffer: CVPixelBuffer) -> Double {
+    private static func coveredFraction(in buffer: CVPixelBuffer, sensitivity: CameraCoverageSensitivity) -> Double {
         guard CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_32BGRA,
               CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess else { return 0 }
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
@@ -431,32 +501,9 @@ nonisolated private final class PersonCapture: NSObject, AVCaptureVideoDataOutpu
         let width = CVPixelBufferGetWidth(buffer)
         let height = CVPixelBufferGetHeight(buffer)
         let stride = CVPixelBufferGetBytesPerRow(buffer)
-        var covered = 0
-        let grid = 20
-        for row in 0..<grid {
-            for column in 0..<grid {
-                var dark = 0
-                var red = 0
-                var sum = 0.0
-                var squares = 0.0
-                for y in 0..<4 {
-                    for x in 0..<4 {
-                        let px = min(width - 1, (column * 4 + x) * width / (grid * 4))
-                        let py = min(height - 1, (row * 4 + y) * height / (grid * 4))
-                        let offset = py * stride + px * 4
-                        let b = Double(bytes[offset]), g = Double(bytes[offset + 1]), r = Double(bytes[offset + 2])
-                        let luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
-                        if luminance <= 35 { dark += 1 }
-                        if r > 45 && r > g * 1.45 && r > b * 1.45 { red += 1 }
-                        sum += luminance
-                        squares += luminance * luminance
-                    }
-                }
-                let variance = max(0, squares / 16 - pow(sum / 16, 2))
-                if dark >= 15 || (red >= 15 && variance <= 100) { covered += 1 }
-            }
-        }
-        return Double(covered) / Double(grid * grid)
+        let pixels = UnsafeBufferPointer(start: bytes, count: stride * height)
+        return CameraCoverageEstimator.coveredFraction(bgra: pixels, width: width, height: height,
+                                                       bytesPerRow: stride, sensitivity: sensitivity)
     }
 
     func captureOutput(
@@ -470,12 +517,43 @@ nonisolated private final class PersonCapture: NSObject, AVCaptureVideoDataOutpu
         // Keep face/gesture tracking responsive, then back off when neither is visible.
         let isTrackingTarget = lastDetectedTargetTime.map { now - $0 < 0.75 } ?? false
         let interval = 1 / (isTrackingTarget ? budget.trackingFPS : budget.searchingFPS)
-        guard now - lastFrameTime >= interval - 0.001,
-              let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        // The tutorial's brief cover must be sampled before throttling Vision work.
+        let detectsBriefCover = coverageSensitivity == .onboarding
+        if detectsBriefCover,
+           coverageRule.receive(coveredFraction: Self.coveredFraction(in: pixelBuffer, sensitivity: coverageSensitivity), at: now) {
+            onEvent(.cameraCovered)
+        }
+        guard now - lastFrameTime >= interval - 0.001 else { return }
         lastFrameTime = now
 
-        let coverage = Self.coveredFraction(in: pixelBuffer)
-        if coverageRule.receive(coveredFraction: coverage, at: now) {
+        if reflectionEnabled, now - lastReflectionTime >= 0.125 {
+            lastReflectionTime = now
+            let source = CIImage(cvPixelBuffer: pixelBuffer)
+            let scale = min(256 / source.extent.width, 256 / source.extent.height)
+            let scaled = source.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+            if let frame = photoContext.createCGImage(scaled, from: scaled.extent) {
+                onEvent(.reflection(frame))
+            }
+        }
+
+        if let deadline = memoryPhotoDeadline {
+            memoryPhotoDeadline = nil
+            // The existing output already rotates upright and mirrors the front camera.
+            // Distort only the saved photo; Vision below still receives the original buffer.
+            // Encode one frame; never retain the live camera buffer on the main actor.
+            if now <= deadline {
+                let image = MemoryPhotoFisheye.apply(to: CIImage(cvPixelBuffer: pixelBuffer))
+                if let jpeg = photoContext.jpegRepresentation(of: image,
+                    colorSpace: CGColorSpaceCreateDeviceRGB(),
+                    options: [kCGImageDestinationLossyCompressionQuality as CIImageRepresentationOption: 0.9]) {
+                    onEvent(.memoryPhoto(jpeg))
+                }
+            }
+        }
+
+        if !detectsBriefCover,
+           coverageRule.receive(coveredFraction: Self.coveredFraction(in: pixelBuffer, sensitivity: coverageSensitivity), at: now) {
             onEvent(.cameraCovered)
         }
 

@@ -12,40 +12,52 @@ final class IdleVoicePlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     @Published private(set) var isSpeaking = false
     @Published private(set) var status = "Idle 음성 대기"
     @Published private(set) var lastError: String?
+    @Published private(set) var completedResource: String?
+    private var currentResource: String?
     private var player: AVAudioPlayer?
     private var onActivityChanged: (@MainActor (Bool) -> Void)?
     private var completionTask: Task<Void, Never>?
 
     func speak(_ phrase: IdleVoicePhrase, onActivityChanged: @escaping @MainActor (Bool) -> Void) {
+        playResource(phrase.resource, onActivityChanged: onActivityChanged)
+    }
+
+    func playResource(_ resource: String, onActivityChanged: @escaping @MainActor (Bool) -> Void) {
         guard !isSpeaking else { return }
-        guard let url = Bundle.main.url(forResource: phrase.resource, withExtension: "wav") else {
-            fail("음원 파일을 찾지 못했어요: \(phrase.resource).wav")
+        completedResource = nil
+        lastError = nil
+        guard let url = Bundle.main.url(forResource: resource, withExtension: "wav") else {
+            fail("음원 파일을 찾지 못했어요: \(resource).wav")
             return
         }
+        // Suspend capture BEFORE configuring playback. Otherwise voice processing
+        // remains attached to the audio session while the song is prepared.
+        self.onActivityChanged = onActivityChanged
+        onActivityChanged(true)
         do {
             try LandscapeAudioSession.prepare()
             let player = try AVAudioPlayer(contentsOf: url)
             player.delegate = self
             player.volume = 1
             guard player.prepareToPlay() else {
+                stop()
                 fail("Idle 음성을 재생할 준비를 하지 못했어요.")
                 return
             }
             self.player = player
-            self.onActivityChanged = onActivityChanged
+            currentResource = resource
             isSpeaking = true
-            lastError = nil
-            onActivityChanged(true)
             guard player.play() else {
                 stop()
                 fail("Idle 음성 재생을 시작하지 못했어요.")
                 return
             }
-            status = "재생 중 · \(phrase.rawValue)"
+            status = "재생 중 · \(resource)"
             completionTask = Task { [weak self] in
                 do { try await Task.sleep(for: .seconds(player.duration + 0.7)) } catch { return }
                 guard let self, self.player === player else { return }
                 self.stop()
+                self.fail("음원 재생 완료를 확인하지 못했어요. 다시 재생해 주세요.")
             }
         } catch {
             stop()
@@ -63,6 +75,8 @@ final class IdleVoicePlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         completionTask = nil
         player?.stop()
         player = nil
+        currentResource = nil
+        completedResource = nil
         if isSpeaking { status = "Idle 음성 재생 완료/중지" }
         isSpeaking = false
         let callback = onActivityChanged
@@ -77,12 +91,18 @@ final class IdleVoicePlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
 
     private func finish(_ playerID: ObjectIdentifier, succeeded: Bool) {
         guard let player, ObjectIdentifier(player) == playerID else { return }
-        if !succeeded { fail("Idle 음성 재생이 중단됐어요.") }
+        if !succeeded {
+            stop()
+            fail("음원 재생이 중단됐어요. 다시 재생해 주세요.")
+            return
+        }
+        let resource = currentResource
         completionTask?.cancel()
         completionTask = Task { [weak self] in
             do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
             guard let self, self.player === player else { return }
             self.stop()
+            self.completedResource = resource
         }
     }
 

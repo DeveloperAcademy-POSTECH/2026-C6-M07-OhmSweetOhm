@@ -13,6 +13,22 @@ import Speech
         precondition(transcript.update(text: "오늘 슬프지 않고 지금은 행복해", start: 0, end: 2.2) == "오늘 슬프지 않고 지금은 행복해",
                      "A merged range replaces every overlapping segment")
 
+        var finality = SpeechTranscriptAccumulator()
+        _ = finality.update(text: "나 오늘 레이싱 게임에서 꼴찌 해서 슬퍼", start: 0, end: 3)
+        precondition(finality.finalizedPrefix.isEmpty, "A stable-looking partial is not a final utterance")
+        _ = finality.update(text: "나 오늘 레이싱 게임해서 꼴찌 해서 슬퍼", start: 0, end: 3.1)
+        precondition(finality.finalizedPrefix.isEmpty, "Late word corrections must not create a second turn")
+        _ = finality.update(text: "나 오늘 레이싱 게임에서 꼴찌해서 슬퍼.", start: 0, end: 3.1, isFinal: true)
+        precondition(finality.finalizedPrefix == "나 오늘 레이싱 게임에서 꼴찌해서 슬퍼.")
+        _ = finality.update(text: "내일은 다시 해볼래", start: 4, end: 6)
+        precondition(finality.finalizedPrefix == "나 오늘 레이싱 게임에서 꼴찌해서 슬퍼.", "Pending continuation stays outside the final prefix")
+        _ = finality.update(text: "내일은 다시 해볼래.", start: 4, end: 6, isFinal: true)
+        precondition(finality.finalizedPrefix == "나 오늘 레이싱 게임에서 꼴찌해서 슬퍼. 내일은 다시 해볼래.")
+        var outOfOrder = SpeechTranscriptAccumulator()
+        _ = outOfOrder.update(text: "두 번째", start: 2, end: 3, isFinal: true)
+        _ = outOfOrder.update(text: "첫 번째", start: 0, end: 1)
+        precondition(outOfOrder.finalizedPrefix.isEmpty, "Do not commit past an unfinished earlier range")
+
         for channels: AVAudioChannelCount in [1, 2] {
             let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: channels)!
             let original = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1024)!

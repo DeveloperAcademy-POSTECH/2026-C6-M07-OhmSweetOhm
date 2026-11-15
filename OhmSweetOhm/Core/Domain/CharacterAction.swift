@@ -8,6 +8,9 @@ enum CharacterAction: UInt8, CaseIterable, Sendable {
     case offerHand = 10
     case dizzy = 11
     case nod = 12
+    // Team-confirmed showcase action code.
+    case dance = 13
+    case walk = 14
 
     /// 행동과 같은 semantic commit 시점에 표시할 기존 눈 표정입니다.
     nonisolated var eyeEmotion: Emotion {
@@ -15,6 +18,8 @@ enum CharacterAction: UInt8, CaseIterable, Sendable {
         case .offerHand: .idle
         case .dizzy: .dizzy
         case .nod: .closedDownFast
+        case .dance: .happy
+        case .walk: .idle
         }
     }
 }

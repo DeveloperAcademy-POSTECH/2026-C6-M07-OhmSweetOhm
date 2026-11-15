@@ -43,7 +43,7 @@ struct ConnectionView: View {
                 if isSearching {
                     HStack {
                         ProgressView()
-                        Text("주변 BLE 기기를 찾고 있어요")
+                        Text("\(BluetoothGATT.preferredDeviceName)를 찾고 있어요")
                     }
                 }
                 if manager.discoveredDevices.isEmpty {
@@ -76,7 +76,7 @@ struct ConnectionView: View {
             } header: {
                 Text("주변 BLE 기기 · \(manager.discoveredDevices.count)개")
             } footer: {
-                Text("발견되는 BLE 기기를 모두 표시합니다. 사용할 ESP32를 선택해 주세요. 양파카 통신 규격 지원 여부는 연결 후 확인합니다. 이름이 같거나 없으면 기기 식별자로 구분할 수 있어요.")
+                Text("\(BluetoothGATT.preferredDeviceName)를 발견하면 자동으로 연결합니다. 다른 기기를 사용하려면 목록에서 직접 선택해 주세요.")
             }
         }
         .navigationTitle("ESP32 연결")

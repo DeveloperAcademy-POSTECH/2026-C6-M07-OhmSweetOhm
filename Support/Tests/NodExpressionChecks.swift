@@ -29,8 +29,36 @@ import Foundation
         try await Task.sleep(for: .milliseconds(1000))
         assert(eyes.sourcePose.closed == 0 && eyes.blinkProgress == 0)
         assert(requests == [.action(.nod), .action(.nod)])
+        try await checkSpeechDurationTrigger()
         try await checkStoryTrigger()
         print("PASS: action 12 packet, two Closed Down Fast blinks, one trigger, and stop cancellation")
+    }
+
+    @MainActor static func checkSpeechDurationTrigger() async throws {
+        var requests: [CharacterExpressionRequest] = []
+        let eyes = EmotionPresentationController(onExpressionRequested: { requests.append($0) })
+        eyes.start()
+        eyes.setAwaitingReaction(true)
+        eyes.setSpeechActive(true)
+        try await Task.sleep(for: .milliseconds(1800))
+        assert(requests.isEmpty, "Do not nod before two seconds")
+        try await Task.sleep(for: .milliseconds(400))
+        assert(requests == [.action(.nod)], "Speech alone must send action 12 before any emotion decision")
+        assert(eyes.awaitingReaction && eyes.displayedEmotion == .idle)
+        try await Task.sleep(for: .milliseconds(2200))
+        assert(requests == [.action(.nod)], "Continuous speech must not repeat the timed nod")
+        eyes.stop()
+        requests.removeAll()
+        eyes.start()
+        eyes.setSpeechActive(true)
+        try await Task.sleep(for: .milliseconds(1000))
+        eyes.setSpeechActive(false)
+        try await Task.sleep(for: .milliseconds(1200))
+        assert(requests.isEmpty, "Short speech must cancel the timed nod")
+        eyes.setSpeechActive(true)
+        eyes.stop()
+        try await Task.sleep(for: .milliseconds(2200))
+        assert(requests.isEmpty, "Stopping must cancel the timed nod")
     }
 
     @MainActor static func checkStoryTrigger() async throws {

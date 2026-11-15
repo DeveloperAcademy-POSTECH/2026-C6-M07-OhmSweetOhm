@@ -12,6 +12,7 @@ for name in ("SpeechAudioInputChecks", "SpeechRecognitionUpgradeChecks"):
         sources = [MODELS / "SpeechAudioInput.swift"]
         if name == "SpeechRecognitionUpgradeChecks":
             sources.append(MODELS / "KoreanSpeechTranscriber.swift")
+            sources.append(ROOT / "OhmSweetOhm/Core/Services/DiaryFlowAudit.swift")
         binary = Path(directory) / name
         subprocess.run([
             "swiftc", "-module-cache-path", "/tmp/oso-swift-module-cache",

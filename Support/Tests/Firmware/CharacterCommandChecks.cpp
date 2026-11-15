@@ -28,6 +28,7 @@ int main() {
 
     assert(BinaryProtocolV1::decodeSetAction(dizzy.data(), dizzy.size(), value));
     assert(value == 11);
+    assert(!BinaryProtocolV1::decodeSetEmotion(dizzy.data(), dizzy.size(), value));
 
     assert(BinaryProtocolV1::decodeSetAction(nod.data(), nod.size(), value));
     assert(value == 12);
@@ -35,8 +36,11 @@ int main() {
 
     assert(BinaryProtocolV1::decodeSetAction(dance.data(), dance.size(), value));
     assert(value == BinaryProtocolV1::danceAction);
+    assert(!BinaryProtocolV1::decodeSetEmotion(dance.data(), dance.size(), value));
+
     assert(BinaryProtocolV1::decodeSetAction(walk.data(), walk.size(), value));
     assert(value == BinaryProtocolV1::walkAction);
+    assert(!BinaryProtocolV1::decodeSetEmotion(walk.data(), walk.size(), value));
 
     assert(BinaryProtocolV1::decodeSetAction(walkNoArms.data(), walkNoArms.size(), value));
     assert(value == BinaryProtocolV1::walkNoArmsAction);
