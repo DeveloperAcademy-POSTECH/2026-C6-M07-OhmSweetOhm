@@ -90,6 +90,16 @@ struct JournalView: View {
                 }
                 .foregroundStyle(Color(red: 1, green: 0.58, blue: 0.37))
                 .position(x: width * 654 / 804, y: height * 190 / 1208)
+
+                if let memory = memoryToDelete {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture { memoryToDelete = nil }
+                        .accessibilityLabel("삭제 취소")
+                    deleteConfirmation(memory, width: width)
+                        .position(x: width * 235 / 402,
+                                  y: height * 1075 / 1208 - width * 88 / 402)
+                }
             }
             .frame(width: width, height: height)
             .foregroundStyle(Palette.ink)
@@ -104,22 +114,6 @@ struct JournalView: View {
             }
         }
         .onChange(of: current?.id) { _, _ in expandedMemory = nil }
-        .confirmationDialog("이 기억을 삭제할까요?", isPresented: Binding(
-            get: { memoryToDelete != nil },
-            set: { if !$0 { memoryToDelete = nil } }
-        ), titleVisibility: .visible, presenting: memoryToDelete) { memory in
-            Button("기억 삭제", role: .destructive) {
-                let remaining = records.filter { $0.id != memory.id }
-                let next = remaining.isEmpty ? nil : remaining[min(index, remaining.count - 1)]
-                if store.deleteMemory(memory) {
-                    selection = next
-                }
-                memoryToDelete = nil
-            }
-            Button("취소", role: .cancel) { memoryToDelete = nil }
-        } message: { _ in
-            Text("홈과 구슬 모음에서 삭제해요. 위시 달성 기록은 유지돼요.")
-        }
         .sheet(item: $shareContent) { content in
             MemoryShareSheet(items: content.items)
         }
@@ -220,6 +214,40 @@ struct JournalView: View {
         .position(x: width * (previous ? 170 : 666) / 804, y: height * 574 / 1208)
         .accessibilityLabel(previous ? "이전 기억" : "다음 기억")
         .accessibilityIdentifier(previous ? "previousMemory" : "nextMemory")
+    }
+
+    private func deleteConfirmation(_ memory: Memory, width: CGFloat) -> some View {
+        let scale = width / 402
+        return VStack(spacing: 22 * scale) {
+            Text("사진이 영구적으로 삭제됩니다.")
+                .font(.system(size: 13 * scale, weight: .semibold))
+                .foregroundStyle(Colors.Text.secondary)
+            Button(role: .destructive) {
+                let remaining = records.filter { $0.id != memory.id }
+                let next = remaining.isEmpty ? nil : remaining[min(index, remaining.count - 1)]
+                if store.deleteMemory(memory) {
+                    selection = next
+                }
+                memoryToDelete = nil
+            } label: {
+                Text("삭제")
+                    .font(.system(size: 14 * scale, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 40 * scale)
+                    .background(Colors.Orange.main, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("confirmDeleteJournal")
+        }
+        .padding(.horizontal, 13 * scale)
+        .padding(.top, 25 * scale)
+        .padding(.bottom, 10 * scale)
+        .frame(width: 205 * scale)
+        .background(.white, in: RoundedRectangle(cornerRadius: 28 * scale))
+        .shadow(color: .black.opacity(0.3), radius: 22 * scale, y: 4 * scale)
+        .accessibilityAddTraits(.isModal)
+        .accessibilityAction(.escape) { memoryToDelete = nil }
     }
 
     private func footer(_ memory: Memory, width: CGFloat, height: CGFloat) -> some View {

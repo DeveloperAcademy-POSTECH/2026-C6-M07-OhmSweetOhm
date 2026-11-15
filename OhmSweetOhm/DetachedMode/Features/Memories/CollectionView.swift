@@ -67,7 +67,7 @@ struct CollectionView: View {
             .overlay(alignment: .top) {
                 Image("CabinetBox").resizable().scaledToFit()
                     .frame(width: 76 * scale, height: 82 * scale)
-                    .offset(x: geo.size.width * 122 / 402, y: headerHeight - 55 * scale)
+                    .offset(x: geo.size.width * 122 / 402, y: headerHeight - 55 * scale - 15)
                     .allowsHitTesting(false).accessibilityHidden(true)
                     .frame(maxWidth: .infinity)
                     .frame(height: headerHeight, alignment: .top)
@@ -127,7 +127,7 @@ struct CollectionView: View {
                 .frame(width: 173, height: 69)
                 .overlay(alignment: .topLeading) {
                     Text("양파카와 함께한\n구슬이 \(store.visibleMemories.count)개나 쌓였어요")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(muted)
                         .padding(.horizontal, width * 20 / 402)
                         .padding(.top, width * 16 / 402)
@@ -143,8 +143,8 @@ struct CollectionView: View {
             Text("구슬 \(memories.count)개").font(.jua(size: 13, weight: .semibold))
             Spacer()
             Menu {
-                Button { favoritesOnly = false } label: { Label("전체 기록", systemImage: favoritesOnly ? "circle" : "checkmark") }
-                Button { favoritesOnly = true } label: { Label("최애 구슬", systemImage: favoritesOnly ? "checkmark" : "heart") }
+                Button { favoritesOnly = false } label: { Label("전체 기록", systemImage: "checkmark") }
+                Button { favoritesOnly = true } label: { Label("최애 구슬", systemImage: "heart") }
             } label: {
                 HStack(spacing: 7) { Text(favoritesOnly ? "최애 구슬" : "전체 기록"); Image(systemName: "chevron.down").font(.jua(size: 10, weight: .semibold)) }
                     .font(.jua(size: 12, weight: .medium)).foregroundStyle(muted)
@@ -239,7 +239,22 @@ struct CollectionView: View {
     private func grid(scale: CGFloat) -> some View {
         Group {
             if memories.isEmpty {
-                Text(favoritesOnly ? "아직 최애 구슬이 없어요." : "아직 담긴 기억이 없어요.").font(.jua(size: 14)).foregroundStyle(muted).frame(maxWidth: .infinity).padding(.vertical, 45)
+                VStack(spacing: 16 * scale) {
+                    Image("CabinetEmpty")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 200 * scale)
+                        .accessibilityLabel("텅... 구슬이 없어요")
+                    Text(favoritesOnly
+                         ? "구슬 보관함의 구슬에\n좋아요를 눌러 전시해보세요"
+                         : "피지컬 디바이스에 부착해\n구슬을 생성해주세요")
+                        .font(.system(size: 16).bold())
+                        .foregroundStyle(Colors.Text.disabled)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 45 * scale)
+                .padding(.top, 30)
             } else {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12 * scale), count: 4), alignment: .center, spacing: 18 * scale) {
                     ForEach(memories) { memory in
@@ -268,7 +283,7 @@ private struct CabinetHelpView: View {
     var body: some View {
         GeometryReader { geometry in
             let scale = min((geometry.size.width - 36) / 638,
-                            (geometry.size.height - 24) / 1082, 1)
+                            (geometry.size.height - 24) / 1082, 1) * 0.9
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 58).fill(.white)
                 VStack(alignment: .leading, spacing: 0) {
