@@ -51,6 +51,7 @@ tilt::diagnostics::TaggedLog taggedLog(diagnosticLog, esp_timer_get_time);
 tilt::runtime::LowerBodyRuntime runtime(tilt::config::defaultImuMounting());
 bool consoleReady = false, upperReady = false, serviceReady = false;
 bool requestFailed = false;
+bool walkHeadApplied = false;
 int readConsole(std::uint8_t* data, std::size_t capacity) {
     return consoleReady ? usb_serial_jtag_read_bytes(data, capacity, 0) : 0;
 }
@@ -132,6 +133,17 @@ void updateModes(bool publish_context) {
     execute(modes.update(facts, events, count));
     if (oldMode != RobotMode::kWalk && modes.mode() == RobotMode::kWalk) walkArms.start(millis());
     if (oldMode == RobotMode::kWalk && modes.mode() == RobotMode::kTransition) walkArms.finish(millis());
+    if (oldMode != RobotMode::kWalk && modes.mode() == RobotMode::kWalk) walkHeadApplied = false;
+    if (oldMode == RobotMode::kWalk && modes.mode() != RobotMode::kWalk) {
+        // The release acknowledgement arrives on a later update. Restore here
+        // before EMOTION can accept any BLE or NFC command.
+        if (modes.mode() == RobotMode::kTransition && walkHeadApplied) {
+            headPitch.restoreNeutral();
+            ESP_LOGI(TAG, "walk head restored");
+        }
+        // E-STOP releases PWM via kReleaseUpper. Recovery restores neutral.
+        walkHeadApplied = false;
+    }
     if (oldMode != modes.mode() || oldStage != modes.stage() || oldOwner != modes.owner())
         ESP_LOGI(TAG, "mode=%s stage=%s lease=%s cause=%s", RobotModeMachine::name(modes.mode()),
             RobotModeMachine::name(modes.stage()), RobotModeMachine::name(modes.owner()), RobotModeMachine::name(modes.cause()));
@@ -211,7 +223,7 @@ extern "C" void app_main() {
         }
         if (modes.updatesCharacter()) character.update(millis());
         else if (config.ear_idle_in_walk && modes.mode() == RobotMode::kWalk) ears.update(millis());
-        if (modes.mode() == RobotMode::kWalk && modes.walkArmStyle() != kWalkNoArmsArms) {
+        if (modes.mode() == RobotMode::kWalk) {
             const auto walk = service.walk();
             using ArmPhase = WalkArmController::Phase;
             ArmPhase phase = ArmPhase::kStill;
@@ -220,11 +232,18 @@ extern "C" void app_main() {
                 case Phase::kDsp: phase = ArmPhase::kDsp; break;
                 default: break;
             }
-            const auto now = millis();
-            if (modes.walkArmStyle() == WalkArmStyle::kHug) {
-                walkArms.updateFixedPose(kHugPose, walk.active && phase != ArmPhase::kStill, now);
-            } else {
-                walkArms.update(walk.active, walk.stopping, walk.stance == Leg::kLeft, phase, now);
+            if (!walkHeadApplied && walk.head_pitch_deg != 0 && walk.active && phase != ArmPhase::kStill) {
+                headPitch.driveExternal(walk.head_pitch_deg);
+                walkHeadApplied = true;
+                ESP_LOGI(TAG, "walk head pitch %d deg", int(walk.head_pitch_deg));
+            }
+            if (modes.walkArmStyle() != kWalkNoArmsArms) {
+                const auto now = millis();
+                if (modes.walkArmStyle() == WalkArmStyle::kHug) {
+                    walkArms.updateFixedPose(kHugPose, walk.active && phase != ArmPhase::kStill, now);
+                } else {
+                    walkArms.update(walk.active, walk.stopping, walk.stance == Leg::kLeft, phase, now);
+                }
             }
         }
         if (serviceReady && !service.context(modes.mode(), modes.stage(), modes.owner(), modes.cause(), !character.isBusy()))

@@ -1,4 +1,5 @@
 #include <cassert>
+#include <cstdio>
 #include <string>
 #include <vector>
 #include "locomotion/FakeHardware.h"
@@ -71,25 +72,41 @@ int main() {
     input("s"); assert(drain().empty());
     for (int i = 0; i < 200; ++i) { cycle(); text = drain(); }
     assert(text == "reached STANDING (w = walk)\n");
+    const auto soft = SoftStartParams{};
+    const auto& exp = loco.supervisor().experiment();
+    assert(exp.walk_head_pitch_deg == 0);
     input("eEfFgGmnq"); text = drain();
-    assert(text.find("exp: damp=ON kd=0.03 | angle=ON kp=0.50 | swing=ON g=1.0 | lean=1 | soft=ON") != std::string::npos);
-    input("0q"); text = drain();
-    const std::string defaults = "exp: damp=OFF kd=0.02 | angle=OFF kp=0.30 | swing=OFF g=0.5 | lean=0 | soft=OFF(2 steps, push 2.0mm)\n";
-    assert(text == defaults + defaults);
+    assert(text.find("exp: damp=ON kd=0.03 | angle=ON kp=0.50 | swing=ON g=1.0 | lean=1 | soft=") != std::string::npos);
+    assert(exp.soft_start.enabled != soft.enabled);
+    input("ddddddq"); text = drain();
+    assert(exp.walk_head_pitch_deg == -5 && text.find(" | head=-5\n") != std::string::npos);
+    input("Dq"); text = drain();
+    assert(exp.walk_head_pitch_deg == -4 && text.find(" | head=-4\n") != std::string::npos);
+    input("DDDDDq"); text = drain();
+    assert(exp.walk_head_pitch_deg == 0 && text.find(" | head=0\n") != std::string::npos);
+    input("d0q"); text = drain();
+    char expected[256];
+    std::snprintf(expected, sizeof(expected),
+        "exp: damp=OFF kd=0.02 | angle=OFF kp=0.30 | swing=OFF g=0.5 | lean=0 | soft=%s(%u steps, push %.1fmm) | head=0\n",
+        soft.enabled ? "ON" : "OFF", unsigned(soft.zero_stride_steps), double(soft.first_push_ext_mm));
+    const std::string defaults = expected;
+    assert(exp.walk_head_pitch_deg == 0 && text.size() >= 2 * defaults.size());
+    assert(text.substr(text.size() - 2 * defaults.size()) == defaults + defaults);
     input("cw"); text = drain();
     assert(text.find("torque off)\n" + defaults) != std::string::npos);
     assert(text.find("valid_mask,pitch_f,gyro_y_f,bal_st_deg,bal_sw_deg,lean_deg,soft_active\n") != std::string::npos);
     assert(text.find("S2R_HEADER,1,") != std::string::npos);
-    input("e0q"); text = drain();
+    input("edD0q"); text = drain();
     const std::string rejected = "exp change rejected while walking\n";
-    assert(text == rejected + rejected + defaults);
+    assert(text == rejected + rejected + rejected + rejected + defaults && exp.walk_head_pitch_deg == 0);
     auto report = cycle(); text = drain();
     assert(report.wrote && text.find("S2R,1,") == 0);
     // One failed encoder axis stays absent from the CSV mask, without stopping gait.
     fake.read[2] = ESP_ERR_TIMEOUT;
     report = cycle(); text = drain();
     assert(report.wrote && report.valid_mask == 251 && text.find("nan") != std::string::npos);
-    assert(text.find(",251,0.0000,0.0000,0.0000,0.0000,0.0000,0\n") != std::string::npos);
+    const std::string masked = std::string(",251,0.0000,0.0000,0.0000,0.0000,0.0000,") + (soft.enabled ? "1\n" : "0\n");
+    assert(text.find(masked) != std::string::npos);
     fake.read[2] = ESP_OK;
     input("xx"); text = drain();
     assert(text == "stop requested: finishing with a zero-stride step\nabort: slewing to stand\n");

@@ -28,6 +28,7 @@ WalkInput sample(const RockingStepper& gait, std::uint32_t ms) {
 
 void finiteWalk() {
     WalkSupervisor walk;
+    walk.experiment().soft_start.enabled = false;
     auto& gait = walk.stepper();
     gait.params().stride_mm = 5;
     walk.start(1000000, {3, 15.0f, 5000});
@@ -67,6 +68,7 @@ void finiteWalk() {
 
 void timeGuardAndRestore() {
     WalkSupervisor walk;
+    walk.experiment().soft_start.enabled = false;
     auto& gait = walk.stepper();
     gait.params().stride_mm = 10.0f;
     walk.start(1000000, {3, 100.0f, 50});
@@ -112,6 +114,7 @@ void timeGuardAndRestore() {
 // The pre-experiment walk used this same stepper and limiter directly.
 void replayGolden(const char* path, float stride, const WalkPlan& plan) {
     WalkSupervisor walk;
+    walk.experiment().soft_start.enabled = false;
     walk.stepper().params().stride_mm = stride;
     walk.start(1000000, plan);
     RockingStepper reference(walk.stepper().params());
@@ -149,6 +152,7 @@ void softStart() {
     auto& gait = walk.stepper();
     gait.params().stride_mm = 10;
     walk.experiment().soft_start.enabled = true;
+    walk.experiment().soft_start.first_push_ext_mm = 2;
     walk.experiment().soft_start.lean_ramp_ms = 200;
     walk.experiment().balance.lean_deg = 2;
     walk.start(1000000, {3, 15}, -2 * tilt::DEG2RAD);
@@ -195,6 +199,7 @@ int main(int argc, char** argv) {
     finiteWalk();
     timeGuardAndRestore();
     WalkSupervisor walk;
+    walk.experiment().soft_start.enabled = false;
     walk.stepper().params().stride_mm = 15;
     RockingStepper reference(walk.stepper().params());
     walk.start(1000000); reference.start(0);
@@ -225,6 +230,7 @@ int main(int argc, char** argv) {
     // The limiter still clamps dt to [5, 30] ms before producing each command.
     for (float dt : {0.001f, 0.100f}) {
         WalkSupervisor bounded;
+        bounded.experiment().soft_start.enabled = false;
         RockingStepper ref;
         bounded.start(1000000); ref.start(0);
         for (unsigned ms = 0; ms < 800; ms += 10) {

@@ -25,15 +25,19 @@ struct SagittalBalanceParams {
 };
 
 struct SoftStartParams {
-    bool enabled = false;
+    bool enabled = true;
     std::uint16_t zero_stride_steps = 2;
-    float first_push_ext_mm = 2.0f;
+    float first_push_ext_mm = 1.0f;
     std::uint32_t lean_ramp_ms = 0;
 };
+
+constexpr std::int8_t kWalkHeadPitchMinDeg = -5;
+constexpr std::int8_t kWalkHeadPitchMaxDeg = 0;
 
 struct WalkExperimentConfig {
     SagittalBalanceParams balance;
     SoftStartParams soft_start;
+    std::int8_t walk_head_pitch_deg = 0;  // Negative offsets lower the head.
 };
 
 }  // namespace tilt::locomotion

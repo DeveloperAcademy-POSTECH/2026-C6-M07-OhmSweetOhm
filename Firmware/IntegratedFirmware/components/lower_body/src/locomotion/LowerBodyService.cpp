@@ -62,6 +62,7 @@ void LowerBodyService::snapshotWalk() {
         const auto& gait = loco_.supervisor().stepper();
         result.phase = gait.phase(); result.stance = gait.stance();
         result.steps = reportedSteps(gait); result.stopping = gait.stopRequested();
+        result.head_pitch_deg = loco_.supervisor().experiment().walk_head_pitch_deg;
     }
     result.sample_ms = nowMs();
     portENTER_CRITICAL(&walk_mux_); walk_summary_ = result; portEXIT_CRITICAL(&walk_mux_);

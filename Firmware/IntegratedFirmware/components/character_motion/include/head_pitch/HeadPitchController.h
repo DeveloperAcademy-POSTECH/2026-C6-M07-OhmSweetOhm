@@ -20,6 +20,8 @@ public:
     bool isPlaying() const { return playing; }
     void release();
     void restoreNeutral();
+    // Cancel the current motion and write a clamped offset immediately.
+    void driveExternal(int8_t offsetDegrees);
 
 private:
     ServoOutput servo;

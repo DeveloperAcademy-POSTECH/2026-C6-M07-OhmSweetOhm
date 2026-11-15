@@ -128,7 +128,18 @@ class Scenario:
         results = []
         for expectation in self.spec.get("expect", []):
             start, end = expectation.get("between", [0, self.spec["duration"]])
-            if "log" in expectation:
+            if "ordered_logs" in expectation:
+                patterns = iter(expectation["ordered_logs"])
+                pattern = next(patterns, None)
+                evidence = []
+                for t, line in logs:
+                    if pattern is None:
+                        break
+                    if start <= t <= end and re.search(pattern, line):
+                        evidence.append((t, line))
+                        pattern = next(patterns, None)
+                passed = pattern is None
+            elif "log" in expectation:
                 hits = [(t, s) for t, s in logs if start <= t <= end and re.search(expectation["log"], s)]
                 passed = not hits if expectation.get("absent") else bool(hits)
                 evidence = hits[:5]

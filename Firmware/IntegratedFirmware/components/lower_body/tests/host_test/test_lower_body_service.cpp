@@ -57,14 +57,14 @@ int main() {
         const auto walk = service.walk();
         if (walk.active) {
             assert(walk.sample_ms <= static_cast<std::uint64_t>(clock_us / 1000));
-            assert(walk.phase != Phase::kIdle);
+            assert(walk.phase != Phase::kIdle && walk.head_pitch_deg == -3);
             if (walk.steps == 1) sawRightStance |= walk.stance == tilt::locomotion::Leg::kRight;
             sawStopping |= walk.stopping;
             sawFinishing |= walk.phase == Phase::kStopped;
             // Delay the measured stand pose across the first finishing cycle.
             if (completed == 0 && walk.stopping && walk.phase == Phase::kDsp) fake.ticks[0] += 80;
         } else {
-            assert(walk.phase == Phase::kIdle);
+            assert(walk.phase == Phase::kIdle && walk.head_pitch_deg == 0);
         }
         ServiceEvent e;
         while(service.poll(e)) {
@@ -88,7 +88,7 @@ int main() {
                 // A stop sent while passive must not affect the subsequent walk.
                 assert(service.send({ServiceOp::kStopWalk}));
                 assert(service.send({ServiceOp::kConfirmMapping}));
-                input="3";
+                input="ddd3";
             } else if(e.type==ServiceEventType::kConsole && e.plan.steps > 0) {
                 assert(e.console == ConsoleRequest::kWalk && e.plan.steps == 3 && e.plan.stride_mm == -1.0f);
                 sawNumber = true;
@@ -100,7 +100,10 @@ int main() {
                 if (e.token == 16) {
                     assert(service.send({ServiceOp::kStopWalk}));
                     assert(service.send({ServiceOp::kStopWalk}));
-                } else assert(e.token == 15);
+                } else {
+                    assert(e.token == 15);
+                    input = "Dd";
+                }
             } else if(e.type==ServiceEventType::kWalkFinished) {
                 assert(!walk.active);
                 if (completed++ == 0) {
@@ -130,13 +133,15 @@ int main() {
         DiagnosticLog::Line line;
         while(buffer.pop(line)) {
             const std::string text(line.text, line.size);
-            if (text.find("plan stop:") != std::string::npos) walkLog += text;
+            if (text.find("plan stop:") != std::string::npos ||
+                text == "exp change rejected while walking\n") walkLog += text;
         }
         if(tickCount>1800) { assert(false); throw Done{}; }
     };
     try { taskEntry(taskArg); } catch(const Done&) {}
     assert(booted && released && reacquired && rejected && stopped && failures==0);
     assert(completed == 2 && sawNumber && sawRightStance && sawStopping && sawFinishing);
-    assert(walkLog == "plan stop: steps=3 (target 3)\n");
+    assert(walkLog == "exp change rejected while walking\nexp change rejected while walking\n"
+                      "plan stop: steps=3 (target 3)\n");
     std::puts("LowerBodyService: UART handoff, E-STOP, walk plans and snapshots passed");
 }

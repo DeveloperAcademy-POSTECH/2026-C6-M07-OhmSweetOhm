@@ -13,6 +13,7 @@ struct WalkSnapshot {
     std::uint16_t steps = 0;
     bool stopping = false;
     std::uint64_t sample_ms = 0;
+    std::int8_t head_pitch_deg = 0;
 };
 
 // Main owns mode policy; this is the only lower_body class creating a task.

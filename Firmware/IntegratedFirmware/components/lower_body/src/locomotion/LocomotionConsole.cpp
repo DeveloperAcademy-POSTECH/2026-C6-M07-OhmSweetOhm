@@ -39,7 +39,7 @@ void LocomotionConsole::printHelp() {
         log_.logLine(Tag::kHelp, "b: action 15 (walk, arms held at neutral)");
     }
     log_.logLine(Tag::kHelp, "Experiments: e/E damping/Kd | f/F pitch/Kp | g/G swing leveling/gain");
-    log_.logLine(Tag::kHelp, "m lean preset | n soft start | q show experiments | 0 reset experiments");
+    log_.logLine(Tag::kHelp, "m lean preset | n soft start | d/D walk head pitch -1/+1 deg (0..-5) | q show experiments | 0 reset experiments");
     log_.logLine(Tag::kHelp, "IMU: i live values ON/OFF | SPACE torque off | ? help");
     log_.logLine(Tag::kHelp, "Direction (torque off): left side down -> roll -; right side down -> roll +");
     log_.logLine(Tag::kHelp, "Pitch: lean forward -> pitch +; lean backward -> pitch -");
@@ -154,10 +154,11 @@ void LocomotionConsole::printExperiment() {
     const auto& p = exp.balance;
     const auto& soft = exp.soft_start;
     log_.logLine(Tag::kInfo,
-        "exp: damp=%s kd=%.2f | angle=%s kp=%.2f | swing=%s g=%.1f | lean=%.0f | soft=%s(%u steps, push %.1fmm)",
+        "exp: damp=%s kd=%.2f | angle=%s kp=%.2f | swing=%s g=%.1f | lean=%.0f | soft=%s(%u steps, push %.1fmm) | head=%d",
         onOff(p.damp_enabled), double(p.kd_deg_per_dps), onOff(p.angle_enabled),
         double(p.kp_deg_per_deg), onOff(p.swing_level_enabled), double(p.swing_level_gain),
-        double(p.lean_deg), onOff(soft.enabled), unsigned(soft.zero_stride_steps), double(soft.first_push_ext_mm));
+        double(p.lean_deg), onOff(soft.enabled), unsigned(soft.zero_stride_steps), double(soft.first_push_ext_mm),
+        int(exp.walk_head_pitch_deg));
 }
 
 void LocomotionConsole::editExperiment(std::uint8_t key) {
@@ -184,6 +185,12 @@ void LocomotionConsole::editExperiment(std::uint8_t key) {
         case 'G': p.swing_level_gain = nextPreset(p.swing_level_gain, swing_gain); break;
         case 'm': p.lean_deg = nextPreset(p.lean_deg, lean); break;
         case 'n': exp.soft_start.enabled = !exp.soft_start.enabled; break;
+        case 'd':
+            exp.walk_head_pitch_deg = std::max<int>(kWalkHeadPitchMinDeg, exp.walk_head_pitch_deg - 1);
+            break;
+        case 'D':
+            exp.walk_head_pitch_deg = std::min<int>(kWalkHeadPitchMaxDeg, exp.walk_head_pitch_deg + 1);
+            break;
         case '0': exp = {}; break;
     }
     printExperiment();
@@ -257,7 +264,7 @@ void LocomotionConsole::handleInput(std::uint8_t c) {
             break;
         }
         case 'q': printExperiment(); break;
-        case 'e': case 'E': case 'f': case 'F': case 'g': case 'G': case 'm': case 'n': case '0':
+        case 'e': case 'E': case 'f': case 'F': case 'g': case 'G': case 'm': case 'n': case 'd': case 'D': case '0':
             editExperiment(c); break;
         case '+': adjust(loco_.supervisor().requestedStrideMm(), 5.0f, 0.0f, loco_.supervisor().safety().stride_max_mm, "stride_mm"); break;
         case '-': adjust(loco_.supervisor().requestedStrideMm(), -5.0f, 0.0f, loco_.supervisor().safety().stride_max_mm, "stride_mm"); break;
