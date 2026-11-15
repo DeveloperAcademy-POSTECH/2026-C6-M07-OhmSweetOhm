@@ -260,12 +260,12 @@ struct CollectionView: View {
                     ForEach(memories) { memory in
                         Button { selectedMemory = memory } label: {
                             VStack(spacing: 3) {
-                                OrbView(memory: memory).aspectRatio(1, contentMode: .fit)
+                                OrbView(memory: memory, isFavorite: store.isFavorite(memory)).aspectRatio(1, contentMode: .fit)
                                 Text(memory.date, format: .dateTime.month().day()).font(.jua(size: 10)).foregroundStyle(muted)
                                 Text(memory.title).font(.jua(size: 11, weight: .medium)).lineLimit(2)
                                     .multilineTextAlignment(.center).frame(maxWidth: .infinity, minHeight: 26, alignment: .top)
                             }
-                        }.buttonStyle(.plain).accessibilityLabel(memory.title)
+                        }.buttonStyle(.plain).accessibilityLabel(memory.title + (store.isFavorite(memory) ? ", 최애 구슬" : ""))
                             .accessibilityIdentifier("memoryRecord-" + memory.id)
                     }
                 }

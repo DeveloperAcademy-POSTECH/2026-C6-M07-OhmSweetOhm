@@ -42,11 +42,6 @@ struct OhmSweetOhmApp: App {
                 }
             )
         )
-        #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("--preview-journal") || ProcessInfo.processInfo.arguments.contains("--preview-home") {
-            _launchStage = State(initialValue: .home)
-        }
-        #endif
     }
 
     var body: some Scene {
@@ -83,20 +78,6 @@ struct OhmSweetOhmApp: App {
                 }
             }
             .id(sessionID)
-            // TEMP-ONBOARDING-DEBUG
-            #if DEBUG
-            .overlay(alignment: .topLeading) {
-                if launchStage == .splash || launchStage == .tutorial {
-                    OnboardingDebugNextButton(title: "온보딩 전체 건너뛰기 (디버그)") {
-                        hasCompletedUT = true
-                        UserDefaults.standard.set(true, forKey: AppPreferences.hasCompletedTutorialMemoryGuideKey)
-                        UserDefaults.standard.set(true, forKey: OnboardingDebug.skipHomeGuideKey)
-                        startsInAttachedMode = false
-                        launchStage = .home
-                    }.padding(.top, 70).padding(.leading, 20)
-                }
-            }
-            #endif
             .environmentObject(deviceConnectionManager)
             .environmentObject(emotionPresentationController)
             .environmentObject(seedStore)

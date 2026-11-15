@@ -80,14 +80,6 @@ struct AttachmentGuideView: View {
                     .padding(.leading, 16).padding(.top, 70)
             }
         }
-        // TEMP-ONBOARDING-DEBUG
-        #if DEBUG
-        .overlay(alignment: .bottom) {
-            OnboardingDebugNextButton(title: "부착 없이 넘어가기 (디버그)", action: finish)
-                .padding(.bottom, 48)
-                .accessibilityIdentifier("attachment-guide-skip-debug")
-        }
-        #endif
         .statusBarHidden()
         .task(id: isAnimating) { await playGuide() }
     }

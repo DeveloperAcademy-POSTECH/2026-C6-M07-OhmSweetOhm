@@ -98,12 +98,6 @@ struct TutorialOnboardingView: View {
             .frame(width: geo.size.width, height: geo.size.height).clipped()
         }
         .ignoresSafeArea().statusBarHidden().preferredColorScheme(.light)
-        // TEMP-ONBOARDING-DEBUG
-        #if DEBUG
-        .overlay(alignment: .topTrailing) {
-            OnboardingDebugNextButton(action: advance).padding(.top, 70).padding(.trailing, 20)
-        }
-        #endif
 
     }
     private func advance() {
@@ -127,12 +121,6 @@ struct TutorialConnectionView: View {
                     .buttonStyle(.borderedProminent).controlSize(.large)
                     .disabled(!device.state.isReady).padding(20)
                     .accessibilityIdentifier("tutorial-connection-next")
-                // TEMP-ONBOARDING-DEBUG
-                #if DEBUG
-                OnboardingDebugNextButton(title: "연결 없이 넘어가기 (디버그)", action: onFinished)
-                    .padding(.bottom, 20)
-                    .accessibilityIdentifier("tutorial-connection-skip-debug")
-                #endif
             }
             .navigationTitle("양파카 연결")
             .toolbar {
