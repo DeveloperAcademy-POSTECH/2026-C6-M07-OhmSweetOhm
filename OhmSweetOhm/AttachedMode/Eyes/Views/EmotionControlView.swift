@@ -478,6 +478,10 @@ struct EmotionControlView: View {
                 wishSongPlayer.playResource(AttachedWishProgress.songResource) { active in
                     greetingInteractionController.speech.setCelebrationPlayback(active)
                 }
+                // Playback preparation can fail, so trigger only after audio starts.
+                if wishSongPlayer.isSpeaking, deviceConnectionManager.state.isReady {
+                    deviceConnectionManager.sendAction(.dancing)
+                }
                 while wishSongPlayer.isSpeaking {
                     do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
                 }
