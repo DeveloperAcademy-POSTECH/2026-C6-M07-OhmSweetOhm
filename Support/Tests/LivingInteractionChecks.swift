@@ -59,13 +59,13 @@ struct LivingInteractionChecks {
         assert(voice.cue(for: .happy, at: 0, speechIsActive: true) == nil)
         assert(voice.cue(for: .idle, at: 0, speechIsActive: false) == nil)
         voice.didPlay(.happy, at: 0)
-        assert(voice.cue(for: .angry, at: 1, speechIsActive: false) == nil)
-        assert(voice.cue(for: .happy, at: 7.99, speechIsActive: false) == nil)
-        let repeatCue = voice.cue(for: .happy, at: 8, speechIsActive: false)!
+        assert(voice.cue(for: .angry, at: 0.1, speechIsActive: false) != nil, "A new emotion must remain audible")
+        assert(voice.cue(for: .happy, at: 0.79, speechIsActive: false) == nil)
+        let repeatCue = voice.cue(for: .happy, at: 0.8, speechIsActive: false)!
         assert(first.resource != repeatCue.resource && repeatCue.volume < first.volume)
-        assert(voice.cue(for: .happy, at: 8, speechIsActive: false)!.resource == repeatCue.resource,
+        assert(voice.cue(for: .happy, at: 0.8, speechIsActive: false)!.resource == repeatCue.resource,
                "Failed/skipped playback must not consume a take or cooldown")
-        voice.didPlay(.happy, at: 8)
+        voice.didPlay(.happy, at: 0.8)
         assert(voice.cue(for: .happy, at: 34, speechIsActive: false)!.volume == first.volume)
     }
 

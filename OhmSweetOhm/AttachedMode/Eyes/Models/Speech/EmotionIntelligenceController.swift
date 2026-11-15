@@ -131,6 +131,7 @@ final class EmotionIntelligenceController: ObservableObject {
     private let usesLocalFeelingRules: @MainActor () -> Bool
     private let inferenceEnabled: @MainActor () -> Bool
     private let requiresExactSpeechMatch: Bool
+    private let rechecksFinalSpeech: @MainActor () -> Bool
     private let usesHandContext: Bool
     private let allowsSpeechPreviews: Bool
     private let usesListeningReactions: Bool
@@ -190,7 +191,7 @@ final class EmotionIntelligenceController: ObservableObject {
     private var incrementalTask: Task<Void, Never>?
     private var immediateFeeling: (id: UInt64, text: String, emotion: Emotion)?
     private var queuedStoryCandidate: Speech?
-    private var lastStorySubmission: (id: UInt64, text: String, at: TimeInterval)?
+    private var lastStorySubmission: (id: UInt64, text: String, at: TimeInterval, isFinal: Bool)?
     private var pendingStorySummary: (id: UInt64, text: String, summary: String, emotion: Emotion?, evidence: String)?
     private var onListeningReaction: (@MainActor (ListeningDecision) -> Void)?
     private var speechSequence: UInt64 = 0
@@ -208,6 +209,7 @@ final class EmotionIntelligenceController: ObservableObject {
         unavailableReason: @escaping @MainActor () -> String? = { nil },
         decisionLifetime: TimeInterval = EmotionTiming.decisionLifetime,
         allowsSpeechPreviews: Bool = false,
+        rechecksFinalSpeech: @escaping @MainActor () -> Bool = { false },
         usesHandContext: Bool = true,
         usesListeningReactions: Bool = false,
         minimumListeningInterval: TimeInterval = EmotionTiming.listeningRequestInterval,
@@ -219,6 +221,7 @@ final class EmotionIntelligenceController: ObservableObject {
         self.usesLocalFeelingRules = usesLocalFeelingRules
         self.inferenceEnabled = inferenceEnabled
         self.requiresExactSpeechMatch = requiresExactSpeechMatch
+        self.rechecksFinalSpeech = rechecksFinalSpeech
         self.usesHandContext = usesHandContext
         self.allowsSpeechPreviews = allowsSpeechPreviews
         self.usesListeningReactions = usesListeningReactions || inferListening != nil
@@ -368,7 +371,7 @@ final class EmotionIntelligenceController: ObservableObject {
             if usesLocalFeelingRules(), let feeling = ImmediateFeelingRule.feeling(in: text) {
                 onAcceptedStory?(id, feeling.emotion, feeling.evidence)
             }
-            if let pendingStorySummary, pendingStorySummary.id == id, pendingStorySummary.text == text {
+            if !rechecksFinalSpeech(), let pendingStorySummary, pendingStorySummary.id == id, pendingStorySummary.text == text {
                 storyConversation.updateSummary(pendingStorySummary.summary, at: time)
                 if let emotion = pendingStorySummary.emotion {
                     onAcceptedStory?(id, emotion, pendingStorySummary.evidence)
@@ -464,7 +467,7 @@ final class EmotionIntelligenceController: ObservableObject {
         if let runningRequest, gate.isCurrent(runningRequest.ticket, at: time) {
             let oldText = runningRequest.speechText ?? ""
             let newClause = text != oldText && SpeechPhrasePolicy.canCommit(text)
-            if runningRequest.speechID != latest.id || newClause {
+            if runningRequest.speechID != latest.id || newClause || (rechecksFinalSpeech() && latest.isFinal && !runningRequest.speechFinal) {
                 queuedStoryCandidate = Speech(text: text, time: latest.time, id: latest.id, isFinal: latest.isFinal)
                 listeningTimingStatus = "최신 의미 구간 대기 · 진행 중인 판단 후 처리"
             }
@@ -474,7 +477,7 @@ final class EmotionIntelligenceController: ObservableObject {
         if let last = lastStorySubmission {
             guard time - last.at >= minimumListeningInterval else { return }
             if last.id == latest.id {
-                guard text != last.text else { return }
+                guard text != last.text || (rechecksFinalSpeech() && latest.isFinal && !last.isFinal) else { return }
                 if !latest.isFinal, text.hasPrefix(last.text), text.count - last.text.count < 2 { return }
             }
         }
@@ -491,7 +494,7 @@ final class EmotionIntelligenceController: ObservableObject {
         guard gate.canBegin(at: time) else { return }
         let latestSegment = listeningFlow.latestSegment(in: text, after: previous)
         listeningFlow.anchorSubmitted(text)
-        lastStorySubmission = (latest.id, text, time)
+        lastStorySubmission = (latest.id, text, time, latest.isFinal)
         submit(at: time, source: latest.isFinal ? "발화 확정" : "안정된 의미 구간",
                speechOverride: Speech(text: text, time: latest.time, id: latest.id, isFinal: latest.isFinal),
                latestSegment: latestSegment)
@@ -1020,7 +1023,7 @@ final class EmotionIntelligenceController: ObservableObject {
                 }
             }
             if decision.confidence >= 0.7, decision.scope == .story {
-                if request.speechFinal || (speech.isFinal && speech.id == request.speechID && speech.text == request.speechText) {
+                if request.speechFinal || (!rechecksFinalSpeech() && speech.isFinal && speech.id == request.speechID && speech.text == request.speechText) {
                     storyConversation.updateSummary(decision.summary, at: time)
                     if let emotion = decision.storyEmotion {
                         onAcceptedStory?(speech.id, emotion, evidence)

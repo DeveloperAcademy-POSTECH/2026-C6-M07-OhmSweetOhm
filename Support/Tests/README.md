@@ -1,3 +1,69 @@
+## Attached-mode observation diary
+
+Ending attached mode opens the current visit's diary. Every recognized utterance is
+collected via a dedicated full-transcript speech callback, independently of emotion,
+classification, reward quotas and the 800-character live-reaction preview. Partial
+hypotheses update the same turn; final text is not overwritten by a delayed partial.
+Repeated distinct turns remain distinct. There is no 64-turn or 2,000-character cap.
+The original text and per-turn finalization state remain in memory throughout the visit
+and while the diary screen is open, including unfinished speech at the moment of exit.
+This is recognized text, not an audio recording, and is not persisted across app restarts.
+
+Existing `onSeed` events supply source/emotion metadata before inventory handling.
+Known interaction commands stay in the full original transcript and are narrated from
+interaction events. All other speech, including neutral/unclassified/unfinished turns,
+is supplied as diary source material. Metadata is linked by utterance ID so a repeated
+unclassified phrase cannot accidentally inherit an earlier interaction classification.
+
+Long input is passed through lossless bounded batches, rather than dropping older
+turns or keeping only the last three stories. Every batch is written and reviewed,
+with a bounded preceding context derived from the transcript. The full retained record
+is never replaced by a generated summary. Model context remains bounded per call;
+long visits take more calls. Rejected sections are marked incomplete in the UI without
+an invented fallback diary sentence, and all original speech stays inspectable.
+
+Phone-shake reactions additionally emit a diary-only dizzy event; no snack is awarded.
+Events are upserted by ID, so duplicate delivery or emotion revisions do not increase
+counts. Interaction narration groups by source and emotion. Three independent events
+qualify for "often" wording. Positive name-call phrases vary between diary snapshots
+and remain stable when regenerating the same snapshot. Story empathy is never treated
+as a fist, name call, or other experience of the pet. Interaction-only visits can
+produce a diary without the language model. Diaries/transcripts stay in memory.
+
+Each story carries its original emotion only as a hint. The recorder aligns accepted
+story events with the latest recognition of the same existing `/speech/<ID>` turn,
+so an early positive prefix is not reviewed without a later angry conclusion.
+Foundation Models writes a short natural heard-event clause; the app adds an empathic
+response. A fresh model session then compares the completed diary with all source
+utterances, the raw visit transcript, and recorded interaction facts.
+
+Final review checks facts, natural Korean and emotion consistency, and independently
+returns each source's mood with a contiguous evidence quote. Missing/duplicate source
+indices, uncertain moods, invented evidence and unsupported happy/expectation findings
+cannot approve output. A rejected draft can be rewritten once using grounded revised
+moods, then is independently reviewed again. No unreviewed draft is published. If both
+attempts fail, story narration is withheld with an emotion-neutral note; known interaction
+memories can still be shown. Cancellation/review errors never publish the pending draft.
+This extra pass increases generation time; the UI shows writing/review/rewrite states.
+
+Direct quotations, first-person experience claims, repeated clauses and basic lost
+negation/uncertainty are additionally checked locally. Natural conjugations such as
+`싶다니` are allowed; `싶어다니` is rejected. Model review and local checks are
+heuristics and cannot guarantee factual or linguistic correctness on all inputs.
+Manual/edited text uses a selected emotion hint; the final review may correct it.
+
+`AttachedObservationChecks`, `ObservationDiaryCompositionChecks`,
+`ObservationInteractionNarrationChecks` and `ObservationDiaryReviewChecks` cover
+speech revisions and latest-text alignment, source/emotion pairing, single/frequent
+interactions, event deduplication and the complete two-attempt publication gate.
+The venting regression injects an incorrect happy mood, verifies correction to angry,
+and ensures that a falsely approving positive review with unsupported evidence,
+repeated rejection, review failure or cancellation cannot leak the happy draft.
+`InteractionRoutingChecks` also drives default/renamed name calls through the real
+coordinator into the diary recorder. Batch coverage and lossless splitting of long utterances are also checked. These checks simulate model output and do not
+use a live microphone, hardware or Apple Intelligence. They are included in
+`python3 Support/Tests/run_listening_checks.py`.
+
 ## Naming onboarding sequence
 
 `OnboardingSequenceChecks` checks greeting → first meeting → home. It verifies that each screen waits for a tap, revealing the message preserves animation time, invalid clock deltas are ignored, and completion is terminal. The production clock pauses while inactive and Reduce Motion uses a raised-hand pose.
@@ -152,8 +218,11 @@ A story result older than three seconds is not expressed, even if it returns
 inside the eight-second transport/decision budget.
 The local presentation deadline also applies after waiting for a nod/blink.
 
-Local nods use stable transcript boundaries and brief speech pauses. Elapsed
-speaking time alone no longer triggers a nod. Opportunities expire within 0.8 seconds;
+A continuous two-second speech segment triggers one local listening nod and action 12,
+without waiting for a transcript or emotion decision. Speech end and screen stop cancel
+the timer. Active expressions/care reactions take priority. Later story decisions reuse
+that nod rather than sending another. Boundary cues still use stable transcript boundaries
+and brief speech pauses. Opportunities expire within 0.8 seconds;
 there is no repeating idle/waiting nod timer. Successful nods are at least three
 seconds apart and move the entire eye stage down six points and back over 440 ms.
 A current grounded expression publishes immediately without an artificial 650-ms
@@ -948,6 +1017,60 @@ Complete-word matching excludes words such as `하이킹` and `안녕히`.
 Recognition latency and the existing expression animation still apply; microphone
 to visible-expression latency needs device verification. InteractionRoutingChecks
 covers this path with both legacy and production listening intelligence offline.
+
+Name calls also select Happy directly from raw partial transcription, before the
+250-ms debounce and recognizer finalization. Existing name aliases and saved names
+use the same matching rules; duplicate partial/final callbacks react once per
+utterance. A recognized name prefix can react before its continuation becomes a
+story. Already-complete narration such as `양파가 맛있어` is still excluded.
+The early `양파` prefix and `양파파` are accepted calls and recognition hints.
+`Core/Domain/NameCallRecognition.swift` owns normalization, matching, vocabulary
+and bounded per-utterance deduplication. Name calls have a dedicated callback before
+either guide consumer, enabled during the onboarding/first-wish name step and other
+wish/free sessions. The callback requests an immediate expression and sends a validated name
+event to the relevant milestone model. Neither guide waits for a final transcript
+to advance its name step. Changing guide steps no longer restarts recognition.
+`name_call_recognized` and `name_call_forwarded` latency events bracket dispatch;
+the recognizer's existing voice/transcript events distinguish acoustic latency.
+`InteractionRoutingChecks` verifies immediate default/alias/saved-name reactions,
+deduplication and non-call rejection. Actual acoustic recognition needs device testing.
+
+Wishlist attachment has its own entry callback carrying the selected wish ID.
+Each attached session creates fresh eye-screen state; wishlist speech is routed to
+`consumeWishSpeech`, separately from `consumeTutorialSpeech`. Wish milestones stay
+in `AttachedWishProgress` and onboarding milestones in `AttachedOnboardingProgress`.
+`InteractionRoutingChecks` verifies wish-handler priority and that restarting as
+onboarding does not retain the old wish handler.
+
+The first wish uses greeting with a visible face → successful camera capture →
+live name call. Speech cannot skip the photo milestone, and feeding has no role.
+Its progress uses `wishlist.greeting.completedSteps.v2`, so the earlier
+greeting/name/feeding sequence cannot mark photo steps complete. Each first-wish
+guide has a distinct ID and disappears after five seconds; cancellation prevents
+an older toast timer from hiding a newer step. Photo capture starts after its
+five-second guide and exposes a retry on failure. The achieved guide lasts five
+seconds, followed by the celebration subtitle, song subtitle/audio, then the
+detachment guide only after successful playback. Interrupted/failed playback
+stays retryable. `AttachedWishChecks` covers order, real-capture requirements,
+name completion, resume, duplicates and the reward sequence.
+
+`AttachedSubtitleView` is the shared photo, companion-reply and reward subtitle
+component. It uses white bold 12-pt text with 12-pt horizontal/8-pt vertical padding
+and a content-sized frame. Its SwiftUI preview shows short and long subtitles.
+
+First-wish guides wait for `canPresentGuide` (entry/reaction complete and eyes open)
+before their five-second display timer starts. The photo/reward tasks wait for that
+same guide completion instead of racing independent timers. `WakeUpChecks` covers
+readiness while opening, after entry, and when care interrupts the opening.
+
+Completing the three first-wish milestones unlocks the singing reward card and its
+looping `YangpacaSinging.gif`. Completed carousel items use `WishlistCompletedGift`.
+The performance button carries a separate pending-performance flag into attachment.
+Replay starts at `openingPerformance`, waits for the eyes to finish opening, then
+plays the song without repeating milestones or reporting a new wish achievement.
+Locked/other wishes cannot request this replay. `AttachedWishChecks` covers the
+replay gate, opening stage, audio failure and successful detachment transition.
+The detached completion animation plays once at 1.25 times its original size.
 
 `GreetingInteractionController` routes speech judgments directly to expression
 or acknowledgement callbacks, without requiring a matching gesture. Greeting,

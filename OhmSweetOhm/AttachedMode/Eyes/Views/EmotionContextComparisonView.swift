@@ -11,6 +11,7 @@ struct EmotionContextComparisonView: View {
     @ObservedObject var presentation: EmotionPresentationController
     @ObservedObject var speech: GreetingSpeechController
     let onModeChanged: (AppleEmotionReasoner.Mode) -> Void
+    let onClassifierChanged: (SpeechClassifierModel) -> Void
     let onNewConversation: () -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -25,10 +26,19 @@ struct EmotionContextComparisonView: View {
                     }
                     .pickerStyle(.segmented)
                     .accessibilityIdentifier("context-reaction-mode")
+                    if reasoner.mode == .createML {
+                        Picker("Create ML 모델", selection: Binding(
+                            get: { reasoner.speechClassifierModel }, set: onClassifierChanged)) {
+                            ForEach(SpeechClassifierModel.allCases) { model in
+                                Text(model.title).tag(model)
+                            }
+                        }
+                        .accessibilityIdentifier("create-ml-model-selection")
+                    }
                     Text(reasoner.availabilityMessage)
                         .accessibilityIdentifier("context-model-availability")
                     Button("모델 준비 상태 다시 확인", action: reasoner.refreshAvailability)
-                    Text("Apple AI 모드에서는 일반 이야기의 로컬 감정 키워드 반응을 끕니다. 이름 호출·윙크·인사·궁디팡팡 같은 직접 상호작용과 주먹·흔들기는 기존 규칙으로 반응해요.")
+                    Text("Apple AI와 Create ML은 일반 이야기의 감정을 모델로 판단합니다. Create ML은 확정된 발화의 명시적인 감정 표현을 우선합니다. 직접 상호작용과 제스처는 기존 규칙을 사용해요.")
                         .font(.caption)
                     Button("새 대화 시작", action: onNewConversation)
                         .accessibilityIdentifier("context-new-conversation")
@@ -64,9 +74,9 @@ struct EmotionContextComparisonView: View {
                     }
                 }
 
-                Section("Apple AI 최근 판단 · 최대 8건") {
+                Section("모델 최근 판단 · 최대 8건") {
                     if reasoner.evaluations.isEmpty {
-                        Text("Apple AI 모드에서 이야기하면 입력 문맥과 판단 결과가 나타납니다. 로컬 모드는 모델을 호출하지 않아요.")
+                        Text("모델 모드에서 이야기하면 입력과 판단 결과가 나타납니다. 로컬 모드는 모델을 호출하지 않아요.")
                             .foregroundStyle(.secondary)
                     }
                     ForEach(reasoner.evaluations) { evaluation in

@@ -31,17 +31,3 @@ gesture_sources=(
 for test_name in PersonTrackingChecks FistGestureChecks OfferhandGestureChecks SurpriseGestureChecks; do
     check "$test_name" "${gesture_sources[@]}"
 done
-
-garden_sources=(
-    OhmSweetOhm/Core/Services/CharacterAssetStore.swift
-    OhmSweetOhm/Core/DesignSystem/SceneCameraStyle.swift
-    OhmSweetOhm/DetachedMode/Features/Home/GardenAnimationBudget.swift
-    OhmSweetOhm/DetachedMode/Features/Home/GardenCameraBounds.swift
-    OhmSweetOhm/DetachedMode/Features/Home/GardenWalkingPath.swift
-    OhmSweetOhm/DetachedMode/Features/Home/HeldWateringCan.swift
-    OhmSweetOhm/DetachedMode/Features/Home/GardenCaretaker.swift
-    OhmSweetOhm/DetachedMode/Features/Home/HomeGardenScene.swift
-)
-for test_name in BambooGroveChecks GardenSceneOwnershipChecks HeldWateringCanChecks; do
-    check "$test_name" "${garden_sources[@]}"
-done

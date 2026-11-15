@@ -23,7 +23,10 @@ final class EmotionPresentationController: ObservableObject {
     @Published private(set) var displayedEmotion: Emotion = .idle
     @Published private(set) var usesEatingSound = false
     private var suppressesHardwareOutput = false
+    var onEmotionVoiceRequested: (@MainActor (Emotion) -> Void)?
     @Published private(set) var soundCueID: UInt64 = 0
+    @Published private(set) var soundCueEmotion: Emotion = .idle
+    @Published private(set) var listeningVoiceCueID: UInt64 = 0
     @Published private(set) var transitionProgress: CGFloat = 0
     @Published private(set) var blinkProgress: CGFloat = 0
     @Published private(set) var blinkPresentationPhase: BlinkPresentationPhase = .generalClosing
@@ -66,6 +69,8 @@ final class EmotionPresentationController: ObservableObject {
     private var pendingExpression: CharacterExpressionRequest?
     private var storyReactionAfterNod: ListeningDecision?
     private var noddedStoryUtterances: [UInt64] = []
+    private var speechNodTask: Task<Void, Never>?
+    private var hasTimedSpeechNod = false
     private var presenceTask: Task<Void, Never>?
     private var listeningCues = ListeningCueScheduler()
     private var listeningReactionTask: Task<Void, Never>?
@@ -101,6 +106,12 @@ final class EmotionPresentationController: ObservableObject {
     private var isIdleBlinking = false
     private var restingEmotion: Emotion = .idle
     private var careProtectedUntil: TimeInterval = 0
+
+    /// A guide may start only after the opening/reaction sequence has fully opened the eyes.
+    var canPresentGuide: Bool {
+        isActive && !isReacting && !isTransitioning && !ordinaryBlinkIsRunning
+            && !socialCueIsRunning && winkTask == nil && blinkProgress == 0
+    }
 
     func presentCareEmotion(_ emotion: Emotion, fromHardware: Bool = false) {
         // A newer direct care action may replace the previous one.
@@ -178,7 +189,7 @@ final class EmotionPresentationController: ObservableObject {
     }
 
     /// Called once per attached-screen appearance, independently of scene resumes.
-    func presentWakeUp() {
+    func presentWakeUp(onAwake: (@MainActor () -> Void)? = nil) {
         guard isActive else { return }
         cancelPendingListeningReaction()
         cancelListeningReaction()
@@ -224,10 +235,50 @@ final class EmotionPresentationController: ObservableObject {
                 try self.ensureCurrent(token)
                 self.isTransitioning = false
                 // Keep the existing entry greeting after the eyes have woken up.
-                self.presentEmotion(.greeting)
+                if let onAwake { onAwake() }
+                else { self.presentEmotion(.greeting) }
             } catch {
                 // Leaving the screen or a direct interaction owns the next pose.
             }
+        }
+    }
+
+    /// Keep the keepsake eyes visible, then restore the ordinary eyes at full closure.
+    func presentOnboardingMemory(messageCount: Int = 1,
+                                 onNextMessage: @escaping @MainActor () -> Void = {},
+                                 onClosed: @escaping @MainActor () -> Void) {
+        guard isActive else { return }
+        cancelPendingListeningReaction()
+        cancelListeningReaction()
+        cancelWink()
+        cancelSocialCue()
+        invalidateCurrentSequence()
+        isReacting = true
+        isTransitioning = true
+        let token = generation
+        presentationTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let count = max(1, messageCount)
+                for index in 0..<count {
+                    // Reading time stays intact when Reduce Motion shortens animations.
+                    try await self.sleep(until: self.clock.now.advanced(by: .seconds(3)), token: token)
+                    if index < count - 1 { onNextMessage() }
+                }
+                try await self.performBlinkSwap(spec: .emotionToIdle, token: token) {
+                    var transaction = Transaction(animation: nil)
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) {
+                        self.sourcePose = EyePose(emotion: .idle)
+                        self.publishDisplayedEmotion(.idle)
+                        self.transitionProgress = 1
+                        onClosed()
+                    }
+                }
+                self.isReacting = false
+                self.isTransitioning = false
+                self.beginIdleBlinkLoop(reusing: token)
+            } catch { }
         }
     }
 
@@ -244,7 +295,23 @@ final class EmotionPresentationController: ObservableObject {
     func setSpeechActive(_ active: Bool) {
         guard speechIsActive != active else { return }
         speechIsActive = active
-        if active { listeningUtteranceConfirmed = false }
+        speechNodTask?.cancel()
+        speechNodTask = nil
+        if active {
+            listeningUtteranceConfirmed = false
+            hasTimedSpeechNod = false
+            speechNodTask = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                guard let self, self.isActive, self.speechIsActive,
+                      !self.isReacting, !self.isTransitioning,
+                      self.listeningReactionWeight == 0,
+                      ProcessInfo.processInfo.systemUptime >= self.careProtectedUntil else { return }
+                self.hasTimedSpeechNod = true
+                // A listening cue must not cancel an in-flight emotion decision.
+                self.requestListeningNod(at: ProcessInfo.processInfo.systemUptime)
+                self.requestHardwareExpression(.action(.nod))
+            }
+        }
         lastEngagementAt = ProcessInfo.processInfo.systemUptime
         listeningCues.observeSpeech(active, at: lastEngagementAt)
         listeningSoundPolicy.observeSpeech(active, at: lastEngagementAt)
@@ -338,6 +405,10 @@ final class EmotionPresentationController: ObservableObject {
                 }
                 return
             }
+            if hasTimedSpeechNod, !noddedStoryUtterances.contains(utteranceID) {
+                noddedStoryUtterances.append(utteranceID)
+                if noddedStoryUtterances.count > 128 { noddedStoryUtterances.removeFirst() }
+            }
             if speechIsActive, !noddedStoryUtterances.contains(utteranceID) {
                 guard !isReacting, displayedEmotion == .idle, !isTransitioning,
                       now >= max(attentionProtectedUntil, careProtectedUntil) else {
@@ -419,6 +490,7 @@ final class EmotionPresentationController: ObservableObject {
         lastListeningReactionAt = now
         listeningIntent = intent
         listeningEmotion = emotion
+        listeningVoiceCueID &+= 1
         listeningReactionStatus = "표시 중 · \(emotion.modelName)"
         if let timing = decision.timing {
             lastPresentedListeningRequestID = timing.requestID
@@ -430,6 +502,7 @@ final class EmotionPresentationController: ObservableObject {
             listeningReactionWeight = 1
             listeningTransitionProgress = 1
         }
+        onEmotionVoiceRequested?(emotion)
         // Speech reactions use a separate eye layer, but must also reach BLE.
         // Send only after presentation guards accept the reaction. A previous
         // hardware-origin care action must not suppress this new speech event.
@@ -739,6 +812,9 @@ final class EmotionPresentationController: ObservableObject {
     }
 
     func stop(reason: String = "unspecified", file: StaticString = #fileID, line: UInt = #line) {
+        speechNodTask?.cancel()
+        speechNodTask = nil
+        hasTimedSpeechNod = false
         storyReactionAfterNod = nil
         noddedStoryUtterances.removeAll()
         traceLifecycle("stop_\(reason)", file: file, line: line)
@@ -1032,7 +1108,7 @@ final class EmotionPresentationController: ObservableObject {
         blinkProgress = 1
         usesEatingSound = false
         publishClosedPose(restingEmotion)
-        if restingEmotion == .idle { soundCueID &+= 1 }
+        if restingEmotion == .idle { soundCueEmotion = .idle; soundCueID &+= 1 }
         else { requestHardwareExpression(.emotion(restingEmotion), fromHardware: suppressesHardwareOutput) }
         blinkPresentationPhase = .generalOpening
         animateBlink(to: 0, duration: remainingDuration(until: deadline, maximum: 0.42), curve: .easeOut)
@@ -1098,7 +1174,7 @@ final class EmotionPresentationController: ObservableObject {
         usesEatingSound = false
         let publishedEmotion = destination ?? restingEmotion
         publishClosedPose(publishedEmotion)
-        if publishedEmotion == .idle { soundCueID &+= 1 }
+        if publishedEmotion == .idle { soundCueEmotion = .idle; soundCueID &+= 1 }
         else { requestHardwareExpression(.emotion(publishedEmotion), fromHardware: suppressesHardwareOutput) }
         logTimeline(
             event: "idle_configuration_published",
@@ -1136,12 +1212,16 @@ final class EmotionPresentationController: ObservableObject {
             try await sleep(spec.enterDuration, token: token)
             publishClosedPose(emotion)
             blinkProgress = 0
+            soundCueEmotion = emotion
             soundCueID &+= 1
+            if emotion != .idle { onEmotionVoiceRequested?(emotion) }
             recordCompletedBlink()
         case let .blinkSwap(configuredSpec):
             try await performBlinkSwap(spec: configuredSpec, token: token) {
                 self.publishClosedPose(emotion)
+                self.soundCueEmotion = emotion
                 self.soundCueID &+= 1
+                if emotion != .idle { self.onEmotionVoiceRequested?(emotion) }
             }
         }
         isTransitioning = false
@@ -1463,6 +1543,11 @@ final class EmotionPresentationController: ObservableObject {
         fromHardware: Bool = false
     ) {
         guard !fromHardware else { return }
+        // An earlier story nod or emotion already acknowledged this speech.
+        if speechIsActive {
+            speechNodTask?.cancel()
+            speechNodTask = nil
+        }
         onExpressionRequested(request)
     }
 
@@ -1480,6 +1565,7 @@ final class EmotionPresentationController: ObservableObject {
     }
 
     deinit {
+        speechNodTask?.cancel()
         presentationTask?.cancel()
         socialTask?.cancel()
         attentionReleaseTask?.cancel()
