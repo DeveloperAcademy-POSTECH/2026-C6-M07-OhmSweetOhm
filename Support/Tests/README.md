@@ -53,7 +53,7 @@ heuristics and cannot guarantee factual or linguistic correctness on all inputs.
 Manual/edited text uses a selected emotion hint; the final review may correct it.
 
 `AttachedObservationChecks`, `ObservationDiaryCompositionChecks`,
-`ObservationInteractionNarrationChecks` cover
+`ObservationInteractionNarrationChecks` and `ObservationDiaryReviewChecks` cover
 speech revisions and latest-text alignment, source/emotion pairing, single/frequent
 interactions, event deduplication and the complete two-attempt publication gate.
 The venting regression injects an incorrect happy mood, verifies correction to angry,
@@ -73,7 +73,34 @@ swiftc -module-cache-path /tmp/oso-swift-module-cache OhmSweetOhm/DetachedMode/F
 /tmp/oso-onboarding-sequence-checks
 ```
 
+## Character asset cache
+
+`CharacterAssetStoreChecks` injects a lightweight RealityKit entity loader and checks
+one decode across concurrent callers, independent recursive scene clones, retry
+after failure, and reuse after a waiting view is cancelled. It does not load the
+production USDZ or benchmark GPU rendering.
+
+```sh
+swiftc -module-cache-path /tmp/oso-swift-module-cache -target arm64-apple-macos26.0 OhmSweetOhm/Core/Services/CharacterAssetStore.swift Support/Tests/CharacterAssetStoreChecks.swift -o /tmp/oso-character-cache-checks
+/tmp/oso-character-cache-checks
+```
+
+## Held watering can
+
+`GardenAnimationBudgetChecks` verifies that decorative garden pose updates are limited to 30 Hz normally and 15 Hz under serious thermal pressure or Low Power Mode, pause at critical pressure, and preserve elapsed movement time on 60/120 Hz update streams. It checks CPU scene updates, not rendering FPS or measured temperature.
+
+`OptimizedModelChecks.swift` loads all 15 optimized model candidates in native RealityKit and verifies that the animated character rig can still be posed. See `Support/ModelOptimization/README.md` for the structural USD checks, comparison renders and reproduction commands.
+
+`HeldWateringCanChecks` loads the real character and watering-can USDZ files and verifies hand following, downward spout tilt, emission movement, unchanged cached prototype and independent onboarding clones. Run from the repository root on macOS with RealityKit:
+
+```sh
+swiftc -module-cache-path /tmp/oso-swift-module-cache -target arm64-apple-macos26.0 OhmSweetOhm/DetachedMode/Features/Home/HeldWateringCan.swift Support/Tests/HeldWateringCanChecks.swift -o /tmp/oso-held-watering-can-checks
+/tmp/oso-held-watering-can-checks
+```
+
 ## Seed inventory
+
+`SnackHistoryChecks` covers feeding-date grouping across local midnight, separate cards and summary counts for repeated interactions, newest-first ordering, exclusion of uneaten inventory, retained harvest date/utterance, persistence after reload, duplicate-feed rejection and unchanged daily award totals. Refrigerator picker/archive both use `availableSeeds`; eaten items appear only in `SnackHistoryView` via the garden board.
 
 `SeedStoreChecks` checks the shared ten-per-local-day limit across all snack types,
 distinct repeated interactions, duplicate event rejection, persistence, midnight
@@ -1171,6 +1198,19 @@ reactions have a three-second cooldown. `InteractionRoutingChecks` verifies
 that the production coordinator emits Surprised once, without inference, and
 protects the reaction from competing speech. Actual camera visibility and
 recognition of a shouted `워!` still need device verification.
+
+`InteractionRewardChecks` verifies that the temporary AttachedMode → portrait reward card counts only records created during that AttachedMode visit, retains multiple interactions of the same snack kind, and excludes previously consumed snacks from the newly eaten count. It does not award or consume inventory when opened again.
+
+The temporary `debug-return-to-portrait` button is attached in ContentView. It presents InteractionRewardView after requesting portrait; closing the card returns Home, and the memory button sends a one-shot navigation request to RefrigeratorView. A session with no new records displays an empty-state message instead of mock rewards. The seed illustration is a local SwiftUI graphic and can be replaced by a final asset later.
+
+## Home scene ownership
+
+`GardenSceneOwnershipChecks` simulates 30 outgoing/incoming home renderers, alternating portrait/landscape camera sizes. It checks that disposing the previous renderer cannot detach the next garden or camera, cached assets remain unparented, and bed visibility survives scene cloning.
+
+```sh
+swiftc -module-cache-path /tmp/oso-swift-module-cache -target arm64-apple-macos26.0 OhmSweetOhm/Core/Services/CharacterAssetStore.swift OhmSweetOhm/Core/DesignSystem/SceneCameraStyle.swift OhmSweetOhm/DetachedMode/Features/Home/HomeGardenScene.swift OhmSweetOhm/DetachedMode/Features/Home/GardenCaretaker.swift OhmSweetOhm/DetachedMode/Features/Home/GardenWalkingPath.swift OhmSweetOhm/DetachedMode/Features/Home/HeldWateringCan.swift OhmSweetOhm/DetachedMode/Features/Home/GardenAnimationBudget.swift OhmSweetOhm/DetachedMode/Features/Home/GardenCameraBounds.swift Support/Tests/GardenSceneOwnershipChecks.swift -o /tmp/oso-garden-scene-ownership-checks
+/tmp/oso-garden-scene-ownership-checks
+```
 
 ### 한국어 받아쓰기와 잡음 제거 연결
 

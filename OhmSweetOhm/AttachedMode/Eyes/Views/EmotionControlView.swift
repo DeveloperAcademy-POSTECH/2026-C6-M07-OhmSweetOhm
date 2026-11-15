@@ -376,6 +376,17 @@ struct EmotionControlView: View {
             .padding(.top, 12).padding(.leading, 24)
             .accessibilityIdentifier("exit-landscape-button")
         }
+        // TEMP-ONBOARDING-DEBUG
+        #if DEBUG
+        .overlay(alignment: .topTrailing) {
+            if needsInteractionGuide {
+                OnboardingDebugNextButton {
+                    if onboarding.step == .finished { photoSequenceCancelled = true; onExit() }
+                    else { onboarding.advanceToNextStep(); restartManualOnboardingStep() }
+                }.padding(.top, 12).padding(.trailing, 32)
+            }
+        }
+        #endif
         .overlay(alignment: .top) {
             if wishProgress?.step == .singing, wishSongPlayer.lastError != nil {
                 Button("노래 다시 재생", systemImage: "arrow.clockwise") {

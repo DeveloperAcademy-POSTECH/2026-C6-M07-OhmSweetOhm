@@ -10,14 +10,20 @@ struct HomeReturnTutorialOverlay: View {
     let memories: [Memory]
     let background: HomeBackgroundStyle
     let onPoofFinished: () -> Void
+    let onNextThought: () -> Void
     let onOpenMemory: () -> Void
     let onOpenCabinet: () -> Void
+    let wish: WarpWish?
+    let wishMessage: String
+    let onOpenWish: () -> Void
 
     private func advanceStep() {
         switch step {
         case .poof: onPoofFinished()
+        case .returned, .saveMemory: onNextThought()
         case .orb: onOpenMemory()
         case .cabinet: onOpenCabinet()
+        case .wishlist: onOpenWish()
         default: break
         }
     }
@@ -29,7 +35,7 @@ struct HomeReturnTutorialOverlay: View {
     var body: some View {
         ZStack {
             // Capture outside taps so the highlighted step cannot be bypassed.
-            Color.black.opacity(step == .orb || step == .cabinet ? 0.8 : 0.001)
+            Color.black.opacity(step == .orb || step == .cabinet || step == .wishlist ? 0.8 : 0.001)
                 .allowsHitTesting(false)
             switch step {
             case .poof:
@@ -39,6 +45,10 @@ struct HomeReturnTutorialOverlay: View {
                     .frame(width: size.width * 426 / 402, height: size.width * 426 / 402)
                     .position(x: size.width * 245 / 402, y: size.height * 673 / 874)
                     .allowsHitTesting(false)
+            case .returned, .saveMemory:
+                HomeSpeechBubblePlacement(size: size) { _ in
+                    TutorialThoughtBubbleView(second: step == .saveMemory, onNext: onNextThought)
+                }
             case .orb:
                 CharacterStageView(scale: scale, ox: ox, oy: stageOy + background.characterOffsetY * scale,
                     memories: memories, isPlaying: false,
@@ -77,6 +87,19 @@ struct HomeReturnTutorialOverlay: View {
                     .frame(width: size.width * 0.28, height: size.height * 0.18)
                     .position(x: size.width * 0.34, y: topInset + 173)
                     .accessibilityHidden(true)
+            case .wishlist:
+                Text("피지컬 디바이스에 부착했을 때\n양파카가 나와 함께해보고\n싶은 위시리스트가 있어요")
+                    .font(.system(size: 18, weight: .bold)).lineSpacing(5)
+                    .foregroundStyle(.white).multilineTextAlignment(.center)
+                    .position(x: size.width * 0.49, y: size.height * 0.28)
+                Image("TutorialOrbArrow").resizable().scaledToFit()
+                    .frame(width: size.width * 0.10, height: size.height * 0.12)
+                    .rotationEffect(.degrees(-20))
+                    .position(x: size.width * 0.88, y: size.height * 0.35)
+                    .accessibilityHidden(true)
+                HomeSpeechBubblePlacement(size: size) { _ in
+                    WishSpeechBubbleView(wish: wish, message: wishMessage, onOpen: onOpenWish)
+                }
             default: EmptyView()
             }
             Button(action: advanceStep) { Color.clear.contentShape(Rectangle()) }
@@ -89,5 +112,24 @@ struct HomeReturnTutorialOverlay: View {
             if phase != .active { poofSound.stop() }
         }
         .onDisappear { poofSound.stop() }
+    }
+}
+
+struct TutorialThoughtBubbleView: View {
+    let second: Bool
+    let onNext: () -> Void
+    private var message: String {
+        second ? "너무 재밌는 경험이었어...!\n이건 기록해야돼!" : "오, 다시 돌아왔다...!"
+    }
+    var body: some View {
+        Button(action: onNext) {
+            HomeSpeechBubbleLayout(title: "양파카의 혼잣말", message: message,
+                                   showsNextIndicator: true)
+        }
+        .foregroundStyle(Palette.ink)
+        .buttonStyle(.plain)
+        .accessibilityLabel("양파카의 혼잣말, " + message)
+        .accessibilityHint("터치하면 다음 단계로 진행해요")
+        .accessibilityIdentifier(second ? "tutorial-thought-two" : "tutorial-thought-one")
     }
 }

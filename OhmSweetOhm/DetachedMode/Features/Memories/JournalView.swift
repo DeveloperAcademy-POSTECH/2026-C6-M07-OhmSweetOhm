@@ -50,8 +50,18 @@ struct JournalView: View {
                     .position(x: width * 0.5, y: height * 354 / 1208)
 
                     Button { expandedMemory = memory } label: {
-                        OrbView(memory: memory, isFavorite: store.isFavorite(memory))
+                        OrbView(memory: memory)
                             .frame(width: width * 220 / 804, height: width * 220 / 804)
+                            .overlay(alignment: .bottomTrailing) {
+                                if store.isFavorite(memory) {
+                                    Image(systemName: "heart.fill")
+                                        .font(.system(size: width * 28 / 804))
+                                        .foregroundStyle(.white)
+                                        .frame(width: width * 56 / 804, height: width * 56 / 804)
+                                        .background(Palette.orange, in: Circle())
+                                        .accessibilityHidden(true)
+                                }
+                            }
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)

@@ -50,6 +50,7 @@ struct ContentView: View {
                 HomeView(
                     onShowWishlistEyes: requestWishlistPreview,
                     onShowEyes: requestManualPreview,
+                    onPreviewEyes: requestManualPreview,
                     onReset: onReset,
                     returnPresentationID: returnPresentationID,
                     completedWishID: completedWishID
@@ -67,6 +68,10 @@ struct ContentView: View {
                 if eyeDisplayMode == .normal && deviceConnectionManager.isPhoneAttached == true {
                     enterEyes(mode: .sensorTriggered)
                 }
+                // TEMP-ONBOARDING-DEBUG
+                #if DEBUG
+                if eyeDisplayMode == .normal { enterEyes(mode: .manualPreview) }
+                #endif
             }
             applyCurrentOrientation()
         }

@@ -78,7 +78,7 @@ import Foundation
             let request = UUID()
             let reserved = mixed.reserveOldestSnack(requestID: request)!
             precondition(reserved.snack == kind)
-            precondition(mixed.seeds.filter { $0.consumedAt != nil }.allSatisfy { $0.id != reserved.id },
+            precondition(SnackHistory.days(from: mixed.seeds).flatMap(\.seeds).allSatisfy { $0.id != reserved.id },
                          "Reservation alone must not create a history card")
             precondition(mixed.finishHardwareFeeding(requestID: request, accepted: false))
             precondition(mixed.availableSeeds.first?.id == reserved.id, "Rejection restores the queue head")
@@ -86,7 +86,7 @@ import Foundation
             precondition(!mixed.consume(reserved.id), "Screen feeding cannot also consume a reserved snack")
             precondition(mixed.finishHardwareFeeding(requestID: request, accepted: true, at: eatenAt))
             precondition(!mixed.finishHardwareFeeding(requestID: request, accepted: true))
-            let history = SeedStore(fileURL: mixedURL).seeds.filter { $0.consumedAt != nil }.sorted { $0.consumedAt! > $1.consumedAt! }
+            let history = SnackHistory.days(from: SeedStore(fileURL: mixedURL).seeds).flatMap(\.seeds)
             let saved = history.first { $0.id == reserved.id }!
             precondition(saved.consumedAt == eatenAt && saved.emotion == reserved.emotion)
             precondition(saved.utterance == reserved.utterance && saved.evidence == reserved.evidence)
@@ -96,7 +96,7 @@ import Foundation
         // Screen feeding and NFC feeding share the same persisted history ledger.
         precondition(mixed.consume(mixed.availableSeeds.first!.id, at: eatenAt))
         precondition(mixed.availableSeeds.isEmpty)
-        let finalHistory = SeedStore(fileURL: mixedURL).seeds.filter { $0.consumedAt != nil }.sorted { $0.consumedAt! > $1.consumedAt! }
+        let finalHistory = SnackHistory.days(from: SeedStore(fileURL: mixedURL).seeds).flatMap(\.seeds)
         precondition(finalHistory.map(\.snack) == [.carrot, .onion, .hay])
         precondition(mixed.seeds.count == 3, "Feeding never creates replacement rewards")
         let tied = SeedStore(fileURL: directory.appending(path: "tied.json"))

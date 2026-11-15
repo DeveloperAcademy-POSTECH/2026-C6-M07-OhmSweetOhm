@@ -16,6 +16,7 @@ check() {
 
 check InteractionWorkloadChecks OhmSweetOhm/Core/Services/InteractionWorkloadBudget.swift
 check SpeechAudioInputChecks OhmSweetOhm/AttachedMode/Eyes/Models/Speech/SpeechAudioInput.swift
+check GardenWalkingPathChecks OhmSweetOhm/DetachedMode/Features/Home/GardenWalkingPath.swift
 check IdleVoiceChecks OhmSweetOhm/AttachedMode/Eyes/Models/Audio/IdleVoiceSchedule.swift
 check CameraCoverageChecks OhmSweetOhm/AttachedMode/Eyes/Models/Interaction/CameraCoverageRule.swift
 

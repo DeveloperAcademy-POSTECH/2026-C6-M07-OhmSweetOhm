@@ -3,6 +3,7 @@ import SwiftUI
 struct HomeView: View {
     var onShowWishlistEyes: (String) -> Void = { _ in }
     var onShowEyes: () -> Void = {}
+    var onPreviewEyes: () -> Void = {}
     var onReset: () -> Bool = { false }
     var returnPresentationID: UUID?
     var completedWishID: String? = nil
@@ -10,6 +11,7 @@ struct HomeView: View {
     @EnvironmentObject private var device: DeviceConnectionManager
     @State private var showsConnection = false
     @State private var showsSettings = false
+    @State private var requestsDebugLandscape = false
 
     var body: some View {
         NavigationStack {
@@ -24,8 +26,13 @@ struct HomeView: View {
                 .sheet(isPresented: $showsConnection) {
                     NavigationStack { ConnectionView(manager: device) }
                 }
-                .sheet(isPresented: $showsSettings) {
-                    HomeSettingsView(onReset: onReset)
+                .sheet(isPresented: $showsSettings, onDismiss: {
+                    if requestsDebugLandscape {
+                        requestsDebugLandscape = false
+                        onPreviewEyes()
+                    }
+                }) {
+                    HomeSettingsView(onDebugAttachedMode: { requestsDebugLandscape = true }, onReset: onReset)
                 }
                 .accessibilityIdentifier("home-screen")
         }
