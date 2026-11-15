@@ -179,7 +179,8 @@ void RobotModeMachine::event(const ServiceEvent& e, const ModeFacts& f, ModeActi
                 else out.add(ModeActionType::kRejected);
                 break;
             case ConsoleRequest::kWalk: beginWalk({e.plan, e.walk_arms}, f, out); break;
-            case ConsoleRequest::kWalkAction: out.add(ModeActionType::kRejected); break; // Main supplies the action plan.
+            case ConsoleRequest::kWalkAction:
+            case ConsoleRequest::kWalkActionNoArms: out.add(ModeActionType::kRejected); break; // Main supplies the action plan.
             case ConsoleRequest::kStopWalk: stopWalk(f, out); break;
             case ConsoleRequest::kStop: break; // Service handles x only while walking.
         }

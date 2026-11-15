@@ -56,6 +56,9 @@ private:
     void walkRequest(const WalkPlan&) override;
     bool uartAllowed() const override { return owns_ && work_ == Work::kWalking; }
     bool imuEditAllowed() const override;
+    bool experimentEditAllowed() const override {
+        return context_.mode == RobotMode::kEmotion && work_ == Work::kPassive;
+    }
     void printModeStatus(diagnostics::TaggedLog&) const override;
     runtime::LowerBodyRuntime& runtime_;
     diagnostics::TaggedLog& log_;

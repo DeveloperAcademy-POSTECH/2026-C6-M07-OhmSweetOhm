@@ -150,6 +150,7 @@ add_test(NAME test_sts3215_bus COMMAND test_sts3215_bus)
 add_library(locomotion_logic STATIC
     "../../src/locomotion/RockingStepper.cpp"
     "../../src/locomotion/WalkSupervisor.cpp"
+    "../../src/gait/SagittalBalance.cpp"
     "../../src/diagnostics/TaggedLog.cpp")
 target_include_directories(locomotion_logic PUBLIC "../../include")
 target_compile_options(locomotion_logic PRIVATE -Wall -Wextra -Werror)
@@ -161,7 +162,12 @@ add_test(NAME test_rocking_stepper COMMAND test_rocking_stepper
     "${CMAKE_CURRENT_SOURCE_DIR}/data/golden_stride15.csv")
 add_executable(test_walk_supervisor test_walk_supervisor.cpp "../../src/gait/DcmStepping.cpp")
 target_link_libraries(test_walk_supervisor PRIVATE locomotion_logic)
-add_test(NAME test_walk_supervisor COMMAND test_walk_supervisor)
+add_test(NAME test_walk_supervisor COMMAND test_walk_supervisor
+    "${CMAKE_CURRENT_SOURCE_DIR}/data/golden_stride0.csv"
+    "${CMAKE_CURRENT_SOURCE_DIR}/data/golden_stride15.csv")
+add_executable(test_sagittal_balance test_sagittal_balance.cpp)
+target_link_libraries(test_sagittal_balance PRIVATE locomotion_logic)
+add_test(NAME test_sagittal_balance COMMAND test_sagittal_balance)
 find_package(Threads REQUIRED)
 add_executable(test_diagnostic_log test_diagnostic_log.cpp)
 target_link_libraries(test_diagnostic_log PRIVATE locomotion_logic Threads::Threads)
@@ -197,7 +203,7 @@ foreach(test_name test_locomotion_runtime test_locomotion_console)
     add_test(NAME ${test_name} COMMAND ${test_name})
 endforeach()
 # Keep assertions active even if a caller configures an optimized host build.
-foreach(test_name test_rocking_stepper test_walk_supervisor test_diagnostic_log
+foreach(test_name test_rocking_stepper test_walk_supervisor test_sagittal_balance test_diagnostic_log
                   test_imu_read_stats test_tagged_log test_locomotion_runtime test_locomotion_console)
     target_compile_options(${test_name} PRIVATE -Wall -Wextra -Werror -UNDEBUG)
     set_tests_properties(${test_name} PROPERTIES TIMEOUT 30)

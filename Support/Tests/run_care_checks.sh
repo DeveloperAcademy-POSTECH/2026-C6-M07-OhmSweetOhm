@@ -40,6 +40,7 @@ xcrun swiftc "${compiler_flags[@]}" \
 
 clang++ -std=c++17 \
     -I Firmware/IntegratedFirmware/components/ble_controller/include \
+    -I Firmware/IntegratedFirmware/components/character_motion/include \
     Support/Tests/Firmware/CharacterCommandChecks.cpp \
     Firmware/IntegratedFirmware/components/ble_controller/src/BinaryProtocolV1.cpp \
     -o "$care_test_dir/character-command"

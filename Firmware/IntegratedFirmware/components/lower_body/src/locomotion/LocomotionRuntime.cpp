@@ -47,7 +47,7 @@ StartResult LocomotionRuntime::startWalk(const WalkPlan& plan) {
     if (!runtime_.imuAvailable() || !runtime_.imuProcessor().sample().valid || !runtime_.imuProcessor().mounting().verified)
         return StartResult::kImuUnavailable;
     if (!runtime_.controller().beginDiagnostic()) return StartResult::kControllerRejected;
-    supervisor_.start(nowUs(), plan);
+    supervisor_.start(nowUs(), plan, runtime_.imuProcessor().sample().pitch_rad);
     runtime_.controller().diagnosticTarget(supervisor_.stepper().command());
     return StartResult::kStarted;
 }

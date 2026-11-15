@@ -1,0 +1,17 @@
+name: exp_a14_all
+initial: sit
+duration: 28
+events:
+  - {at: 7.0, key: 'c'}
+  - {at: 7.5, key: 'e'}
+  - {at: 7.6, key: 'f'}
+  - {at: 7.7, key: 'g'}
+  - {at: 7.8, key: 'n'}
+  - {at: 8.0, command: ':action 14'}
+expect:
+  - {log: 'walking: stride 5[.]0 mm', between: [8, 11]}
+  - {log: 'exp: damp=ON kd=0[.]02 [|] angle=ON kp=0[.]30 [|] swing=ON g=0[.]5 [|] lean=0 [|] soft=ON', between: [8, 11]}
+  - {log: 'mode=WALK', between: [8, 11]}
+  - {log: 'walk end', between: [10, 27]}
+  - {log: 'mode=EMOTION', between: [10, 28]}
+  - {log: 'mode=E-STOP', absent: true, between: [0, 28]}

@@ -13,6 +13,7 @@ public:
     virtual void walkRequest(const WalkPlan& plan) = 0;
     virtual bool uartAllowed() const = 0;
     virtual bool imuEditAllowed() const = 0;
+    virtual bool experimentEditAllowed() const = 0;
     virtual void printModeStatus(diagnostics::TaggedLog&) const = 0;
 };
 
@@ -38,6 +39,8 @@ private:
     const char* stateName(runtime::ControllerState state);
     void handleInput(std::uint8_t c);
     void printParams();
+    void printExperiment();
+    void editExperiment(std::uint8_t key);
     void printStatus();
     void printImuMap();
     void printMounting();

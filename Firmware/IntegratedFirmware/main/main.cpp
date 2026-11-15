@@ -32,6 +32,7 @@ constexpr char TAG[] = "IntegratedFirmware";
 const ModeConfig config;
 constexpr WalkPlan kWalkActionPlan{AppConfig::WALK_ACTION_STEPS, AppConfig::WALK_ACTION_STRIDE_MM};
 constexpr auto kWalkActionArms = WalkArmStyle::kHug;
+constexpr auto kWalkNoArmsArms = WalkArmStyle::kNeutral;
 constexpr ArmPose kHugPose{
     AppConfig::WALK_ACTION_SHOULDER_DEG, AppConfig::WALK_ACTION_ARM_SPREAD_DEG,
     AppConfig::WALK_ACTION_SHOULDER_DEG, AppConfig::WALK_ACTION_ARM_SPREAD_DEG
@@ -114,10 +115,11 @@ void updateModes(bool publish_context) {
     ServiceEvent events[17]{}; std::size_t count = 0;
     while (count < 16 && service.poll(events[count])) {
         auto& event = events[count++];
-        if (event.type == ServiceEventType::kConsole && event.console == ConsoleRequest::kWalkAction) {
+        if (event.type == ServiceEventType::kConsole &&
+            (event.console == ConsoleRequest::kWalkAction || event.console == ConsoleRequest::kWalkActionNoArms)) {
+            event.walk_arms = event.console == ConsoleRequest::kWalkActionNoArms ? kWalkNoArmsArms : kWalkActionArms;
             event.console = ConsoleRequest::kWalk;
             event.plan = kWalkActionPlan;
-            event.walk_arms = kWalkActionArms;
         }
     }
     if (requestFailed) { requestFailed = false; events[count++] = {ServiceEventType::kEStop, 0, false, StopCause::kProtocol}; }
@@ -200,6 +202,8 @@ extern "C" void app_main() {
             else if (command.type == CharacterCommandType::Action) {
                 if (command.value == BinaryProtocolV1::walkAction) {
                     modes.requestWalk(kWalkActionPlan, kWalkActionArms);
+                } else if (command.value == BinaryProtocolV1::walkNoArmsAction) {
+                    modes.requestWalk(kWalkActionPlan, kWalkNoArmsArms);
                 } else if (isValidCharacterAction(command.value)) {
                     character.play(static_cast<CharacterAction>(command.value));
                 }
@@ -207,7 +211,7 @@ extern "C" void app_main() {
         }
         if (modes.updatesCharacter()) character.update(millis());
         else if (config.ear_idle_in_walk && modes.mode() == RobotMode::kWalk) ears.update(millis());
-        if (modes.mode() == RobotMode::kWalk) {
+        if (modes.mode() == RobotMode::kWalk && modes.walkArmStyle() != kWalkNoArmsArms) {
             const auto walk = service.walk();
             using ArmPhase = WalkArmController::Phase;
             ArmPhase phase = ArmPhase::kStill;

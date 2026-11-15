@@ -21,6 +21,7 @@
     "src/gait/RockingGait.cpp",
     "src/gait/DcmStepping.cpp",
     "src/gait/GaitFeedback.cpp",
+    "src/gait/SagittalBalance.cpp",
     "src/gait/WalkStride.cpp",
     "src/estimation/CenterOfMass.cpp",
     "src/estimation/DcmEstimator.cpp"

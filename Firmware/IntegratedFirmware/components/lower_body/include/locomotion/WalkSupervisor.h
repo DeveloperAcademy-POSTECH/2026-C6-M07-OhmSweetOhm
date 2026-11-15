@@ -1,7 +1,7 @@
 #pragma once
 
 #include "estimation/DcmEstimator.h"
-#include "locomotion/RockingStepper.h"
+#include "gait/SagittalBalance.h"
 
 namespace tilt::locomotion {
 
@@ -44,6 +44,8 @@ struct WalkDecision {
     bool returning = false, plan_stop = false;
     std::uint32_t walk_ms = 0;
     float roll_deg = 0, rate_dps = 0, pitch_deg = 0;
+    SagittalBalanceOutput balance;
+    bool soft_active = false;
 };
 
 // Pure caller-clocked logic. No ESP-IDF, tasks or hardware calls.
@@ -51,7 +53,7 @@ class WalkSupervisor {
 public:
     explicit WalkSupervisor(const WalkSafetyConfig& safety = {}) : safety_(safety) {}
     void start(std::int64_t now_us);
-    void start(std::int64_t now_us, const WalkPlan& plan);
+    void start(std::int64_t now_us, const WalkPlan& plan, float standing_pitch_rad = 0.0f);
     StopRequest requestStop();
     StopRequest requestGracefulStop();
     WalkDecision cycle(const WalkInput& input);
@@ -63,6 +65,11 @@ public:
     // kFinished still carries the last command: finish only after writing it.
     void finish();
     void emergencyStop();
+    WalkExperimentConfig& experiment() { return experiment_; }
+    const WalkExperimentConfig& experiment() const { return experiment_; }
+    float& requestedStrideMm() {
+        return soft_stride_overridden_ ? soft_saved_stride_mm_ : gait_.params().stride_mm;
+    }
     const WalkPlan& plan() const { return plan_; }
     WalkEndReason endReason() const { return end_reason_; }
     void recordWriteError() { ++run_.write_errors; }
@@ -75,6 +82,7 @@ public:
 private:
     WalkDecision fault(WalkDecision decision, WalkFault reason, const char* text);
     void restoreStride();
+    void restoreSoftStride();
     void abort();
     WalkSafetyConfig safety_;
     WalkPlan plan_{};
@@ -82,6 +90,10 @@ private:
     bool plan_stop_issued_ = false, stride_overridden_ = false;
     float saved_stride_mm_ = 0.0f;
     RockingStepper gait_;
+    WalkExperimentConfig experiment_;
+    SagittalBalance balance_;
+    bool soft_stride_overridden_ = false;
+    float soft_saved_stride_mm_ = 0.0f;
     WalkMode mode_ = WalkMode::kIdle;
     RunStats run_;
     std::int64_t started_us_ = 0;

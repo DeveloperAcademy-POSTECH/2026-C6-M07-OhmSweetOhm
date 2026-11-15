@@ -1,6 +1,9 @@
 #include <cassert>
 #include <cmath>
 #include <cstring>
+#include <fstream>
+#include <sstream>
+#include <string>
 #include "gait/DcmStepping.h"
 #include "locomotion/WalkSupervisor.h"
 
@@ -106,7 +109,89 @@ void timeGuardAndRestore() {
     assert(gait.params().stride_mm == 10.0f && walk.endReason() == WalkEndReason::kAbort);
 }
 
-int main() {
+// The pre-experiment walk used this same stepper and limiter directly.
+void replayGolden(const char* path, float stride, const WalkPlan& plan) {
+    WalkSupervisor walk;
+    walk.stepper().params().stride_mm = stride;
+    walk.start(1000000, plan);
+    RockingStepper reference(walk.stepper().params());
+    reference.start(0);
+    std::ifstream csv(path);
+    assert(csv);
+    std::string line;
+    unsigned rows = 0;
+    for (; std::getline(csv, line);) {
+        if (line.empty() || line.front() == '#') continue;
+        std::replace(line.begin(), line.end(), ',', ' ');
+        std::istringstream row(line);
+        std::uint32_t ms;
+        float roll, rate;
+        assert(row >> ms >> roll >> rate);
+        auto in = sample(walk.stepper(), ms);
+        in.imu.roll_rad = -roll / 57.2957795f;
+        in.imu.gyro_rad_s[0] = -rate / 57.2957795f;
+        in.imu.pitch_rad = -3 * tilt::DEG2RAD;
+        in.imu.gyro_rad_s[1] = 15 * tilt::DEG2RAD;
+        reference.update(ms, -in.imu.roll_rad * 57.2957795f, -in.imu.gyro_rad_s[0] * 57.2957795f);
+        if (plan.steps && reference.steps() >= plan.steps) reference.requestStop();
+        const auto& expected = reference.limit(0.01f);
+        const auto d = walk.cycle(in);
+        assert(std::memcmp(d.command.data(), expected.data(), sizeof(float) * expected.size()) == 0);
+        assert(d.action != WalkAction::kEStop && !d.soft_active);
+        ++rows;
+        if (d.action == WalkAction::kFinished) break;
+    }
+    assert(rows > 100);
+}
+
+void softStart() {
+    WalkSupervisor walk;
+    auto& gait = walk.stepper();
+    gait.params().stride_mm = 10;
+    walk.experiment().soft_start.enabled = true;
+    walk.experiment().soft_start.lean_ramp_ms = 200;
+    walk.experiment().balance.lean_deg = 2;
+    walk.start(1000000, {3, 15}, -2 * tilt::DEG2RAD);
+    assert(std::fabs(walk.experiment().balance.pitch_ref_deg + 2) < 1e-5f);
+    assert(gait.pushNow() == 2 && gait.params().push_ext_mm == 4);
+    unsigned landings = 0;
+    bool finished = false;
+    for (unsigned ms = 0; ms < 5000; ms += 10) {
+        const auto d = walk.cycle(sample(gait, ms));
+        assert(d.action != WalkAction::kEStop);
+        if (ms == 0) assert(d.balance.lean_deg == 0 && d.soft_active);
+        if (ms == 100) assert(d.balance.lean_deg == 1);
+        assert(gait.params().stride_mm == (gait.steps() < 2 ? 0 : 15));
+        if (d.phase_changed && gait.phase() == Phase::kDsp) {
+            const auto swing = gait.stance() == Leg::kLeft ? Leg::kRight : Leg::kLeft;
+            assert(std::fabs(gait.leg(swing).x_mm - standX() - (landings == 2 ? 7.5f : 0)) < 1e-3f);
+            ++landings;
+        }
+        if (d.action == WalkAction::kFinished) {
+            finished = true;
+            walk.finish();
+            break;
+        }
+    }
+    assert(finished && landings == 4 && gait.params().stride_mm == 10);
+    walk.start(1000000);
+    walk.cycle(sample(gait, 0));
+    assert(gait.params().stride_mm == 0);
+    walk.requestStop();
+    assert(walk.requestStop() == StopRequest::kAborted);
+    assert(gait.params().stride_mm == 10 && gait.params().push_ext_mm == 4);
+    walk.start(1000000, {15, 5});
+    walk.cycle(sample(gait, 0));
+    walk.emergencyStop();
+    assert(gait.params().stride_mm == 10 && gait.params().push_ext_mm == 4);
+}
+
+int main(int argc, char** argv) {
+    assert(argc == 3);
+    replayGolden(argv[1], 0.0f, {});
+    replayGolden(argv[2], 15.0f, {});
+    replayGolden(argv[2], 0.0f, {15, 5.0f});
+    softStart();
     finiteWalk();
     timeGuardAndRestore();
     WalkSupervisor walk;

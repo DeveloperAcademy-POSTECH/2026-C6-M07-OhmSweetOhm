@@ -10,12 +10,12 @@ namespace tilt::locomotion {
 enum class RobotMode { kBoot, kEmotion, kWalk, kTransition, kEStop };
 enum class BusOwner { kNone, kService, kEmotion };
 enum class StopCause { kNone, kTilt, kConsole, kServo, kImu, kHeartbeat, kBoot, kProtocol };
-enum class WalkArmStyle { kSwing, kHug };
+enum class WalkArmStyle { kSwing, kHug, kNeutral };
 enum class ModeStage { kBootStand, kBootSettle, kBootRelease, kStable, kBusy, kNfc,
     kPose, kStart, kWalkRelease, kCancelRelease, kStopRelease, kSyncStop,
     kRecovery, kRecoverySettle, kRecoveryRelease };
 enum class ServiceOp { kRelease, kCheckPose, kWalk, kStop, kRecover, kConfirmMapping, kContext, kStopWalk, kCalibrate };
-enum class ConsoleRequest { kWalk, kStop, kRecover, kEStop, kStopWalk, kWalkAction };
+enum class ConsoleRequest { kWalk, kStop, kRecover, kEStop, kStopWalk, kWalkAction, kWalkActionNoArms };
 struct ServiceRequest {
     ServiceOp op{};
     std::uint32_t token = 0, imu_failures = 0;

@@ -11,6 +11,8 @@ struct ModeSink final : ConsoleModeSink {
     std::vector<WalkPlan> plans;
     void modeRequest(ConsoleRequest request) override { requests.push_back(request); }
     void walkRequest(const WalkPlan& plan) override { plans.push_back(plan); }
+    bool experiments_allowed = true;
+    bool experimentEditAllowed() const override { return experiments_allowed; }
     bool uartAllowed() const override { return false; }
     bool imuEditAllowed() const override { return false; }
     void printModeStatus(TaggedLog&) const override {}
@@ -69,15 +71,25 @@ int main() {
     input("s"); assert(drain().empty());
     for (int i = 0; i < 200; ++i) { cycle(); text = drain(); }
     assert(text == "reached STANDING (w = walk)\n");
+    input("eEfFgGmnq"); text = drain();
+    assert(text.find("exp: damp=ON kd=0.03 | angle=ON kp=0.50 | swing=ON g=1.0 | lean=1 | soft=ON") != std::string::npos);
+    input("0q"); text = drain();
+    const std::string defaults = "exp: damp=OFF kd=0.02 | angle=OFF kp=0.30 | swing=OFF g=0.5 | lean=0 | soft=OFF(2 steps, push 2.0mm)\n";
+    assert(text == defaults + defaults);
     input("cw"); text = drain();
+    assert(text.find("torque off)\n" + defaults) != std::string::npos);
+    assert(text.find("valid_mask,pitch_f,gyro_y_f,bal_st_deg,bal_sw_deg,lean_deg,soft_active\n") != std::string::npos);
     assert(text.find("S2R_HEADER,1,") != std::string::npos);
+    input("e0q"); text = drain();
+    const std::string rejected = "exp change rejected while walking\n";
+    assert(text == rejected + rejected + defaults);
     auto report = cycle(); text = drain();
     assert(report.wrote && text.find("S2R,1,") == 0);
     // One failed encoder axis stays absent from the CSV mask, without stopping gait.
     fake.read[2] = ESP_ERR_TIMEOUT;
     report = cycle(); text = drain();
     assert(report.wrote && report.valid_mask == 251 && text.find("nan") != std::string::npos);
-    assert(text.size() >= 5 && text.substr(text.size() - 5) == ",251\n");
+    assert(text.find(",251,0.0000,0.0000,0.0000,0.0000,0.0000,0\n") != std::string::npos);
     fake.read[2] = ESP_OK;
     input("xx"); text = drain();
     assert(text == "stop requested: finishing with a zero-stride step\nabort: slewing to stand\n");
@@ -109,8 +121,13 @@ int main() {
     assert(drain().find("1-9: walk N steps") != std::string::npos);
     input("a");
     assert(sink.requests.back() == ConsoleRequest::kWalkAction);
+    input("b");
+    assert(sink.requests.back() == ConsoleRequest::kWalkActionNoArms);
+    sink.experiments_allowed = false;
+    input("fq");
+    assert(drain() == rejected + defaults);
     input("a3 wx");
     assert(sink.plans.size() == 9 && sink.requests.back() == ConsoleRequest::kEStop);
-    assert(sink.requests.size() == 3 && console.cycleSuppressed());
+    assert(sink.requests.size() == 4 && console.cycleSuppressed());
     assert(buffer.dropped() == 0 && failures == 0);
 }
