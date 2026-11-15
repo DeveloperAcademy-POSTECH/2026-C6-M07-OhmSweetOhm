@@ -30,6 +30,17 @@ inline constexpr LegPose Disappointed = [] {
     return pose;
 }();
 
+// Both feet stay planted while hips, knees and ankles make a small bounce.
+inline constexpr LegPose DanceDown = [] {
+    LegPose pose = Neutral;
+    for (int leg = 0; leg < 2; ++leg) {
+        pose[tilt::jointIndex(leg, 1)] += 2.0f * tilt::DEG2RAD;
+        pose[tilt::jointIndex(leg, 2)] -= 4.0f * tilt::DEG2RAD;
+        pose[tilt::jointIndex(leg, 3)] += 2.0f * tilt::DEG2RAD;
+    }
+    return pose;
+}();
+
 // HOME과 같은 0도 자세로 양쪽 무릎을 끝까지 편다.
 inline constexpr LegPose Surprised{};
 

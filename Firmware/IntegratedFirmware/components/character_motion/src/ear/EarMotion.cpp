@@ -78,8 +78,29 @@ constexpr EarKeyFrame dizzy[] = {
     tremble({EarPose::Perked, EarPose::Perked}, timing::dizzy[0], EarEasing::EaseInOut, 12, 100, 100),
 };
 
+constexpr EarKeyFrame dance[] = {
+    {{EarPose::Perked, EarPose::Relaxed}, timing::dance[0].moveMs, timing::dance[0].holdMs, EarEasing::EaseInOut},
+    {{EarPose::Relaxed, EarPose::Perked}, timing::dance[1].moveMs, timing::dance[1].holdMs, EarEasing::EaseInOut},
+    {{EarPose::Tilted, EarPose::Perked}, timing::dance[2].moveMs, timing::dance[2].holdMs, EarEasing::EaseInOut},
+    {{EarPose::Perked, EarPose::Tilted}, timing::dance[3].moveMs, timing::dance[3].holdMs, EarEasing::EaseInOut},
+    {{EarPose::Perked, EarPose::Relaxed}, timing::dance[4].moveMs, timing::dance[4].holdMs, EarEasing::EaseInOut},
+    {{EarPose::Relaxed, EarPose::Perked}, timing::dance[5].moveMs, timing::dance[5].holdMs, EarEasing::EaseInOut},
+    {{EarPose::Tilted, EarPose::Perked}, timing::dance[6].moveMs, timing::dance[6].holdMs, EarEasing::EaseInOut},
+    {{EarPose::Perked, EarPose::Tilted}, timing::dance[7].moveMs, timing::dance[7].holdMs, EarEasing::EaseInOut},
+    {{EarPose::Perked, EarPose::Relaxed}, timing::dance[8].moveMs, timing::dance[8].holdMs, EarEasing::EaseInOut},
+    {{EarPose::Relaxed, EarPose::Perked}, timing::dance[9].moveMs, timing::dance[9].holdMs, EarEasing::EaseInOut},
+    {{EarPose::Tilted, EarPose::Perked}, timing::dance[10].moveMs, timing::dance[10].holdMs, EarEasing::EaseInOut},
+    {{EarPose::Perked, EarPose::Tilted}, timing::dance[11].moveMs, timing::dance[11].holdMs, EarEasing::EaseInOut},
+    {{EarPose::Perked, EarPose::Relaxed}, timing::dance[12].moveMs, timing::dance[12].holdMs, EarEasing::EaseInOut},
+    {{EarPose::Relaxed, EarPose::Perked}, timing::dance[13].moveMs, timing::dance[13].holdMs, EarEasing::EaseInOut},
+    {{EarPose::Tilted, EarPose::Perked}, timing::dance[14].moveMs, timing::dance[14].holdMs, EarEasing::EaseInOut},
+    {{EarPose::Perked, EarPose::Tilted}, timing::dance[15].moveMs, timing::dance[15].holdMs, EarEasing::EaseInOut},
+    {{EarPose::Neutral, EarPose::Neutral}, timing::dance[16].moveMs, timing::dance[16].holdMs, EarEasing::EaseInOut},
+};
+
 static_assert(arraySize(offerHand) == arraySize(timing::offerHand), "Ear offerHand frame count mismatch");
 static_assert(arraySize(dizzy) == arraySize(timing::dizzy), "Ear dizzy frame count mismatch");
+static_assert(arraySize(dance) == arraySize(timing::dance), "Ear dance frame count mismatch");
 
 static_assert(arraySize(idleFrames) == arraySize(timing::idle), "Ear idle frame count mismatch");
 static_assert(arraySize(greetingFrames) == arraySize(timing::greeting), "Ear greeting frame count mismatch");
@@ -130,6 +151,7 @@ constexpr EarMotion dizzyMotion{
     dizzy,
     arraySize(dizzy)
 };
+constexpr EarMotion danceMotion{dance, arraySize(dance)};
 
 }
 
@@ -169,6 +191,8 @@ const EarMotion& getEarActionMotion(CharacterAction action) {
             return dizzyMotion;
         case CharacterAction::Nod:
             return idleMotion;
+        case CharacterAction::Dance:
+            return danceMotion;
     }
 
     return idleMotion;

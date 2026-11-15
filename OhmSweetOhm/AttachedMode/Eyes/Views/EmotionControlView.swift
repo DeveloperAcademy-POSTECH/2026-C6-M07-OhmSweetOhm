@@ -1078,6 +1078,27 @@ struct EmotionControlView: View {
                         )
                         .accessibilityIdentifier("production-emotion-\(emotion.rawValue)")
                     }
+
+                    Button("Dance") {
+                        greetingInteractionController.intelligence.protectImmediateEmotion(
+                            .happy, at: ProcessInfo.processInfo.systemUptime
+                        )
+                        presentationController.presentImmediately(.action(.dance))
+                    }
+                    .font(.caption.weight(.semibold))
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .tint(.gray.opacity(0.78))
+                    .accessibilityIdentifier("production-action-dance")
+
+                    Button("Walk") {
+                        deviceConnectionManager.sendAction(.walk)
+                    }
+                    .font(.caption.weight(.semibold))
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .tint(.gray.opacity(0.78))
+                    .accessibilityIdentifier("production-action-walk")
                 }
             }
 

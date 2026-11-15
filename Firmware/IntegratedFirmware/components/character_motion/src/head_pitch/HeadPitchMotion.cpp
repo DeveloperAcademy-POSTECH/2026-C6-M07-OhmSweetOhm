@@ -71,6 +71,26 @@ const HeadPitchKeyFrame noddingFrames[] = {
     {Neutral, timing::nodding[4].moveMs, timing::nodding[4].holdMs, MotionEasing::EaseInOut},
 };
 
+const HeadPitchKeyFrame danceFrames[] = {
+    {{-4}, timing::dance[0].moveMs, timing::dance[0].holdMs, MotionEasing::EaseInOut},
+    {{+4}, timing::dance[1].moveMs, timing::dance[1].holdMs, MotionEasing::EaseInOut},
+    {{+0}, timing::dance[2].moveMs, timing::dance[2].holdMs, MotionEasing::EaseInOut},
+    {{-5}, timing::dance[3].moveMs, timing::dance[3].holdMs, MotionEasing::EaseInOut},
+    {{+5}, timing::dance[4].moveMs, timing::dance[4].holdMs, MotionEasing::EaseInOut},
+    {{-4}, timing::dance[5].moveMs, timing::dance[5].holdMs, MotionEasing::EaseInOut},
+    {{+4}, timing::dance[6].moveMs, timing::dance[6].holdMs, MotionEasing::EaseInOut},
+    {{+0}, timing::dance[7].moveMs, timing::dance[7].holdMs, MotionEasing::EaseInOut},
+    {{-5}, timing::dance[8].moveMs, timing::dance[8].holdMs, MotionEasing::EaseInOut},
+    {{+5}, timing::dance[9].moveMs, timing::dance[9].holdMs, MotionEasing::EaseInOut},
+    {{-4}, timing::dance[10].moveMs, timing::dance[10].holdMs, MotionEasing::EaseInOut},
+    {{+4}, timing::dance[11].moveMs, timing::dance[11].holdMs, MotionEasing::EaseInOut},
+    {{+0}, timing::dance[12].moveMs, timing::dance[12].holdMs, MotionEasing::EaseInOut},
+    {{-5}, timing::dance[13].moveMs, timing::dance[13].holdMs, MotionEasing::EaseInOut},
+    {{+5}, timing::dance[14].moveMs, timing::dance[14].holdMs, MotionEasing::EaseInOut},
+    {{+0}, timing::dance[15].moveMs, timing::dance[15].holdMs, MotionEasing::EaseInOut},
+    {{+0}, timing::dance[16].moveMs, timing::dance[16].holdMs, MotionEasing::EaseInOut},
+};
+
 static_assert(arraySize(idleFrames) == arraySize(timing::idle), "Head pitch idle frame count mismatch");
 static_assert(arraySize(greetingFrames) == arraySize(timing::greeting), "Head pitch greeting frame count mismatch");
 static_assert(arraySize(happyFrames) == arraySize(timing::happy), "Head pitch happy frame count mismatch");
@@ -81,6 +101,7 @@ static_assert(arraySize(angryFrames) == arraySize(timing::angry), "Head pitch an
 static_assert(arraySize(offerHandFrames) == arraySize(timing::offerHand), "Head pitch offerHand frame count mismatch");
 static_assert(arraySize(dizzyFrames) == arraySize(timing::dizzy), "Head pitch dizzy frame count mismatch");
 static_assert(arraySize(noddingFrames) == arraySize(timing::nodding), "Head pitch nodding frame count mismatch");
+static_assert(arraySize(danceFrames) == arraySize(timing::dance), "Head pitch dance frame count mismatch");
 
 const HeadPitchMotion idleMotion {idleFrames, arraySize(idleFrames)};
 const HeadPitchMotion greetingMotion {greetingFrames, arraySize(greetingFrames)};
@@ -92,6 +113,7 @@ const HeadPitchMotion angryMotion {angryFrames, arraySize(angryFrames)};
 const HeadPitchMotion offerHandMotion {offerHandFrames, arraySize(offerHandFrames)};
 const HeadPitchMotion dizzyMotion {dizzyFrames, arraySize(dizzyFrames)};
 const HeadPitchMotion noddingMotion {noddingFrames, arraySize(noddingFrames)};
+const HeadPitchMotion danceMotion {danceFrames, arraySize(danceFrames)};
 
 }  // namespace
 
@@ -123,6 +145,8 @@ const HeadPitchMotion& getHeadPitchActionMotion(CharacterAction action) {
             return dizzyMotion;
         case CharacterAction::Nod:
             return noddingMotion;
+        case CharacterAction::Dance:
+            return danceMotion;
     }
 
     return idleMotion;

@@ -87,6 +87,26 @@ const ArmKeyFrame dizzyFrames[] = {
     {ArmPoses::Neutral, timing::dizzy[6].moveMs, timing::dizzy[6].holdMs, MotionEasing::EaseInOut},
 };
 
+const ArmKeyFrame danceFrames[] = {
+    {ArmPoses::LeftRaised, timing::dance[0].moveMs, timing::dance[0].holdMs, MotionEasing::EaseInOut},
+    {ArmPoses::RightRaised, timing::dance[1].moveMs, timing::dance[1].holdMs, MotionEasing::EaseInOut},
+    {ArmPoses::Opened, timing::dance[2].moveMs, timing::dance[2].holdMs, MotionEasing::EaseInOut},
+    {ArmPoses::LeftRaised, timing::dance[3].moveMs, timing::dance[3].holdMs, MotionEasing::EaseInOut},
+    {ArmPoses::RightRaised, timing::dance[4].moveMs, timing::dance[4].holdMs, MotionEasing::EaseInOut},
+    {ArmPoses::LeftRaised, timing::dance[5].moveMs, timing::dance[5].holdMs, MotionEasing::EaseInOut},
+    {ArmPoses::Opened, timing::dance[6].moveMs, timing::dance[6].holdMs, MotionEasing::EaseInOut},
+    {ArmPoses::RightRaised, timing::dance[7].moveMs, timing::dance[7].holdMs, MotionEasing::EaseInOut},
+    {ArmPoses::LeftRaised, timing::dance[8].moveMs, timing::dance[8].holdMs, MotionEasing::EaseInOut},
+    {ArmPoses::RightRaised, timing::dance[9].moveMs, timing::dance[9].holdMs, MotionEasing::EaseInOut},
+    {ArmPoses::Opened, timing::dance[10].moveMs, timing::dance[10].holdMs, MotionEasing::EaseInOut},
+    {ArmPoses::LeftRaised, timing::dance[11].moveMs, timing::dance[11].holdMs, MotionEasing::EaseInOut},
+    {ArmPoses::RightRaised, timing::dance[12].moveMs, timing::dance[12].holdMs, MotionEasing::EaseInOut},
+    {ArmPoses::LeftRaised, timing::dance[13].moveMs, timing::dance[13].holdMs, MotionEasing::EaseInOut},
+    {ArmPoses::Opened, timing::dance[14].moveMs, timing::dance[14].holdMs, MotionEasing::EaseInOut},
+    {ArmPoses::RightRaised, timing::dance[15].moveMs, timing::dance[15].holdMs, MotionEasing::EaseInOut},
+    {ArmPoses::Neutral, timing::dance[16].moveMs, timing::dance[16].holdMs, MotionEasing::EaseInOut},
+};
+
 static_assert(arraySize(idleFrames) == arraySize(timing::idle), "Arm idle frame count mismatch");
 static_assert(arraySize(greetingFrames) == arraySize(timing::greeting), "Arm greeting frame count mismatch");
 static_assert(arraySize(happyFrames) == arraySize(timing::happy), "Arm happy frame count mismatch");
@@ -96,6 +116,7 @@ static_assert(arraySize(disappointedFrames) == arraySize(timing::disappointed), 
 static_assert(arraySize(angryFrames) == arraySize(timing::angry), "Arm angry frame count mismatch");
 static_assert(arraySize(offerHandFrames) == arraySize(timing::offerHand), "Arm offerHand frame count mismatch");
 static_assert(arraySize(dizzyFrames) == arraySize(timing::dizzy), "Arm dizzy frame count mismatch");
+static_assert(arraySize(danceFrames) == arraySize(timing::dance), "Arm dance frame count mismatch");
 
 const ArmMotion idleMotion {idleFrames, arraySize(idleFrames)};
 const ArmMotion greetingMotion {greetingFrames, arraySize(greetingFrames)};
@@ -106,6 +127,7 @@ const ArmMotion disappointedMotion {disappointedFrames, arraySize(disappointedFr
 const ArmMotion angryMotion {angryFrames, arraySize(angryFrames)};
 const ArmMotion offerHandMotion {offerHandFrames, arraySize(offerHandFrames)};
 const ArmMotion dizzyMotion {dizzyFrames, arraySize(dizzyFrames)};
+const ArmMotion danceMotion {danceFrames, arraySize(danceFrames)};
 
 }  // namespace
 
@@ -137,6 +159,8 @@ const ArmMotion& getArmActionMotion(CharacterAction action) {
             return dizzyMotion;
         case CharacterAction::Nod:
             return idleMotion;
+        case CharacterAction::Dance:
+            return danceMotion;
     }
 
     return idleMotion;
