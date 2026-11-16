@@ -37,7 +37,7 @@ constexpr std::int8_t kWalkHeadPitchMaxDeg = 0;
 struct WalkExperimentConfig {
     SagittalBalanceParams balance;
     SoftStartParams soft_start;
-    std::int8_t walk_head_pitch_deg = 0;  // Negative offsets lower the head.
+    std::int8_t walk_head_pitch_deg = -3;  
 };
 
 }  // namespace tilt::locomotion
