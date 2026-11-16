@@ -106,6 +106,8 @@ final class EmotionPresentationController: ObservableObject {
     private var isIdleBlinking = false
     private var restingEmotion: Emotion = .idle
     private var careProtectedUntil: TimeInterval = 0
+    private var remoteProtectedUntil: TimeInterval = 0
+    private var isPresentingRemote = false
 
     /// A guide may start only after the opening/reaction sequence has fully opened the eyes.
     var canPresentGuide: Bool {
@@ -375,6 +377,7 @@ final class EmotionPresentationController: ObservableObject {
     }
 
     func presentListeningReaction(_ decision: ListeningDecision) {
+        guard ProcessInfo.processInfo.systemUptime >= remoteProtectedUntil else { return }
         traceLifecycle("listening_reaction_received")
 
         let now = ProcessInfo.processInfo.systemUptime
@@ -674,6 +677,7 @@ final class EmotionPresentationController: ObservableObject {
 
     /// A silent one-eye gesture; speech recognition stays active throughout.
     func presentWink() {
+        guard ProcessInfo.processInfo.systemUptime >= remoteProtectedUntil else { return }
         LatencyAudit.record("wink_received")
         guard isActive else {
             LatencyAudit.record("wink_rejected_inactive")
@@ -719,6 +723,16 @@ final class EmotionPresentationController: ObservableObject {
         winkTask?.cancel()
         winkTask = nil
         winkProgress = 0
+    }
+
+    /// Reuses the existing expression commit and BLE callback for a manual watch tap.
+    func presentRemoteExpression(_ request: CharacterExpressionRequest) {
+        careProtectedUntil = 0
+        remoteProtectedUntil = ProcessInfo.processInfo.systemUptime
+            + max(4.6, EyeMotionSpec.spec(for: request.eyeEmotion).totalDuration) + 0.5
+        isPresentingRemote = true
+        defer { isPresentingRemote = false }
+        presentImmediately(request)
     }
 
     func presentImmediateEmotion(_ emotion: Emotion, fromHardware: Bool = false) {
@@ -812,6 +826,7 @@ final class EmotionPresentationController: ObservableObject {
     }
 
     func stop(reason: String = "unspecified", file: StaticString = #fileID, line: UInt = #line) {
+        remoteProtectedUntil = 0
         speechNodTask?.cancel()
         speechNodTask = nil
         hasTimedSpeechNod = false
@@ -873,6 +888,7 @@ final class EmotionPresentationController: ObservableObject {
         _ request: CharacterExpressionRequest,
         fromHardware: Bool = false
     ) {
+        guard isPresentingRemote || ProcessInfo.processInfo.systemUptime >= remoteProtectedUntil else { return }
         let emotion = request.eyeEmotion
         debugPresentation("직접 표정 수신 · emotion=\(emotion.modelName)")
         guard ProcessInfo.processInfo.systemUptime >= careProtectedUntil else {

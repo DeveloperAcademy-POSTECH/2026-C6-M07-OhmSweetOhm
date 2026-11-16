@@ -5,7 +5,7 @@ import SwiftUI
 struct SplashView: View {
     var onFinished: () -> Void
 
-    #if NIGHTTIME
+    #if NIGHTTIME || ONBOARDING_FIRST
     private let animationName = "SplashNight"
     private let backgroundName = "SplashNightBackground"
     #else

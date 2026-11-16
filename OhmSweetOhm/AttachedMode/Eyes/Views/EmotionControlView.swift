@@ -27,6 +27,7 @@ struct EmotionControlView: View {
     var onSpeechFinisher: (GreetingSpeechController.DiaryFinisher?) -> Void
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
+    @EnvironmentObject private var watchRemote: WatchRemoteReceiver
     @EnvironmentObject private var deviceConnectionManager: DeviceConnectionManager
     @EnvironmentObject private var presentationController: EmotionPresentationController
     @EnvironmentObject private var seedStore: SeedStore
@@ -264,7 +265,7 @@ struct EmotionControlView: View {
         }
         personTrackingController.setReflectionEnabled(true)
         showsPhotoReflection = true
-        photoCaption = runsStep1 ? "양파카가 이 순간을 기억하고 싶은 것 같아요" : "이 순간을 기억하려고 사진을 찍을게요"
+        photoCaption = runsStep1 ? "양파카가 이 순간을 기억하고 싶은 것 같아요" : "사진을 찍을게요"
         do {
             try await Task.sleep(for: .seconds(2))
             for number in [3, 2, 1] {
@@ -340,6 +341,7 @@ struct EmotionControlView: View {
             VStack(spacing: 0) {
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
+                        Text(watchRemote.status).font(.caption)
                         Text("표시 중: \(visibleEmotion.title)")
                             .accessibilityIdentifier("production-emotion-status")
                         if appleReasoner.mode == .apple {
@@ -462,8 +464,15 @@ struct EmotionControlView: View {
             case .waking:
                 // Progress belongs to the onboarding task, not the replaceable eye animation.
                 do { try await Task.sleep(for: .milliseconds(3600)) } catch { return }
-            case .memory, .photoNotice:
+            case .memory:
                 do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            case .photoNotice:
+                await takeEntryPhoto()
+                guard !Task.isCancelled, scenePhase == .active, onboarding.step == .photoNotice else { return }
+                onboarding.finishPresentation()
+                onboarding.finishPresentation()
+                presentationController.presentImmediateEmotion(.idle)
+                return
             case .photoReassurance:
                 // The normal path advances under closed lids. This fallback also advances
                 // when a care/emotion request has replaced that animation.
@@ -647,6 +656,7 @@ struct EmotionControlView: View {
                     onActivityChanged: { companionReplyPlaying = $0 })
                 return emotionSoundPlayer.isPlaying
             }
+            watchRemote.isEyeScreenActive = true
             onSpeechFinisher {
                 step1VoicePlayer.stop()
                 companionReply.stop()
@@ -707,6 +717,8 @@ struct EmotionControlView: View {
                     greetingWishSteps = progress.greetingCompletedSteps
                 }
             } else {
+                // The onboarding step owns its announcement and countdown.
+                guard !needsInteractionGuide else { return }
                 await takeEntryPhoto()
             }
         }
@@ -932,6 +944,7 @@ struct EmotionControlView: View {
         .onDisappear {
             companionReply.stop()
             companionReply.onReply = nil
+            watchRemote.isEyeScreenActive = false
             onSpeechFinisher(nil)
             traceLifecycle("disappear")
             deviceMotionController.stop()

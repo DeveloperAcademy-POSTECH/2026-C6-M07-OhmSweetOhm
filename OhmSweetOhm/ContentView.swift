@@ -81,8 +81,8 @@ struct ContentView: View {
             UIDevice.current.beginGeneratingDeviceOrientationNotifications()
             if startsInAttachedMode && !hasConsumedInitialAttachedMode {
                 hasConsumedInitialAttachedMode = true
-                if eyeDisplayMode == .normal && deviceConnectionManager.isPhoneAttached == true {
-                    enterEyes(mode: .sensorTriggered)
+                if eyeDisplayMode == .normal {
+                    enterEyes(mode: deviceConnectionManager.isPhoneAttached == true ? .sensorTriggered : .manualPreview)
                 }
             }
             applyCurrentOrientation()

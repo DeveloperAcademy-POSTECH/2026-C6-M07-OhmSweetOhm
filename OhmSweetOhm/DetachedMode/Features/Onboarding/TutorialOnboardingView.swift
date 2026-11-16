@@ -27,8 +27,8 @@ struct TutorialOnboardingView: View {
                 if page == 1 {
                     Color.black
                     TutorialGIFView(resource: "TutorialImpact", loops: false)
-                        .scaledToFill()
-                        .frame(width: geo.size.width, height: geo.size.height).clipped()
+                        .scaledToFit()
+                        .frame(width: geo.size.width, height: geo.size.height)
                         .accessibilityHidden(true)
                 } else if page == 2 {
                     Color.black

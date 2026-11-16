@@ -14,9 +14,6 @@ struct HomeReturnTutorialOverlay: View {
     let onRetryDiary: () -> Void
     let onOpenMemory: () -> Void
     let onOpenCabinet: () -> Void
-    let wish: WarpWish?
-    let wishMessage: String
-    let onOpenWish: () -> Void
 
     private func advanceStep() {
         switch step {
@@ -24,7 +21,6 @@ struct HomeReturnTutorialOverlay: View {
         case .returned, .saveMemory, .diary: onNextThought()
         case .orb: onOpenMemory()
         case .cabinet: onOpenCabinet()
-        case .wishlist: onOpenWish()
         default: break
         }
     }
@@ -38,7 +34,7 @@ struct HomeReturnTutorialOverlay: View {
     var body: some View {
         ZStack {
             // Capture outside taps so the highlighted step cannot be bypassed.
-            Color.black.opacity(step == .orb || step == .cabinet || step == .wishlist ? 0.8 : 0.001)
+            Color.black.opacity(step == .orb || step == .cabinet ? 0.8 : 0.001)
                 .contentShape(Rectangle())
                 .onTapGesture {}
             switch step {
@@ -106,19 +102,6 @@ struct HomeReturnTutorialOverlay: View {
                     .frame(width: size.width * 0.28, height: size.height * 0.18)
                     .position(x: size.width * 0.34, y: topInset + 173)
                     .accessibilityHidden(true)
-            case .wishlist:
-                Text("피지컬 디바이스에 부착했을 때\n양파카가 나와 함께해보고\n싶은 위시리스트가 있어요")
-                    .font(.system(size: 18, weight: .bold)).lineSpacing(5)
-                    .foregroundStyle(.white).multilineTextAlignment(.center)
-                    .position(x: size.width * 0.49, y: size.height * 0.28)
-                Image("TutorialOrbArrow").resizable().scaledToFit()
-                    .frame(width: size.width * 0.10, height: size.height * 0.12)
-                    .rotationEffect(.degrees(-20))
-                    .position(x: size.width * 0.88, y: size.height * 0.35)
-                    .accessibilityHidden(true)
-                HomeSpeechBubblePlacement(size: size) { _ in
-                    WishSpeechBubbleView(wish: wish, message: wishMessage, onOpen: onOpenWish)
-                }
             default: EmptyView()
             }
             if step != .orb && step != .diary {

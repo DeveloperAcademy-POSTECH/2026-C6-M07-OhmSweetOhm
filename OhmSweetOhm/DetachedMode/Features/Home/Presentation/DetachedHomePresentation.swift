@@ -25,7 +25,6 @@ struct DetachedHomePresentation: View {
     @State private var showsEmptyFavorites = false
     @State private var favoriteGalleryID: String?
     @State private var wishlist = false
-    @State private var wishlistGuide = false
     @State private var wishlistAttachmentGuide = false
     @State private var pendingWishlistAttachment = false
     @State private var pendingWishlistPerformance = false
@@ -49,7 +48,8 @@ struct DetachedHomePresentation: View {
         self.onReset = onReset
         self.onShowOnboarding = onShowOnboarding
         #if SHARED_HOME_FLOW
-        _returnJourney = State(initialValue: HomeReturnJourney(startingOnEntry: UserDefaults.standard.bool(forKey: AppPreferences.hasStartedTutorialKey)))
+        _returnJourney = State(initialValue: HomeReturnJourney(startingOnEntry: UserDefaults.standard.bool(forKey: AppPreferences.hasStartedTutorialKey)
+            && !UserDefaults.standard.bool(forKey: AppPreferences.hasCompletedTutorialMemoryGuideKey)))
         #endif
         self.connectedDeviceName = connectedDeviceName
         self.onConnectDeviceRequested = onConnectDeviceRequested
@@ -89,8 +89,6 @@ struct DetachedHomePresentation: View {
                         // The portrait return overlay owns the active guide bubble.
                         if returnJourney.step == .poof || (returnJourney.isActive && !landscape) {
                             EmptyView()
-                        } else if [.wishlist, .wishGuide, .attachment].contains(returnJourney.step) {
-                            WishSpeechBubbleView(wish: currentWish, message: currentWishMessage, onOpen: openWishGuide)
                         } else if returnJourney.isActive {
                             TutorialThoughtBubbleView(second: returnJourney.step != .returned,
                                 onNext: advanceThought)
@@ -102,7 +100,7 @@ struct DetachedHomePresentation: View {
                     .allowsHitTesting(!returnJourney.isActive)
                     .accessibilityHidden(returnJourney.isActive)
                 }
-                if returnJourney.isActive && selectedMemory == nil && !collection && !wishlistGuide && !wishlistAttachmentGuide && !landscape {
+                if returnJourney.isActive && selectedMemory == nil && !collection && !wishlistAttachmentGuide && !landscape {
                     HomeReturnTutorialOverlay(step: returnJourney.step, size: geo.size,
                         topInset: max(geo.safeAreaInsets.top + 10, geo.size.height * 0.076),
                         memories: store.visibleMemories, background: background,
@@ -110,15 +108,13 @@ struct DetachedHomePresentation: View {
                         onNextThought: advanceThought,
                         onRetryDiary: retryReturnDiary,
                         onOpenMemory: { if let memory = store.recent { selectMemory(memory) } },
-                        onOpenCabinet: openCollection,
-                        wish: currentWish, wishMessage: currentWishMessage, onOpenWish: openWishGuide)
+                        onOpenCabinet: openCollection)
                 }
                 if wishlistAttachmentGuide {
-                    AttachmentGuideView(showsStoryBackground: false, onBack: returnJourney.step == .attachment ? nil : {
+                    AttachmentGuideView(showsStoryBackground: false, onBack: {
                         wishlistAttachmentGuide = false
                         UserDefaults.standard.removeObject(forKey: AppPreferences.pendingWishIDKey)
                         UserDefaults.standard.removeObject(forKey: AppPreferences.pendingWishPerformanceKey)
-                        returnJourney.returnedToWish()
                         wishlist = true
                     }, onAttached: enterAttachedFromWish)
                 }
@@ -134,6 +130,7 @@ struct DetachedHomePresentation: View {
             }
         }
         .fullScreenCover(isPresented: $collection, onDismiss: {
+            if returnJourney.step == .collection { hasCompletedMemoryGuide = true }
             returnJourney.closedCabinet()
         }) {
             NavigationStack { CollectionView(store: store, onClose: { collection = false }) }.tint(Palette.orange)
@@ -144,7 +141,6 @@ struct DetachedHomePresentation: View {
                 UserDefaults.standard.set(selectedWishID, forKey: AppPreferences.pendingWishIDKey)
                 UserDefaults.standard.set(pendingWishlistPerformance, forKey: AppPreferences.pendingWishPerformanceKey)
                 pendingWishlistPerformance = false
-                returnJourney.startedAttachment()
                 wishlistAttachmentGuide = true
             }
         }) {
@@ -162,21 +158,6 @@ struct DetachedHomePresentation: View {
                 pendingWishlistPerformance = false
                 pendingWishlistAttachment = true
                 wishlist = false
-            }
-        }
-        .appOverlay(isPresented: $wishlistGuide) {
-            WishlistGuideView(message: currentWishMessage, onClose: {
-                wishlistGuide = false
-                returnJourney.closedWish()
-            }) {
-                if let wish = currentWish {
-                    selectedWishID = wish.id
-                    UserDefaults.standard.set(wish.id, forKey: AppPreferences.pendingWishIDKey)
-                    UserDefaults.standard.removeObject(forKey: AppPreferences.pendingWishPerformanceKey)
-                }
-                wishlistGuide = false
-                returnJourney.startedAttachment()
-                wishlistAttachmentGuide = true
             }
         }
         .fullScreenCover(isPresented: $settings, onDismiss: {
@@ -221,9 +202,6 @@ struct DetachedHomePresentation: View {
                 showsWishCompletion = true
             } else { beginReturnJourney() }
         }
-        .onChange(of: wishlistGuide) { _, isPresented in
-            if !isPresented { returnJourney.closedWish() }
-        }
         .onChange(of: selectedMemory?.id) { _, memoryID in
             if memoryID == nil { returnJourney.closedMemory() }
         }
@@ -258,16 +236,7 @@ struct DetachedHomePresentation: View {
         collection = true
     }
 
-    private func openWishGuide() {
-        returnJourney.openedWish()
-        wishlistGuide = true
-    }
-
     private func enterAttachedFromWish() {
-        if returnJourney.step == .attachment {
-            returnJourney.finishedAttachment()
-            hasCompletedMemoryGuide = true
-        }
         wishlistAttachmentGuide = false
         onEnterWishlistMode(selectedWishID)
     }
@@ -289,16 +258,8 @@ struct DetachedHomePresentation: View {
 
     private func openSettings() { settings = true }
     private func openWishlist() { wishlist = true }
-    private var currentWish: WarpWish? {
-        let available = WarpWish.all.filter { !store.completedWishIDs.contains($0.id) }
-        return available.first { $0.id == selectedWishID } ?? available.first
-    }
-    // Both surfaces receive exactly the same selected character line.
-    private var currentWishMessage: String {
-        currentWish?.thought ?? "다음에 만나면 함께 찾아보고 싶어."
-    }
     private var homeIsVisible: Bool {
-        scenePhase == .active && !showsEmptyFavorites && favoriteGalleryID == nil && !decorativeScenesPaused && !returnJourney.isActive && !collection && !wishlist && !wishlistGuide && !wishlistAttachmentGuide && !settings && !showsWishCompletion && selectedMemory == nil
+        scenePhase == .active && !showsEmptyFavorites && favoriteGalleryID == nil && !decorativeScenesPaused && !returnJourney.isActive && !collection && !wishlist && !wishlistAttachmentGuide && !settings && !showsWishCompletion && selectedMemory == nil
     }
 
 }

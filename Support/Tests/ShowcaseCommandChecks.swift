@@ -9,9 +9,9 @@ struct ShowcaseCommandChecks {
             .questioned: [1, 1, 4], .surprised: [1, 1, 3],
             .disappointed: [1, 1, 5], .angry: [1, 1, 6],
             .dizzy: [1, 2, 11], .offerHand: [1, 2, 10],
-            .nod: [1, 2, 12], .dance: [1, 2, 13]
+            .nod: [1, 2, 12], .dance: [1, 2, 13], .walk: [1, 2, 14]
         ]
-        assert(ShowcaseButton.allCases.count == 12)
+        assert(ShowcaseButton.allCases.count == 13)
         for button in ShowcaseButton.allCases {
             assert(BinaryProtocolV1.encodeExpression(button.expression) == Data(expected[button]!))
             assert(![Emotion.closedUp, .closedDownFast, .closedDownSlow].contains(button.expression.eyeEmotion)
@@ -22,6 +22,14 @@ struct ShowcaseCommandChecks {
         assert(CharacterAction.dance.rawValue == 13)
         assert(ShowcaseButton.dance.expression != ShowcaseButton.happy.expression)
         assert(CharacterAction.dance.eyeEmotion == .happy)
+        let walk = ShowcaseCommand(button: .walk)
+        let decodedWalk = try JSONDecoder().decode(ShowcaseCommand.self, from: JSONEncoder().encode(walk))
+        assert(decodedWalk.button == .walk)
+        assert(decodedWalk.button.expression == .action(.walk))
+        assert(decodedWalk.button.expression.eyeEmotion == .idle)
+        assert(CharacterAction.walk.rawValue == 14)
+        assert(BinaryProtocolV1.encodeExpression(decodedWalk.button.expression) == Data([1, 2, 14]),
+               "Idle eyes must not turn Walk into an Idle body command")
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         var gate = ShowcaseCommandGate()
         let first = ShowcaseCommand(button: .offerHand, createdAt: now)
@@ -36,6 +44,6 @@ struct ShowcaseCommandChecks {
         assert(!gate.accept(ShowcaseCommand(button: .dance, createdAt: now, version: 2), now: now))
         let invalid = Data("{\"version\":1,\"id\":\"\(UUID())\",\"createdAt\":0,\"button\":\"closedUp\"}".utf8)
         assert((try? JSONDecoder().decode(ShowcaseCommand.self, from: invalid)) == nil)
-        print("Showcase checks passed: 12 button packets, existing enum mapping, round trip, replay, expiry, invalid inputs")
+        print("Showcase checks passed: 13 button packets, Walk 14 with idle eyes, round trip, replay, expiry, invalid inputs")
     }
 }

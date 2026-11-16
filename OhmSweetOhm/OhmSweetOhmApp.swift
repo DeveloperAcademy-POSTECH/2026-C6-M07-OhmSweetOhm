@@ -10,6 +10,7 @@ struct OhmSweetOhmApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
+    @StateObject private var watchRemote: WatchRemoteReceiver
     @StateObject private var deviceConnectionManager: DeviceConnectionManager
     @StateObject private var emotionPresentationController: EmotionPresentationController
     @StateObject private var seedStore = SeedStore()
@@ -24,7 +25,7 @@ struct OhmSweetOhmApp: App {
     @State private var launchStage = OnboardingLaunchStage.splash
 
     init() {
-        #if SHARED_HOME_FLOW
+        #if SHARED_HOME_FLOW && !ONBOARDING_FIRST
         Self.prepareHomeLaunch()
         #endif
         DiaryFlowAudit.record("app_started", fields: ["build": "diary-no-count-20261110-v6"])
@@ -32,8 +33,7 @@ struct OhmSweetOhmApp: App {
         _deviceConnectionManager = StateObject(
             wrappedValue: deviceConnectionManager
         )
-        _emotionPresentationController = StateObject(
-            wrappedValue: EmotionPresentationController(
+        let presentationController = EmotionPresentationController(
                 onExpressionRequested: { [weak deviceConnectionManager] request in
 #if DEBUG
                     print("[ExpressionBLE] callback request=\(request) ready=\(deviceConnectionManager?.state.isReady == true)")
@@ -44,7 +44,9 @@ struct OhmSweetOhmApp: App {
                     deviceConnectionManager?.send(request)
                 }
             )
-        )
+        _emotionPresentationController = StateObject(wrappedValue: presentationController)
+        _watchRemote = StateObject(wrappedValue: WatchRemoteReceiver(
+            presentation: presentationController, device: deviceConnectionManager))
     }
 
     var body: some Scene {
@@ -53,7 +55,7 @@ struct OhmSweetOhmApp: App {
                 switch launchStage {
                 case .splash:
                     SplashView {
-                        #if SHARED_HOME_FLOW
+                        #if SHARED_HOME_FLOW && !ONBOARDING_FIRST
                         launchStage = .home
                         #else
                         beginTutorial()
@@ -87,6 +89,7 @@ struct OhmSweetOhmApp: App {
                 }
             }
             .id(sessionID)
+            .environmentObject(watchRemote)
             .environmentObject(deviceConnectionManager)
             .environmentObject(emotionPresentationController)
             .environmentObject(seedStore)
@@ -158,7 +161,7 @@ struct OhmSweetOhmApp: App {
         deviceConnectionManager.forgetDevice()
         emotionPresentationController.stop(reason: "app_reset")
         AppPreferences.reset()
-        #if SHARED_HOME_FLOW
+        #if SHARED_HOME_FLOW && !ONBOARDING_FIRST
         Self.prepareHomeLaunch()
         #endif
         let center = UNUserNotificationCenter.current()

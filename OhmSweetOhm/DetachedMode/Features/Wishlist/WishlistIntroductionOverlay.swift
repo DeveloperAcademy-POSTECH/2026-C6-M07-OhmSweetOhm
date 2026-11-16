@@ -46,25 +46,18 @@ struct WishlistIntroductionOverlay: View {
                 .frame(maxWidth: .infinity)
                 .position(x: geometry.size.width / 2, y: geometry.size.height * 0.5 + 24 * unit)
 
-                Button(action: onDismiss) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 26 * unit, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 48 * unit, height: 48 * unit)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("위시리스트 안내 닫기")
-                .accessibilityIdentifier("closeWishlistIntroduction")
-                .position(x: geometry.size.width - 40 * unit,
-                          y: max(geometry.safeAreaInsets.top, 58 * unit) + 28 * unit)
+
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: onDismiss)
         }
         .ignoresSafeArea()
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape, onDismiss)
+        .accessibilityAction(named: Text("위시리스트 안내 닫기"), onDismiss)
+        .accessibilityHint("화면 어디든 터치하면 안내가 닫혀요")
     }
 
 }
