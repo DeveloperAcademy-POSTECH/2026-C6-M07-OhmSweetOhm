@@ -1,5 +1,5 @@
 // ConnectionView.swift
-// 낮 버전은 시연용 연결 화면을, 그 외 버전은 실제 BLE 연결 상태를 표시합니다.
+// 세 앱에서 같은 실제 BLE 연결 화면을 사용합니다.
 // 실제 연결·해제·재검색은 DeviceConnectionManager에 요청하고 화면은 그 상태를 관찰합니다.
 
 import SwiftUI
@@ -13,49 +13,7 @@ struct ConnectionView: View {
     }
 
     var body: some View {
-        #if SHARED_HOME_FLOW
-        demonstrationConnection
-        #else
         liveConnection
-        #endif
-    }
-
-    @AppStorage(AppPreferences.demoConnectionKey) private var demoConnected = false
-
-    private var demonstrationConnection: some View {
-        VStack(spacing: 24) {
-            Spacer()
-            Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 72, weight: .light))
-                .foregroundStyle(Palette.orange)
-                .accessibilityHidden(true)
-            VStack(spacing: 12) {
-                Text("양파카와 연결됐어요")
-                    .font(.jua(size: 26))
-                Text("이제 양파카와 함께할 준비가 됐어요.")
-                    .font(.jua(size: 16))
-                    .foregroundStyle(.secondary)
-            }
-            HStack(spacing: 12) {
-                Image(systemName: "antenna.radiowaves.left.and.right")
-                Text("양파카")
-                Spacer()
-                Text("연결됨").foregroundStyle(Palette.orange)
-            }
-            .font(.jua(size: 16))
-            .padding(20)
-            .background(.white, in: RoundedRectangle(cornerRadius: 20))
-            .padding(.top, 12)
-            Spacer()
-        }
-        .padding(28)
-        .frame(maxWidth: .infinity)
-        .background(Palette.cream)
-        .foregroundStyle(Palette.ink)
-        .navigationTitle("양파카 연결")
-        .navigationBarTitleDisplayMode(.inline)
-        .accessibilityIdentifier("attachment-connection-screen")
-        .onAppear { demoConnected = true }
     }
 
     private var liveConnection: some View {
@@ -89,7 +47,7 @@ struct ConnectionView: View {
                 if isSearching {
                     HStack {
                         ProgressView()
-                        Text("\(BluetoothGATT.preferredDeviceName)를 찾고 있어요")
+                        Text("주변 블루투스 기기를 찾고 있어요")
                     }
                 }
                 if manager.discoveredDevices.isEmpty {
@@ -122,7 +80,7 @@ struct ConnectionView: View {
             } header: {
                 Text("주변 BLE 기기 · \(manager.discoveredDevices.count)개")
             } footer: {
-                Text("\(BluetoothGATT.preferredDeviceName)를 발견하면 자동으로 연결합니다. 다른 기기를 사용하려면 목록에서 직접 선택해 주세요.")
+                Text("양파카의 전원을 켠 뒤 목록에서 연결할 기기를 선택해 주세요.")
             }
         }
         .navigationTitle("ESP32 연결")

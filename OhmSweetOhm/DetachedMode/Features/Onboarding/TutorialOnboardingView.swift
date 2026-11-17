@@ -118,19 +118,12 @@ struct TutorialConnectionView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                #if SHARED_HOME_FLOW
-                Text("양파카가 세상을 볼 준비를 마쳤어요")
-                    .font(.title3.bold()).multilineTextAlignment(.center).padding(24)
-                #else
                 Text("양파카가 세상을 볼 수 있게\n블루투스로 연결해 주세요")
                     .font(.title3.bold()).multilineTextAlignment(.center).padding(24)
-                #endif
                 ConnectionView(manager: device)
                 Button("양파카에게 아이폰 붙이기", action: onFinished)
                     .buttonStyle(.borderedProminent).controlSize(.large)
-                    #if !SHARED_HOME_FLOW
                     .disabled(!device.state.isReady)
-                    #endif
                     .padding(20)
                     .accessibilityIdentifier("tutorial-connection-next")
             }

@@ -804,9 +804,6 @@ extension DeviceConnectionManager: CBCentralManagerDelegate {
                 }
                 return firstSignal > secondSignal
             }
-            if names.contains(where: BluetoothGATT.isPreferredDeviceName) {
-                selectDevice(peripheral.identifier)
-            }
         }
     }
 

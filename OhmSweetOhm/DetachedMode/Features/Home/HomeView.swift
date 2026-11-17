@@ -11,7 +11,6 @@ struct HomeView: View {
     var completedWishID: String? = nil
     @EnvironmentObject private var memoryStore: MemoryStore
     @EnvironmentObject private var device: DeviceConnectionManager
-    @AppStorage(AppPreferences.demoConnectionKey) private var demoConnected = false
     @State private var showsConnection = false
     @State private var showsSettings = false
 
@@ -37,9 +36,6 @@ struct HomeView: View {
     }
 
     private var connectedName: String? {
-        #if SHARED_HOME_FLOW
-        if demoConnected { return "양파카" }
-        #endif
         if case let .ready(deviceName) = device.state { return deviceName }
         return nil
     }
