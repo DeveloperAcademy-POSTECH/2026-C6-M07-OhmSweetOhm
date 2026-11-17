@@ -163,10 +163,6 @@ void updateModes(bool publish_context) {
     if (publish_context && serviceReady && !service.context(modes.mode(), modes.stage(), modes.owner(), modes.cause(), !character.isBusy()))
         requestFailed = true;
 }
-void dropOrPlay(Emotion emotion) {
-    if (modes.acceptsEmotions()) character.play(emotion);
-    else ESP_LOGI(TAG, "Dropped emotion %u in %s", unsigned(emotion), RobotModeMachine::name(modes.mode()));
-}
 }  // namespace
 
 extern "C" void app_main() {
@@ -212,12 +208,6 @@ extern "C" void app_main() {
         // Remember whether commands arrived before the handoff completed this tick.
         const bool commandsAllowed = modes.acceptsEmotions();
         updateModes(true);
-        std::uint8_t nfcEmotion = 0;
-        // Drain even while stopped; a queued walk/E-STOP command must never play later.
-        while (NFCBridge::pollEmotion(nfcEmotion)) {
-            if (commandsAllowed && isValidEmotion(nfcEmotion)) dropOrPlay(static_cast<Emotion>(nfcEmotion));
-            else ESP_LOGI(TAG, "Dropped NFC emotion in %s", RobotModeMachine::name(modes.mode()));
-        }
         CharacterCommand command{};
         while (bleController.pollCommand(command)) {
             if (!commandsAllowed || !modes.acceptsEmotions()) {

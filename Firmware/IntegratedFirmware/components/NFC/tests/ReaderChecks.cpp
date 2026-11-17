@@ -67,11 +67,11 @@ int main() {
     nowUs+=500000; reader.update(); assert(!reader.poll(event));
     assert(transientFailures==0 && nfcTestVisibleLogs==1); // Idle retry is silent.
     present=true; uidMiddle=0x98; nowUs+=100000; reader.update(); assert(!reader.poll(event));
-    nowUs=5199999; reader.update(); assert(!reader.poll(event));
+    nowUs=9199999; reader.update(); assert(!reader.poll(event));
     assert(nfcTestVisibleLogs==1); // Cooldown is silent.
-    nowUs=5300000; reader.update(); assert(reader.poll(event) && event.sequence==2 && event.uid[2]==0x98);
+    nowUs=9300000; reader.update(); assert(reader.poll(event) && event.sequence==2 && event.uid[2]==0x98);
     assert(nfcTestVisibleLogs==2);
-    nowUs+=5100000; reader.update(); assert(!reader.poll(event)); // held sticker never repeats
+    nowUs+=9100000; reader.update(); assert(!reader.poll(event)); // held sticker never repeats
     assert(nfcTestVisibleLogs==2);
     present=false; nowUs+=500000; reader.update();
     present=true; nowUs+=100000; reader.update(); assert(reader.poll(event) && event.sequence==3);

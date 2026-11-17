@@ -55,7 +55,7 @@ void sensorTask(void* arg) {
     } else {
         ESP_LOGE("NFC", "Shared I2C0 bus unavailable");
     }
-    // Keep expiry processing alive even if the sensor fails after a tag notification.
+    // Keep pause acknowledgement and BLE ticks alive even if the sensor fails.
     while (true) { suspended.store(suspendRequested.load()); NFCBridge::tick(); vTaskDelay(pdMS_TO_TICKS(50)); }
 }
 }

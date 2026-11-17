@@ -26,7 +26,6 @@ constexpr char tag[] = "BLEController";
 constexpr uint16_t invalidConnectionHandle = 0xffff;
 struct NFCTag { NFCBridge::Tag event; uint32_t generation; };
 QueueHandle_t nfcTags = nullptr;
-QueueHandle_t nfcMotions = nullptr;
 ble_npl_event nfcEvent{};
 NFCIntegration nfcIntegration;
 std::atomic<uint32_t> nfcGeneration{0};
@@ -50,13 +49,10 @@ void setNFCReady(bool ready, uint16_t connection = invalidConnectionHandle, uint
     }
 }
 void handleNFCEvent(ble_npl_event*) {
-    const auto now = NFCBridge::nowMs();
-    // Expire before accepting any new work.
-    nfcIntegration.update(now, notifyNFC);
     NFCTag tagEvent{};
     while (nfcTags && xQueueReceive(nfcTags, &tagEvent, 0) == pdTRUE) {
         if (tagEvent.generation != nfcGeneration.load() || tagEvent.generation == 0) continue;
-        nfcIntegration.tag(tagEvent.event.sequence, tagEvent.event.uid.data(), 7, now, notifyNFC);
+        nfcIntegration.tag(tagEvent.event.sequence, tagEvent.event.uid.data(), 7, notifyNFC);
     }
 }
 
@@ -87,13 +83,7 @@ bool BLEController::begin() {
     }
 
     nfcTags = xQueueCreate(4, sizeof(NFCTag));
-    nfcMotions = xQueueCreate(4, sizeof(uint8_t));
-    if (!nfcTags || !nfcMotions) {
-        if (nfcTags) vQueueDelete(nfcTags);
-        if (nfcMotions) vQueueDelete(nfcMotions);
-        nfcTags = nfcMotions = nullptr;
-        return false;
-    }
+    if (!nfcTags) return false;
     commandQueue = xQueueCreate(1, sizeof(CharacterCommand));
     if (commandQueue == nullptr) {
         ESP_LOGE(tag, "Failed to create character command queue");
@@ -560,13 +550,6 @@ int BLEController::handleCommandAccess(
 }
 
 void BLEController::handleCommand(const uint8_t* data, size_t size) {
-    if (size == 7 && data[0] == 1 && data[1] == NFCProtocol::feedType) {
-        nfcIntegration.update(NFCBridge::nowMs(), notifyNFC);
-        nfcIntegration.command(data, size, [](uint8_t emotion) {
-            return nfcMotions && xQueueSend(nfcMotions, &emotion, 0) == pdTRUE;
-        }, notifyNFC);
-        return;
-    }
     if (
         size == BluetoothGATT::pingSize &&
         std::memcmp(data, BluetoothGATT::ping, BluetoothGATT::pingSize) == 0
@@ -722,7 +705,4 @@ void NFCBridge::postTag(const NFCBridge::Tag& event, uint32_t generation) {
     NFCTag tagEvent{event, generation};
     if (nfcTags && generation != 0 && generation == nfcGeneration.load() &&
         xQueueSend(nfcTags, &tagEvent, 0) == pdTRUE) tick();
-}
-bool NFCBridge::pollEmotion(uint8_t& emotion) {
-    return nfcMotions && xQueueReceive(nfcMotions, &emotion, 0) == pdTRUE;
 }

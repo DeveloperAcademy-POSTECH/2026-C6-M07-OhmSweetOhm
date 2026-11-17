@@ -6,7 +6,6 @@ namespace NFCBridge {
 bool start(i2c_master_bus_t*){return true;}
 void setSuspended(bool value){suspended=value;}
 bool isSuspended(){return suspended;}
-bool pollEmotion(std::uint8_t&){return false;}
 std::uint32_t generation(){return 1;}
 void postTag(const Tag&,std::uint32_t){}
 void tick(){}
