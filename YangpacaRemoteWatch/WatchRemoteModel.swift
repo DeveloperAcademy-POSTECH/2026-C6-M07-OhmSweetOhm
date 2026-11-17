@@ -26,7 +26,7 @@ final class WatchRemoteModel: NSObject, ObservableObject, WCSessionDelegate {
         guard !isSending else { return }
         let session = WCSession.default
         guard session.activationState == .activated, session.isReachable else {
-            message = "페어링된 iPhone에서 OhmSweetOhm 앱을 열어 주세요"
+            message = "페어링된 iPhone에서 양파카 앱을 열어 주세요"
             hasError = true
             WKInterfaceDevice.current().play(.failure)
             return

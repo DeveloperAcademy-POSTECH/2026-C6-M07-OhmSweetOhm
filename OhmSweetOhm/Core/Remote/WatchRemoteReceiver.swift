@@ -32,10 +32,10 @@ final class WatchRemoteReceiver: NSObject, ObservableObject, WCSessionDelegate {
             return ShowcaseReply(id: command.id, accepted: false, message: message)
         }
         guard isEyeScreenActive, UIApplication.shared.applicationState == .active else {
-            return reject("OhmSweetOhm 앱에서 눈 화면을 열어 주세요")
+            return reject("양파카 앱에서 눈 화면을 열어 주세요")
         }
         guard device.state.isReady, !device.isLegacyNFCConnection else {
-            return reject("OhmSweetOhm 앱에서 ESP32를 연결해 주세요")
+            return reject("양파카 앱에서 ESP32를 연결해 주세요")
         }
         guard gate.accept(command) else {
             return reject("만료되었거나 중복된 요청입니다. 다시 눌러 주세요")
