@@ -6,7 +6,7 @@ namespace AppConfig {
 
 // BLE 액션 14의 목표 걸음 수와 보폭. 정상 종료 시 0mm 마무리 걸음이 추가된다.
 constexpr uint16_t WALK_ACTION_STEPS = 60;
-constexpr float WALK_ACTION_STRIDE_MM = 10.0f;
+constexpr float WALK_ACTION_STRIDE_MM = 7.0f;
 constexpr uint8_t WALK_ACTION_SHOULDER_DEG = 120;
 constexpr uint8_t WALK_ACTION_ARM_SPREAD_DEG = 20;
 
