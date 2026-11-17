@@ -1595,3 +1595,61 @@ private struct ConversationAttentionBridge: View {
             }
     }
 }
+
+/// Attached display without camera, microphone, motion, or autonomous interaction producers.
+struct WatchControlledEyesView: View {
+    var onExit: () -> Void
+    @EnvironmentObject private var presentation: EmotionPresentationController
+    @EnvironmentObject private var remote: WatchRemoteReceiver
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
+    @StateObject private var sound = EmotionSoundPlayer()
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            Color.black.ignoresSafeArea()
+            AnimatedEyesView(presentationController: presentation)
+                .ignoresSafeArea()
+            Button("종료", action: onExit)
+                .font(.caption)
+                .tint(.white.opacity(0.6))
+                .padding()
+                .accessibilityIdentifier("exitWatchControlButton")
+        }
+        .persistentSystemOverlays(.hidden)
+        .accessibilityIdentifier("watch-controlled-eye-screen")
+        .onAppear {
+            UIApplication.shared.isIdleTimerDisabled = true
+            presentation.onEmotionVoiceRequested = { emotion in
+                guard scenePhase == .active, !presentation.usesEatingSound else { return }
+                sound.play(emotion, synchronized: true, onActivityChanged: { _ in })
+            }
+            resume()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { resume() }
+            else {
+                remote.isEyeScreenActive = false
+                sound.stop()
+                presentation.stop(reason: "watch_control_inactive")
+            }
+        }
+        .onChange(of: reducesMotion) { _, value in
+            presentation.setReducesMotion(value)
+        }
+        .onDisappear {
+            remote.isEyeScreenActive = false
+            sound.stop()
+            presentation.onEmotionVoiceRequested = nil
+            presentation.stop(reason: "watch_control_exit")
+            UIApplication.shared.isIdleTimerDisabled = false
+        }
+    }
+
+    private func resume() {
+        guard scenePhase == .active else { return }
+        try? LandscapeAudioSession.prepare()
+        presentation.start(reducesMotion: reducesMotion)
+        remote.isEyeScreenActive = true
+    }
+}

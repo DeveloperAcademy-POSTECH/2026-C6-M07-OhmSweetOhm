@@ -9,6 +9,7 @@ import SwiftUI
 private enum EyeDisplayMode: Equatable {
     case normal
     case sensorTriggered
+    case watchControl
     case manualPreview
 
     var showsEyes: Bool { self != .normal }
@@ -47,17 +48,20 @@ struct ContentView: View {
     @State private var waitsForPhoneDetachment = false
 
     private var allowsNormalInteraction: Bool {
-        !isAttachedOnboardingSession && (runsStep1 ? step1ReadyToReturn : hasCompletedUT)
+        eyeDisplayMode != .watchControl && !isAttachedOnboardingSession && (runsStep1 ? step1ReadyToReturn : hasCompletedUT)
     }
 
     var body: some View {
         ZStack {
-            if eyeDisplayMode.showsEyes {
+            if eyeDisplayMode == .watchControl {
+                WatchControlledEyesView(onExit: leaveWatchControl)
+            } else if eyeDisplayMode.showsEyes {
                 attachedMode
             } else {
                 HomeView(
                     onShowWishlistEyes: requestWishlistPreview,
                     onShowEyes: requestManualPreview,
+                    onStartWatchControl: requestWatchControl,
                     onStartStep1: requestStep1,
                     onReset: onReset,
                     onShowOnboarding: onShowOnboarding,
@@ -131,7 +135,9 @@ struct ContentView: View {
                 return
             }
             nfcFeedingMessage = accepted ? "당근을 먹었어요." : "본체가 먹이기를 수락하지 않았어요. 당근은 보관돼 있어요."
-            if accepted, let emotion { presentationController.presentCareEmotion(emotion, fromHardware: true) }
+            if eyeDisplayMode != .watchControl, accepted, let emotion {
+                presentationController.presentCareEmotion(emotion, fromHardware: true)
+            }
         }
         .overlay(alignment: .bottom) {
             if allowsNormalInteraction,
@@ -216,6 +222,7 @@ struct ContentView: View {
     }
 
     private func handlePhoneAttachmentChange(_ isAttached: Bool?) {
+        guard eyeDisplayMode != .watchControl else { return }
         guard let isAttached else { return }
         if waitsForPhoneDetachment {
             if !isAttached { waitsForPhoneDetachment = false }
@@ -233,6 +240,19 @@ struct ContentView: View {
         } else if eyeDisplayMode == .sensorTriggered {
             finishInteractionSession()
         }
+    }
+
+    private func requestWatchControl() {
+        guard eyeDisplayMode == .normal else { return }
+        nfcFeedingMessage = nil
+        eyeDisplayMode = .watchControl
+        requestLandscapeOrientation()
+    }
+
+    private func leaveWatchControl() {
+        waitsForPhoneDetachment = deviceConnectionManager.isPhoneAttached == true
+        eyeDisplayMode = .normal
+        requestPortraitOrientation()
     }
 
     private func leaveEyesManually() {

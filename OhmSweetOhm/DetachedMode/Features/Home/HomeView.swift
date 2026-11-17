@@ -3,6 +3,7 @@ import SwiftUI
 struct HomeView: View {
     var onShowWishlistEyes: (String) -> Void = { _ in }
     var onShowEyes: () -> Void = {}
+    var onStartWatchControl: () -> Void = {}
     var onStartStep1: () -> Void = {}
     var onReset: () -> Bool = { false }
     var onShowOnboarding: () -> Void = {}
@@ -20,6 +21,7 @@ struct HomeView: View {
                 connectedDeviceName: connectedName,
                 onConnectDeviceRequested: { showsConnection = true },
                 onEnterAttachedMode: onShowEyes,
+                onStartWatchControl: onStartWatchControl,
                 onStartStep1: onStartStep1,
                 onEnterWishlistMode: onShowWishlistEyes,
                 onOpenHostSettings: { showsSettings = true }, onReset: onReset, onShowOnboarding: onShowOnboarding, completedWishID: completedWishID)

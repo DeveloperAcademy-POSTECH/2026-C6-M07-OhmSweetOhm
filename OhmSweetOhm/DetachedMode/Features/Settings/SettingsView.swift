@@ -6,6 +6,7 @@ struct SettingsView: View {
     var onClose: () -> Void
     var onHostSettings: () -> Void = {}
     var onStartInteraction: () -> Void = {}
+    var onStartWatchControl: () -> Void = {}
     var onStartStep1: () -> Void = {}
     var onReset: () -> Bool = { false }
     var onShowOnboarding: () -> Void = {}
@@ -29,6 +30,10 @@ struct SettingsView: View {
                     }
                     .accessibilityIdentifier("showOnboardingButton")
                     #endif
+                    Button(action: onStartWatchControl) {
+                        Label("워치로 컨트롤", systemImage: "applewatch")
+                    }
+                    .accessibilityIdentifier("startWatchControlButton")
                     Button("step1 : 인사→사진→이름 부르기→자유 발화", action: onStartStep1)
                         .accessibilityIdentifier("startStep1Button")
                     Button("이름 · 앱 설정", action: onHostSettings)
