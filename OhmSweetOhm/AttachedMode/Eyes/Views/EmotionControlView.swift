@@ -10,7 +10,7 @@ import SwiftUI
 
 struct EmotionControlView: View {
     var runsStep1: Bool
-    private enum Step1Phase { case waking, greeting, delay, photo, callName, conversation }
+    private enum Step1Phase { case waking, greeting, delay, photoChoice, photo, callName, conversation }
     @State private var step1Phase = Step1Phase.waking
     @State private var step1EyesAwake = false
     @StateObject private var step1VoicePlayer = IdleVoicePlayer()
@@ -228,11 +228,15 @@ struct EmotionControlView: View {
                     try await Task.sleep(for: .milliseconds(50))
                 }
                 step1Phase = .greeting
-            case .greeting, .callName, .conversation:
+            case .greeting, .photoChoice, .callName, .conversation:
                 break
             case .delay:
                 try await Task.sleep(for: .seconds(10))
+                #if (DAYTIME || NIGHTTIME) && !ONBOARDING_FIRST
+                step1Phase = .photoChoice
+                #else
                 step1Phase = .photo
+                #endif
             case .photo:
                 await takeEntryPhoto()
                 try Task.checkCancellation()
@@ -406,7 +410,31 @@ struct EmotionControlView: View {
             .accessibilityHidden(hidesScreenUI)
         }
         .overlay(alignment: .bottom) {
-            if let photoCaption {
+            if runsStep1, step1Phase == .photoChoice {
+                VStack(spacing: 16) {
+                    AttachedSubtitleView("양파카가 이 순간을 기억하고 싶은 것 같아요")
+                    HStack(spacing: 24) {
+                        Button("YES") {
+                            step1Phase = .photo
+                        }
+                        .accessibilityLabel("YES, 사진 찍기")
+                        .accessibilityIdentifier("step1-photo-yes")
+
+                        Button("NO") {
+                            step1Phase = .callName
+                        }
+                        .accessibilityLabel("NO, 이름 부르기로 넘어가기")
+                        .accessibilityIdentifier("step1-photo-no")
+                    }
+                    .font(.title3.bold())
+                    .buttonStyle(.borderedProminent)
+                    .tint(Colors.Orange.main)
+                    .controlSize(.large)
+                }
+                .padding(.horizontal, 24)
+                .padding(.bottom, 20)
+                .accessibilityIdentifier("step1-photo-choice")
+            } else if let photoCaption {
                 AttachedSubtitleView(photoCaption)
                     .padding(.bottom, 20)
                     .accessibilityIdentifier("memory-photo-caption")

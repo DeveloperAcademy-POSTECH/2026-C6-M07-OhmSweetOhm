@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Scheme
-   LastUpgradeVersion = "2630"
+   LastUpgradeVersion = "2700"
    version = "1.7">
    <BuildAction
       parallelizeBuildables = "YES"
@@ -15,9 +15,9 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "333E87C93066BA0500EAD503"
-               BuildableName = "&#x110b;&#x1163;&#x11bc;&#x1111;&#x1161;&#x110f;&#x1161;.app"
-               BlueprintName = "&#xc591;&#xd30c;&#xce74;"
+               BlueprintIdentifier = "FA77A43D30A5D98700A605E3"
+               BuildableName = "&#x110b;&#x1163;&#x11bc;&#x1111;&#x1161;&#x110f;&#x1161;(&#x1107;&#x1161;&#x11b7;).app"
+               BlueprintName = "&#xc591;&#xd30c;&#xce74;(&#xbc24;)"
                ReferencedContainer = "container:OhmSweetOhm.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
@@ -39,14 +39,15 @@
       ignoresPersistentStateOnLaunch = "NO"
       debugDocumentVersioning = "YES"
       debugServiceExtension = "internal"
-      allowLocationSimulation = "YES">
+      allowLocationSimulation = "YES"
+      queueDebuggingEnabled = "No">
       <BuildableProductRunnable
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "333E87C93066BA0500EAD503"
-            BuildableName = "&#x110b;&#x1163;&#x11bc;&#x1111;&#x1161;&#x110f;&#x1161;.app"
-            BlueprintName = "&#xc591;&#xd30c;&#xce74;"
+            BlueprintIdentifier = "FA77A43D30A5D98700A605E3"
+            BuildableName = "&#x110b;&#x1163;&#x11bc;&#x1111;&#x1161;&#x110f;&#x1161;(&#x1107;&#x1161;&#x11b7;).app"
+            BlueprintName = "&#xc591;&#xd30c;&#xce74;(&#xbc24;)"
             ReferencedContainer = "container:OhmSweetOhm.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
@@ -61,9 +62,9 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "333E87C93066BA0500EAD503"
-            BuildableName = "&#x110b;&#x1163;&#x11bc;&#x1111;&#x1161;&#x110f;&#x1161;.app"
-            BlueprintName = "&#xc591;&#xd30c;&#xce74;"
+            BlueprintIdentifier = "FA77A43D30A5D98700A605E3"
+            BuildableName = "&#x110b;&#x1163;&#x11bc;&#x1111;&#x1161;&#x110f;&#x1161;(&#x1107;&#x1161;&#x11b7;).app"
+            BlueprintName = "&#xc591;&#xd30c;&#xce74;(&#xbc24;)"
             ReferencedContainer = "container:OhmSweetOhm.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>

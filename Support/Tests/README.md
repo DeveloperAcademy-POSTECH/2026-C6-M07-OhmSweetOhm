@@ -354,7 +354,7 @@ coordination and presentation behavior.
 Build the app target without signing:
 
 ```sh
-xcodebuild -project OhmSweetOhm.xcodeproj -scheme OhmSweetOhm \
+xcodebuild -project OhmSweetOhm.xcodeproj -scheme 양파카 \
   -configuration Debug -destination 'generic/platform=iOS' \
   CODE_SIGNING_ALLOWED=NO build
 ```
