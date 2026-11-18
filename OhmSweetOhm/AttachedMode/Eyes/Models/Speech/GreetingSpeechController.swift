@@ -232,6 +232,12 @@ final class GreetingSpeechController: ObservableObject {
         if isActive { beginRecognition() }
     }
 
+    func refreshOutputRoute() {
+        guard isActive, !isInterrupted, !isPetVocalizing, engine.isRunning else { return }
+        let desired = noiseReductionEnabled && !LandscapeAudioSession.hasExternalOutput
+        if engine.inputNode.isVoiceProcessingEnabled != desired { beginRecognition() }
+    }
+
     private func beginRecognition(keepingCaptureRunning: Bool = false) {
         guard isActive, !isInterrupted, !isPetVocalizing else { return }
         generation += 1
@@ -247,7 +253,7 @@ final class GreetingSpeechController: ObservableObject {
     private func configureRecognition(token: Int) async {
         guard isActive, generation == token else { return }
         do {
-            LandscapeAudioSession.usesVoiceProcessing = noiseReductionEnabled
+            LandscapeAudioSession.usesVoiceProcessing = noiseReductionEnabled && !LandscapeAudioSession.hasExternalOutput
             do { try LandscapeAudioSession.prepare() }
             catch {
                 guard noiseReductionEnabled else { throw error }
@@ -255,6 +261,12 @@ final class GreetingSpeechController: ObservableObject {
                 try LandscapeAudioSession.prepare()
             }
             ownsAudioSession = true
+            // Activation may reveal a newly connected media speaker. Voice processing
+            // can otherwise switch it back to the hands-free telephone route.
+            if LandscapeAudioSession.usesVoiceProcessing && LandscapeAudioSession.hasExternalOutput {
+                LandscapeAudioSession.usesVoiceProcessing = false
+                try LandscapeAudioSession.prepare()
+            }
             let input = engine.inputNode
             if !engine.isRunning {
                 do {

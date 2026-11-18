@@ -738,6 +738,7 @@ struct EmotionControlView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { _ in
             guard scenePhase == .active else { return }
+            greetingInteractionController.speech.refreshOutputRoute()
             do { try LandscapeAudioSession.protectSpeakerOutput() }
             catch {
 #if DEBUG
