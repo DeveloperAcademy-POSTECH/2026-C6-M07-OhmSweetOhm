@@ -6,18 +6,19 @@ import sys, math
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(root/'python'))
-from physics import Plant
+from physics import LEGS, Plant
 old=Plant.send_sensors
 announced=False
 def inject(self):
     global announced
     old(self)
     t=self.bridge.now()
-    if 5.0<=t<=5.5:
-        q=self.data.qpos[self.bam.qpos_indexes].copy();q[2]+=math.radians(4)
-        self.bridge.lib.sil_set_legs(self.bridge.ptr(q),self.bridge.ptr(self.data.qvel[self.bam.dof_indexes].copy()))
+    if 4.0 <= t <= 5.5:
+        q, qd = self.leg_state()
+        q[LEGS.index("l_knee_pitch")] += math.radians(4)
+        self.bridge.lib.sil_set_legs(self.bridge.ptr(q), self.bridge.ptr(qd))
         if not announced:
-            print('INJECTED_FAULT: encoder LKP +4deg only at t=5.0..5.5 during emotion begin',flush=True);announced=True
+            print('INJECTED_FAULT: encoder LKP +4deg only at t=4.0..5.5 during emotion begin',flush=True);announced=True
 if __name__ == '__main__':
     Plant.send_sensors=inject
 import run_sil

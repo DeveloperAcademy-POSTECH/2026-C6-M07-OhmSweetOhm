@@ -114,7 +114,7 @@ bool LowerBodyService::beginStand(bool recovery) {
         log_.logLine(diagnostics::Tag::kInfo, "arm/profile failed: arm=%s profile=%s", esp_err_to_name(report.armed.error),
                      esp_err_to_name(report.acceleration.error)); return false;
     }
-    for (int j = 0; j < NUM_JOINTS; ++j) {
+    for (const int j : ACTIVE_JOINT) {
         const auto& a = report.acceleration.after_policy[j];
         log_.logLine(diagnostics::Tag::kInfo, "armed %s reg85/reg41=%u/%u (volatile)", JOINT_NAME[j], unsigned(a.r85), unsigned(a.r41));
         if (a.r85 != 0 || a.r41 != 0) return false;
@@ -135,6 +135,7 @@ bool LowerBodyService::poseMatches() {
 bool LowerBodyService::verifyProfile() {
     bool reapply = false;
     for (int j = 0; j < NUM_JOINTS; ++j) {
+        if (!jointPresent(j)) continue;
         for (const std::uint8_t address : {std::uint8_t(85), std::uint8_t(41)}) {
             std::uint8_t value = 0, status = 0;
             if (runtime_.readRegister(j, address, &value, 1, &status) != ESP_OK || status != 0) return false;

@@ -81,6 +81,12 @@ add_executable(test_foot_space_walk
 target_include_directories(test_foot_space_walk PRIVATE "../../include")
 add_test(NAME test_foot_space_walk COMMAND test_foot_space_walk)
 
+# These legacy pose/gait fixtures intentionally exercise movable hip roll.
+# Keep their original eight-servo calibration even in the six-servo test build.
+foreach(test_name test_pose_test test_rocking_gait test_reverse_rock test_foot_space_walk)
+    target_compile_options(${test_name} PRIVATE -UTILT_HIP_ROLL_FIXED -DTILT_HIP_ROLL_FIXED=0)
+endforeach()
+
 # Hardware headers and link-time bus fake are private to this target.
 add_executable(test_joint_actuator
     "test_joint_actuator.cpp"

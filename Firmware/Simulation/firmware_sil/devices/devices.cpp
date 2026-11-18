@@ -14,7 +14,7 @@
 
 namespace {
 constexpr double kPi=3.14159265358979323846,kGravity=9.80665;
-int servo_index(int id) {for(int i=0;i<8;++i)if(tilt::SERVO_ID[i]==id)return i;return -1;}
+int servo_index(int id) {for(int i=0;i<tilt::NUM_JOINTS;++i)if(tilt::SERVO_ID[i]==id)return i;return -1;}
 std::uint16_t ticks_for(int joint,double q) {return std::clamp<long>(std::lround(tilt::ZERO_TICK[joint]+tilt::JOINT_SIGN[joint]*q/tilt::RAD_PER_TICK),0,4095);}
 void little(std::array<std::uint8_t,256>& r,int address,std::uint16_t v) {r[address]=v&255;r[address+1]=v>>8;}
 void present(sil::Servo& d,int joint) {
@@ -48,23 +48,34 @@ void response(sil::State& s,int id,const std::uint8_t* data,std::size_t n,std::u
 void packet(sil::State& s,const std::uint8_t* p,std::size_t n,std::int64_t now) {
  if(n<6||p[0]!=255||p[1]!=255||std::size_t(p[3])+4!=n) {++s.checksum_errors;return;}
  unsigned sum=0;for(std::size_t i=2;i<n;++i)sum+=p[i];if((sum&255)!=255) {++s.checksum_errors;return;}
- const int id=p[2],instruction=p[4],j=servo_index(id);const auto* params=p+5;const auto count=n-6;
- s.waiting_reply = (j>=0 && id!=254) || (instruction==0x82 && id==254);
+ const int id=p[2],instruction=p[4];const auto* params=p+5;const auto count=n-6;
+ bool targets_absent = false;
+ const auto addressed_servo = [&](int servo_id) {
+  const int joint = servo_index(servo_id);
+  if (joint >= 0 && !tilt::jointPresent(joint)) {
+   targets_absent = true;
+   return -1;
+  }
+  return joint;
+ };
+ const int j = addressed_servo(id);
+ s.waiting_reply = ((j>=0 || targets_absent) && id!=254) || (instruction==0x82 && id==254);
  auto cursor=s.tx_end;
  if(instruction==1 && j>=0)response(s,id,nullptr,0,0,cursor);
  else if(instruction==2 && j>=0 && count==2 && int(params[0])+params[1]<=256) {
   present(s.servos[j],j);response(s,id,s.servos[j].regs.data()+params[0],params[1],0,cursor);
  } else if(instruction==3 && count>=2 && int(params[0])+count-1<=256) {
-  if(id==254) {for(int k=0;k<8;++k)write_registers(s,k,params[0],params+1,count-1,now);}
+  if(id==254) {for(const int k : tilt::ACTIVE_JOINT)write_registers(s,k,params[0],params+1,count-1,now);}
   else if(j>=0) {write_registers(s,j,params[0],params+1,count-1,now);response(s,id,nullptr,0,0,cursor);}
  } else if(instruction==0x83 && id==254 && count>=2 && params[1]>0) {
   const auto width=params[1];
   if(unsigned(params[0])+width>256) {++s.checksum_errors;return;}
   if((count-2)%(width+1)) {++s.checksum_errors;return;}
-  for(std::size_t k=2;k<count;k+=width+1) {int index=servo_index(params[k]);if(index>=0)write_registers(s,index,params[0],params+k+1,width,now);}
+  for(std::size_t k=2;k<count;k+=width+1) {int index=addressed_servo(params[k]);if(index>=0)write_registers(s,index,params[0],params+k+1,width,now);}
  } else if(instruction==0x82 && id==254 && count>=3 && int(params[0])+params[1]<=256) {
-  for(std::size_t k=2;k<count;++k) {int index=servo_index(params[k]);if(index>=0) {present(s.servos[index],index);response(s,params[k],s.servos[index].regs.data()+params[0],params[1],0,cursor);}}
+  for(std::size_t k=2;k<count;++k) {int index=addressed_servo(params[k]);if(index>=0) {present(s.servos[index],index);response(s,params[k],s.servos[index].regs.data()+params[0],params[1],0,cursor);}}
  } else if(j>=0) response(s,id,nullptr,0,0x40,cursor);
+ if (targets_absent) ++s.absent_id_packets;
  s.transaction_end=std::max(cursor,s.tx_end);
 }
 }
@@ -78,14 +89,15 @@ void bus_audit_locked(State& s,std::int64_t now) {
 State& state() {static auto* s=new State;return *s;}
 void initialize_devices(const Options& options) {
  auto& s=state();std::lock_guard<std::mutex> lock(s.mutex);s.options=options;s.gpio.fill(1);s.imu_regs[0x75]=0x68;
- for(int i=0;i<8;++i) {
+ for(const int i : tilt::ACTIVE_JOINT) {
   auto& d=s.servos[i];d.regs[5]=254;d.regs[7]=0;d.regs[18]=4;d.regs[21]=32;d.regs[55]=1;d.regs[85]=50;d.regs[86]=1;
   little(d.regs,42,tilt::ZERO_TICK[i]);present(d,i);
  }
 }
 void motor_targets_locked(State& s,std::int64_t now) {
  const double dt=s.last_motor_update?std::max(0.0,double(now-s.last_motor_update)/1e6):.002;s.last_motor_update=now;
- for(auto& d:s.servos) {
+ for(const int joint : tilt::ACTIVE_JOINT) {
+  auto& d = s.servos[joint];
   while(!d.delayed.empty() && d.delayed.front().first<=now) {d.goal=d.delayed.front().second;d.delayed.pop_front();}
   if(!d.regs[40]) {d.target=d.q;d.velocity=0;continue;}
   if(!d.regs[85]) {d.target=d.goal;d.velocity=0;continue;}

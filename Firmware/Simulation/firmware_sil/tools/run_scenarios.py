@@ -34,9 +34,14 @@ def main():
 
     def run_scenario(item):
         name, run = item
-        command = [str(python), str(HERE / "python/run_sil.py"), "--headless", "--library", str(args.library),
-                   "--model-dir", str(args.model_dir), "--results", str(args.results),
-                   "--scenario", str(HERE / "scenarios" / f"{name}.yaml")]
+        if name == "leg_init_retry_after_walk":
+            # This scenario expects the startup encoder fault supplied by the fixture.
+            entry = [str(HERE / "tests/run_leg_startup_fault.py")]
+        else:
+            entry = [str(HERE / "python/run_sil.py"), "--headless",
+                     "--scenario", str(HERE / "scenarios" / f"{name}.yaml")]
+        command = [str(python), *entry, "--library", str(args.library),
+                   "--model-dir", str(args.model_dir), "--results", str(args.results)]
         if args.scale is not None:
             command.extend(("--scale", str(args.scale)))
         # Keep per-run logs in run_sil's output files. In parallel, print only

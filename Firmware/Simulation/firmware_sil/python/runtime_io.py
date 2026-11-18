@@ -153,7 +153,9 @@ class Scenario:
                 passed = bool(samples) and (any(matches(m) for m in samples) if expectation.get("any") else all(matches(m) for m in samples))
                 evidence = samples[::max(1, len(samples)//3)][:4]
             results.append({"passed": passed, "expectation": expectation, "evidence": evidence})
-        results.append({"passed": stats.bus_violations == 0, "expectation": {"bus_violations": 0}, "evidence": stats.bus_violations})
+        for field in ("bus_violations", "absent_id_packets"):
+            value = getattr(stats, field)
+            results.append({"passed": value == 0, "expectation": {field: 0}, "evidence": value})
         report = {"scenario": self.spec["name"], "passed": all(r["passed"] for r in results), "assertions": results, "realtime": realtime, "stats": stats_to_dict(stats)}
         Path(output).write_text(json.dumps(report, indent=2, ensure_ascii=False)+"\n")
         for result in results: print(f"{'PASS' if result['passed'] else 'FAIL'} {result['expectation']} evidence={result['evidence']}", flush=True)

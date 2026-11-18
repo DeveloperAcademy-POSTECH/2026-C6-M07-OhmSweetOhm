@@ -9,6 +9,7 @@ events:
 expect:
   - {log: 'mode=EMOTION', between: [3, 8]}
   - {log: 'mode=TRANSITION', between: [8, 10]}
+  - {log: 'automatic IMU mapping check: confirmed', between: [8, 11]}
   - {log: 'mode=WALK', between: [8, 11]}
   - {log: 'Dropped BLE emotion/action in WALK', between: [12, 14]}
   - {log: 'walk end', between: [19, 25]}

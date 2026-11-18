@@ -9,6 +9,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "leg_actuator/Sts3215Bus.h"
+#include "pose/JointMap.h"
 
 namespace tilt::pose {
 
@@ -22,6 +23,7 @@ esp_err_t standOnBoot() {
 
     std::array<std::uint16_t, NUM_JOINTS> start{};
     for (int joint = 0; joint < NUM_JOINTS; ++joint) {
+        if (!jointPresent(joint)) { start[joint] = ZERO_TICK[joint]; continue; }
         result = bus.readPosition(SERVO_ID[joint], start[joint]);
         if (result != ESP_OK) {
             return result;
@@ -43,13 +45,14 @@ esp_err_t standOnBoot() {
     }
 
     // Write all measured positions as hold targets before enabling any torque.
-    result = bus.syncWritePositions(SERVO_ID, start.data(), start.size());
+    const auto active_start = activeTicks(start);
+    result = bus.syncWritePositions(ACTIVE_SERVO_ID.data(), active_start.data(), active_start.size());
     if (result != ESP_OK) {
         return result;
     }
-    result = bus.setTorqueAll(SERVO_ID, start.size(), true);
+    result = bus.setTorqueAll(ACTIVE_SERVO_ID.data(), NUM_ACTIVE_JOINTS, true);
     if (result != ESP_OK) {
-        bus.emergencyStop(SERVO_ID, start.size());
+        bus.emergencyStop(ACTIVE_SERVO_ID.data(), NUM_ACTIVE_JOINTS);
         return result;
     }
 
@@ -68,9 +71,10 @@ esp_err_t standOnBoot() {
             command[joint] = static_cast<std::uint16_t>(
                 std::lround(start[joint] + (target_ticks[joint] - start[joint]) * blend));
         }
-        result = bus.syncWritePositions(SERVO_ID, command.data(), command.size());
+        const auto active_command = activeTicks(command);
+        result = bus.syncWritePositions(ACTIVE_SERVO_ID.data(), active_command.data(), active_command.size());
         if (result != ESP_OK) {
-            bus.emergencyStop(SERVO_ID, command.size());
+            bus.emergencyStop(ACTIVE_SERVO_ID.data(), NUM_ACTIVE_JOINTS);
             return result;
         }
     }

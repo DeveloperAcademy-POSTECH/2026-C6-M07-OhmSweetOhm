@@ -56,7 +56,7 @@ def main():
             return a
         if name in ("emotion", "action"):
             value, = numbers(1)
-            if value != int(value) or int(value) not in (range(7) if name == "emotion" else (10, 11, 12, 14, 15)): raise ValueError("invalid emotion/action")
+            if value != int(value) or int(value) not in (range(7) if name == "emotion" else (10, 11, 12, 13, 14, 15)): raise ValueError("invalid emotion/action")
             bridge.ble(0 if name == "emotion" else 1, int(value))
         elif name == "attach":
             attached, = numbers(1)

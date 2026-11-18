@@ -23,16 +23,18 @@ int main() {
  assert(uart_driver_install(1,512,512,0,nullptr,0)==ESP_FAIL); // Actual ESP-IDF duplicate-install result.
  assert(borrower.deinitialize()==ESP_OK); // Must not delete the owner's installed driver.
  for(int i=0;i<3;++i) {assert(borrower.initialize()==ESP_OK);assert(borrower.deinitialize()==ESP_OK);assert(uart_is_driver_installed(1));}
- for(auto id:tilt::SERVO_ID)assert(bus.ping(id)==ESP_OK);
+ for(auto id:tilt::ACTIVE_SERVO_ID)assert(bus.ping(id)==ESP_OK);
  double q[8]{},qd[8]{};for(int j=0;j<8;++j){q[j]=.01*(j+1);qd[j]=(j%2?-.1:.1);}sil_set_legs(q,qd);
- for(int j=0;j<8;++j) {std::uint16_t raw;assert(bus.readPosition(tilt::SERVO_ID[j],raw)==ESP_OK);
+ for(const int j : tilt::ACTIVE_JOINT) {std::uint16_t raw;assert(bus.readPosition(tilt::SERVO_ID[j],raw)==ESP_OK);
   const auto expected=std::lround(tilt::ZERO_TICK[j]+tilt::JOINT_SIGN[j]*q[j]/tilt::RAD_PER_TICK);assert(raw==expected);}
- std::uint8_t ids[8];std::copy(std::begin(tilt::SERVO_ID),std::end(tilt::SERVO_ID),ids);
- std::uint8_t out[32],status[8];esp_err_t errors[8];assert(bus.syncRead(ids,8,56,4,out,errors,status,10000)==ESP_OK);
- for(int i=0;i<8;++i) assert(errors[i]==ESP_OK && status[i]==0);
- std::uint8_t reg=0;assert(bus.readRegister(11,85,&reg,1)==ESP_OK && reg==50);
- std::uint8_t zero=0;assert(bus.writeRegister(11,85,&zero,1)==ESP_OK);
- assert(sil_servo_register(11,85)==0 && sil_servo_register(11,55)==1);
+ std::uint8_t out[32],status[8];esp_err_t errors[8];
+ assert(bus.syncRead(tilt::ACTIVE_SERVO_ID.data(),tilt::NUM_ACTIVE_JOINTS,56,4,out,errors,status,10000)==ESP_OK);
+ for(int i=0;i<tilt::NUM_ACTIVE_JOINTS;++i) assert(errors[i]==ESP_OK && status[i]==0);
+ constexpr int motor = tilt::ACTIVE_JOINT[0];
+ constexpr auto motor_id = tilt::SERVO_ID[motor];
+ std::uint8_t reg=0;assert(bus.readRegister(motor_id,85,&reg,1)==ESP_OK && reg==50);
+ std::uint8_t zero=0;assert(bus.writeRegister(motor_id,85,&zero,1)==ESP_OK);
+ assert(sil_servo_register(motor_id,85)==0 && sil_servo_register(motor_id,55)==1);
  // Pausing and changing scale keep the single clock continuous.
  sil_pause(1);auto before=sil_now_us();std::this_thread::sleep_for(std::chrono::milliseconds(10));assert(sil_now_us()==before);
  assert(sil_set_scale(.5)==ESP_OK);assert(sil_now_us()==before);sil_pause(0);
@@ -71,20 +73,32 @@ int main() {
  sil_set_gpio(3,0);phone.update();std::this_thread::sleep_for(std::chrono::milliseconds(110));phone.update();assert(phone.isAttached());
  sil_set_gpio(3,1);phone.update();std::this_thread::sleep_for(std::chrono::milliseconds(110));phone.update();assert(!phone.isAttached());
  // The motor model exposes transport latency, register-85 limiting and soft P.
- assert(bus.setTorque(11,true)==ESP_OK);
- auto ticks=static_cast<std::uint16_t>(std::lround(tilt::ZERO_TICK[0]+tilt::JOINT_SIGN[0]*.2/tilt::RAD_PER_TICK));
- assert(bus.writePosition(11,ticks)==ESP_OK);
+ assert(bus.setTorque(motor_id,true)==ESP_OK);
+ auto ticks=static_cast<std::uint16_t>(std::lround(tilt::ZERO_TICK[motor]+tilt::JOINT_SIGN[motor]*.2/tilt::RAD_PER_TICK));
+ assert(bus.writePosition(motor_id,ticks)==ESP_OK);
  double target[8],gain[8];int torque[8],limits[8];sil_get_legs(target,torque,gain,limits);
- assert(std::fabs(target[0]-.2)>.1);std::this_thread::sleep_for(std::chrono::milliseconds(50));
- sil_get_legs(target,torque,gain,limits);assert(std::fabs(target[0]-.2)<.002 && torque[0] && limits[0]==0);
- std::uint8_t low_p=2;assert(bus.writeRegister(11,21,&low_p,1)==ESP_OK);sil_get_legs(target,torque,gain,limits);assert(gain[0]==.0625);
- std::uint8_t cap=1;assert(bus.writeRegister(11,85,&cap,1)==ESP_OK);
- ticks=static_cast<std::uint16_t>(std::lround(tilt::ZERO_TICK[0]+tilt::JOINT_SIGN[0]*.5/tilt::RAD_PER_TICK));
- assert(bus.writePosition(11,ticks)==ESP_OK);std::this_thread::sleep_for(std::chrono::milliseconds(50));
- sil_get_legs(target,torque,gain,limits);assert(target[0]>.19 && target[0]<.25 && limits[0]==1);
- assert(bus.setTorque(11,false)==ESP_OK);sil_get_legs(target,torque,gain,limits);assert(!torque[0] && std::fabs(target[0]-q[0])<1e-8);
+ assert(std::fabs(target[motor]-.2)>.1);std::this_thread::sleep_for(std::chrono::milliseconds(50));
+ sil_get_legs(target,torque,gain,limits);assert(std::fabs(target[motor]-.2)<.002 && torque[motor] && limits[motor]==0);
+ std::uint8_t low_p=2;assert(bus.writeRegister(motor_id,21,&low_p,1)==ESP_OK);sil_get_legs(target,torque,gain,limits);assert(gain[motor]==.0625);
+ std::uint8_t cap=1;assert(bus.writeRegister(motor_id,85,&cap,1)==ESP_OK);
+ ticks=static_cast<std::uint16_t>(std::lround(tilt::ZERO_TICK[motor]+tilt::JOINT_SIGN[motor]*.5/tilt::RAD_PER_TICK));
+ assert(bus.writePosition(motor_id,ticks)==ESP_OK);std::this_thread::sleep_for(std::chrono::milliseconds(50));
+ sil_get_legs(target,torque,gain,limits);assert(target[motor]>.19 && target[motor]<.25 && limits[motor]==1);
+ assert(bus.setTorque(motor_id,false)==ESP_OK);sil_get_legs(target,torque,gain,limits);assert(!torque[motor] && std::fabs(target[motor]-q[motor])<1e-8);
  // Deliberate overlapping request: detector must catch a second thread.
- std::uint8_t ping[6];tilt::sts3215::protocol::instruction(11,1,nullptr,0,ping);uart_flush_input(1);uart_write_bytes(1,ping,6);
+  // An absent servo times out. A broadcast listing both absent IDs counts once.
+ if (tilt::HIP_ROLL_FIXED) {
+  constexpr std::uint8_t absent[] = {11,21};
+  sil_stats(&stats); assert(stats.absent_id_packets==0);
+  assert(bus.ping(absent[0])==ESP_ERR_TIMEOUT);
+  assert(bus.syncRead(absent,2,56,4,out,errors,status,10000)==ESP_ERR_TIMEOUT);
+  assert(errors[0]==ESP_ERR_TIMEOUT && errors[1]==ESP_ERR_TIMEOUT);
+  const std::uint16_t goals[] = {2000,2000};
+  assert(bus.syncWriteGoalPositions(absent,goals,2)==ESP_OK);
+  assert(sil_servo_register(absent[0],42)==-1 && sil_servo_register(absent[1],42)==-1);
+  sil_stats(&stats); assert(stats.absent_id_packets==3);
+ }
+ std::uint8_t ping[6];tilt::sts3215::protocol::instruction(motor_id,1,nullptr,0,ping);uart_flush_input(1);uart_write_bytes(1,ping,6);
  std::thread other([&]{uart_write_bytes(1,ping,6);});other.join();sil_stats(&stats);assert(stats.bus_violations==1);
  sil_stop();std::puts("Device tests: packet roundtrip, ownership, clocks, MPU inverse, LEDC capacity/resume passed");
 }

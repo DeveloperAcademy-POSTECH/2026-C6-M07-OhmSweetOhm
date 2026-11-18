@@ -6,7 +6,7 @@ import numpy as np
 import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'python'))
 from bridge import PWM, Bridge
-from physics import pwm_to_joint, load_scene, MODEL_TO_ROBOT
+from physics import LEGS, pwm_to_joint, load_scene, MODEL_TO_ROBOT
 from runtime_io import Scenario
 HERE = Path(__file__).resolve().parents[1]
 
@@ -37,6 +37,19 @@ class MappingChecks(unittest.TestCase):
                 self.assertAlmostEqual(np.rad2deg(q), joint, delta=.1)
                 lo, hi = model.joint(name).range
                 self.assertGreater(q, lo);self.assertLess(q, hi)
+
+    def test_fixed_hip_roll_removes_only_the_hinges_and_actuators(self):
+        directory = HERE.parent / "Yangpaca"
+        original = load_scene(directory)
+        pitch = [name for name in LEGS if not name.endswith("hip_roll")]
+        fixed = load_scene(directory, pitch)
+        self.assertEqual(original.nq - fixed.nq, 2)
+        self.assertEqual(original.nu - fixed.nu, 2)
+        self.assertEqual(original.nbody, fixed.nbody)
+        np.testing.assert_allclose(original.body_mass, fixed.body_mass)
+        for name in pitch:
+            self.assertGreaterEqual(fixed.joint(name).id, 0)
+            self.assertGreaterEqual(fixed.actuator(name).id, 0)
 
     def test_frames(self):
         self.assertTrue(np.allclose(MODEL_TO_ROBOT@MODEL_TO_ROBOT.T,np.eye(3)))

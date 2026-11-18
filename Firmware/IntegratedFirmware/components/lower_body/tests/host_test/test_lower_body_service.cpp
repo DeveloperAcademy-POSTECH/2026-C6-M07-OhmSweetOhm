@@ -48,6 +48,7 @@ void testWalkService() {
     assert(service.start());
     bool booted=false, released=false, reacquired=false, rejected=false, stopped=false;
     bool sawNumber = false, sawRightStance = false, sawStopping = false, sawFinishing = false;
+    const int expected_head = std::max<int>(kWalkHeadPitchMinDeg, WalkExperimentConfig{}.walk_head_pitch_deg - 3);
     unsigned releasedAt=0, completed=0;
     std::string walkLog;
     script=[&] {
@@ -57,12 +58,12 @@ void testWalkService() {
         const auto walk = service.walk();
         if (walk.active) {
             assert(walk.sample_ms <= static_cast<std::uint64_t>(clock_us / 1000));
-            assert(walk.phase != Phase::kIdle && walk.head_pitch_deg == -3);
+            assert(walk.phase != Phase::kIdle && walk.head_pitch_deg == expected_head);
             if (walk.steps == 1) sawRightStance |= walk.stance == tilt::locomotion::Leg::kRight;
             sawStopping |= walk.stopping;
             sawFinishing |= walk.phase == Phase::kStopped;
             // Delay the measured stand pose across the first finishing cycle.
-            if (completed == 0 && walk.stopping && walk.phase == Phase::kDsp) fake.ticks[0] += 80;
+            if (completed == 0 && walk.stopping && walk.phase == Phase::kDsp) fake.ticks[ACTIVE_JOINT[0]] += 80;
         } else {
             assert(walk.phase == Phase::kIdle && walk.head_pitch_deg == 0);
         }
@@ -80,7 +81,7 @@ void testWalkService() {
                     rejected=true; assert(!e.ok); // mapping not yet confirmed
                     assert(service.send({ServiceOp::kRelease,12}));
                 } else {
-                    assert(e.token == 14 && e.ok);
+                    assert(e.token == 14 && e.ok && fake.absent_accesses == 0);
                     assert(service.send({ServiceOp::kWalk,15,0,{3,15.0f,20000}}));
                 }
             } else if(e.type==ServiceEventType::kReleased && e.token==12) {
@@ -151,9 +152,9 @@ void testRecoveryAndPreLevel(bool bad_bus) {
     input.clear();
     if (bad_bus) fake.initialize = ESP_FAIL;
 
-    constexpr int joint = L_HIP_ROLL;
+    constexpr int joint = HIP_ROLL_FIXED ? L_KNEE_PITCH : L_HIP_ROLL;
     std::uint16_t outside = 0;
-    assert(pose::radToTick(joint, -30 * DEG2RAD, outside));
+    assert(pose::radToTick(joint, jointLimit(joint).minimum_rad - 10 * DEG2RAD, outside));
     fake.ticks[joint] = outside;
 
     LowerBodyRuntime runtime;

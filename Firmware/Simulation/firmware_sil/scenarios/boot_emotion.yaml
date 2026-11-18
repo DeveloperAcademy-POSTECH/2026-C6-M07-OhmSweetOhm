@@ -5,8 +5,8 @@ events:
   - {at: 8, command: ':emotion 5'}
   - {at: 14, command: ':emotion 3'}
 expect:
-  - {log: 'armed LHR reg85/reg41=0/0', between: [0, 5]}
-  - {log: 'automatic IMU mapping check: confirmed', between: [2, 9]}
+  - {log: 'armed LHP reg85/reg41=0/0', between: [0, 5]}
+  - {log: 'Leg emotion ready: synchronized measured stand pose', between: [2, 9]}
   - {log: 'mode=EMOTION', between: [3, 9]}
   - {log: 'Playing emotion: 5', between: [8, 10]}
   - {log: 'Playing emotion: 3', between: [14, 16]}

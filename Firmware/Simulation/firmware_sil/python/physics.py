@@ -14,7 +14,7 @@ LEGS = ["l_hip_roll", "l_hip_pitch", "l_knee_pitch", "l_ankle_pitch",
         "r_hip_roll", "r_hip_pitch", "r_knee_pitch", "r_ankle_pitch"]
 DT = .002
 
-def load_scene(directory):
+def load_scene(directory, active_legs=LEGS):
     # Same collision exclusions and BAM motor conversion as tilt_rock/sim/run.py.
     directory = Path(directory)
     scene = ET.parse(directory / "scene.xml");robot = ET.parse(directory / "yangpaca.xml")
@@ -25,7 +25,16 @@ def load_scene(directory):
     actuators = robot.find("actuator")
     for index, node in enumerate(list(actuators)):
         if node.attrib.get("name") in LEGS:
-            actuators.remove(node);actuators.insert(index, ET.Element("motor", name=node.attrib["name"], joint=node.attrib["joint"], gear="1"))
+            actuators.remove(node)
+            name = node.attrib["name"]
+            if name in active_legs:
+                actuators.insert(index, ET.Element("motor", name=name, joint=node.attrib["joint"], gear="1"))
+    # With the hinge removed, each hip-roll link is rigid at its authored
+    # zero-angle transform. The link bodies, geoms and inertias stay in the model.
+    for body in robot.iter("body"):
+        for joint in body.findall("joint"):
+            if joint.get("name") in LEGS and joint.get("name") not in active_legs:
+                body.remove(joint)
     # A disabled mocap weld is a visible fixture for the :lift/:shake commands.
     ET.SubElement(scene.find("worldbody"), "body", name="sil_hand", mocap="true", pos="0 0 1")
     equality = scene.find("equality")
@@ -44,9 +53,13 @@ def pwm_to_joint(channel, mapping):
 
 class Plant:
     def __init__(self, directory, mapping, bridge, initial="sit"):
-        self.bridge = bridge;self.model = load_scene(directory);self.data = mujoco.MjData(self.model)
+        self.bridge = bridge
+        self.active_joints = bridge.active_joints
+        active_legs = [LEGS[j] for j in self.active_joints]
+        self.model = load_scene(directory, active_legs)
+        self.data = mujoco.MjData(self.model)
         self.bam_model = load_model(motor_name="feetech_sts3215_7_4V", model="m6")
-        self.bam = MujocoController(self.bam_model, LEGS, self.model, self.data)
+        self.bam = MujocoController(self.bam_model, active_legs, self.model, self.data)
         config = yaml.safe_load(Path(mapping).read_text());self.upper = config["joints"];self.speeds = config["servo_speed_deg_s"]
         self.upper_names = list(self.upper);self.upper_ids = np.array([self.model.actuator(n).id for n in self.upper])
         self.upper_q = np.array([int(self.model.joint(n).qposadr[0]) for n in self.upper])
@@ -90,10 +103,10 @@ class Plant:
         if posture not in ("sit", "stand"): raise ValueError("reset posture: sit or stand")
         previous_time = self.data.time
         mujoco.mj_resetData(self.model, self.data);self.data.time = previous_time
-        self.data.qpos[self.bam.qpos_indexes] = self.bridge.stand
+        self.data.qpos[self.bam.qpos_indexes] = self.bridge.stand[self.active_joints]
         if posture == "sit":
             # Fold both pitch chains; passive floor contact, no balancing fixture.
-            self.data.qpos[self.bam.qpos_indexes] = np.deg2rad([0, 40, -80, 40, 0, 40, -80, 40])
+            self.data.qpos[self.bam.qpos_indexes] = np.deg2rad([0, 40, -80, 40, 0, 40, -80, 40])[self.active_joints]
         self.data.qpos[self.root + 3:self.root + 7] = self.orientation()
         mujoco.mj_forward(self.model, self.data);self.floor_align(all_links=True)
         self.bam.reset();self.upper_goal[:] = self.data.qpos[self.upper_q]
@@ -107,14 +120,20 @@ class Plant:
         site_to_robot = MODEL_TO_ROBOT @ model_to_world.T @ site_to_world
         self.force = site_to_robot @ self.data.sensor("imu_accel").data.copy()
         self.gyro = site_to_robot @ self.data.sensor("imu_gyro").data.copy()
-        self.bridge.measurements(self.data.qpos[self.bam.qpos_indexes], self.data.qvel[self.bam.dof_indexes], self.force, self.gyro)
+        q, qd = self.leg_state()
+        self.bridge.measurements(q, qd, self.force, self.gyro)
+    def leg_state(self):
+        q, qd = np.zeros(len(LEGS)), np.zeros(len(LEGS))
+        q[self.active_joints] = self.data.qpos[self.bam.qpos_indexes]
+        qd[self.active_joints] = self.data.qvel[self.bam.dof_indexes]
+        return q, qd
     def step(self):
         target, torque, gain, self.reg85 = self.bridge.actuators()
-        self.bam.q_target[:] = target
+        self.bam.q_target[:] = target[self.active_joints]
         # BAM's actual proportional parameter is kp; vector values give each
         # motor the firmware P(21)/32 ratio without changing the control algorithm.
-        self.bam_model.actuator.kp = 32 * gain
-        self.bam.update();self.data.ctrl[self.bam.act_indexes] *= torque
+        self.bam_model.actuator.kp = 32 * gain[self.active_joints]
+        self.bam.update();self.data.ctrl[self.bam.act_indexes] *= torque[self.active_joints]
         channels = {p.pin: p for p in self.bridge.pwm()}
         for i, (name, config) in enumerate(self.upper.items()):
             pwm = channels.get(config["pin"]);enabled = bool(pwm and pwm.enabled and pwm.duty)
@@ -173,9 +192,10 @@ class Plant:
         row = {"sim_s": self.data.time, "firmware_s": self.bridge.now(), "roll_deg": roll, "pitch_deg": pitch,
                "height_m": self.data.qpos[self.root+2], "x_m": self.data.qpos[self.root], "y_m": self.data.qpos[self.root+1],
                **{f"root_quat_{i}": float(self.data.qpos[self.root+3+i]) for i in range(4)}, "contact_L_N": normal["l"], "contact_R_N": normal["r"]}
+        q, qd = self.leg_state()
         for j, name in enumerate(LEGS):
-            row[f"target_{name}"] = self.bridge.target[j];row[f"q_{name}"] = self.data.qpos[self.bam.qpos_indexes[j]]
-            row[f"qd_{name}"] = self.data.qvel[self.bam.dof_indexes[j]];row[f"reg85_{name}"] = self.reg85[j]
+            row[f"target_{name}"] = self.bridge.target[j];row[f"q_{name}"] = q[j]
+            row[f"qd_{name}"] = qd[j];row[f"reg85_{name}"] = self.reg85[j]
             row[f"torque_{name}"] = int(self.bridge.torque[j]);row[f"gain_{name}"] = float(self.bridge.gain[j])
         for i, name in enumerate(self.upper):
             row[f"target_{name}"] = self.upper_goal[i];row[f"q_{name}"] = self.data.qpos[self.upper_q[i]]

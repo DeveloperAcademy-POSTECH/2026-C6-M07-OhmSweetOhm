@@ -7,8 +7,8 @@ events:
   - {at: 15, command: ':emotion 3'}
   - {at: 20, command: ':emotion 5'}
 expect:
-  - {log: "Leg initialization rejected: stand mismatch", between: [5, 6]}
-  - {log: "Leg emotion motion unavailable", between: [5, 6]}
+  - {log: "Leg initialization rejected: stand mismatch", between: [4, 6]}
+  - {log: "Leg emotion motion unavailable", between: [4, 6]}
   - {log: 'mode=WALK', between: [8, 11]}
   - {log: 'Leg emotion ready: synchronized measured stand pose', between: [11, 15]}
   - {log: 'mode=EMOTION', between: [11, 15]}

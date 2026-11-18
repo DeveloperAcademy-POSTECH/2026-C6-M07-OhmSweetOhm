@@ -37,6 +37,13 @@ inline float tickToRad(int joint, std::uint16_t tick) {
            RAD_PER_TICK;
 }
 
+inline auto activeTicks(const std::array<std::uint16_t, NUM_JOINTS>& ticks) {
+    std::array<std::uint16_t, NUM_ACTIVE_JOINTS> active{};
+    for (int slot = 0; slot < NUM_ACTIVE_JOINTS; ++slot)
+        active[slot] = ticks[ACTIVE_JOINT[slot]];
+    return active;
+}
+
 struct StandJointRange {
     JointArray start, target;
 };
@@ -49,7 +56,7 @@ inline bool withinLimits(const JointArray& q, int& bad_joint,
         if (std::isfinite(position) && position >= limit.minimum_rad && position <= limit.maximum_rad)
             continue;
         // An out-of-range target is never a valid endpoint for a STAND transition.
-        if (stand) {
+        if (stand && jointPresent(joint)) {
             const float start = stand->start[joint], target = stand->target[joint];
             const bool same_side = (position < limit.minimum_rad && start < limit.minimum_rad) ||
                 (position > limit.maximum_rad && start > limit.maximum_rad);

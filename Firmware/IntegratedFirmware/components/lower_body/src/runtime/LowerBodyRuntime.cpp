@@ -62,6 +62,7 @@ ArmResult LowerBodyRuntime::arm(const actuator::JointMotionOptions& motion,
         result.stage = ArmStage::kSoftStart;
         // Read every original P and lock before changing any servo.
         for (int j = 0; j < NUM_JOINTS && result.error == ESP_OK; ++j) {
+            if (!jointPresent(j)) continue;
             std::uint8_t lock = 0, status = 0;
             result.error = joints_.readRegister(j, 55, &lock, 1, &status);
             if (result.error == ESP_OK && (lock != 1 || status != 0)) result.error = ESP_ERR_INVALID_STATE;
@@ -70,6 +71,7 @@ ArmResult LowerBodyRuntime::arm(const actuator::JointMotionOptions& motion,
             if (result.error != ESP_OK) result.failed_joint = j;
         }
         for (int j = 0; j < NUM_JOINTS && result.error == ESP_OK; ++j) {
+            if (!jointPresent(j)) continue;
             restore_p_[j] = true; // A failed confirmation may still have applied P.
             result.error = joints_.writeVolatile(j, 21, soft_start_.p);
             if (result.error != ESP_OK) result.failed_joint = j;
@@ -217,6 +219,7 @@ bool LowerBodyRuntime::setSoftStart(const SoftStartOptions& options) {
 esp_err_t LowerBodyRuntime::restoreP() {
     esp_err_t first = ESP_OK;
     for (int j = 0; j < NUM_JOINTS; ++j) {
+        if (!jointPresent(j)) { restore_p_[j] = false; continue; }
         if (!restore_p_[j]) continue;
         const auto result = joints_.writeVolatile(j, 21, original_p_[j]);
         if (result == ESP_OK) restore_p_[j] = false;

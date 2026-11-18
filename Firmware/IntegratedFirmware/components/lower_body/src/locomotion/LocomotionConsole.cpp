@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <limits>
 
 namespace tilt::locomotion {
@@ -41,6 +42,7 @@ void LocomotionConsole::printHelp() {
     log_.logLine(Tag::kHelp, "Experiments: e/E damping/Kd | f/F pitch/Kp | g/G swing leveling/gain");
     log_.logLine(Tag::kHelp, "m lean preset | n soft start | d/D walk head pitch -1/+1 deg (0..-5) | q show experiments | 0 reset experiments");
     log_.logLine(Tag::kHelp, "IMU: i live values ON/OFF | SPACE torque off | ? help");
+    log_.logLine(Tag::kHelp, "H: dump STS3215 diagnostic registers (read only, stationary)");
     log_.logLine(Tag::kHelp, "Direction (torque off): left side down -> roll -; right side down -> roll +");
     log_.logLine(Tag::kHelp, "Pitch: lean forward -> pitch +; lean backward -> pitch -");
     log_.logLine(Tag::kHelp, "Adjust: X/Y/Z flip axis sign | W swap X/Y (stationary only)");
@@ -131,7 +133,7 @@ void LocomotionConsole::armServos() {
         printStop(report.stop.reason, report.stop.torque_off);
         return;
     }
-    for (int j = 0; j < tilt::NUM_JOINTS; ++j)
+    for (const int j : tilt::ACTIVE_JOINT)
         log_.logLine(Tag::kInfo, "armed %s reg85/reg41=%u/%u (volatile)", tilt::JOINT_NAME[j],
                      unsigned(acc.after_policy[j].r85), unsigned(acc.after_policy[j].r41));
     log_.logLine(Tag::kInfo, "next: s (stand), verify IMU and k, then w (walk)");
@@ -308,6 +310,39 @@ void LocomotionConsole::handleInput(std::uint8_t c) {
         case 'P': if (stationaryForImuEdit()) printMounting(); break;
         case 'p': printStatus(); break;
         case 'v': printParams(); break;
+        case 'H': {
+            // Read-only STS3215 diagnostic dump. Run while stationary; servo power must stay on
+            // (an alarm latched in reg65 is lost on a servo power cycle).
+            if (loco_.mode() != WalkMode::kIdle) { log_.logLine(Tag::kInfo, "H: stop walking first"); break; }
+            struct Field { const char* name; std::uint8_t addr, len; };
+            constexpr Field fields[] = {
+                {"mode33", 33, 1}, {"torque40", 40, 1}, {"maxTq16", 16, 2}, {"tqLim48", 48, 2},
+                {"minAng9", 9, 2}, {"maxAng11", 11, 2}, {"unload19", 19, 1}, {"minV15", 15, 1},
+                {"r34", 34, 1}, {"r35", 35, 1}, {"r36", 36, 1},
+                {"pos56", 56, 2}, {"load60", 60, 2}, {"volt62", 62, 1}, {"temp63", 63, 1}, {"stat65", 65, 1}, {"cur69", 69, 2}};
+            for (int j = 0; j < tilt::NUM_JOINTS; ++j) {
+                if (!tilt::jointPresent(j)) {
+                    log_.logLine(Tag::kInfo, "%s id%u: ABSENT (fixed, HIP_ROLL_FIXED)",
+                                     tilt::JOINT_NAME[j], unsigned(tilt::SERVO_ID[j]));
+                    continue;
+                }
+                char line[400]; int n = std::snprintf(line, sizeof(line), "%s id%u:", tilt::JOINT_NAME[j], unsigned(tilt::SERVO_ID[j]));
+                std::uint8_t last_status = 0;
+                for (const auto& f : fields) {
+                    std::uint8_t d[2]{}, st = 0;
+                    const esp_err_t e = runtime_.readRegister(j, f.addr, d, f.len, &st);
+                    if (st) last_status = st;
+                    if (n < 0 || n >= int(sizeof(line))) break;
+                    if (e != ESP_OK) n += std::snprintf(line + n, sizeof(line) - n, " %s=ERR", f.name);
+                    else n += std::snprintf(line + n, sizeof(line) - n, " %s=%u", f.name,
+                                            unsigned(f.len == 2 ? (d[0] | (d[1] << 8)) : d[0]));
+                }
+                if (n > 0 && n < int(sizeof(line)) && last_status)
+                    std::snprintf(line + n, sizeof(line) - n, " ERRBYTE=0x%02X", unsigned(last_status));
+                log_.logLine(Tag::kInfo, "%s", line);
+            }
+            break;
+        }
         case '?': case 'h': printHelp(); break;
         default: break;
     }
@@ -315,8 +350,14 @@ void LocomotionConsole::handleInput(std::uint8_t c) {
 
 void LocomotionConsole::printStartup(const runtime::StartupResult& startup) {
     if (startup.bus_error != ESP_OK) { log_.logLine(Tag::kInfo, "servo bus init failed: %s", esp_err_to_name(startup.bus_error)); return; }
-    for (int j = 0; j < tilt::NUM_JOINTS; ++j)
+    for (int j = 0; j < tilt::NUM_JOINTS; ++j) {
+        if (!tilt::jointPresent(j)) {
+            log_.logLine(Tag::kInfo, "[SERVO] %s id%u: ABSENT (fixed, HIP_ROLL_FIXED)",
+                         tilt::JOINT_NAME[j], unsigned(tilt::SERVO_ID[j]));
+            continue;
+        }
         log_.logLine(Tag::kInfo, "[SERVO] %s ID %u: %s", tilt::JOINT_NAME[j], unsigned(tilt::SERVO_ID[j]), esp_err_to_name(startup.joints.error[j]));
+    }
     if (startup.error != ESP_OK) { log_.logLine(Tag::kInfo, "startup rejected: %s", esp_err_to_name(startup.error)); return; }
     log_.logLine(Tag::kInfo, "[IMU] %s", startup.imu_available ? "ready" : "unavailable (walking disabled)");
     const auto a = standPose(), b = tilt::dcm_gait::standPose(true);
@@ -355,8 +396,8 @@ void LocomotionConsole::afterCycle(const CycleReport& report, std::int64_t now) 
                 (unsigned long)report.walk.walk_ms, phaseName(report.phase),
                 report.stance == Leg::kLeft ? 'L' : 'R', (unsigned long)report.steps,
                 double(-report.walk.roll_deg), double(-report.walk.rate_dps), double(report.walk.pitch_deg), double(report.push), double(report.peak),
-                double(cmd[0]*kRadToDeg), double(cmd[1]*kRadToDeg), double(cmd[2]*kRadToDeg), double(cmd[3]*kRadToDeg),
-                double(cmd[4]*kRadToDeg), double(cmd[5]*kRadToDeg), double(cmd[6]*kRadToDeg), double(cmd[7]*kRadToDeg),
+                double((tilt::HIP_ROLL_FIXED ? tilt::ABSENT_JOINT_RAD : cmd[0])*kRadToDeg), double(cmd[1]*kRadToDeg), double(cmd[2]*kRadToDeg), double(cmd[3]*kRadToDeg),
+                double((tilt::HIP_ROLL_FIXED ? tilt::ABSENT_JOINT_RAD : cmd[4])*kRadToDeg), double(cmd[5]*kRadToDeg), double(cmd[6]*kRadToDeg), double(cmd[7]*kRadToDeg),
                 measured[0], measured[1], measured[2], measured[3], measured[4], measured[5], measured[6], measured[7],
                 (unsigned long)mask, double(bal.pitch_f), double(bal.gyro_y_f), double(bal.stance_deg),
                 double(bal.swing_deg), double(bal.lean_deg), unsigned(report.walk.soft_active));
