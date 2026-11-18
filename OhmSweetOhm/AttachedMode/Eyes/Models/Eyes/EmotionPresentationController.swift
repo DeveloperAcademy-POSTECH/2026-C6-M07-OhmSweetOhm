@@ -735,6 +735,14 @@ final class EmotionPresentationController: ObservableObject {
         presentImmediately(request)
     }
 
+    /// A physical fall interrupts other reactions but never requests body motion.
+    /// The existing hardware suppression also covers the automatic return blink.
+    func presentFallReaction() {
+        careProtectedUntil = 0
+        remoteProtectedUntil = 0
+        presentImmediately(.action(.dizzy), fromHardware: true)
+    }
+
     func presentImmediateEmotion(_ emotion: Emotion, fromHardware: Bool = false) {
         presentImmediately(.emotion(emotion), fromHardware: fromHardware)
     }

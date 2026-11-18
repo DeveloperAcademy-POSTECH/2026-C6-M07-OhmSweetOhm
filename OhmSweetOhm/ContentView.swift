@@ -10,6 +10,7 @@ private enum EyeDisplayMode: Equatable {
     case normal
     case sensorTriggered
     case watchControl
+    case interaction
     case manualPreview
 
     var showsEyes: Bool { self != .normal }
@@ -21,11 +22,13 @@ struct ContentView: View {
     var startsInAttachedMode = false
     @AppStorage(AppPreferences.hasCompletedUTKey) private var hasCompletedUT = false
     @Environment(\.scenePhase) private var scenePhase
+    @EnvironmentObject private var watchRemote: WatchRemoteReceiver
     @EnvironmentObject private var deviceConnectionManager: DeviceConnectionManager
     @EnvironmentObject private var presentationController: EmotionPresentationController
     @EnvironmentObject private var seedStore: SeedStore
     @EnvironmentObject private var memoryStore: MemoryStore
     @EnvironmentObject private var diaryService: ObservationDiaryService
+    @AppStorage(AppPreferences.interactionModeKey) private var interactionModeEnabled = false
     @State private var runsStep1 = false
     @State private var step1ReadyToReturn = false
     @State private var isStep1Return = false
@@ -48,7 +51,7 @@ struct ContentView: View {
     @State private var waitsForPhoneDetachment = false
 
     private var allowsNormalInteraction: Bool {
-        eyeDisplayMode != .watchControl && !isAttachedOnboardingSession && (runsStep1 ? step1ReadyToReturn : hasCompletedUT)
+        eyeDisplayMode != .watchControl && !isAttachedOnboardingSession && (eyeDisplayMode == .interaction || (runsStep1 ? step1ReadyToReturn : hasCompletedUT))
     }
 
     var body: some View {
@@ -61,6 +64,7 @@ struct ContentView: View {
                 HomeView(
                     onShowWishlistEyes: requestWishlistPreview,
                     onShowEyes: requestManualPreview,
+                    onStartFreeInteraction: requestFreeInteraction,
                     onStartWatchControl: requestWatchControl,
                     onStartStep1: requestStep1,
                     onReset: onReset,
@@ -69,6 +73,15 @@ struct ContentView: View {
                     returnPresentationID: returnPresentationID,
                     completedWishID: completedWishID
                 )
+            }
+        }
+        .onChange(of: interactionModeEnabled) { _, enabled in
+            watchRemote.publishInteractionMode()
+            guard !isFinishingInteraction else { return }
+            if enabled && eyeDisplayMode == .watchControl {
+                enterEyes(mode: .interaction)
+            } else if !enabled && eyeDisplayMode == .interaction {
+                finishInteractionSession(returnMode: .watchControl)
             }
         }
         // @Published immediately sends the manager's current value when this
@@ -82,6 +95,7 @@ struct ContentView: View {
             leaveEyesManually()
         }
         .onAppear {
+            watchPhotoStoreSetup()
             UIDevice.current.beginGeneratingDeviceOrientationNotifications()
             if startsInAttachedMode && !hasConsumedInitialAttachedMode {
                 hasConsumedInitialAttachedMode = true
@@ -90,11 +104,17 @@ struct ContentView: View {
                 }
             }
             applyCurrentOrientation()
+            #if PHOTO_QR_AUTO_UPLOAD
+            Task { await PhotoQRUploadService.shared.resume() }
+            #endif
         }
         .onDisappear { UIDevice.current.endGeneratingDeviceOrientationNotifications() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 applyCurrentOrientation()
+                #if PHOTO_QR_AUTO_UPLOAD
+                Task { await PhotoQRUploadService.shared.resume() }
+                #endif
             }
         }
         .alert(
@@ -174,6 +194,10 @@ struct ContentView: View {
         .ignoresSafeArea(.keyboard)
     }
 
+    private func watchPhotoStoreSetup() {
+        watchRemote.photoStore = memoryStore
+    }
+
     private func resolveNFCReservation(accepted: Bool) {
         guard !deviceConnectionManager.isNFCFeedingPending,
               let id = seedStore.seeds.compactMap(\.hardwareFeedID).first else { return }
@@ -183,7 +207,7 @@ struct ContentView: View {
     }
 
     private var attachedMode: some View {
-        EmotionControlView(runsStep1: runsStep1, wishID: activeWishID, playsWishlistPerformance: playsWishlistPerformance, onStep1Ready: { step1ReadyToReturn = true }, onExit: leaveEyesManually, onWishCompleted: { completedWishID = $0 }, onObservationTranscript: { [sessionID = observationSessionID] text, isFinal, id in
+        EmotionControlView(runsStep1: runsStep1, skipsInteractionGuide: eyeDisplayMode == .interaction, wishID: activeWishID, playsWishlistPerformance: playsWishlistPerformance, onStep1Ready: { step1ReadyToReturn = true }, onExit: leaveEyesManually, onWishCompleted: { completedWishID = $0 }, onObservationTranscript: { [sessionID = observationSessionID] text, isFinal, id in
             guard eyeDisplayMode.showsEyes, sessionID == observationSessionID else { return }
             observationTranscript.record(text, isFinal: isFinal, utteranceID: id)
             if isFinal {
@@ -198,7 +222,12 @@ struct ContentView: View {
         }, onMemoryPhoto: { [sessionID = observationSessionID] data in
             guard eyeDisplayMode.showsEyes, hasActiveInteractionSession, !isFinishingInteraction,
                   sessionID == observationSessionID, sessionPhotoFilename == nil else { return }
-            do { sessionPhotoFilename = try MemoryPhotoStorage.save(data) }
+            do {
+                sessionPhotoFilename = try MemoryPhotoStorage.save(data)
+                #if PHOTO_QR_AUTO_UPLOAD
+                PhotoQRUploadService.shared.enqueueCapturedPhoto(data, captureID: sessionID)
+                #endif
+            }
             catch { memoryStore.storageError = error.localizedDescription }
         }, onObservationDizzy: { [sessionID = observationSessionID] event in
             guard eyeDisplayMode.showsEyes, sessionID == observationSessionID else { return }
@@ -222,7 +251,7 @@ struct ContentView: View {
     }
 
     private func handlePhoneAttachmentChange(_ isAttached: Bool?) {
-        guard eyeDisplayMode != .watchControl else { return }
+        guard eyeDisplayMode != .watchControl, eyeDisplayMode != .interaction else { return }
         guard let isAttached else { return }
         if waitsForPhoneDetachment {
             if !isAttached { waitsForPhoneDetachment = false }
@@ -236,14 +265,23 @@ struct ContentView: View {
                 return
             }
             guard eyeDisplayMode == .normal else { return }
+            if !interactionModeEnabled { requestWatchControl(); return }
             enterEyes(mode: .sensorTriggered)
         } else if eyeDisplayMode == .sensorTriggered {
             finishInteractionSession()
         }
     }
 
+    private func requestFreeInteraction() {
+        guard eyeDisplayMode == .normal else { return }
+        runsStep1 = false
+        waitsForPhoneDetachment = false
+        enterEyes(mode: .interaction)
+    }
+
     private func requestWatchControl() {
         guard eyeDisplayMode == .normal else { return }
+        if interactionModeEnabled { requestFreeInteraction(); return }
         nfcFeedingMessage = nil
         eyeDisplayMode = .watchControl
         requestLandscapeOrientation()
@@ -284,6 +322,10 @@ struct ContentView: View {
 
     private func requestManualPreview() {
         guard eyeDisplayMode == .normal else { return }
+        if UserDefaults.standard.string(forKey: AppPreferences.pendingWishIDKey) == nil {
+            requestWatchControl()
+            return
+        }
         runsStep1 = false
         waitsForPhoneDetachment = false
         enterEyes(mode: deviceConnectionManager.isPhoneAttached == true ? .sensorTriggered : .manualPreview)
@@ -291,7 +333,7 @@ struct ContentView: View {
 
     private func enterEyes(mode: EyeDisplayMode) {
         guard mode.showsEyes else { return }
-        let requestedWishID = UserDefaults.standard.string(forKey: AppPreferences.pendingWishIDKey)
+        let requestedWishID = mode == .interaction ? nil : UserDefaults.standard.string(forKey: AppPreferences.pendingWishIDKey)
         activeWishID = AttachedWishProgress(wishID: requestedWishID)?.kind.rawValue
         playsWishlistPerformance = UserDefaults.standard.bool(forKey: AppPreferences.pendingWishPerformanceKey)
             && activeWishID == "greeting"
@@ -299,7 +341,7 @@ struct ContentView: View {
         UserDefaults.standard.removeObject(forKey: AppPreferences.pendingWishIDKey)
         UserDefaults.standard.removeObject(forKey: AppPreferences.pendingWishPerformanceKey)
         completedWishID = nil
-        isAttachedOnboardingSession = !runsStep1 && activeWishID == nil && !hasCompletedUT
+        isAttachedOnboardingSession = mode != .interaction && !runsStep1 && activeWishID == nil && !hasCompletedUT
         if isAttachedOnboardingSession {
             nfcFeedingMessage = nil
             showsNFCRecovery = false
@@ -316,7 +358,7 @@ struct ContentView: View {
         requestLandscapeOrientation()
     }
 
-    private func finishInteractionSession() {
+    private func finishInteractionSession(returnMode: EyeDisplayMode = .normal) {
         guard eyeDisplayMode.showsEyes, hasActiveInteractionSession, !isFinishingInteraction else { return }
         isFinishingInteraction = true
         let captureID = observationSessionID
@@ -345,13 +387,17 @@ struct ContentView: View {
             }
             isStep1Return = runsStep1 && saved
             returnPresentationID = UUID()
-            eyeDisplayMode = .normal
+            eyeDisplayMode = returnMode
             hasCompletedUT = true
             isAttachedOnboardingSession = false
             runsStep1 = false
             step1ReadyToReturn = false
-            requestPortraitOrientation()
+            if returnMode.showsEyes { requestLandscapeOrientation() }
+            else { requestPortraitOrientation() }
             isFinishingInteraction = false
+            if returnMode == .watchControl && interactionModeEnabled {
+                enterEyes(mode: .interaction)
+            }
         }
     }
 

@@ -102,6 +102,20 @@ struct EyeExpressionChecks {
         assert(dizzyPackets.count == 1, "Hardware-originated reactions must not echo back")
         dizzyEyes.stop()
 
+        var fallPackets: [CharacterExpressionRequest] = []
+        var fallVoices: [Emotion] = []
+        let fallEyes = EmotionPresentationController(onExpressionRequested: { fallPackets.append($0) })
+        fallEyes.onEmotionVoiceRequested = { fallVoices.append($0) }
+        fallEyes.start()
+        fallEyes.presentFallReaction()
+        try await Task.sleep(for: .milliseconds(700))
+        assert(fallEyes.displayedEmotion == .dizzy && fallVoices == [.dizzy])
+        assert(fallPackets.isEmpty, "Falling plays eyes and voice without BLE")
+        try await Task.sleep(for: .seconds(5))
+        assert(fallEyes.displayedEmotion != .dizzy)
+        assert(fallPackets.isEmpty, "Returning from a fall must not send BLE either")
+        fallEyes.stop()
+
         // The four-second stare begins AFTER the second blink reopens.
         var closes: [TimeInterval] = []
         var reopens: [TimeInterval] = []

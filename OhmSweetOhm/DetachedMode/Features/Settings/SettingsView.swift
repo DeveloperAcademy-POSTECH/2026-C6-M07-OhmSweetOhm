@@ -6,6 +6,7 @@ struct SettingsView: View {
     var onClose: () -> Void
     var onHostSettings: () -> Void = {}
     var onStartInteraction: () -> Void = {}
+    var onStartFreeInteraction: () -> Void = {}
     var onStartWatchControl: () -> Void = {}
     var onStartStep1: () -> Void = {}
     var onReset: () -> Bool = { false }
@@ -21,7 +22,7 @@ struct SettingsView: View {
             Form {
                 Section("양파카와 함께하기") {
                     Button(action: onStartInteraction) {
-                        Label("함께 교감하기", systemImage: "heart")
+                        Label("인터렉션 모드", systemImage: "heart")
                     }
                     .accessibilityIdentifier("startInteractionButton")
                     #if SHARED_HOME_FLOW
@@ -48,6 +49,16 @@ struct SettingsView: View {
                         }
                     }.accessibilityIdentifier("deviceConnectionSettings")
                 }
+                #if PHOTO_QR_AUTO_UPLOAD
+                Section("사진 전달") {
+                    NavigationLink {
+                        PhotoQRSettingsView()
+                    } label: {
+                        Label("사진관 자동 전송", systemImage: "qrcode")
+                    }
+                    .accessibilityIdentifier("photoQRSettings")
+                }
+                #endif
                 Section {
                     Toggle(isOn: Binding(get: { permissions.notificationsEnabled }, set: { value in
                         Task { await permissions.setNotificationsEnabled(value) }

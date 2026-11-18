@@ -618,56 +618,23 @@ visual timing; perceived liveliness and display refresh still require iPhone
 review. Explicit closed-eye expressions keep their fast/slow closure behavior.
 
 
-## Strong phone shake → Dizzy
+## Rapid mounted-device fall → local Dizzy
 
-The active landscape eyes screen samples Core Motion device motion at 50 Hz.
-[Apple's device-motion API](https://developer.apple.com/documentation/coremotion/cmdevicemotion)
-fuses accelerometer and gyroscope measurements and separates gravity from user
-acceleration. `PhysicalMotionSample` converts acceleration to m/s² and keeps the
-device coordinates (+x right, +y top, +z out of screen). Gravity defines physical
-up: projecting acceleration against gravity gives the vertical component; the
-remaining magnitude gives horizontal acceleration. Shake detection uses total
-magnitude so either landscape orientation and all three device axes work without
-screen-coordinate remapping. This is acceleration sensing, not position tracking.
+The eyes screen samples device motion at 50 Hz. After 400 ms of quiet mounted posture, the gravity vector becomes the upright reference in either landscape orientation. The legacy `ShakeDetector` type now detects a single fast tip: departure from within 25° of upright to at least 60° within 700 ms, rotation at least 1.2 rad/s during that interval, and 100 ms continuously beyond 60°. Strong repeated acceleration without tipping and slow repositioning do not trigger.
 
-`ShakeDetector` requires three separate pulses at or above 1.35 g within
-700 ms, with at least 80 ms of consecutive strong-sample time accumulated across
-those pulses. A pulse must fall below 0.55 g before counting another; pulse starts
-are at least 60 ms apart. A single impact, constant acceleration, low motion,
-rotation alone and isolated single-frame spikes do not qualify. Sensor gaps over
-120 ms clear a partial candidate; samples delayed over 150 ms are ignored.
-
-A qualifying shake immediately requests Dizzy through the existing blink-swap
-transition, without Gemini or an API call. It invalidates older AI decisions and
-protects the reaction from AI and camera hand gestures for 4.3 seconds, including
-its automatic return blink. Manual expression buttons can still interrupt it.
-Retriggering requires both a 4.5-second cooldown and 600 ms of quiet acceleration
-(below 0.3 g) / rotation (below 0.8 rad/s); continuous shaking does not restart the
-animation. Backgrounding or leaving the eyes screen stops sensor updates and
-clears detection state. Devices without device-motion support show a DEBUG
-status and keep all other interactions available. No motion recording is stored
-or sent to Gemini. Firmware v1 remains unchanged; Dizzy is displayed in the app.
+A fall interrupts the current reaction and plays Dizzy eyes and voice locally. BLE output is suppressed for the reaction and its automatic return. Older speech decisions and camera gestures are protected against for 4.3 seconds. Rearming requires returning within 25° of the original posture, settling for 600 ms, and a 4.5-second cooldown. Staying on its side never repeats. Sensor gaps over 120 ms discard partial detection; leaving the screen or backgrounding stops and resets sensing.
 
 ```sh
-swiftc -module-cache-path /tmp/oso-swift-module-cache -target arm64-apple-macos26.0 \
+swiftc -module-cache-path /tmp/oso-swift-module-cache \
   OhmSweetOhm/Core/Domain/Emotion.swift \
   OhmSweetOhm/Core/Domain/ListeningReaction.swift \
   OhmSweetOhm/AttachedMode/Eyes/Models/Speech/EmotionDecisionGate.swift \
   OhmSweetOhm/AttachedMode/Eyes/Models/Interaction/ShakeDetector.swift \
-  Support/Tests/ShakeMotionChecks.swift -o /tmp/oso-shake-checks
-/tmp/oso-shake-checks
+  Support/Tests/ShakeMotionChecks.swift -o /tmp/oso-fall-checks
+/tmp/oso-fall-checks
 ```
 
-Deterministic checks cover all three axes, gravity-based coordinates, gentle
-motion, single impacts, rotation, constant acceleration, cooldown, continuous
-shaking, quiet rearm, sensor gaps, spikes, invalid samples and AI priority.
-On the intended iPhone, open the eyes screen, gently tilt/rotate it, then shake
-it firmly back and forth a few times. Confirm a single blink-led Dizzy reaction,
-no hand-triggered Angry/Greeting interruption, and a normal return. Let it settle
-before trying again; repeat in both landscape orientations and after a background/
-foreground cycle. Repeat offline and with camera/microphone access denied. These
-initial thresholds still require real-device sensitivity review; scripted tests
-and compilation cannot measure the physical feel.
+Checks cover both fall directions, mounting orientations, shaking/slow tilt/spike rejection, staying tipped, upright rearm, sample gaps and AI priority. `EyeExpressionChecks` verifies Dizzy voice and eyes with zero hardware callbacks through the full return. On the actual mounted device, start upright, tip sideways quickly, verify eyes and sound once with no body command, then stand upright and repeat. Physical sensitivity still needs device validation.
 
 
 ## “궁디팡팡” voice interaction
@@ -1226,3 +1193,28 @@ swiftc -module-cache-path /tmp/oso-swift-module-cache -target arm64-apple-macos2
 ### 발화에 반응하는 눈동자
 
 `SpeechEyeChecks`는 실제 마이크 크기에서 계산하는 확대·축소 범위(0.96~1.08배), 음절 사이의 축소, 침묵 후 기본 크기 복귀, 동작 줄이기와 화면 종료, 하드웨어 감정 요청이 없는 것을 검사합니다. `run_listening_checks.py`에 포함되어 있습니다.
+
+## Watch photo controls
+
+Voice playback now shares RMS 0.18 with a 0.85 peak ceiling across emotion cues, idle/eating clips, and listening acknowledgement. `EmotionVoiceChecks` verifies all bundled clips converge to that reference, quiet/loud copies match, silence stays silent, peaks retain headroom, and encoded WAV duration is preserved. This is a digital level check; compare greeting and eating on the same physical output and system volume for perceived loudness. Previous emotion/listening calibration is retired because it was measured against different gain settings.
+
+`bash Support/Tests/run_watch_photo_checks.sh` runs the production watch model
+with transport doubles. It verifies that photo acceptance releases the buttons,
+completion and cancellation update status, late photo replies cannot overwrite
+a newer command, and missing replies unlock without replaying commands. Real
+WatchConnectivity delivery and camera timing still need a paired-device check.
+
+## Photo QR automatic delivery (양파카 target)
+
+Watch-triggered captures also enqueue the card immediately after the photo and memory record are saved, using the watch command ID for upload deduplication. On a paired device, connect Settings → 사진관 자동 전송, take a photo from the watch, and verify a new receipt appears without leaving the eye screen. Repeat offline and reconnect to verify the queued card is delivered once.
+
+Only the base `양파카` target has `PHOTO_QR_AUTO_UPLOAD`. A successful camera callback queues the existing Yangpaca memory-card export after saving the camera photo locally. An operator link must be connected once in Settings → 사진관 자동 전송; secrets are stored in Keychain, not the project or scheme. New cards are JPEG-compressed to at most 1 MiB. The persistent outbox holds at most 20 cards and resumes while the app is active. Captures older than 24 hours are not uploaded. App reset disables sending and clears local connection/outbox state; it does not delete hosted photos.
+
+```sh
+swiftc -module-cache-path /tmp/yangpaca-photoqr-swift-cache \
+  OhmSweetOhm/Core/Services/PhotoQR/PhotoQRUploadPolicy.swift \
+  Support/Tests/PhotoQRPolicyChecks.swift -o /tmp/yangpaca-photoqr-policy-checks
+/tmp/yangpaca-photoqr-policy-checks
+```
+
+The policy checks reject foreign operator/recipient URLs, credential-injection inputs, and uploads at/after the free-operation cutoff. `photo-qr-share`'s server tests cover the `X-Upload-ID` retry contract, authentication, quotas, expiry, and cutoff. A physical-device test is still needed for the real camera → card → network flow; a generic iOS build does not exercise camera hardware, Keychain configuration, or offline relaunch behavior.

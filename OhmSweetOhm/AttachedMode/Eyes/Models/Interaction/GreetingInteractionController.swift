@@ -25,6 +25,7 @@ final class GreetingInteractionController: ObservableObject {
     private var onWink: (@MainActor () -> Void)?
     private let petName: () -> String
     private var nameCallDetector = NameCallDetector()
+    private var nameCallEmotion: Emotion = .happy
     private var canReactToName: () -> Bool = { true }
     private var onNameCall: (@MainActor (String, UInt64) -> Void)?
     private var lastOfferhandSpeechID: UInt64?
@@ -55,11 +56,13 @@ final class GreetingInteractionController: ObservableObject {
         onEmotion: @escaping @MainActor (Emotion) -> Void = { _ in },
         canReactToName: @escaping () -> Bool = { true },
         onNameCall: (@MainActor (String, UInt64) -> Void)? = nil,
+        nameCallEmotion: Emotion = .happy,
         onAcknowledgement: @escaping @MainActor (Emotion) -> Void = { _ in },
         onVoiceActivity: @escaping @MainActor (Bool) -> Void = { _ in },
         onVoiceScale: @escaping @MainActor (Double) -> Void = { _ in },
         onListeningTranscript: @escaping @MainActor (String, Bool) -> Void = { _, _ in },
         onDiaryTranscript: @escaping @MainActor (String, Bool, UInt64) -> Void = { _, _, _ in },
+        consumeImmediateSpeech: @escaping @MainActor (String, Bool, UInt64) -> Bool = { _, _, _ in false },
         consumeWishSpeech: @escaping @MainActor (String, Bool, UInt64) -> Bool = { _, _, _ in false },
         consumeTutorialSpeech: @escaping @MainActor (String, Bool, UInt64) -> Bool = { _, _, _ in false },
         onListeningInvalidated: @escaping @MainActor () -> Void = {},
@@ -79,6 +82,7 @@ final class GreetingInteractionController: ObservableObject {
         onSpeechEmotion = onEmotion
         self.canReactToName = canReactToName
         self.onNameCall = onNameCall
+        self.nameCallEmotion = nameCallEmotion
         onSpeechAcknowledgement = onAcknowledgement
         intelligence.start(onEmotion: { [weak self] emotion in
             self?.receiveSpeechEmotion(emotion)
@@ -101,6 +105,7 @@ final class GreetingInteractionController: ObservableObject {
                 guard let self else { return }
                 let now = ProcessInfo.processInfo.systemUptime
                 onListeningTranscript(text, isFinal)
+                if consumeImmediateSpeech(text, isFinal, id) { return }
                 if self.receiveNameCall(text, id: id, at: now) {
                     if isFinal { self.recordFinalUtterance(text, id: id, at: now) }
                     return
@@ -114,6 +119,7 @@ final class GreetingInteractionController: ObservableObject {
                 // Pending eye feedback must see revisions before the debounced
                 // utterance callback, so an obsolete queued reaction cannot leak.
                 onListeningTranscript(text, false)
+                if consumeImmediateSpeech(text, false, id) { return }
                 if self.receiveNameCall(text, id: id, at: ProcessInfo.processInfo.systemUptime) { return }
                 if consumeWishSpeech(text, false, id) { return }
                 if consumeTutorialSpeech(text, false, id) { return }
@@ -239,17 +245,21 @@ final class GreetingInteractionController: ObservableObject {
         return true
     }
 
+    func protectImmediateSpeechEmotion(_ emotion: Emotion) {
+        intelligence.protectImmediateEmotion(emotion, at: ProcessInfo.processInfo.systemUptime)
+    }
+
     private func receiveNameCall(_ text: String, id: UInt64, at time: TimeInterval) -> Bool {
         guard canReactToName(), NameCallRecognition.matches(text, name: petName()) else { return false }
         guard time >= motionProtectedUntil else { return true }
         guard nameCallDetector.receive(text, utteranceID: id, name: petName()) else { return true }
         LatencyAudit.record("name_call_recognized", utterance: id)
-        intelligence.protectImmediateEmotion(.happy, at: time)
-        status = "이름 호출 · Happy"
+        intelligence.protectImmediateEmotion(nameCallEmotion, at: time)
+        status = "이름 호출 · \(nameCallEmotion)"
         if let onNameCall {
             onNameCall(text, id)
         } else {
-            receiveSpeechEmotion(.happy)
+            receiveSpeechEmotion(nameCallEmotion)
         }
         LatencyAudit.record("name_call_forwarded", utterance: id)
         return true
@@ -295,8 +305,8 @@ final class GreetingInteractionController: ObservableObject {
         }
     }
 
-    /// Camera motion during a phone shake must not become a wave/fist reaction.
-    func receiveDeviceShake(at time: TimeInterval) {
+    /// Camera motion during a fall must not become a wave/fist reaction.
+    func receiveDeviceFall(at time: TimeInterval) {
         motionProtectedUntil = time + ShakeDetector.reactionProtection
         resetHand()
         intelligence.protectImmediateExpression(

@@ -49,6 +49,17 @@ struct OhmSweetOhmApp: App {
             presentation: presentationController, device: deviceConnectionManager))
     }
 
+    private var previewWithoutConnection: (() -> Void)? {
+        #if ONBOARDING_FIRST
+        return {
+            startsInAttachedMode = true
+            launchStage = .home
+        }
+        #else
+        return nil
+        #endif
+    }
+
     var body: some Scene {
         WindowGroup {
             Group {
@@ -74,7 +85,7 @@ struct OhmSweetOhmApp: App {
                     TutorialConnectionView(onBack: {
                         tutorialReentryPage = 2
                         launchStage = .tutorial
-                    }) { launchStage = .attachmentGuide }
+                    }, onPreviewWithoutConnection: previewWithoutConnection) { launchStage = .attachmentGuide }
 
                 case .attachmentGuide:
                     AttachmentGuideView(backgroundImageName: "TutorialSky",
@@ -158,6 +169,9 @@ struct OhmSweetOhmApp: App {
     private func resetApp() -> Bool {
         guard memoryStore.resetAll(), seedStore.resetAll() else { return false }
         diaryService.cancelAll()
+        #if PHOTO_QR_AUTO_UPLOAD
+        PhotoQRUploadService.shared.resetLocalConnection()
+        #endif
         deviceConnectionManager.forgetDevice()
         emotionPresentationController.stop(reason: "app_reset")
         AppPreferences.reset()

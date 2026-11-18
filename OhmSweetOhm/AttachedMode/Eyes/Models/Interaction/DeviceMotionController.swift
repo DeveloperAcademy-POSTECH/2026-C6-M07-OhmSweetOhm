@@ -9,18 +9,18 @@ import Foundation
 
 @MainActor
 final class DeviceMotionController: ObservableObject {
-    @Published private(set) var status = "흔들기 감지 대기"
+    @Published private(set) var status = "넘어짐 감지 대기"
     private let manager = CMMotionManager()
     private var detector = ShakeDetector()
     private var generation: UInt64 = 0
 
-    func start(onShake: @escaping @MainActor (TimeInterval) -> Void) {
+    func start(onFall: @escaping @MainActor (TimeInterval) -> Void) {
         stop()
         guard manager.isDeviceMotionAvailable else {
-            status = "이 기기에서는 흔들기 센서를 사용할 수 없어요"
+            status = "이 기기에서는 넘어짐 센서를 사용할 수 없어요"
             return
         }
-        status = "강하게 흔들면 Dizzy"
+        status = "옆으로 빠르게 넘어지면 Dizzy"
         let token = generation
         manager.deviceMotionUpdateInterval = 1.0 / 50.0
         // Sensor fusion removes gravity using both accelerometer and gyro.
@@ -45,11 +45,11 @@ final class DeviceMotionController: ObservableObject {
                 guard let self, self.generation == token else { return }
                 if failed {
                     self.stop()
-                    self.status = "흔들기 센서를 시작하지 못했어요"
+                    self.status = "넘어짐 센서를 시작하지 못했어요"
                 } else if let sample,
                           ProcessInfo.processInfo.systemUptime - sample.time < 0.15,
                           self.detector.receive(sample) {
-                    onShake(ProcessInfo.processInfo.systemUptime)
+                    onFall(ProcessInfo.processInfo.systemUptime)
                 }
             }
         }
@@ -59,6 +59,6 @@ final class DeviceMotionController: ObservableObject {
         generation &+= 1
         manager.stopDeviceMotionUpdates()
         detector = ShakeDetector()
-        status = "흔들기 감지 대기"
+        status = "넘어짐 감지 대기"
     }
 }

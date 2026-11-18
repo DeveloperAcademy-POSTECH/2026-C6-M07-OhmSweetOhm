@@ -5,6 +5,7 @@ struct DetachedHomePresentation: View {
     var onConnectDeviceRequested: (() -> Void)?
     @ObservedObject private var store: MemoryStore
     var onEnterAttachedMode: () -> Void = {}
+    var onStartFreeInteraction: () -> Void = {}
     var onStartWatchControl: () -> Void = {}
     var onStartStep1: () -> Void = {}
     var onEnterWishlistMode: (String) -> Void = { _ in }
@@ -34,17 +35,19 @@ struct DetachedHomePresentation: View {
     @State private var pendingConnection = false
     @State private var pendingHostSettings = false
     @State private var pendingInteraction = false
+    @State private var pendingFreeInteraction = false
     @State private var pendingWatchControl = false
     @State private var pendingStep1 = false
     @State private var pendingOnboarding = false
     @State private var selectedMemory: Memory?
     private let background = HomeBackgroundStyle.skyWall
-    @MainActor init(store: MemoryStore? = nil, returnPresentationID: UUID? = nil, isStep1Return: Bool = false, connectedDeviceName: String? = nil, onConnectDeviceRequested: (() -> Void)? = nil, onEnterAttachedMode: @escaping () -> Void = {}, onStartWatchControl: @escaping () -> Void = {}, onStartStep1: @escaping () -> Void = {}, onEnterWishlistMode: @escaping (String) -> Void = { _ in }, onOpenHostSettings: @escaping () -> Void = {}, onReset: @escaping () -> Bool = { false }, onShowOnboarding: @escaping () -> Void = {}, completedWishID: String? = nil) {
+    @MainActor init(store: MemoryStore? = nil, returnPresentationID: UUID? = nil, isStep1Return: Bool = false, connectedDeviceName: String? = nil, onConnectDeviceRequested: (() -> Void)? = nil, onEnterAttachedMode: @escaping () -> Void = {}, onStartWatchControl: @escaping () -> Void = {}, onStartFreeInteraction: @escaping () -> Void = {}, onStartStep1: @escaping () -> Void = {}, onEnterWishlistMode: @escaping (String) -> Void = { _ in }, onOpenHostSettings: @escaping () -> Void = {}, onReset: @escaping () -> Bool = { false }, onShowOnboarding: @escaping () -> Void = {}, completedWishID: String? = nil) {
         self.isStep1Return = isStep1Return
         self.returnPresentationID = returnPresentationID
         self.completedWishID = completedWishID
         self.onEnterAttachedMode = onEnterAttachedMode
         self.onStartWatchControl = onStartWatchControl
+        self.onStartFreeInteraction = onStartFreeInteraction
         self.onStartStep1 = onStartStep1
         self.onEnterWishlistMode = onEnterWishlistMode
         self.onOpenHostSettings = onOpenHostSettings
@@ -167,13 +170,14 @@ struct DetachedHomePresentation: View {
             if pendingOnboarding { pendingOnboarding = false; onShowOnboarding() }
             if pendingConnection { pendingConnection = false; onConnectDeviceRequested?() }
             if pendingHostSettings { pendingHostSettings = false; onOpenHostSettings() }
+            if pendingFreeInteraction { pendingFreeInteraction = false; onStartFreeInteraction() }
             if pendingWatchControl { pendingWatchControl = false; onStartWatchControl() }
             if pendingStep1 { pendingStep1 = false; onStartStep1() }
             if pendingInteraction { pendingInteraction = false; onEnterAttachedMode() }
         }) {
             SettingsView(connectedDeviceName: connectedDeviceName, onConnectDeviceRequested: { pendingConnection = true; settings = false },
                          onClose: { settings = false }, onHostSettings: { pendingHostSettings = true; settings = false },
-                         onStartInteraction: { pendingInteraction = true; settings = false }, onStartWatchControl: { pendingWatchControl = true; settings = false }, onStartStep1: { pendingStep1 = true; settings = false }, onReset: onReset, onShowOnboarding: { pendingOnboarding = true; settings = false })
+                         onStartInteraction: { pendingInteraction = true; settings = false }, onStartFreeInteraction: { pendingFreeInteraction = true; settings = false }, onStartWatchControl: { pendingWatchControl = true; settings = false }, onStartStep1: { pendingStep1 = true; settings = false }, onReset: onReset, onShowOnboarding: { pendingOnboarding = true; settings = false })
         }
         .accessibilityHidden(showsWishCompletion)
         .overlay {

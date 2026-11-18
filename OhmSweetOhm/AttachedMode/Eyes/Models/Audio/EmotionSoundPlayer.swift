@@ -20,7 +20,7 @@ final class EmotionSoundPlayer: ObservableObject {
         let route: String
         let verified: Bool
     }
-    private let calibrationKey = "yampaca.audio.50cm.calibration.v5"
+    private let calibrationKey = "yampaca.audio.50cm.calibration.v6"
     private var calibrations: [String: Calibration] = [:]
     private var lastPreview: (resource: String, correction: Double, volume: Float, route: String, completed: Bool)?
     @Published private(set) var levelStatus = "50cm · 60~65dBA 목표 · 실측 보정 전"
@@ -139,9 +139,9 @@ final class EmotionSoundPlayer: ObservableObject {
                 }
                 let rms = sqrt(energy / Double(max(1, count * Int(buffer.format.channelCount))))
                 let adjustment = correction(for: cue.resource)
-                // Apply requested gain without an app-level peak ceiling.
+                // Match idle/eating playback with headroom for peaks.
                 let gain = VoiceLevel.gain(rms: rms, peak: peak, correctionDB: adjustment)
-                levelStatus = "기존 설정에 +20dB 추가 · 앱 피크 제한 해제 · 출력 왜곡 가능"
+                levelStatus = "공통 음량 적용 · 피크 제한 켜짐"
                 for channel in 0..<Int(buffer.format.channelCount) {
                     for frame in 0..<count { channels[channel][frame] *= Float(gain) }
                 }
@@ -212,7 +212,7 @@ final class ListeningSoundPlayer: NSObject, ObservableObject, AVAudioPlayerDeleg
         let verified: Bool
     }
     // A changed waveform requires a fresh acoustic measurement.
-    private let calibrationKey = "yampaca.audio.listening.50cm.v6"
+    private let calibrationKey = "yampaca.audio.listening.50cm.v7"
     private var calibration: Calibration?
     private var muteSubscription: AnyCancellable?
     private var player: AVAudioPlayer?

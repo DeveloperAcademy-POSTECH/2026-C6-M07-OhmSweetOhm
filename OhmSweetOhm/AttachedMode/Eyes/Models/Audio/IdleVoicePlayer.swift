@@ -45,7 +45,22 @@ final class IdleVoicePlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         onActivityChanged(true)
         do {
             try LandscapeAudioSession.prepare()
-            let player = try AVAudioPlayer(contentsOf: url)
+            let file = try AVAudioFile(forReading: url)
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat,
+                                                frameCapacity: AVAudioFrameCount(file.length)) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            try file.read(into: buffer)
+            guard let channels = buffer.floatChannelData else { throw CocoaError(.fileReadCorruptFile) }
+            let channelCount = Int(buffer.format.channelCount)
+            var samples = [Float]()
+            samples.reserveCapacity(Int(buffer.frameLength) * channelCount)
+            for frame in 0..<Int(buffer.frameLength) {
+                for channel in 0..<channelCount { samples.append(channels[channel][frame]) }
+            }
+            let normalized = VoiceLevel.normalizedSamples(samples)
+            let player = try AVAudioPlayer(data: AudioPCM.waveData(samples: normalized,
+                sampleRate: buffer.format.sampleRate, channels: channelCount))
             player.delegate = self
             player.volume = DeviceSoundPolicy.shared.volume
             guard player.prepareToPlay() else {

@@ -112,6 +112,7 @@ struct TutorialOnboardingView: View {
 
 struct TutorialConnectionView: View {
     var onBack: () -> Void = {}
+    var onPreviewWithoutConnection: (() -> Void)? = nil
     var onFinished: () -> Void
     @EnvironmentObject private var device: DeviceConnectionManager
 
@@ -126,6 +127,14 @@ struct TutorialConnectionView: View {
                     .disabled(!device.state.isReady)
                     .padding(20)
                     .accessibilityIdentifier("tutorial-connection-next")
+                if let onPreviewWithoutConnection {
+                    Button("연결 없이 확인하기", action: onPreviewWithoutConnection)
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 20)
+                        .accessibilityIdentifier("tutorial-preview-without-connection")
+                }
             }
             .navigationTitle("양파카 연결")
             .toolbar {
