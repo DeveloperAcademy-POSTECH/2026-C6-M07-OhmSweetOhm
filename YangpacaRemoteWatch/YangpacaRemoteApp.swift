@@ -12,6 +12,10 @@ struct YangpacaRemoteApp: App {
 struct RemoteButtonsView: View {
     @ObservedObject var remote: WatchRemoteModel
     @Environment(\.scenePhase) private var scenePhase
+    private let columns = [
+        GridItem(.flexible(), spacing: 8),
+        GridItem(.flexible(), spacing: 8)
+    ]
     private let buttons: [ShowcaseButton] = [
         .greeting, .walk, .nod, .disappointed, .offerHand,
         .carrot, .eatingSound, .happy, .dance, .takePhoto,
@@ -28,12 +32,17 @@ struct RemoteButtonsView: View {
                         .multilineTextAlignment(.center)
                         .accessibilityIdentifier("remote-status")
                 }
-                ForEach(buttons, id: \.rawValue) { button in
-                    Button(button.title) { remote.send(button) }
+                LazyVGrid(columns: columns, spacing: 8) {
+                    ForEach(buttons, id: \.rawValue) { button in
+                        Button { remote.send(button) } label: {
+                            Text(button.title)
+                                .multilineTextAlignment(.center)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
                         .buttonStyle(.bordered)
-                        .frame(maxWidth: .infinity, minHeight: 44)
                         .disabled(remote.isSending)
                         .accessibilityIdentifier("remote-\(button.rawValue)")
+                    }
                 }
                 Toggle("인터렉션 모드", isOn: Binding(
                     get: { remote.interactionModeEnabled },
