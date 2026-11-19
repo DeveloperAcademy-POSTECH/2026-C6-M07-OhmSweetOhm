@@ -274,6 +274,7 @@ struct ContentView: View {
 
     private func requestFreeInteraction() {
         guard eyeDisplayMode == .normal else { return }
+        interactionModeEnabled = true
         runsStep1 = false
         waitsForPhoneDetachment = false
         enterEyes(mode: .interaction)
@@ -281,7 +282,7 @@ struct ContentView: View {
 
     private func requestWatchControl() {
         guard eyeDisplayMode == .normal else { return }
-        if interactionModeEnabled { requestFreeInteraction(); return }
+        interactionModeEnabled = false
         nfcFeedingMessage = nil
         eyeDisplayMode = .watchControl
         requestLandscapeOrientation()

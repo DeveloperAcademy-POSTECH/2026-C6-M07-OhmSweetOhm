@@ -5,6 +5,7 @@ import WatchKit
 
 @MainActor
 final class WatchRemoteModel: NSObject, ObservableObject, WCSessionDelegate {
+    @Published private(set) var connectionStatus = "iPhone 연결 확인 중"
     @Published private(set) var isSending = false
     @Published private(set) var message: String?
     @Published private(set) var hasError = false
@@ -28,6 +29,14 @@ final class WatchRemoteModel: NSObject, ObservableObject, WCSessionDelegate {
 
     func send(_ button: ShowcaseButton) {
         recoverExpiredRequest()
+        if button == .cancel {
+            timeout?.cancel()
+            pendingID = nil
+            pendingDeadline = nil
+            photoResultID = nil
+            modeSyncID = nil
+            isSending = false
+        }
         guard !isSending else { return }
         let session = WCSession.default
         guard session.activationState == .activated, session.isReachable else {
@@ -38,6 +47,7 @@ final class WatchRemoteModel: NSObject, ObservableObject, WCSessionDelegate {
         }
         let command = ShowcaseCommand(button: button)
         guard let data = try? JSONEncoder().encode(command) else { return }
+        timeout?.cancel()
         pendingID = command.id
         pendingDeadline = .now.addingTimeInterval(5)
         photoResultID = button == .takePhoto ? command.id : nil
@@ -120,7 +130,19 @@ final class WatchRemoteModel: NSObject, ObservableObject, WCSessionDelegate {
         })
     }
 
+    func refreshConnectionStatus() {
+        let session = WCSession.default
+        if session.activationState != .activated {
+            connectionStatus = "iPhone 연결 준비 중"
+        } else if !session.isCompanionAppInstalled {
+            connectionStatus = "iPhone 앱 설치 필요"
+        } else {
+            connectionStatus = session.isReachable ? "iPhone 연결됨" : "iPhone 응답 대기 · 앱을 열어 주세요"
+        }
+    }
+
     func refreshInteractionMode() {
+        refreshConnectionStatus()
         recoverExpiredRequest()
         let session = WCSession.default
         guard !isSending, session.activationState == .activated, session.isReachable else { return }

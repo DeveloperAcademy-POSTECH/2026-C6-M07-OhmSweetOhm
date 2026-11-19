@@ -25,6 +25,14 @@ struct RemoteButtonsView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 8) {
+                Label(remote.connectionStatus, systemImage: "applewatch.radiowaves.left.and.right")
+                    .font(.footnote)
+                    .accessibilityIdentifier("remote-connection-status")
+                Button("페어링 테스트") { remote.send(.pairingTest) }
+                    .disabled(remote.isSending)
+                    .accessibilityIdentifier("remote-pairing-test")
+                Button("즉시 취소", role: .destructive) { remote.send(.cancel) }
+                    .accessibilityIdentifier("remote-cancel")
                 if let message = remote.message {
                     Text(message)
                         .font(.footnote)

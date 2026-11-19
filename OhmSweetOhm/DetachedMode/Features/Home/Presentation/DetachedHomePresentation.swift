@@ -177,7 +177,7 @@ struct DetachedHomePresentation: View {
         }) {
             SettingsView(connectedDeviceName: connectedDeviceName, onConnectDeviceRequested: { pendingConnection = true; settings = false },
                          onClose: { settings = false }, onHostSettings: { pendingHostSettings = true; settings = false },
-                         onStartInteraction: { pendingInteraction = true; settings = false }, onStartFreeInteraction: { pendingFreeInteraction = true; settings = false }, onStartWatchControl: { pendingWatchControl = true; settings = false }, onStartStep1: { pendingStep1 = true; settings = false }, onReset: onReset, onShowOnboarding: { pendingOnboarding = true; settings = false })
+                         onStartInteraction: { pendingFreeInteraction = true; settings = false }, onStartFreeInteraction: { pendingFreeInteraction = true; settings = false }, onStartWatchControl: { pendingWatchControl = true; settings = false }, onStartStep1: { pendingStep1 = true; settings = false }, onReset: onReset, onShowOnboarding: { pendingOnboarding = true; settings = false })
         }
         .accessibilityHidden(showsWishCompletion)
         .overlay {

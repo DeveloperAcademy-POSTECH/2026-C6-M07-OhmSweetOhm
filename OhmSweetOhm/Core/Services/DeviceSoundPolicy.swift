@@ -5,7 +5,8 @@ import UIKit
 
 /// iOS exposes no Ring/Silent switch value for a play-and-record session.
 /// Estimate it using completion timing of an inaudible system sound. This is
-/// best effort, not a hardware-state API; ambiguous/missing samples stay muted.
+/// best effort, not a hardware-state API; ambiguous/missing samples stay muted
+/// on built-in outputs. External outputs use the user's media volume instead.
 @MainActor
 final class DeviceSoundPolicy: ObservableObject {
     static let shared = DeviceSoundPolicy()
@@ -16,10 +17,19 @@ final class DeviceSoundPolicy: ObservableObject {
     private var pollingTask: Task<Void, Never>?
     private var pendingProbe: UUID?
     private var audibleSamples = 0
+    private var routeObserver: NSObjectProtocol?
 
     private init() {}
 
     func start() {
+        if routeObserver == nil {
+            routeObserver = NotificationCenter.default.addObserver(
+                forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor [weak self] in self?.refreshOutputRoute() }
+            }
+            refreshOutputRoute()
+        }
         guard pollingTask == nil else { return }
         if soundID == 0 {
             guard let url = Bundle.main.url(forResource: "SilentSwitchProbe", withExtension: "wav"),
@@ -34,6 +44,10 @@ final class DeviceSoundPolicy: ObservableObject {
     }
 
     func suspend() {
+        if let routeObserver {
+            NotificationCenter.default.removeObserver(routeObserver)
+            self.routeObserver = nil
+        }
         pollingTask?.cancel()
         pollingTask = nil
         pendingProbe = nil
@@ -41,8 +55,24 @@ final class DeviceSoundPolicy: ObservableObject {
         isMuted = true
     }
 
+    private func refreshOutputRoute() {
+        // A completion from the previous route must not mute the new speaker
+        // or unmute the phone after the external device is disconnected.
+        pendingProbe = nil
+        audibleSamples = 0
+        isMuted = !LandscapeAudioSession.hasExternalOutput
+    }
+
     private func probe() {
         guard UIApplication.shared.applicationState == .active else { return }
+        // System-sound completion timing does not describe media playback on
+        // Bluetooth, AirPlay, USB, or wired outputs. Never gate these with it.
+        if LandscapeAudioSession.hasExternalOutput {
+            pendingProbe = nil
+            audibleSamples = 0
+            isMuted = false
+            return
+        }
         // A missing completion must never leave output audible indefinitely.
         if pendingProbe != nil {
             audibleSamples = 0
@@ -56,6 +86,11 @@ final class DeviceSoundPolicy: ObservableObject {
             Task { @MainActor [weak self] in
                 guard let self, self.pendingProbe == token else { return }
                 self.pendingProbe = nil
+                guard !LandscapeAudioSession.hasExternalOutput else {
+                    self.audibleSamples = 0
+                    self.isMuted = false
+                    return
+                }
                 // The bundled probe is 200 ms. Muted system sounds complete
                 // immediately. Require two full-duration samples to unmute.
                 if (0.16...0.35).contains(elapsed) {

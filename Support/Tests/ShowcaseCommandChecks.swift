@@ -11,7 +11,9 @@ struct ShowcaseCommandChecks {
             .dizzy: [1, 2, 11], .offerHand: [1, 2, 10],
             .nod: [1, 2, 12], .dance: [1, 2, 13], .walk: [1, 2, 14]
         ]
-        assert(ShowcaseButton.allCases.count == 16)
+        assert(ShowcaseButton.allCases.count == 18)
+        assert(ShowcaseButton.cancel.expression == nil)
+        assert(ShowcaseButton.pairingTest.expression == nil)
         assert(ShowcaseButton.carrot.expression == nil)
         assert(ShowcaseButton.eatingSound.expression == nil)
         assert(ShowcaseButton.takePhoto.expression == nil)

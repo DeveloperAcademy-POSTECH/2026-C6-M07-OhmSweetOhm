@@ -674,6 +674,13 @@ struct EmotionControlView: View {
         }
         .persistentSystemOverlays(.hidden)
         .accessibilityIdentifier("production-eye-landscape-screen")
+        .onChange(of: watchRemote.cancellationID) { _, _ in
+            wishSongPlayer.stop()
+            snackSoundPlayer.stop()
+            emotionSoundPlayer.stop()
+            listeningSoundPlayer.stop()
+            idleVoicePlayer.stop()
+        }
         .onAppear {
             watchRemote.claimEyeScreen(lifecycleScreenID)
             if wishProgress?.kind == .greeting, wishProgress?.greetingCompletedSteps == 3,
@@ -1727,6 +1734,12 @@ struct WatchControlledEyesView: View {
         }
         .persistentSystemOverlays(.hidden)
         .accessibilityIdentifier("watch-controlled-eye-screen")
+        .onChange(of: remote.cancellationID) { _, _ in
+            sound.stop()
+            danceSong.stop()
+            previewVoice.stop()
+            listeningSound.stop()
+        }
         .onReceive(deviceConnectionManager.sentActions) { action in
             guard action == .dance, scenePhase == .active, !danceSong.isSpeaking else { return }
             sound.stop()

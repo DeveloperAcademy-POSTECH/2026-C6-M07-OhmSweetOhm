@@ -726,6 +726,12 @@ final class EmotionPresentationController: ObservableObject {
     }
 
     /// Reuses the existing expression commit and BLE callback for a manual watch tap.
+    func cancelRemoteExpression() {
+        let wasActive = isActive
+        stop(reason: "watch_cancel")
+        if wasActive { start(reducesMotion: reducesMotion) }
+    }
+
     func presentRemoteExpression(_ request: CharacterExpressionRequest) {
         careProtectedUntil = 0
         remoteProtectedUntil = ProcessInfo.processInfo.systemUptime

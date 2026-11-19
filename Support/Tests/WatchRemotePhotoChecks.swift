@@ -10,6 +10,7 @@ final class WCSession: @unchecked Sendable {
     weak var delegate: WCSessionDelegate?
     var activationState = WCSessionActivationState.activated
     var isReachable = true
+    var isCompanionAppInstalled = true
     var replies: [(Data) -> Void] = []
     var errors: [(Error) -> Void] = []
     func activate() {}
@@ -39,6 +40,33 @@ struct WatchRemotePhotoChecks {
             try JSONEncoder().encode(ShowcaseReply(id: id, accepted: accepted, message: message))
         }
         func settle() async { try? await Task.sleep(for: .milliseconds(30)) }
+
+        model.refreshConnectionStatus()
+        assert(model.connectionStatus == "iPhone 연결됨")
+        session.isReachable = false
+        model.refreshConnectionStatus()
+        assert(model.connectionStatus.contains("응답 대기"))
+        session.isReachable = true
+        model.send(.pairingTest)
+        let ping = try command()
+        assert(ping.button == .pairingTest)
+        session.replies.last!(try encoded(ping.id, "테스트 성공"))
+        await settle()
+        assert(!model.hasError && model.message == "테스트 성공")
+        model.send(.takePhoto)
+        let interrupted = try command()
+        let staleReply = session.replies.last!
+        model.send(.cancel)
+        let cancel = try command()
+        assert(cancel.button == .cancel && cancel.id != interrupted.id)
+        staleReply(try encoded(interrupted.id, "늦은 촬영 응답"))
+        await settle()
+        assert(model.isSending && model.message == "즉시 취소 · 전달 중")
+        session.replies.last!(try encoded(cancel.id, "취소 완료"))
+        await settle()
+        model.session(session, didReceiveMessageData: try encoded(interrupted.id, "촬영 완료"))
+        await settle()
+        assert(!model.isSending && model.message == "취소 완료")
 
         model.send(.takePhoto)
         let photo = try command()

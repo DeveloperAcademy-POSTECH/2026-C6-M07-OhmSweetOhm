@@ -286,7 +286,8 @@ struct JournalView: View {
                 Task { @MainActor in
                     defer { isPreparingShare = false }
                     do {
-                        let photo = memory.photoFilename.flatMap { MemoryPhotoStorage.image(filename: $0) }
+                        let photo = memory.isExample ? MemoryPhotoStorage.image(for: memory)
+                            : memory.photoFilename.flatMap { MemoryPhotoStorage.image(filename: $0) }
                         let url = try await MemoryShareCardExporter.export(photo: photo)
                         shareFileURL = url
                         shareContent = MemoryShareContent(items: [url])

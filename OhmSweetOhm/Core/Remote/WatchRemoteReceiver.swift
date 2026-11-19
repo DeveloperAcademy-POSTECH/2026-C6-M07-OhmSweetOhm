@@ -7,6 +7,7 @@ import SwiftUI
 /// Routes remote buttons through the product app's existing expression pipeline.
 @MainActor
 final class WatchRemoteReceiver: NSObject, ObservableObject, WCSessionDelegate {
+    @Published private(set) var cancellationID = UUID()
     @Published private(set) var status = "워치 리모콘 연결 대기"
     var isEyeScreenActive = false {
         didSet {
@@ -96,6 +97,26 @@ final class WatchRemoteReceiver: NSObject, ObservableObject, WCSessionDelegate {
         func reject(_ message: String) -> ShowcaseReply {
             status = message
             return ShowcaseReply(id: command.id, accepted: false, message: message)
+        }
+        if command.button == .pairingTest || command.button == .cancel {
+            guard gate.accept(command) else { return reject("만료되었거나 중복된 요청입니다") }
+            if command.button == .pairingTest {
+                status = "페어링 테스트 성공 · iPhone 응답 확인"
+                return ShowcaseReply(id: command.id, accepted: true, message: status)
+            }
+            photoTask?.cancel()
+            photoVoice.stop()
+            eatingVoice.stop()
+            showsCarrot = false
+            photoCaption = nil
+            showsPhotoReflection = false
+            photoBlinkProgress = 0
+            cancellationID = UUID()
+            presentation.cancelRemoteExpression()
+            let bodyStopped = device.state.isReady && !device.isLegacyNFCConnection
+                ? device.sendEmotion(.idle) : false
+            status = bodyStopped ? "진행 중인 동작을 취소했어요" : "앱 동작 취소됨 · 기기 연결을 확인해 주세요"
+            return ShowcaseReply(id: command.id, accepted: true, message: status)
         }
         guard isEyeScreenActive, UIApplication.shared.applicationState == .active else {
             return reject("양파카 앱에서 눈 화면을 열어 주세요")

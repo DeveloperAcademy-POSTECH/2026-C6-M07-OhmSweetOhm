@@ -4,10 +4,12 @@ import Foundation
 nonisolated enum ShowcaseButton: String, CaseIterable, Codable, Sendable {
     case idle, greeting, expectation, happy, questioned, surprised
     case disappointed, angry, dizzy, offerHand, nod, dance, walk, takePhoto
-    case carrot, eatingSound
+    case carrot, eatingSound, pairingTest, cancel
 
     var title: String {
         switch self {
+        case .pairingTest: "페어링 테스트"
+        case .cancel: "즉시 취소"
         case .takePhoto: "사진 찍기"
         case .carrot: "눈 당근 표정"
         case .eatingSound: "당근 먹기"
@@ -29,7 +31,7 @@ nonisolated enum ShowcaseButton: String, CaseIterable, Codable, Sendable {
 
     var expression: CharacterExpressionRequest? {
         switch self {
-        case .takePhoto, .carrot, .eatingSound: nil
+        case .takePhoto, .carrot, .eatingSound, .pairingTest, .cancel: nil
         case .idle: .emotion(.idle)
         case .greeting: .emotion(.greeting)
         case .expectation: .emotion(.expectation)
