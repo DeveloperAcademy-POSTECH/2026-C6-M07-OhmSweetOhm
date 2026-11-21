@@ -74,7 +74,7 @@ enum JointIndex : int {
     R_ANKLE_PITCH = 7,
 };
 
-inline constexpr std::uint8_t SERVO_ID[NUM_JOINTS] = {11, 12, 13, 14, 21, 22, 23, 24};
+inline constexpr std::uint8_t SERVO_ID[NUM_JOINTS] = {11, 12, 13, 14, 23, 22, 21, 24};
 inline constexpr bool JOINT_PRESENT[NUM_JOINTS] = {
     !HIP_ROLL_FIXED, true, true, true,
     !HIP_ROLL_FIXED, true, true, true,

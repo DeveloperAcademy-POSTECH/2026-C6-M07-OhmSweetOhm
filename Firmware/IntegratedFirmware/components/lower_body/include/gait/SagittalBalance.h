@@ -11,7 +11,7 @@ struct SagittalBalanceOutput {
     float gyro_y_f = 0.0f;
     float stance_deg = 0.0f;  // Clamped feedback target before lean and slew.
     float swing_deg = 0.0f;
-    float lean_deg = 0.0f;    // Body lean, positive forward.
+    float lean_deg = 2.0f;    // Body lean, positive forward.
     std::array<float, 2> ankle_deg{};
 };
 
