@@ -32,8 +32,8 @@ ArmReport LocomotionRuntime::armWithServoProfile() {
     return report;
 }
 
-bool LocomotionRuntime::beginStanding() {
-    return !calibrating_ && mode() == WalkMode::kIdle && runtime_.beginStanding();
+bool LocomotionRuntime::beginStanding(bool allow_outside_start) {
+    return !calibrating_ && mode() == WalkMode::kIdle && runtime_.beginStanding(allow_outside_start);
 }
 
 StartResult LocomotionRuntime::startWalk() {
@@ -47,7 +47,7 @@ StartResult LocomotionRuntime::startWalk(const WalkPlan& plan) {
     if (!runtime_.imuAvailable() || !runtime_.imuProcessor().sample().valid || !runtime_.imuProcessor().mounting().verified)
         return StartResult::kImuUnavailable;
     if (!runtime_.controller().beginDiagnostic()) return StartResult::kControllerRejected;
-    supervisor_.start(nowUs(), plan);
+    supervisor_.start(nowUs(), plan, runtime_.imuProcessor().sample().pitch_rad);
     runtime_.controller().diagnosticTarget(supervisor_.stepper().command());
     return StartResult::kStarted;
 }
@@ -87,6 +87,10 @@ ImuEditResult LocomotionRuntime::startLevelCalibration() {
     checked_this_boot_ = false; calibrating_ = true;
     runtime_.imuProcessor().startLevelCalibration();
     return ImuEditResult::kOk;
+}
+void LocomotionRuntime::cancelLevelCalibration() {
+    runtime_.imuProcessor().cancelLevelCalibration();
+    calibrating_ = false;
 }
 ImuEditResult LocomotionRuntime::confirmMapping() {
     const auto result = stationaryForImuEdit();

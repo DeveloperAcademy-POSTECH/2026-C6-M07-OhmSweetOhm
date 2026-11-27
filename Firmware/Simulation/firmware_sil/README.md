@@ -91,7 +91,7 @@ IMU `X Y Z W L k P` 등이다. `:`로 시작하면 Enter까지 시뮬레이터 �
 | 명령 | 의미 |
 |---|---|
 | `:emotion N` | 가짜 BLE 감정 0–6 |
-| `:action N` | 행동 10 OfferHand / 11 Dizzy / 12 Nod / 14 유한 보행 |
+| `:action N` | 행동 10 OfferHand / 11 Dizzy / 12 Nod / 14 유한 보행 / 15 팔 neutral 유한 보행 |
 | `:attach 0/1` | 분리/장착. 1일 때 GPIO3=0 |
 | `:lift [m] [roll pitch]` | 명시적 mocap 지지대로 들어 올림. 기본 0.35m, roll=70°, pitch=0° |
 | `:shake` | 들어 올린 몸통을 움직임. 정지 해제 조건을 시험 |
@@ -166,6 +166,25 @@ YAML의 `events`는 `{at: 8, key: 'w'}` 또는 `{at: 8, command: ':emotion 5'}` 
 추가 진단은 `fallen_rejects_recovery`, `supported_recovery`, `imu_fault`, `reg85_fault`다.
 `supported_recovery`는 지지대 진단이며 자유 재기립 합격을 대신하지 않는다.
 새로운 보행은 `walk_cycle`을 복제해 w 전에 `+++`를 넣고, CSV의 x/y·접촉·기울기를 함께 검사한다.
+
+## 보행 실험 비교
+
+콘솔에서 e/E (gyro 감쇠/Kd), f/F (각도 피드백/Kp), g/G (스윙 발 수평/게인),
+m (lean), n (soft start), q (설정 확인), 0 (초기화)을 사용할 수 있다.
+통합 펌웨어에서 `b`는 `:action 15`와 같은 5 mm 유한 보행이며 팔을 neutral에 둔다.
+
+```sh
+run_dir="results/walk_experiments/$(TZ=Asia/Seoul date +%Y%m%d-%H%M%S)"
+python3 tools/run_scenarios.py --repeat 5 --results "$run_dir/raw" \
+  --scenario exp_w0 --scenario exp_w5 --scenario exp_a14 --scenario exp_a15 \
+  --scenario exp_a14_d --scenario exp_a14_dps --scenario exp_a14_soft \
+  --scenario exp_a14_all --scenario exp_lean_sign
+.venv/bin/python -m pip install matplotlib
+.venv/bin/python tools/compare_walk_experiments.py "$run_dir/raw"
+```
+
+SIL runner는 실행마다 CSV·로그·JSON을 보존한다. RT_LAG가 반복되는 경우
+`--scale 0.5`를 사용하고, 재실행 경로는 분석 스크립트의 `--retries`에 전달한다.
 
 ## 재현 한계
 

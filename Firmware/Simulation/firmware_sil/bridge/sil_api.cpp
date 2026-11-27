@@ -51,11 +51,13 @@ const char* sil_last_error() {return error.c_str();}
 void sil_set_legs(const double q[8],const double qd[8]) {
  if(!q||!qd)return;for(int i=0;i<8;++i)if(!std::isfinite(q[i])||!std::isfinite(qd[i]))return;
  auto& s=sil::state();std::lock_guard<std::mutex> lock(s.mutex);
- for(int i=0;i<8;++i){s.servos[i].q=q[i];s.servos[i].qd=qd[i];}++s.physics_updates;
+ for(const int i : tilt::ACTIVE_JOINT){s.servos[i].q=q[i];s.servos[i].qd=qd[i];}++s.physics_updates;
 }
 void sil_get_legs(double target[8],int torque[8],double gain[8],int reg85[8]) {
  if(!target||!torque||!gain||!reg85)return;const auto now=sil::now();auto& s=sil::state();std::lock_guard<std::mutex> lock(s.mutex);sil::motor_targets_locked(s,now);
- for(int i=0;i<8;++i) {const auto& d=s.servos[i];target[i]=d.target;torque[i]=d.regs[40]!=0;gain[i]=d.regs[21]/32.0;reg85[i]=d.regs[85];}
+ for(int i=0;i<tilt::NUM_JOINTS;++i) {
+  if(!tilt::jointPresent(i)) {target[i]=tilt::ABSENT_JOINT_RAD;torque[i]=0;gain[i]=0;reg85[i]=0;continue;}
+  const auto& d=s.servos[i];target[i]=d.target;torque[i]=d.regs[40]!=0;gain[i]=d.regs[21]/32.0;reg85[i]=d.regs[85];}
 }
 void sil_set_imu(const double force[3],const double gyro[3]) {
  if(!force||!gyro)return;for(int i=0;i<3;++i)if(!std::isfinite(force[i])||!std::isfinite(gyro[i]))return;
@@ -81,10 +83,16 @@ void sil_stats(sil_stats_t* out) {
  if(!out)return;*out={};out->abi_version=SIL_ABI_VERSION;sil::task_stats(*out);
  auto& s=sil::state();std::lock_guard<std::mutex> lock(s.mutex);
  sil::bus_audit_locked(s,sil::now());
+ out->absent_id_packets=s.absent_id_packets;
  out->bus_violations=s.bus_violations;out->checksum_errors=s.checksum_errors;out->uart_installs=s.uart_installs;out->imu_reads=s.imu_reads;out->physics_updates=s.physics_updates;
  for(bool assigned:s.pwm_assigned)out->pwm_channels+=assigned;
  for(const auto& [name,count]:s.writers) {if(out->writer_count==SIL_MAX_THREADS)break;auto& w=out->writers[out->writer_count++];std::snprintf(w.name,sizeof(w.name),"%s",name.c_str());w.writes=count;}
 }
-int sil_servo_register(int id,int address) {auto& s=sil::state();std::lock_guard<std::mutex> lock(s.mutex);if(address<0||address>255)return -1;for(int i=0;i<8;++i)if(tilt::SERVO_ID[i]==id)return s.servos[i].regs[address];return -1;}
+int sil_servo_register(int id,int address) {auto& s=sil::state();std::lock_guard<std::mutex> lock(s.mutex);if(address<0||address>255)return -1;for(const int i : tilt::ACTIVE_JOINT)if(tilt::SERVO_ID[i]==id)return s.servos[i].regs[address];return -1;}
+std::uint32_t sil_active_joint_mask() {
+ std::uint32_t mask=0;
+ for(const int joint : tilt::ACTIVE_JOINT) mask |= 1u << joint;
+ return mask;
+}
 void sil_stand_angles(double out[8]) {if(!out)return;auto stand=tilt::locomotion::standPose();for(int i=0;i<8;++i)out[i]=stand[i];}
 }

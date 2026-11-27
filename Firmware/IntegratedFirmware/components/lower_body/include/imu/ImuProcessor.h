@@ -36,6 +36,7 @@ public:
     void swapXY();
     void confirmMapping() { mounting_.verified = true; }
     void startLevelCalibration();
+    void cancelLevelCalibration() { level_count_ = -1; }
     const Mounting& mounting() const { return mounting_; }
     const ImuRaw& robotRaw() const { return robot_raw_; }
     const estimation::ImuSample& sample() const { return sample_; }

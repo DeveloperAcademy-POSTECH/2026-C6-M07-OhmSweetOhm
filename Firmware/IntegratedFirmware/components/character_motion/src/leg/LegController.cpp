@@ -67,6 +67,10 @@ bool motionWithinSpeedLimit(const LegMotion& motion, const LegPose& start,
 
 bool LegController::readCurrentPose(LegPose& pose) {
     for (int joint = 0; joint < tilt::NUM_JOINTS; ++joint) {
+        if (!tilt::jointPresent(joint)) {
+            pose[joint] = tilt::ABSENT_JOINT_RAD;
+            continue;
+        }
         std::uint16_t ticks = 0;
         std::uint8_t status = 0;
         const esp_err_t result = bus.readPosition(tilt::SERVO_ID[joint], ticks, &status);
@@ -142,13 +146,16 @@ bool LegController::writePose(const LegPose& pose) {
         }
     }
 
+    const auto active = tilt::pose::activeTicks(ticks);
     const esp_err_t result = bus.syncWritePositions(
-        tilt::SERVO_ID, ticks.data(), ticks.size());
+        tilt::ACTIVE_SERVO_ID.data(), active.data(), active.size());
     if (result != ESP_OK) {
         ESP_LOGE(TAG, "Leg position write failed: %s", esp_err_to_name(result));
         return false;
     }
     currentPose = pose;
+    for (int joint = 0; joint < tilt::NUM_JOINTS; ++joint)
+        if (!tilt::jointPresent(joint)) currentPose[joint] = tilt::ABSENT_JOINT_RAD;
     return true;
 }
 
@@ -238,7 +245,7 @@ void LegController::stop() {
 void LegController::emergencyStop() {
     stop();
     if (bus.isInitialized()) {
-        bus.emergencyStop(tilt::SERVO_ID, tilt::NUM_JOINTS);
+        bus.emergencyStop(tilt::ACTIVE_SERVO_ID.data(), tilt::NUM_ACTIVE_JOINTS);
     }
     ready = false;
 }

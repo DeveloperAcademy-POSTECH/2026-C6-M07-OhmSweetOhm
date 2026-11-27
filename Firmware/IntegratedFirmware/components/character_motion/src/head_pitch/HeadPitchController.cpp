@@ -169,3 +169,8 @@ void HeadPitchController::restoreNeutral() {
     playing = holding = false; currentMotion = nullptr; currentFrameIndex = 0;
     writePose(HeadPitchPoses::Neutral); frameStartOffset = currentOffset;
 }
+
+void HeadPitchController::driveExternal(int8_t offsetDegrees) {
+    playing = holding = false; currentMotion = nullptr; currentFrameIndex = 0;
+    writeOffset(offsetDegrees); frameStartOffset = currentOffset;
+}

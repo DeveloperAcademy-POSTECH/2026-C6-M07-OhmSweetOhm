@@ -12,7 +12,8 @@ class ThreadStats(C.Structure):
                 ("priority", C.c_int), ("core", C.c_int), ("alive", C.c_int)]
 class Stats(C.Structure):
     _fields_ = [(name, C.c_uint32) for name in ("abi_version", "bus_violations", "task_count", "writer_count", "pwm_channels", "checksum_errors", "uart_installs", "imu_reads")] + [
-        ("physics_updates", C.c_uint64), ("tasks", ThreadStats * 32), ("writers", ThreadStats * 32)]
+        ("physics_updates", C.c_uint64), ("tasks", ThreadStats * 32), ("writers", ThreadStats * 32),
+        ("absent_id_packets", C.c_uint32)]
 
 class Bridge:
     def __init__(self, library, options):
@@ -26,6 +27,7 @@ class Bridge:
             "sil_set_imu": ([doubles, doubles], None), "sil_get_pwm": ([C.POINTER(PWM), C.c_int], C.c_int),
             "sil_set_gpio": ([C.c_int, C.c_int], None), "sil_console_input": ([C.c_void_p, C.c_int], None),
             "sil_ble_command": ([C.c_int, C.c_int], None), "sil_stats": ([C.POINTER(Stats)], None),
+            "sil_active_joint_mask": ([], C.c_uint32),
             "sil_servo_register": ([C.c_int, C.c_int], C.c_int), "sil_stand_angles": ([doubles], None),
         }
         for name, (args, result) in definitions.items():
@@ -33,6 +35,8 @@ class Bridge:
         if self.lib.sil_init(json.dumps(options).encode()):
             raise RuntimeError(self.lib.sil_last_error().decode())
         self.lib.sil_pause(1)  # Plant/viewer initialization must not advance firmware time.
+        mask = self.lib.sil_active_joint_mask()
+        self.active_joints = np.array([j for j in range(8) if mask & (1 << j)])
         self.target = np.zeros(8, np.float64);self.torque = np.zeros(8, np.int32)
         self.gain = np.zeros(8, np.float64);self.reg85 = np.zeros(8, np.int32)
         self._pwm = (PWM * 8)()
@@ -56,7 +60,7 @@ class Bridge:
         return list(self._pwm[:n])
     def stats(self):
         self.lib.sil_stats(C.byref(self._stats))
-        if self._stats.abi_version != 1: raise RuntimeError("SIL ABI version mismatch")
+        if self._stats.abi_version != 2: raise RuntimeError("SIL ABI version mismatch")
         return self._stats
     def key(self, value):
         data = value.encode() if isinstance(value, str) else value
@@ -69,6 +73,6 @@ class Bridge:
 
 def stats_to_dict(stats):
     return {**{name: int(getattr(stats, name)) for name in
-               ("abi_version", "bus_violations", "pwm_channels", "checksum_errors", "uart_installs", "imu_reads", "physics_updates")},
+               ("abi_version", "bus_violations", "pwm_channels", "checksum_errors", "uart_installs", "imu_reads", "physics_updates", "absent_id_packets")},
             "tasks": [{"name": t.name.decode(), "priority": t.priority, "core": t.core, "alive": bool(t.alive)} for t in stats.tasks[:stats.task_count]],
             "writers": [{"name": t.name.decode(), "writes": t.writes} for t in stats.writers[:stats.writer_count]]}

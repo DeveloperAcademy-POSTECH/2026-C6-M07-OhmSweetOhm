@@ -13,6 +13,7 @@ struct WalkSnapshot {
     std::uint16_t steps = 0;
     bool stopping = false;
     std::uint64_t sample_ms = 0;
+    std::int8_t head_pitch_deg = 0;
 };
 
 // Main owns mode policy; this is the only lower_body class creating a task.
@@ -56,6 +57,9 @@ private:
     void walkRequest(const WalkPlan&) override;
     bool uartAllowed() const override { return owns_ && work_ == Work::kWalking; }
     bool imuEditAllowed() const override;
+    bool experimentEditAllowed() const override {
+        return context_.mode == RobotMode::kEmotion && work_ == Work::kPassive;
+    }
     void printModeStatus(diagnostics::TaggedLog&) const override;
     runtime::LowerBodyRuntime& runtime_;
     diagnostics::TaggedLog& log_;
@@ -77,7 +81,8 @@ private:
     bool owns_ = true, blocked_ = false, recovery_ = false, pending_fault_ = false, reset_clock_ = false;
     Work work_ = Work::kPassive;
     StopCause fault_cause_ = StopCause::kNone;
-    std::uint32_t operation_token_ = 0;
+    std::uint32_t operation_token_ = 0, level_token_ = 0;
+    bool level_request_ = false;
     std::uint64_t stand_started_ = 0, main_seen_at_ = 0, walk_stop_at_ = 0;
     std::uint32_t main_seen_ = 0, imu_failures_ = 0;
 };

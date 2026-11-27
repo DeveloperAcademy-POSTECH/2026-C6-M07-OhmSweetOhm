@@ -22,6 +22,7 @@ struct Fake {
     std::array<std::array<std::uint8_t, 256>, NUM_JOINTS> registers{};
     std::array<std::uint8_t, NUM_JOINTS> status{};
     int modern_writes = 0, legacy_writes = 0, register_writes = 0;
+    int absent_accesses = 0;
     int fail_p_joint = -1, fail_p_read_joint = -1;
     bool imu_available = true;
     bool imu_read_ok = true;
@@ -33,13 +34,18 @@ std::int64_t clock_us = 1000;
     std::printf("FAIL line %d: %s\n", __LINE__, #condition); ++failures; \
 } } while (false)
 int jointForId(std::uint8_t id) {
-    for (int joint = 0; joint < NUM_JOINTS; ++joint) if (SERVO_ID[joint] == id) return joint;
+    for (int joint = 0; joint < NUM_JOINTS; ++joint) {
+        if (SERVO_ID[joint] != id) continue;
+        if (jointPresent(joint)) return joint;
+        ++fake.absent_accesses;
+        return -1;
+    }
     CHECK(false);
-    return 0;
+    return -1;
 }
 void reset() {
     fake = {};
-    for (int j = 0; j < NUM_JOINTS; ++j) fake.ticks[j] = ZERO_TICK[j];
+    for (int j = 0; j < NUM_JOINTS; ++j) fake.sent[j] = fake.ticks[j] = ZERO_TICK[j];
     for (auto& r : fake.registers) { r[55] = 1; r[21] = 32; r[18] = 4; }
     clock_us = 1000;
 }
@@ -96,9 +102,9 @@ void testArmOrderingAndRollback() {
     fake.events.clear();
     const auto armed = runtime.arm({0, 0, 0});
     CHECK(armed.error == ESP_OK && armed.measured.complete());
-    CHECK(fake.events.size() == NUM_JOINTS + 2);
-    CHECK(fake.events[NUM_JOINTS] == 200); // measured hold must precede torque ON
-    CHECK(fake.events[NUM_JOINTS + 1] == 300);
+    CHECK(fake.events.size() == NUM_ACTIVE_JOINTS + 2);
+    CHECK(fake.events[NUM_ACTIVE_JOINTS] == 200); // measured hold must precede torque ON
+    CHECK(fake.events[NUM_ACTIVE_JOINTS + 1] == 300);
     CHECK(fake.sent == fake.ticks);
     CHECK(runtime.hardwareState() == HardwareState::kArmed);
     const auto event_count = fake.events.size();
@@ -229,6 +235,51 @@ void testCycleStepAndFault() {
     CHECK(tilted.hardwareState() == HardwareState::kDisarmed);
     CHECK(fake.events.size() == 1 && fake.events[0] == 40);
 }
+void testStandingFromOutsideJointLimits() {
+    constexpr int joint = HIP_ROLL_FIXED ? L_KNEE_PITCH : L_HIP_ROLL;
+    constexpr float outside = jointLimit(joint).minimum_rad - 10 * DEG2RAD;
+    for (const auto io : {IoPath::kModern, IoPath::kLegacy}) {
+        reset();
+        LowerBodyRuntime runtime;
+        CHECK(runtime.setIoPath(io));
+        CHECK(runtime.initialize(false).error == ESP_OK);
+        CHECK(pose::radToTick(joint, outside, fake.ticks[joint]));
+        const auto armed = runtime.arm();
+        CHECK(armed.error == ESP_OK);
+        auto previous = armed.measured.position_rad[joint];
+        CHECK(runtime.beginStanding(true));
+        int invalid = -1;
+        CHECK(runtime.writePositions(armed.measured.position_rad, {}, &invalid) == ESP_ERR_INVALID_ARG);
+        CHECK(invalid == joint); // Direct writes stay strict even while STAND is moving.
+        for (unsigned i = 1; i <= 200; ++i) {
+            const auto cycle = runtime.step(10);
+            CHECK(cycle.events.fault == ControlFault::kNone);
+            CHECK(cycle.write_attempted && cycle.write_error == ESP_OK);
+            CHECK(cycle.command_rad[joint] >= previous);
+            CHECK(cycle.events.stand_reached == (i == 200));
+            previous = cycle.command_rad[joint];
+        }
+        CHECK(runtime.controller().state() == ControllerState::kStanding);
+
+        // Walking publishes through the strict direct-write API. Diagnostic
+        // cycles use the strict controller check after leaving MovingToStand.
+        invalid = -1;
+        CHECK(runtime.writePositions(armed.measured.position_rad, {}, &invalid) == ESP_ERR_INVALID_ARG);
+        CHECK(invalid == joint);
+        CHECK(runtime.controller().beginDiagnostic());
+        runtime.controller().diagnosticTarget(armed.measured.position_rad);
+        const auto fault = runtime.step(10);
+        CHECK(fault.events.fault == ControlFault::kJointLimit && fault.events.invalid_joint == joint);
+    }
+
+    reset();
+    LowerBodyRuntime diagnostic;
+    CHECK(diagnostic.initialize(false).error == ESP_OK);
+    CHECK(pose::radToTick(joint, outside, fake.ticks[joint]));
+    CHECK(diagnostic.arm().error == ESP_OK && diagnostic.beginStanding());
+    CHECK(diagnostic.step(10).events.fault == ControlFault::kJointLimit);
+}
+
 void testIoAndSoftStart() {
     reset(); LowerBodyRuntime modern;
     CHECK(modern.ioPath() == IoPath::kModern);
@@ -250,14 +301,24 @@ void testIoAndSoftStart() {
     CHECK(soft.initialize(false).error == ESP_OK && soft.setSoftStart({true,2}));
     fake.events.clear();
     CHECK(soft.arm().error == ESP_OK);
-    CHECK(fake.events[NUM_JOINTS] == 200 && fake.events.back() == 300);
-    CHECK(fake.register_writes == NUM_JOINTS);
-    for (const auto& r : fake.registers) CHECK(r[21] == 2 && r[55] == 1);
+    CHECK(fake.events[NUM_ACTIVE_JOINTS] == 200 && fake.events.back() == 300);
+    CHECK(fake.register_writes == NUM_ACTIVE_JOINTS);
+    for (int j = 0; j < NUM_JOINTS; ++j)
+        CHECK(fake.registers[j][21] == (jointPresent(j) ? 2 : 32) && fake.registers[j][55] == 1);
     CHECK(soft.beginStanding());
     for (int i = 0; i < 200; ++i) soft.step(10);
     CHECK(soft.controller().state() == ControllerState::kStanding);
     for (const auto& r : fake.registers) CHECK(r[21] == 32 && r[55] == 1);
-    CHECK(fake.register_writes == NUM_JOINTS * 2);
+    CHECK(fake.register_writes == NUM_ACTIVE_JOINTS * 2);
+    CHECK(soft.disarm() == ESP_OK && soft.hardwareState() == HardwareState::kDisarmed);
+    CHECK(fake.register_writes == NUM_ACTIVE_JOINTS * 2 && fake.absent_accesses == 0);
+
+    reset(); LowerBodyRuntime abort_soft_start;
+    CHECK(abort_soft_start.initialize(false).error == ESP_OK);
+    CHECK(abort_soft_start.setSoftStart({true, 2}) && abort_soft_start.arm().error == ESP_OK);
+    CHECK(abort_soft_start.disarm() == ESP_OK);
+    CHECK(fake.register_writes == NUM_ACTIVE_JOINTS * 2 && fake.absent_accesses == 0);
+    for (const auto& r : fake.registers) CHECK(r[21] == 32);
 
     reset(); LowerBodyRuntime lock_error;
     CHECK(lock_error.initialize(false).error == ESP_OK && lock_error.setSoftStart({true,2}));
@@ -293,20 +354,23 @@ Sts3215Bus::Sts3215Bus(const BusConfig& config) : config_(config) {}
 Sts3215Bus::~Sts3215Bus() = default;
 esp_err_t Sts3215Bus::initialize() { fake.events.push_back(1); return fake.initialize; }
 esp_err_t Sts3215Bus::ping(std::uint8_t id, std::uint8_t* status) {
-    int joint = jointForId(id);
+    const int joint = jointForId(id);
+    if (joint < 0) return ESP_ERR_TIMEOUT;
     fake.events.push_back(10 + joint);
     if (status) *status = fake.ping[joint] == ESP_OK ? 0 : 0x20;
     return fake.ping[joint];
 }
 esp_err_t Sts3215Bus::readPosition(std::uint8_t id, std::uint16_t& tick, std::uint8_t* status, std::uint32_t) {
-    int joint = jointForId(id);
+    const int joint = jointForId(id);
+    if (joint < 0) return ESP_ERR_TIMEOUT;
     if (status) *status = fake.status[joint];
     fake.events.push_back(100 + joint);
     tick = fake.ticks[joint];
     return fake.read[joint];
 }
 esp_err_t Sts3215Bus::readRegister(std::uint8_t id, std::uint8_t addr, std::uint8_t* out, std::size_t n, std::uint8_t* status, std::uint32_t) {
-    int j = jointForId(id);
+    const int j = jointForId(id);
+    if (j < 0) return ESP_ERR_TIMEOUT;
     if (addr == 21 && j == fake.fail_p_read_joint) return ESP_ERR_TIMEOUT;
     if (status) *status = fake.status[j];
     for (std::size_t i = 0; i < n; ++i) out[i] = fake.registers[j][addr + i];
@@ -335,7 +399,9 @@ esp_err_t Sts3215Bus::writeRegister(std::uint8_t id, std::uint8_t addr, const st
     CHECK(ack == WriteAck::kRequire);
     if (status) *status = 0;
     CHECK(n == 1 && addr != 55);
-    int j = jointForId(id); ++fake.register_writes;
+    const int j = jointForId(id);
+    if (j < 0) return ESP_ERR_TIMEOUT;
+    ++fake.register_writes;
     fake.events.push_back(500 + j);
     if (addr == 21 && j == fake.fail_p_joint) return ESP_FAIL;
     fake.registers[j][addr] = *data;
@@ -343,14 +409,20 @@ esp_err_t Sts3215Bus::writeRegister(std::uint8_t id, std::uint8_t addr, const st
 }
 esp_err_t Sts3215Bus::syncWritePositions(const std::uint8_t* ids, const std::uint16_t* ticks,
     std::size_t count, std::uint16_t, std::uint16_t, std::optional<std::uint8_t>) {
-    CHECK(count == NUM_JOINTS);
+    CHECK(count == NUM_ACTIVE_JOINTS);
     ++fake.legacy_writes;
     fake.events.push_back(200);
-    for (std::size_t j = 0; j < count; ++j) { CHECK(ids[j] == SERVO_ID[j]); fake.sent[j] = ticks[j]; }
+    for (std::size_t slot = 0; slot < count; ++slot) {
+        const int joint = jointForId(ids[slot]);
+        if (joint < 0) return ESP_ERR_TIMEOUT;
+        fake.sent[joint] = ticks[slot];
+    }
     return fake.write;
 }
-esp_err_t Sts3215Bus::setTorqueAll(const std::uint8_t*, std::size_t count, bool enabled) {
-    CHECK(count == NUM_JOINTS);
+esp_err_t Sts3215Bus::setTorqueAll(const std::uint8_t* ids, std::size_t count, bool enabled) {
+    CHECK(count == NUM_ACTIVE_JOINTS);
+    for (std::size_t slot = 0; slot < count; ++slot)
+        if (jointForId(ids[slot]) < 0) return ESP_ERR_TIMEOUT;
     fake.events.push_back(enabled ? 300 : 40);
     return enabled ? fake.torque_on : fake.torque_off;
 }
@@ -365,6 +437,7 @@ int main() {
     testImuObservation();
     testCycleStepAndFault();
     testIoAndSoftStart();
+    testStandingFromOutsideJointLimits();
     std::printf("Runtime tests: %d failure(s)\n", failures);
     return failures == 0 ? 0 : 1;
 }

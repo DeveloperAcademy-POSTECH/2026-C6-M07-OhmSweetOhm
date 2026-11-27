@@ -11,6 +11,8 @@ namespace {
 constexpr char TAG[] = "NFC";
 constexpr int ioTimeoutMs = 30;
 constexpr int64_t releaseUs = 400000, pollUs = 80000;
+// Longer than the 8.5 s Dance the app triggers per tag, plus BLE round trip.
+constexpr int64_t recognitionCooldownUs = 9000000;
 void logBytes(const char* stage, const uint8_t* bytes, size_t size) {
     char hex[64 * 3 + 1]{};
     const size_t count = size < 64 ? size : 64;
@@ -160,7 +162,7 @@ void NFCReader::update() {
     lastSeen_ = observed;
     if (held_ && std::memcmp(heldUID_.data(),response+6,7) == 0) return;
     if (observed < nextRecognitionAt_) return;
-    nextRecognitionAt_ = observed + 5000000;
+    nextRecognitionAt_ = observed + recognitionCooldownUs;
     std::memcpy(heldUID_.data(),response+6,7); held_ = true;
     event_.uid = heldUID_; event_.sequence = ++sequence_; available_ = true;
     ESP_LOGI(TAG, "Trigger recognized: UID=%02X:%02X:%02X:%02X:%02X:%02X:%02X sequence=%lu",

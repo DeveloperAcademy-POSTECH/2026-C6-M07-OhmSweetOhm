@@ -84,12 +84,39 @@ void checkWalkArms(ArmController& arms) {
     expectOutput(ArmPoses::Neutral);
 }
 
+void checkHeadPitch(HeadPitchController& head, unsigned channel) {
+    auto dutyForOffset = [](int offset) {
+        const int angle = AppConfig::HEAD_PITCH_CENTER_ANGLE + offset;
+        const unsigned pulse = AppConfig::HEAD_PITCH_SERVO_MIN_US +
+            ((AppConfig::HEAD_PITCH_SERVO_MAX_US - AppConfig::HEAD_PITCH_SERVO_MIN_US) * angle + 90) / 180;
+        return (pulse * (1u << 14) + 10000) / 20000;
+    };
+    head.playNodding(timeUs / 1000);
+    assert(head.isPlaying());
+    const auto before = writes;
+    head.driveExternal(-20);
+    assert(!head.isPlaying() && writes == before + 1);
+    assert(duties[channel] == dutyForOffset(-10));
+    head.update(timeUs / 1000 + 1000);
+    assert(writes == before + 1);
+
+    head.release();
+    assert(!enabled[channel]);
+    const auto channel_count = channels;
+    head.driveExternal(20);
+    assert(enabled[channel] && channels == channel_count);
+    assert(duties[channel] == dutyForOffset(11));
+    head.restoreNeutral();
+    assert(duties[channel] == dutyForOffset(0) && !head.isPlaying());
+}
+
 int main() {
     ServoOutput ls,la,rs,ra;
     ls.attach(AppConfig::LEFT_SHOULDER_PIN,500,2400);
     EarController ears; ArmController arms; HeadPitchController head;
     ears.begin(); arms.begin(ls,la,rs,ra); head.begin();
     assert(channels==4 && !la.attached()); // untouched lazy arm attachment
+    checkHeadPitch(head, channels - 1);
     arms.release(); ears.release(); head.release();
     for(bool on:enabled) assert(!on);
     for(int i=0;i<32;++i) {

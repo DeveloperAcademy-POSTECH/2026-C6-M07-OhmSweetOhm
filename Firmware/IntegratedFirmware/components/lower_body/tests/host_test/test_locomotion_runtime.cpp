@@ -29,7 +29,7 @@ int main() {
     fake.events.clear();
     auto report = loco.cycle(10);
     assert(report.walking && report.wrote && !report.stop.stopped && report.valid_mask == 255);
-    assert(fake.events.front() == 401 && fake.events[1] == 100 && fake.events.back() == 200);
+    assert(fake.events.front() == 401 && fake.events[1] == 100 + ACTIVE_JOINT[0] && fake.events.back() == 200);
     assert(std::count(fake.events.begin(), fake.events.end(), 401) == 1);
 
     // Gap stops before any IMU or encoder I/O; invalid IMU stops before encoders.

@@ -39,11 +39,18 @@ void LowerBodyController::emergencyStop() {
     gait_.stop(); stand_.cancel(); restoreStride(); walk_.reset();
     state_ = ControllerState::kUnarmed;
 }
-bool LowerBodyController::beginStand() {
+bool LowerBodyController::beginStand(bool allow_outside_start) {
     if (!active() || config_.stand_transition_ms == 0) return false;
+    const auto target = gait::standPose(config_.gait.reverse_pitch);
+    int invalid_joint = -1;
+    if (!pose::withinLimits(target, invalid_joint)) return false;
+    stand_joint_range_.reset();
+    if (allow_outside_start && state_ == ControllerState::kArmedHold &&
+        !pose::withinLimits(command_, invalid_joint))
+        stand_joint_range_ = pose::StandJointRange{command_, target};
     if (state_ == ControllerState::kStepping) gait_.stop();
     fade_trim_ = state_ == ControllerState::kArmedHold;
-    stand_.begin(command_, gait::standPose(config_.gait.reverse_pitch), config_.stand_transition_ms);
+    stand_.begin(command_, target, config_.stand_transition_ms);
     state_ = ControllerState::kMovingToStand;
     return true;
 }
@@ -149,10 +156,11 @@ ControllerEvents LowerBodyController::step(const estimation::ImuSample& imu,
     }
     const auto support = state_ == ControllerState::kStepping ? gait_.command().support : estimation::Support::kDouble;
     estimator_.update(readback_ ? measured_.data() : output_.data(), imu, support, dt);
+    const bool standing_from_outside = standJointRange() != nullptr;
     if (state_ == ControllerState::kMovingToStand) {
         const auto sample = stand_.advance(dt_ms);
         stand_blend_ = fade_trim_ ? sample.blend : 1.0f;
-        command_ = sample.position_rad;
+        command_ = standing_from_outside && sample.complete ? stand_joint_range_->target : sample.position_rad;
         if (sample.complete) { state_ = ControllerState::kStanding; events.stand_reached = true; }
     } else if (state_ == ControllerState::kStepping) {
         gait_.setLiftHint(feedback_.liftHint(gait_.command()));
@@ -194,7 +202,9 @@ ControllerEvents LowerBodyController::step(const estimation::ImuSample& imu,
                 events.fault = ControlFault::kFootSpace; emergencyStop(); return events;
             }
         } else walk_.apply(output_);
-    } else if (state_ == ControllerState::kStanding || state_ == ControllerState::kMovingToStand) {
+    } else if (!standing_from_outside &&
+               (state_ == ControllerState::kStanding || state_ == ControllerState::kMovingToStand)) {
+        // Keep the out-of-range transition on the measured-to-STAND trajectory.
         feedback_.apply(output_, g, gait::FeedbackContext::kStand, lift,
                         state_ == ControllerState::kMovingToStand ? stand_blend_ : 1.0f);
     }
@@ -207,7 +217,7 @@ ControllerEvents LowerBodyController::step(const estimation::ImuSample& imu,
           std::fabs(walk_.foot_x_mm(0)) < 0.1f && std::fabs(walk_.foot_x_mm(1)) < 0.1f))) {
         stopSteppingNow(); events.run_stopped = true;
     }
-    if (!pose::withinLimits(output_, events.invalid_joint)) {
+    if (!pose::withinLimits(output_, events.invalid_joint, standJointRange())) {
         events.fault = ControlFault::kJointLimit; emergencyStop();
     }
     return events;

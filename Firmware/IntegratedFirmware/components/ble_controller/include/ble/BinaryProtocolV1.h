@@ -21,6 +21,7 @@ constexpr uint8_t dizzyAction = 11;
 constexpr uint8_t nodAction = 12;
 constexpr uint8_t danceAction = 13;
 constexpr uint8_t walkAction = 14;
+constexpr uint8_t walkNoArmsAction = 15;
 constexpr uint8_t phoneDetached = 0x00;
 constexpr uint8_t phoneAttached = 0x01;
 

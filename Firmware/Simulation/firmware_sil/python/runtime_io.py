@@ -128,7 +128,18 @@ class Scenario:
         results = []
         for expectation in self.spec.get("expect", []):
             start, end = expectation.get("between", [0, self.spec["duration"]])
-            if "log" in expectation:
+            if "ordered_logs" in expectation:
+                patterns = iter(expectation["ordered_logs"])
+                pattern = next(patterns, None)
+                evidence = []
+                for t, line in logs:
+                    if pattern is None:
+                        break
+                    if start <= t <= end and re.search(pattern, line):
+                        evidence.append((t, line))
+                        pattern = next(patterns, None)
+                passed = pattern is None
+            elif "log" in expectation:
                 hits = [(t, s) for t, s in logs if start <= t <= end and re.search(expectation["log"], s)]
                 passed = not hits if expectation.get("absent") else bool(hits)
                 evidence = hits[:5]
@@ -142,7 +153,9 @@ class Scenario:
                 passed = bool(samples) and (any(matches(m) for m in samples) if expectation.get("any") else all(matches(m) for m in samples))
                 evidence = samples[::max(1, len(samples)//3)][:4]
             results.append({"passed": passed, "expectation": expectation, "evidence": evidence})
-        results.append({"passed": stats.bus_violations == 0, "expectation": {"bus_violations": 0}, "evidence": stats.bus_violations})
+        for field in ("bus_violations", "absent_id_packets"):
+            value = getattr(stats, field)
+            results.append({"passed": value == 0, "expectation": {field: 0}, "evidence": value})
         report = {"scenario": self.spec["name"], "passed": all(r["passed"] for r in results), "assertions": results, "realtime": realtime, "stats": stats_to_dict(stats)}
         Path(output).write_text(json.dumps(report, indent=2, ensure_ascii=False)+"\n")
         for result in results: print(f"{'PASS' if result['passed'] else 'FAIL'} {result['expectation']} evidence={result['evidence']}", flush=True)

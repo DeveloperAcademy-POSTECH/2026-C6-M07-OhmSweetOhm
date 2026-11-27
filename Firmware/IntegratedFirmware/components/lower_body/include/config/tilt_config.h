@@ -2,6 +2,7 @@
 // 이건 뭐임?
 // 헤더가 중복 include 되는것을 방지
 
+#include <array>
 #include <cstdint>
 
 namespace tilt {
@@ -43,7 +44,14 @@ inline constexpr std::uint32_t IMU_SAMPLE_PERIOD_MS = 10;
 inline constexpr int NUM_LEG_JOINTS = 4;  // 다리당 관절 수 (roll, pitch, knee, ankle)
 inline constexpr int NUM_JOINTS = 2 * NUM_LEG_JOINTS;  // 8
 
-// servo ID
+// 2026-11-18: RKP 고장 → hip roll 서보 2개 제거, 0° 고정 부품으로 대체.
+#ifdef TILT_HIP_ROLL_FIXED
+inline constexpr bool HIP_ROLL_FIXED = TILT_HIP_ROLL_FIXED;
+#else
+inline constexpr bool HIP_ROLL_FIXED = true;
+#endif
+
+// servo ID (11, 21: HIP_ROLL_FIXED일 때 미장착)
 // | ID |      joint        |
 // | 11 | Left Hip Roll     |
 // | 12 | Left Hip Pitch    |
@@ -66,7 +74,40 @@ enum JointIndex : int {
     R_ANKLE_PITCH = 7,
 };
 
-inline constexpr std::uint8_t SERVO_ID[NUM_JOINTS] = {11, 12, 13, 14, 21, 22, 23, 24};
+inline constexpr std::uint8_t SERVO_ID[NUM_JOINTS] = {11, 12, 13, 14, 23, 22, 21, 24};
+inline constexpr bool JOINT_PRESENT[NUM_JOINTS] = {
+    !HIP_ROLL_FIXED, true, true, true,
+    !HIP_ROLL_FIXED, true, true, true,
+};
+inline constexpr bool jointPresent(int joint) { return JOINT_PRESENT[joint]; }
+inline constexpr float ABSENT_JOINT_RAD = 0.0f;
+
+inline constexpr int NUM_ACTIVE_JOINTS = HIP_ROLL_FIXED ? 6 : NUM_JOINTS;
+inline constexpr auto ACTIVE_JOINT = [] {
+    std::array<int, NUM_ACTIVE_JOINTS> joints{};
+    int slot = 0;
+    for (int joint = 0; joint < NUM_JOINTS; ++joint)
+        if (jointPresent(joint)) joints[slot++] = joint;
+    return joints;
+}();
+inline constexpr auto ACTIVE_SERVO_ID = [] {
+    std::array<std::uint8_t, NUM_ACTIVE_JOINTS> ids{};
+    for (int slot = 0; slot < NUM_ACTIVE_JOINTS; ++slot)
+        ids[slot] = SERVO_ID[ACTIVE_JOINT[slot]];
+    return ids;
+}();
+
+static_assert([] {
+    int slot = 0;
+    for (int joint = 0; joint < NUM_JOINTS; ++joint) {
+        if (!jointPresent(joint)) continue;
+        if (slot >= NUM_ACTIVE_JOINTS || ACTIVE_JOINT[slot] != joint ||
+            ACTIVE_SERVO_ID[slot] != SERVO_ID[joint]) return false;
+        ++slot;
+    }
+    return slot == NUM_ACTIVE_JOINTS;
+}(), "Active joint and servo ID lists must match the joint presence map");
+
 inline constexpr const char* JOINT_NAME[NUM_JOINTS] = {
     "LHR", "LHP", "LKP", "LAP", "RHR", "RHP", "RKP", "RAP",
 };
@@ -85,6 +126,7 @@ inline constexpr std::uint16_t ZERO_TICK[NUM_JOINTS] = {
     2050,  // L_ANKLE_PITCH
     2050,  // R_HIP_ROLL
     2051,  // R_HIP_PITCH
+    // TODO(2026-11-18): RKP 서보 교체 — ZERO_TICK·JOINT_LIMIT 재측정 필요
     2049,  // R_KNEE_PITCH
     2067,  // R_ANKLE_PITCH
 };
@@ -138,13 +180,15 @@ struct JointLimit {
 // 2026-10-13 servo_tool `l` 실측 (붙여넣을 때 min/max 가 뒤바뀌어 있어 작은 값 = minimum 으로 정렬함).
 inline constexpr JointLimit JOINT_LIMIT[2][NUM_LEG_JOINTS] = {
     {
-        {   -18.8f * DEG2RAD,   +16.7f * DEG2RAD },  // L_HIP_ROLL (실측)
+        {(HIP_ROLL_FIXED ? -0.5f : -18.8f) * DEG2RAD,
+         (HIP_ROLL_FIXED ? +0.5f : +16.7f) * DEG2RAD},  // L_HIP_ROLL (실측)
         {   -92.0f * DEG2RAD,   +90.1f * DEG2RAD },  // L_HIP_PITCH (실측)
         {   -90.0f * DEG2RAD,   +90.0f * DEG2RAD },  // L_KNEE_PITCH (실측)
         {   -72.8f * DEG2RAD,   +72.7f * DEG2RAD },  // L_ANKLE_PITCH (실측)
     },
     {
-        {   -15.6f * DEG2RAD,   +14.6f * DEG2RAD },  // R_HIP_ROLL (실측)
+        {(HIP_ROLL_FIXED ? -0.5f : -15.6f) * DEG2RAD,
+         (HIP_ROLL_FIXED ? +0.5f : +14.6f) * DEG2RAD},  // R_HIP_ROLL (실측)
         {   -90.1f * DEG2RAD,   +90.4f * DEG2RAD },  // R_HIP_PITCH (실측)
         {   -90.2f * DEG2RAD,   +89.8f * DEG2RAD },  // R_KNEE_PITCH (실측)
         {   -74.7f * DEG2RAD,   +75.5f * DEG2RAD },  // R_ANKLE_PITCH (실측)

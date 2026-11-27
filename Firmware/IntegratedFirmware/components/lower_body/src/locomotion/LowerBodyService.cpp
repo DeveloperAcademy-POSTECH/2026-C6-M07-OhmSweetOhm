@@ -20,7 +20,9 @@ LowerBodyService::LowerBodyService(runtime::LowerBodyRuntime& runtime, diagnosti
 }
 runtime::StartupResult LowerBodyService::initialize(i2c_master_bus_t* sensor_bus) {
     runtime_.controller().configure(LocomotionRuntime::defaultControllerConfig());
-    startup_ = runtime_.initialize(sensor_bus != nullptr, sensor_bus);
+    // The shared IMU can still qualify recovery when the servo startup checks fail.
+    startup_ = runtime_.initialize(sensor_bus != nullptr, sensor_bus, true);
+    if (startup_.bus_error != ESP_OK) owns_ = false;
     console_.printStartup(startup_);
     return startup_;
 }
@@ -62,6 +64,7 @@ void LowerBodyService::snapshotWalk() {
         const auto& gait = loco_.supervisor().stepper();
         result.phase = gait.phase(); result.stance = gait.stance();
         result.steps = reportedSteps(gait); result.stopping = gait.stopRequested();
+        result.head_pitch_deg = loco_.supervisor().experiment().walk_head_pitch_deg;
     }
     result.sample_ms = nowMs();
     portENTER_CRITICAL(&walk_mux_); walk_summary_ = result; portEXIT_CRITICAL(&walk_mux_);
@@ -100,6 +103,7 @@ void LowerBodyService::fault(StopCause cause) {
     emit({ServiceEventType::kEStop, 0, released, cause});
 }
 bool LowerBodyService::beginStand(bool recovery) {
+    if (startup_.bus_error != ESP_OK) return false;
     owns_ = true; blocked_ = false; fault_cause_ = StopCause::kNone; recovery_ = recovery;
     work_ = Work::kPassive; reset_clock_ = true;
     if (recovery) loco_.invalidateMappingCheck();
@@ -110,12 +114,12 @@ bool LowerBodyService::beginStand(bool recovery) {
         log_.logLine(diagnostics::Tag::kInfo, "arm/profile failed: arm=%s profile=%s", esp_err_to_name(report.armed.error),
                      esp_err_to_name(report.acceleration.error)); return false;
     }
-    for (int j = 0; j < NUM_JOINTS; ++j) {
+    for (const int j : ACTIVE_JOINT) {
         const auto& a = report.acceleration.after_policy[j];
         log_.logLine(diagnostics::Tag::kInfo, "armed %s reg85/reg41=%u/%u (volatile)", JOINT_NAME[j], unsigned(a.r85), unsigned(a.r41));
         if (a.r85 != 0 || a.r41 != 0) return false;
     }
-    if (!loco_.beginStanding()) return false;
+    if (!loco_.beginStanding(true)) return false;
     work_ = Work::kStanding; stand_started_ = nowMs(); return true;
 }
 bool LowerBodyService::poseMatches() {
@@ -131,6 +135,7 @@ bool LowerBodyService::poseMatches() {
 bool LowerBodyService::verifyProfile() {
     bool reapply = false;
     for (int j = 0; j < NUM_JOINTS; ++j) {
+        if (!jointPresent(j)) continue;
         for (const std::uint8_t address : {std::uint8_t(85), std::uint8_t(41)}) {
             std::uint8_t value = 0, status = 0;
             if (runtime_.readRegister(j, address, &value, 1, &status) != ESP_OK || status != 0) return false;
@@ -157,7 +162,8 @@ void LowerBodyService::handle(const Message& m) {
         case ServiceOp::kContext: context_ = m; return;
         case ServiceOp::kStop:
             // Main has already stopped the emotion writer before sending this grant.
-            owns_ = true; loco_.eStop("mode manager stop"); owns_ = false;
+            if (startup_.bus_error == ESP_OK) loco_.eStop("mode manager stop");
+            owns_ = false;
             blocked_ = true; work_ = Work::kPassive; emit({ServiceEventType::kReleased, r.token}); return;
         case ServiceOp::kRecover:
             operation_token_ = r.token;
@@ -166,8 +172,22 @@ void LowerBodyService::handle(const Message& m) {
         case ServiceOp::kConfirmMapping: {
             const bool ok = !blocked_ && r.imu_failures == imu_failures_ && !loco_.calibrating() && loco_.confirmMapping() == ImuEditResult::kOk;
             log_.logLine(diagnostics::Tag::kInfo, "automatic IMU mapping check: %s (no level calibration)", ok ? "confirmed" : "rejected");
-            emit({ServiceEventType::kImuChecked, 0, ok}); return;
+            emit({ServiceEventType::kImuChecked, r.token, ok}); return;
         }
+        case ServiceOp::kCalibrate: {
+            // Automatic console 'L'. Clears this boot's mapping check until 'k' runs again.
+            const bool ok = !blocked_ && loco_.startLevelCalibration() == ImuEditResult::kOk;
+            log_.logLine(diagnostics::Tag::kInfo, "automatic level calibration: %s", ok ? "started (keep still ~1 s)" : "rejected");
+            if (ok) { level_request_ = true; level_token_ = r.token; }
+            else emit({ServiceEventType::kImuCalibrated, r.token, false});
+            return;
+        }
+        case ServiceOp::kCancelCalibration:
+            if (level_request_ && level_token_ == r.token) {
+                loco_.cancelLevelCalibration();
+                level_request_ = false;
+            }
+            return;
         case ServiceOp::kRelease:
             if (work_ == Work::kWalking || work_ == Work::kFinishing) { fault(StopCause::kProtocol); return; }
             // No more runtime.step/cycle/readRegister after this point.
@@ -190,6 +210,7 @@ void LowerBodyService::handle(const Message& m) {
 }
 void LowerBodyService::modeRequest(ConsoleRequest r) {
     if (r == ConsoleRequest::kEStop) { fault(StopCause::kConsole); return; }
+    if (r == ConsoleRequest::kStopWalk && context_.mode != RobotMode::kTransition) return;
     ServiceEvent e; e.type = ServiceEventType::kConsole; e.console = r; emit(e);
 }
 void LowerBodyService::walkRequest(const WalkPlan& plan) {
@@ -260,6 +281,15 @@ void LowerBodyService::run() {
             }
         } else {
             report = loco_.cycleImuOnly(dt); console_.afterCycle(report, now);
+        }
+        if (level_request_ && report.calibration.completed) {
+            level_request_ = false;
+            const auto& c = report.calibration;
+            const bool ok = !c.z_downward && std::isfinite(c.gravity_norm_g) &&
+                c.gravity_norm_g >= config_.imu_check_gravity_min && c.gravity_norm_g <= config_.imu_check_gravity_max;
+            log_.logLine(diagnostics::Tag::kInfo, "automatic level calibration: %s |g|=%.3f z-down=%d",
+                ok ? "done" : "rejected", double(c.gravity_norm_g), int(c.z_downward));
+            emit({ServiceEventType::kImuCalibrated, level_token_, ok});
         }
         if (owns_ && !blocked_ && work_ == Work::kFinishing) {
             if (poseMatches()) {

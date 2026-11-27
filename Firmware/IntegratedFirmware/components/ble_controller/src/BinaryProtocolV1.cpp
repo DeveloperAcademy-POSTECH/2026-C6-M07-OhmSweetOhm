@@ -43,7 +43,8 @@ bool decodeSetAction(
         candidate != dizzyAction &&
         candidate != nodAction &&
         candidate != danceAction &&
-        candidate != walkAction
+        candidate != walkAction &&
+        candidate != walkNoArmsAction
     ) {
         return false;
     }

@@ -51,7 +51,7 @@ struct State {
  std::string transaction_owner;
  std::int64_t tx_end=0,transaction_end=0,last_motor_update=0,last_bus_summary=0;
  std::map<std::string,std::uint64_t> writers,previous_writers;
- std::uint32_t bus_violations=0,checksum_errors=0,uart_installs=0,imu_reads=0;
+ std::uint32_t absent_id_packets=0,bus_violations=0,checksum_errors=0,uart_installs=0,imu_reads=0;
  std::uint64_t physics_updates=0;
  bool i2c_installed=false,mpu_added=false;
  unsigned i2c_pointer=0;

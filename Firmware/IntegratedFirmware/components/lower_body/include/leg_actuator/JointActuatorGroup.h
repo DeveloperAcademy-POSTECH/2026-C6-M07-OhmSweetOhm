@@ -77,7 +77,8 @@ public:
     JointReadback readState();
     void cacheVelocityPhases();
     std::uint32_t loopTimeoutUs() const { return bus_.loopTimeoutUs(); }
-    esp_err_t writeGoalPositions(const JointArray& command, int* invalid_joint = nullptr);
+    esp_err_t writeGoalPositions(const JointArray& command, int* invalid_joint = nullptr,
+                                 const pose::StandJointRange* stand = nullptr);
     esp_err_t holdMeasuredPositionOnly(const JointReadback& measured);
     // Writes only whitelisted temporary settings; never writes lock register 55.
     esp_err_t writeVolatile(int joint, std::uint8_t address, std::uint8_t value);
@@ -87,7 +88,8 @@ public:
     // UART transmission completed, not servo acknowledgement or target arrival.
     esp_err_t writePositions(const JointArray& command,
                             const JointMotionOptions& options = {},
-                            int* invalid_joint = nullptr);
+                            int* invalid_joint = nullptr,
+                            const pose::StandJointRange* stand = nullptr);
     // Reuses exact measured ticks before torque-on, even outside logical limits.
     // Incomplete readbacks are rejected without sending a packet or enabling torque.
     esp_err_t holdMeasured(const JointReadback& measured,

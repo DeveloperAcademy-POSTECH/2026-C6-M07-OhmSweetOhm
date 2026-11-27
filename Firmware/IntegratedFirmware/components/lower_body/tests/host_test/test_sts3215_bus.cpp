@@ -139,30 +139,32 @@ void testWriteAcknowledgements(Sts3215Bus& bus) {
     tilt::actuator::JointActuatorGroup group(bus);
     auto_registers = true; registers[55] = 1;
     readback_reads = retry_delays = 0;
-    CHECK(group.writeVolatile(0, 85, 254) == ESP_ERR_INVALID_RESPONSE);
+    CHECK(group.writeVolatile(tilt::ACTIVE_JOINT[0], 85, 254) == ESP_ERR_INVALID_RESPONSE);
     CHECK(readback_reads == 0 && retry_delays == 0); // ACK status rejects before readback
     // (g) One readback timeout -> 200us delay -> exactly one successful retry.
     write_ack_status = 0; readback_timeouts = 1;
-    CHECK(group.writeVolatile(0, 85, 254) == ESP_OK);
+    CHECK(group.writeVolatile(tilt::ACTIVE_JOINT[0], 85, 254) == ESP_OK);
     CHECK(readback_reads == 2 && retry_delays == 1 && registers[85] == 254);
     readback_reads = retry_delays = 0; readback_timeouts = 2;
-    CHECK(group.writeVolatile(0, 85, 254) == ESP_ERR_TIMEOUT);
+    CHECK(group.writeVolatile(tilt::ACTIVE_JOINT[0], 85, 254) == ESP_ERR_TIMEOUT);
     CHECK(readback_reads == 2 && retry_delays == 1); // never retry indefinitely
     readback_reads = retry_delays = 0; readback_status = 0x20;
-    CHECK(group.writeVolatile(0, 85, 254) == ESP_ERR_INVALID_RESPONSE);
+    CHECK(group.writeVolatile(tilt::ACTIVE_JOINT[0], 85, 254) == ESP_ERR_INVALID_RESPONSE);
     CHECK(readback_reads == 1 && retry_delays == 0); // status errors are not retried
     readback_status = 0; write_ack_delay_us = -1;
     readback_reads = retry_delays = 0;
-    CHECK(group.writeVolatile(0, 85, 254) == ESP_ERR_TIMEOUT);
+    CHECK(group.writeVolatile(tilt::ACTIVE_JOINT[0], 85, 254) == ESP_ERR_TIMEOUT);
     CHECK(readback_reads == 0 && retry_delays == 0); // required ACK, no verification after ACK timeout
     auto_registers = false;
     // JointActuatorGroup's separate SYNC_WRITE-failure path must also use the
     // optional 1ms-per-ID fallback, while preserving the initial write error.
     sent.clear(); fail_writes = 1; started = now;
     CHECK(group.setTorque(false) == ESP_FAIL);
-    CHECK(now - started >= 8000 && now - started < 8300 && sent.size() == 9);
-    for (int j = 0; j < tilt::NUM_JOINTS; ++j)
-        CHECK(sent[j + 1][2] == tilt::SERVO_ID[j] && sent[j + 1][5] == 40 && sent[j + 1][6] == 0);
+    constexpr int expected_delay_us = 1000 * tilt::NUM_ACTIVE_JOINTS;
+    CHECK(now - started >= expected_delay_us && now - started < expected_delay_us + 300 &&
+          sent.size() == tilt::NUM_ACTIVE_JOINTS + 1);
+    for (int j = 0; j < tilt::NUM_ACTIVE_JOINTS; ++j)
+        CHECK(sent[j + 1][2] == tilt::ACTIVE_SERVO_ID[j] && sent[j + 1][5] == 40 && sent[j + 1][6] == 0);
 }
 void testDriverOwnership() {
     CHECK(!driver_installed);

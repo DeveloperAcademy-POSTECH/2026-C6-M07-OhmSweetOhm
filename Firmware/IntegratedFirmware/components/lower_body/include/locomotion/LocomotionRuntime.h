@@ -47,7 +47,7 @@ public:
                                bool require_imu_check_each_boot = true, Clock clock = nullptr);
     static runtime::ControllerConfig defaultControllerConfig();
     ArmReport armWithServoProfile();
-    bool beginStanding();
+    bool beginStanding(bool allow_outside_start = false);
     StartResult startWalk();
     StartResult startWalk(const WalkPlan& plan);
     StopRequest requestStop() { return supervisor_.requestStop(); }
@@ -57,6 +57,7 @@ public:
     ImuEditResult flipAxis(int axis);
     ImuEditResult swapXY();
     ImuEditResult startLevelCalibration();
+    void cancelLevelCalibration();
     ImuEditResult confirmMapping();
     CycleReport cycle(std::uint32_t dt_ms);
     CycleReport cycleImuOnly(std::uint32_t dt_ms);

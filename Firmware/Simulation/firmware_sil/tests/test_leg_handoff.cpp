@@ -13,6 +13,7 @@ void stand(double knee_error_deg = 0) {
     sil_set_legs(q, qd);
 }
 float command(int joint) {
+    if (!tilt::jointPresent(joint)) return tilt::ABSENT_JOINT_RAD;
     const auto id = tilt::SERVO_ID[joint];
     const auto ticks = sil_servo_register(id, 42) | (sil_servo_register(id, 43) << 8);
     return tilt::pose::tickToRad(joint, ticks);
@@ -26,7 +27,7 @@ int main() {
     stand(4); assert(!legs.begin() && !legs.isReady());
     assert(!legs.play(Emotion::Surprised, 100));
     // Failed initialization must not delete the service-owned UART driver.
-    assert(owner.ping(11) == ESP_OK);
+    assert(owner.ping(tilt::ACTIVE_SERVO_ID[0]) == ESP_OK);
     stand(); assert(legs.begin() && legs.isReady());
     // A previously ready controller must replace its cached pose at handoff.
     stand(1.5); assert(legs.begin());
@@ -56,11 +57,17 @@ int main() {
     // Revalidation must disable motion on an unsafe pose, even if already ready.
     stand(4); assert(!legs.begin() && !legs.isReady());
     assert(!legs.play(Emotion::Disappointed, 100));
-    assert(owner.ping(11) == ESP_OK);
+    assert(owner.ping(tilt::ACTIVE_SERVO_ID[0]) == ESP_OK);
     stand(); q[0] = 30 * tilt::DEG2RAD; sil_set_legs(q, qd);
-    assert(!legs.begin() && !legs.isReady());
+    assert(legs.begin() == tilt::HIP_ROLL_FIXED && legs.isReady() == tilt::HIP_ROLL_FIXED);
     stand(); assert(legs.begin());
-    sil_stats_t stats{}; sil_stats(&stats); assert(stats.bus_violations == 0);
+    assert(legs.play(CharacterAction::Dance, 100));
+    for (unsigned elapsed = 0; elapsed <= 9000; elapsed += 10) legs.update(100 + elapsed);
+    assert(!legs.isPlaying() && legs.isReady());
+    for (int j = 0; j < tilt::NUM_JOINTS; ++j)
+        assert(std::fabs(command(j) - LegPoses::Neutral[j]) < tilt::RAD_PER_TICK);
+    legs.emergencyStop();
+    sil_stats_t stats{}; sil_stats(&stats); assert(stats.bus_violations == 0 && stats.absent_id_packets == 0);
     sil_stop();
     std::puts("Leg handoff: retry, measured pose, active-motion guard, safe retiming and range rejection passed");
 }

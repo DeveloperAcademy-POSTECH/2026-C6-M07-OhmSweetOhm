@@ -32,6 +32,7 @@ constexpr char TAG[] = "IntegratedFirmware";
 const ModeConfig config;
 constexpr WalkPlan kWalkActionPlan{AppConfig::WALK_ACTION_STEPS, AppConfig::WALK_ACTION_STRIDE_MM};
 constexpr auto kWalkActionArms = WalkArmStyle::kHug;
+constexpr auto kWalkNoArmsArms = WalkArmStyle::kNeutral;
 constexpr ArmPose kHugPose{
     AppConfig::WALK_ACTION_SHOULDER_DEG, AppConfig::WALK_ACTION_ARM_SPREAD_DEG,
     AppConfig::WALK_ACTION_SHOULDER_DEG, AppConfig::WALK_ACTION_ARM_SPREAD_DEG
@@ -50,6 +51,7 @@ tilt::diagnostics::TaggedLog taggedLog(diagnosticLog, esp_timer_get_time);
 tilt::runtime::LowerBodyRuntime runtime(tilt::config::defaultImuMounting());
 bool consoleReady = false, upperReady = false, serviceReady = false;
 bool requestFailed = false;
+bool walkHeadApplied = false;
 int readConsole(std::uint8_t* data, std::size_t capacity) {
     return consoleReady ? usb_serial_jtag_read_bytes(data, capacity, 0) : 0;
 }
@@ -91,16 +93,29 @@ void execute(const ModeActions& actions) {
             case ModeActionType::kStopLegs: legs.emergencyStop(); break;
             case ModeActionType::kReleaseUpper: if (upperReady) character.releaseUpperBody(); break;
             case ModeActionType::kRestoreUpper:
-                if (upperReady && modes.mode() != RobotMode::kEStop) character.restoreUpperBody();
+                if (!upperReady || modes.mode() == RobotMode::kEStop) break;
+                if (modes.mode() == RobotMode::kTransition ||
+                    (leftShoulder.attached() && leftArm.attached() && rightShoulder.attached() && rightArm.attached())) {
+                    character.restoreUpperBody();
+                } else {
+                    // Recovery must leave lazy arm channel allocation to the next motion.
+                    ears.restoreNeutral();
+                    headPitch.restoreNeutral();
+                }
                 break;
             case ModeActionType::kSuspendNfc: NFCBridge::setSuspended(true); break;
             case ModeActionType::kResumeNfc: NFCBridge::setSuspended(false); break;
             case ModeActionType::kIdleOff: ears.setIdleEnabled(false); break;
             case ModeActionType::kIdleOn: ears.setIdleEnabled(true); break;
             case ModeActionType::kDropCommand: ESP_LOGI(TAG, "Dropped emotion/action outside EMOTION"); break;
-            case ModeActionType::kImuCheckFailed: {
+            case ModeActionType::kWalkLevelDone: ESP_LOGI(TAG, "walk pre-level: L done"); break;
+            case ModeActionType::kWalkCheckDone: ESP_LOGI(TAG, "walk pre-level: k confirmed"); break;
+            case ModeActionType::kRecoveryExhausted:
+                ESP_LOGW(TAG, "auto recovery exhausted (%u failures); press r", unsigned(config.auto_recover_max_failures));
+                break;
+            case ModeActionType::kWalkPreLevelFailed: {
                 const auto s = service.imu();
-                ESP_LOGW(TAG, "IMU automatic check pending: valid=%d roll=%.2f pitch=%.2f gyro=%.2f g=%.3f z-up=%d; EMOTION retry, walk disabled",
+                ESP_LOGW(TAG, "walk pre-level failed: timeout, valid=%d roll=%.2f pitch=%.2f gyro=%.2f g=%.3f z-up=%d",
                     int(s.valid), double(s.roll_deg), double(s.pitch_deg), double(s.gyro_dps), double(s.gravity_g), int(s.z_up));
                 break;
             }
@@ -114,10 +129,11 @@ void updateModes(bool publish_context) {
     ServiceEvent events[17]{}; std::size_t count = 0;
     while (count < 16 && service.poll(events[count])) {
         auto& event = events[count++];
-        if (event.type == ServiceEventType::kConsole && event.console == ConsoleRequest::kWalkAction) {
+        if (event.type == ServiceEventType::kConsole &&
+            (event.console == ConsoleRequest::kWalkAction || event.console == ConsoleRequest::kWalkActionNoArms)) {
+            event.walk_arms = event.console == ConsoleRequest::kWalkActionNoArms ? kWalkNoArmsArms : kWalkActionArms;
             event.console = ConsoleRequest::kWalk;
             event.plan = kWalkActionPlan;
-            event.walk_arms = kWalkActionArms;
         }
     }
     if (requestFailed) { requestFailed = false; events[count++] = {ServiceEventType::kEStop, 0, false, StopCause::kProtocol}; }
@@ -130,15 +146,22 @@ void updateModes(bool publish_context) {
     execute(modes.update(facts, events, count));
     if (oldMode != RobotMode::kWalk && modes.mode() == RobotMode::kWalk) walkArms.start(millis());
     if (oldMode == RobotMode::kWalk && modes.mode() == RobotMode::kTransition) walkArms.finish(millis());
+    if (oldMode != RobotMode::kWalk && modes.mode() == RobotMode::kWalk) walkHeadApplied = false;
+    if (oldMode == RobotMode::kWalk && modes.mode() != RobotMode::kWalk) {
+        // The release acknowledgement arrives on a later update. Restore here
+        // before EMOTION can accept any BLE or NFC command.
+        if (modes.mode() == RobotMode::kTransition && walkHeadApplied) {
+            headPitch.restoreNeutral();
+            ESP_LOGI(TAG, "walk head restored");
+        }
+        // E-STOP releases PWM via kReleaseUpper. Recovery restores neutral.
+        walkHeadApplied = false;
+    }
     if (oldMode != modes.mode() || oldStage != modes.stage() || oldOwner != modes.owner())
         ESP_LOGI(TAG, "mode=%s stage=%s lease=%s cause=%s", RobotModeMachine::name(modes.mode()),
             RobotModeMachine::name(modes.stage()), RobotModeMachine::name(modes.owner()), RobotModeMachine::name(modes.cause()));
     if (publish_context && serviceReady && !service.context(modes.mode(), modes.stage(), modes.owner(), modes.cause(), !character.isBusy()))
         requestFailed = true;
-}
-void dropOrPlay(Emotion emotion) {
-    if (modes.acceptsEmotions()) character.play(emotion);
-    else ESP_LOGI(TAG, "Dropped emotion %u in %s", unsigned(emotion), RobotModeMachine::name(modes.mode()));
 }
 }  // namespace
 
@@ -185,12 +208,6 @@ extern "C" void app_main() {
         // Remember whether commands arrived before the handoff completed this tick.
         const bool commandsAllowed = modes.acceptsEmotions();
         updateModes(true);
-        std::uint8_t nfcEmotion = 0;
-        // Drain even while stopped; a queued walk/E-STOP command must never play later.
-        while (NFCBridge::pollEmotion(nfcEmotion)) {
-            if (commandsAllowed && isValidEmotion(nfcEmotion)) dropOrPlay(static_cast<Emotion>(nfcEmotion));
-            else ESP_LOGI(TAG, "Dropped NFC emotion in %s", RobotModeMachine::name(modes.mode()));
-        }
         CharacterCommand command{};
         while (bleController.pollCommand(command)) {
             if (!commandsAllowed || !modes.acceptsEmotions()) {
@@ -200,6 +217,8 @@ extern "C" void app_main() {
             else if (command.type == CharacterCommandType::Action) {
                 if (command.value == BinaryProtocolV1::walkAction) {
                     modes.requestWalk(kWalkActionPlan, kWalkActionArms);
+                } else if (command.value == BinaryProtocolV1::walkNoArmsAction) {
+                    modes.requestWalk(kWalkActionPlan, kWalkNoArmsArms);
                 } else if (isValidCharacterAction(command.value)) {
                     character.play(static_cast<CharacterAction>(command.value));
                 }
@@ -216,11 +235,18 @@ extern "C" void app_main() {
                 case Phase::kDsp: phase = ArmPhase::kDsp; break;
                 default: break;
             }
-            const auto now = millis();
-            if (modes.walkArmStyle() == WalkArmStyle::kHug) {
-                walkArms.updateFixedPose(kHugPose, walk.active && phase != ArmPhase::kStill, now);
-            } else {
-                walkArms.update(walk.active, walk.stopping, walk.stance == Leg::kLeft, phase, now);
+            if (!walkHeadApplied && walk.head_pitch_deg != 0 && walk.active && phase != ArmPhase::kStill) {
+                headPitch.driveExternal(walk.head_pitch_deg);
+                walkHeadApplied = true;
+                ESP_LOGI(TAG, "walk head pitch %d deg", int(walk.head_pitch_deg));
+            }
+            if (modes.walkArmStyle() != kWalkNoArmsArms) {
+                const auto now = millis();
+                if (modes.walkArmStyle() == WalkArmStyle::kHug) {
+                    walkArms.updateFixedPose(kHugPose, walk.active && phase != ArmPhase::kStill, now);
+                } else {
+                    walkArms.update(walk.active, walk.stopping, walk.stance == Leg::kLeft, phase, now);
+                }
             }
         }
         if (serviceReady && !service.context(modes.mode(), modes.stage(), modes.owner(), modes.cause(), !character.isBusy()))
