@@ -6,16 +6,6 @@
 import Combine
 import SwiftUI
 
-private enum EyeDisplayMode: Equatable {
-    case normal
-    case sensorTriggered
-    case watchControl
-    case interaction
-    case manualPreview
-
-    var showsEyes: Bool { self != .normal }
-}
-
 struct ContentView: View {
     var onReset: () -> Bool = { false }
     var onShowOnboarding: () -> Void = {}
@@ -77,12 +67,7 @@ struct ContentView: View {
         }
         .onChange(of: interactionModeEnabled) { _, enabled in
             watchRemote.publishInteractionMode()
-            guard !isFinishingInteraction else { return }
-            if enabled && eyeDisplayMode == .watchControl {
-                enterEyes(mode: .interaction)
-            } else if !enabled && eyeDisplayMode == .interaction {
-                finishInteractionSession(returnMode: .watchControl)
-            }
+            Task { await applyWatchMode(enabled) }
         }
         // @Published immediately sends the manager's current value when this
         // view appears, then every decoded BLE attachment notification.
@@ -196,6 +181,40 @@ struct ContentView: View {
 
     private func watchPhotoStoreSetup() {
         watchRemote.photoStore = memoryStore
+        watchRemote.onInteractionModeRequested = { enabled in
+            await applyWatchMode(enabled)
+        }
+    }
+
+    @MainActor
+    @discardableResult
+    private func applyWatchMode(_ enabled: Bool) async -> Bool {
+        guard let destination = eyeDisplayMode.watchDestination(interactionEnabled: enabled),
+              !isFinishingInteraction else { return false }
+        guard eyeDisplayMode != destination else { return true }
+        if hasActiveInteractionSession {
+            await closeInteractionSession(returnMode: .watchControl)
+        }
+        // Stop the outgoing screen's sequence before the incoming screen claims
+        // the shared presenter; ownership protection intentionally skips late teardown.
+        presentationController.onEmotionVoiceRequested = nil
+        presentationController.stop(reason: "watch_mode_transition")
+        if deviceConnectionManager.state.isReady && !deviceConnectionManager.isLegacyNFCConnection {
+            deviceConnectionManager.sendEmotion(.idle)
+        }
+        if destination == .interaction {
+            runsStep1 = false
+            waitsForPhoneDetachment = false
+            enterEyes(mode: .interaction)
+        } else {
+            nfcFeedingMessage = nil
+            activeWishID = nil
+            runsStep1 = false
+            isAttachedOnboardingSession = false
+            eyeDisplayMode = .watchControl
+            requestLandscapeOrientation()
+        }
+        return eyeDisplayMode == destination
     }
 
     private func resolveNFCReservation(accepted: Bool) {
@@ -360,46 +379,46 @@ struct ContentView: View {
     }
 
     private func finishInteractionSession(returnMode: EyeDisplayMode = .normal) {
+        Task { await closeInteractionSession(returnMode: returnMode) }
+    }
+
+    @MainActor
+    private func closeInteractionSession(returnMode: EyeDisplayMode) async {
         guard eyeDisplayMode.showsEyes, hasActiveInteractionSession, !isFinishingInteraction else { return }
         isFinishingInteraction = true
         let captureID = observationSessionID
         let finish = speechFinisher
-        Task { @MainActor in
-            await finish?()
-            guard captureID == observationSessionID, hasActiveInteractionSession else {
-                isFinishingInteraction = false
-                return
-            }
-            // Finish once even if the device repeats DETACHED; retain all captured
-            // speech and interactions independently of the removed feeding screens.
-            hasActiveInteractionSession = false
-            let draft = observationTranscript.draft()
-            DiaryFlowAudit.record("attached_session_closed", session: draft.id.uuidString,
-                fields: ["captureSession": observationSessionID.uuidString, "utterances": String(draft.utterances.count),
-                    "finalTurns": String(draft.utterances.filter(\.isFinal).count), "characters": String(draft.text.count),
-                    "unfinished": String(draft.hasUnfinishedSpeech), "events": String(draft.events.count)])
-            let saved = memoryStore.recordSession(draft, photoFilename: sessionPhotoFilename,
-                completedWishID: completedWishID, isOnboardingSession: isAttachedOnboardingSession)
-            if !saved, let filename = sessionPhotoFilename { MemoryPhotoStorage.remove(filename) }
-            sessionPhotoFilename = nil
-            DiaryFlowAudit.record("session_snapshot_saved", session: draft.id.uuidString, fields: ["success": String(saved)])
-            if saved && !isAttachedOnboardingSession && (!draft.text.isEmpty || draft.hasInteractions) {
-                diaryService.generate(draft, store: memoryStore)
-            }
-            isStep1Return = runsStep1 && saved
-            returnPresentationID = UUID()
-            eyeDisplayMode = returnMode
-            hasCompletedUT = true
-            isAttachedOnboardingSession = false
-            runsStep1 = false
-            step1ReadyToReturn = false
-            if returnMode.showsEyes { requestLandscapeOrientation() }
-            else { requestPortraitOrientation() }
+        await finish?()
+        guard captureID == observationSessionID, hasActiveInteractionSession else {
             isFinishingInteraction = false
-            if returnMode == .watchControl && interactionModeEnabled {
-                enterEyes(mode: .interaction)
-            }
+            return
         }
+        // Finish once even if the device repeats DETACHED; retain all captured
+        // speech and interactions independently of the removed feeding screens.
+        hasActiveInteractionSession = false
+        let draft = observationTranscript.draft()
+        DiaryFlowAudit.record("attached_session_closed", session: draft.id.uuidString,
+            fields: ["captureSession": observationSessionID.uuidString, "utterances": String(draft.utterances.count),
+                "finalTurns": String(draft.utterances.filter(\.isFinal).count), "characters": String(draft.text.count),
+                "unfinished": String(draft.hasUnfinishedSpeech), "events": String(draft.events.count)])
+        let saved = memoryStore.recordSession(draft, photoFilename: sessionPhotoFilename,
+            completedWishID: completedWishID, isOnboardingSession: isAttachedOnboardingSession)
+        if !saved, let filename = sessionPhotoFilename { MemoryPhotoStorage.remove(filename) }
+        sessionPhotoFilename = nil
+        DiaryFlowAudit.record("session_snapshot_saved", session: draft.id.uuidString, fields: ["success": String(saved)])
+        if saved && !isAttachedOnboardingSession && (!draft.text.isEmpty || draft.hasInteractions) {
+            diaryService.generate(draft, store: memoryStore)
+        }
+        isStep1Return = runsStep1 && saved
+        returnPresentationID = UUID()
+        eyeDisplayMode = returnMode
+        hasCompletedUT = true
+        isAttachedOnboardingSession = false
+        runsStep1 = false
+        step1ReadyToReturn = false
+        if returnMode.showsEyes { requestLandscapeOrientation() }
+        else { requestPortraitOrientation() }
+        isFinishingInteraction = false
     }
 
     private func applyCurrentOrientation() {

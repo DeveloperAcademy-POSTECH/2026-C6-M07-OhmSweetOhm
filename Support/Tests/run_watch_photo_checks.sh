@@ -14,3 +14,8 @@ xcrun swiftc -module-cache-path /tmp/oso-swift-module-cache \
   "$check_dir/WatchRemoteModel.swift" Support/Tests/WatchRemotePhotoChecks.swift \
   -o "$check_dir/checks"
 "$check_dir/checks"
+
+xcrun swiftc -module-cache-path /tmp/oso-swift-module-cache \
+  OhmSweetOhm/Core/Remote/WatchModeRouting.swift Support/Tests/WatchModeRoutingChecks.swift \
+  -o "$check_dir/mode-routes"
+"$check_dir/mode-routes"

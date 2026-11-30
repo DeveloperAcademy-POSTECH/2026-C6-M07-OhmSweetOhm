@@ -1,6 +1,6 @@
 import Foundation
 
-/// Every launch follows the same tutorial; attachment is the only route into the first interaction.
+/// First-time users follow the tutorial before entering their first attached interaction.
 nonisolated enum OnboardingLaunchStage {
     case splash, tutorial, tutorialConnection, attachmentGuide, home
 

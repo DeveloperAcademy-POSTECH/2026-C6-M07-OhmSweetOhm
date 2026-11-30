@@ -25,9 +25,6 @@ struct OhmSweetOhmApp: App {
     @State private var launchStage = OnboardingLaunchStage.splash
 
     init() {
-        #if SHARED_HOME_FLOW && !ONBOARDING_FIRST
-        Self.prepareHomeLaunch()
-        #endif
         DiaryFlowAudit.record("app_started", fields: ["build": "diary-no-count-20261110-v6"])
         let deviceConnectionManager = DeviceConnectionManager()
         _deviceConnectionManager = StateObject(
@@ -66,11 +63,11 @@ struct OhmSweetOhmApp: App {
                 switch launchStage {
                 case .splash:
                     SplashView {
-                        #if SHARED_HOME_FLOW && !ONBOARDING_FIRST
-                        launchStage = .home
-                        #else
-                        beginTutorial()
-                        #endif
+                        if hasCompletedUT {
+                            launchStage = .home
+                        } else {
+                            beginTutorial()
+                        }
                     }
 
                 case .tutorial:
@@ -149,13 +146,6 @@ struct OhmSweetOhmApp: App {
         }
     }
 
-    private static func prepareHomeLaunch() {
-        // 일반 교감은 바로 사용하고, 온보딩은 설정에서 요청할 때 시작합니다.
-        UserDefaults.standard.set(true, forKey: AppPreferences.hasCompletedUTKey)
-        UserDefaults.standard.set(false, forKey: AppPreferences.hasStartedTutorialKey)
-        UserDefaults.standard.set(true, forKey: AppPreferences.hasCompletedTutorialMemoryGuideKey)
-    }
-
     private func beginTutorial() {
         startsInAttachedMode = false
         tutorialReentryPage = 0
@@ -175,9 +165,6 @@ struct OhmSweetOhmApp: App {
         deviceConnectionManager.forgetDevice()
         emotionPresentationController.stop(reason: "app_reset")
         AppPreferences.reset()
-        #if SHARED_HOME_FLOW && !ONBOARDING_FIRST
-        Self.prepareHomeLaunch()
-        #endif
         let center = UNUserNotificationCenter.current()
         center.removeAllPendingNotificationRequests()
         center.removeAllDeliveredNotifications()

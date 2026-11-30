@@ -43,11 +43,20 @@ struct RemoteButtonsView: View {
                 LazyVGrid(columns: columns, spacing: 8) {
                     ForEach(buttons, id: \.rawValue) { button in
                         Button { remote.send(button) } label: {
-                            Text(button.title)
-                                .multilineTextAlignment(.center)
-                                .frame(maxWidth: .infinity, minHeight: 44)
+                            VStack(spacing: 3) {
+                                Text(button.title)
+                                if remote.activeButton == button {
+                                    Label("실행 중", systemImage: "waveform")
+                                        .font(.caption2)
+                                }
+                            }
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity, minHeight: 44)
                         }
                         .buttonStyle(.bordered)
+                        .tint(remote.activeButton == button ? .green : .gray)
+                        .accessibilityValue(remote.activeButton == button ? "실행 중" : "대기")
+                        .accessibilityAddTraits(remote.activeButton == button ? .isSelected : [])
                         .disabled(remote.isSending)
                         .accessibilityIdentifier("remote-\(button.rawValue)")
                     }

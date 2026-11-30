@@ -85,6 +85,9 @@ nonisolated struct ShowcaseReply: Codable, Sendable {
     let accepted: Bool
     let message: String
     var interactionModeEnabled: Bool? = nil
+    var isExecuting: Bool? = nil
+    var activeCommandID: UUID? = nil
+    var activeButton: ShowcaseButton? = nil
 }
 
 /// Reject delayed/replayed taps without ever queueing them for reconnection.

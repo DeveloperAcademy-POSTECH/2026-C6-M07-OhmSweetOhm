@@ -41,6 +41,48 @@ struct WatchRemotePhotoChecks {
         }
         func settle() async { try? await Task.sleep(for: .milliseconds(30)) }
 
+        model.send(.dance)
+        let activeDance = try command()
+        let danceAck = session.replies.last!
+        danceAck(try JSONEncoder().encode(ShowcaseReply(id: activeDance.id, accepted: true,
+            message: "춤 시작", isExecuting: true)))
+        await settle()
+        assert(model.activeButton == .dance && !model.isSending,
+            "An accepted action stays highlighted after transport acknowledgement")
+        model.send(.happy)
+        let rejectedHappy = try command()
+        session.replies.last!(try encoded(rejectedHappy.id, "거절", accepted: false))
+        await settle()
+        assert(model.activeButton == .dance, "A rejected replacement must preserve the running action")
+        model.session(session, didReceiveMessageData: try JSONEncoder().encode(
+            ShowcaseReply(id: activeDance.id, accepted: true, message: "완료", isExecuting: false)))
+        await settle()
+        assert(model.activeButton == nil)
+        danceAck(try JSONEncoder().encode(ShowcaseReply(id: activeDance.id, accepted: true,
+            message: "늦은 응답", isExecuting: true)))
+        await settle()
+        assert(model.activeButton == nil, "Late acknowledgements cannot reactivate completed actions")
+        model.send(.nod)
+        let fastAction = try command()
+        model.session(session, didReceiveMessageData: try JSONEncoder().encode(
+            ShowcaseReply(id: fastAction.id, accepted: true, message: "완료", isExecuting: false)))
+        await settle()
+        session.replies.last!(try JSONEncoder().encode(ShowcaseReply(id: fastAction.id, accepted: true,
+            message: "시작 응답", isExecuting: true)))
+        await settle()
+        assert(model.activeButton == nil, "Completion arriving before acknowledgement must win")
+        model.send(.carrot)
+        let carrot = try command()
+        session.replies.last!(try JSONEncoder().encode(ShowcaseReply(id: carrot.id, accepted: true,
+            message: "당근 표시", isExecuting: true)))
+        await settle()
+        assert(model.activeButton == .carrot)
+        model.send(.cancel)
+        let stop = try command()
+        session.replies.last!(try encoded(stop.id, "취소"))
+        await settle()
+        assert(model.activeButton == nil)
+
         model.refreshConnectionStatus()
         assert(model.connectionStatus == "iPhone 연결됨")
         session.isReachable = false
@@ -108,6 +150,10 @@ struct WatchRemotePhotoChecks {
         model.send(.takePhoto)
         let sentCount = session.sent.count
         try await Task.sleep(for: .milliseconds(5200))
+        // Allow the timeout task to be scheduled when builds are running concurrently.
+        for _ in 0..<20 where model.isSending {
+            try await Task.sleep(for: .milliseconds(100))
+        }
         assert(!model.isSending && model.hasError, "A missing photo reply must release buttons")
         assert(session.sent.count == sentCount, "A timeout must not replay a camera or motor command")
         for enabled in [true, false, true, false] {
@@ -118,6 +164,13 @@ struct WatchRemotePhotoChecks {
             await settle()
             assert(!model.isSending && model.interactionModeEnabled == enabled)
         }
+        model.setInteractionMode(true)
+        let rejectedMode = try JSONDecoder().decode(InteractionModeCommand.self, from: session.sent.last!)
+        session.replies.last!(try JSONEncoder().encode(ShowcaseReply(id: rejectedMode.id,
+            accepted: false, message: "전환 실패", interactionModeEnabled: false)))
+        await settle()
+        assert(!model.interactionModeEnabled && model.hasError,
+            "A rejected route must restore the actual phone mode")
         model.session(session, didReceiveApplicationContext: ["interactionModeEnabled": true])
         await settle()
         assert(!model.interactionModeEnabled, "A delayed context must not undo the latest toggle")

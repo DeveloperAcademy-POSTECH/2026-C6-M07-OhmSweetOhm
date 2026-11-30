@@ -12,6 +12,7 @@ final class WatchRemoteReceiver: NSObject, ObservableObject, WCSessionDelegate {
     var isEyeScreenActive = false {
         didSet {
             if !isEyeScreenActive {
+                completeActivity()
                 photoTask?.cancel()
                 photoVoice.stop()
                 eatingVoice.stop()
@@ -19,6 +20,8 @@ final class WatchRemoteReceiver: NSObject, ObservableObject, WCSessionDelegate {
             }
         }
     }
+    var onInteractionModeRequested: (@MainActor (Bool) async -> Bool)?
+    @Published private(set) var isChangingMode = false
     var onPhotoVoiceActivity: (@MainActor (Bool) -> Void)?
     weak var photoStore: MemoryStore?
     weak var activeCamera: PersonTrackingController?
@@ -34,6 +37,49 @@ final class WatchRemoteReceiver: NSObject, ObservableObject, WCSessionDelegate {
     private let device: DeviceConnectionManager
     private var gate = ShowcaseCommandGate()
     private var eyeScreenOwner: UUID?
+    private var activeCommand: ShowcaseCommand?
+    private var activityTask: Task<Void, Never>?
+    var isRemoteAudioPlaying: (@MainActor () -> Bool)?
+
+    private func completeActivity() {
+        activityTask?.cancel()
+        activityTask = nil
+        guard let command = activeCommand else { return }
+        activeCommand = nil
+        let reply = ShowcaseReply(id: command.id, accepted: true,
+            message: "\(command.button.title) · 완료", isExecuting: false)
+        let session = WCSession.default
+        if session.isReachable, let data = try? JSONEncoder().encode(reply) {
+            session.sendMessageData(data, replyHandler: nil, errorHandler: { _ in })
+        }
+        publishInteractionMode()
+    }
+
+    private func beginActivity(_ command: ShowcaseCommand) {
+        completeActivity()
+        activeCommand = command
+        publishInteractionMode()
+        activityTask = Task { [weak self] in
+            // Let audio callbacks and the expression sequence start first.
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            while !Task.isCancelled {
+                guard let self, self.activeCommand?.id == command.id else { return }
+                let isRunning: Bool
+                switch command.button {
+                case .carrot: isRunning = self.showsCarrot
+                case .takePhoto: isRunning = self.photoTask != nil
+                default:
+                    isRunning = self.presentation.isReacting || self.eatingVoice.isSpeaking
+                        || (self.isRemoteAudioPlaying?() ?? false)
+                }
+                if !self.isEyeScreenActive || !isRunning {
+                    self.completeActivity()
+                    return
+                }
+                do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
+            }
+        }
+    }
 
     func claimEyeScreen(_ id: UUID) {
         eyeScreenOwner = id
@@ -48,6 +94,7 @@ final class WatchRemoteReceiver: NSObject, ObservableObject, WCSessionDelegate {
         isEyeScreenActive = false
         activeCamera = nil
         onPhotoVoiceActivity = nil
+        isRemoteAudioPlaying = nil
         return true
     }
 
@@ -82,13 +129,27 @@ final class WatchRemoteReceiver: NSObject, ObservableObject, WCSessionDelegate {
                     return ShowcaseReply(id: command.id, accepted: false,
                         message: "양파카 눈 화면을 열고 촬영이 끝난 뒤 다시 눌러 주세요", interactionModeEnabled: current)
                 }
+                guard !isChangingMode, let changeMode = onInteractionModeRequested else {
+                    return ShowcaseReply(id: command.id, accepted: false,
+                        message: "모드를 전환하고 있어요. 잠시 후 다시 눌러 주세요", interactionModeEnabled: current)
+                }
+                isChangingMode = true
+                defer { isChangingMode = false }
+                completeActivity()
+                let applied = await changeMode(enabled)
+                guard applied else {
+                    return ShowcaseReply(id: command.id, accepted: false,
+                        message: "모드 전환을 완료하지 못했어요. 다시 눌러 주세요", interactionModeEnabled: current)
+                }
                 UserDefaults.standard.set(enabled, forKey: AppPreferences.interactionModeKey)
                 publishInteractionMode()
                 status = enabled ? "인터렉션 모드 켜짐" : "워치 전용 모드"
             }
             return ShowcaseReply(id: command.id, accepted: true,
                 message: command.enabled == nil ? "모드 확인됨" : status,
-                interactionModeEnabled: UserDefaults.standard.bool(forKey: AppPreferences.interactionModeKey))
+                interactionModeEnabled: UserDefaults.standard.bool(forKey: AppPreferences.interactionModeKey),
+                isExecuting: activeCommand != nil, activeCommandID: activeCommand?.id,
+                activeButton: activeCommand?.button)
         }
         guard data.count < 2048,
               let command = try? JSONDecoder().decode(ShowcaseCommand.self, from: data) else {
@@ -104,6 +165,7 @@ final class WatchRemoteReceiver: NSObject, ObservableObject, WCSessionDelegate {
                 status = "페어링 테스트 성공 · iPhone 응답 확인"
                 return ShowcaseReply(id: command.id, accepted: true, message: status)
             }
+            completeActivity()
             photoTask?.cancel()
             photoVoice.stop()
             eatingVoice.stop()
@@ -121,13 +183,15 @@ final class WatchRemoteReceiver: NSObject, ObservableObject, WCSessionDelegate {
         guard isEyeScreenActive, UIApplication.shared.applicationState == .active else {
             return reject("양파카 앱에서 눈 화면을 열어 주세요")
         }
+        guard !isChangingMode else { return reject("모드를 전환하고 있어요. 잠시 기다려 주세요") }
         guard photoTask == nil else { return reject("사진을 촬영하고 있어요. 잠시 기다려 주세요") }
         guard gate.accept(command) else {
             return reject("만료되었거나 중복된 요청입니다. 다시 눌러 주세요")
         }
         if command.button == .carrot {
             showsCarrot = true
-            return ShowcaseReply(id: command.id, accepted: true, message: "눈에 당근을 띄웠어요")
+            beginActivity(command)
+            return ShowcaseReply(id: command.id, accepted: true, message: "눈에 당근을 띄웠어요", isExecuting: true)
         }
         if command.button == .eatingSound {
             showsCarrot = false
@@ -142,8 +206,9 @@ final class WatchRemoteReceiver: NSObject, ObservableObject, WCSessionDelegate {
                 // Start audio first so the Nod's ordinary voice cannot overlap it.
                 presentation.presentRemoteExpression(.action(.nod))
             }
+            if error == nil { beginActivity(command) }
             return ShowcaseReply(id: command.id, accepted: error == nil,
-                                 message: error ?? "먹는 소리와 함께 고개를 끄덕여요")
+                                 message: error ?? "먹는 소리와 함께 고개를 끄덕여요", isExecuting: error == nil)
         }
         showsCarrot = false
         eatingVoice.stop()
@@ -160,8 +225,9 @@ final class WatchRemoteReceiver: NSObject, ObservableObject, WCSessionDelegate {
                 }
                 return reply
             }
+            beginActivity(command)
             status = "사진 촬영을 시작했어요"
-            return ShowcaseReply(id: command.id, accepted: true, message: status)
+            return ShowcaseReply(id: command.id, accepted: true, message: status, isExecuting: true)
         }
         guard device.state.isReady, !device.isLegacyNFCConnection else {
             return reject("양파카 앱에서 ESP32를 연결해 주세요")
@@ -172,8 +238,9 @@ final class WatchRemoteReceiver: NSObject, ObservableObject, WCSessionDelegate {
         // The presenter commits eyes and invokes the app's existing BLE callback.
         // Never send a second body command directly from this receiver.
         presentation.presentRemoteExpression(expression)
+        beginActivity(command)
         status = "워치 · \(command.button.title) 요청 수신"
-        return ShowcaseReply(id: command.id, accepted: true, message: "\(command.button.title) · 요청 수신")
+        return ShowcaseReply(id: command.id, accepted: true, message: "\(command.button.title) · 요청 수신", isExecuting: true)
     }
 
     private func takePhoto(id: UUID) async -> ShowcaseReply {

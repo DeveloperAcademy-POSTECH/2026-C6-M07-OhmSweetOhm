@@ -417,6 +417,19 @@ struct EmotionControlView: View {
             .allowsHitTesting(!hidesScreenUI)
             .accessibilityHidden(hidesScreenUI)
         }
+        .overlay(alignment: .topTrailing) {
+            if needsInteractionGuide {
+                Button("건너뛰기", action: skipAttachedOnboarding)
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.8))
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                    .padding(12)
+                    .accessibilityHint("온보딩 안내를 종료하고 양파카와 자유롭게 교감해요")
+                    .accessibilityIdentifier("skip-attached-onboarding")
+            }
+        }
         .overlay(alignment: .bottom) {
             if runsStep1, step1Phase == .photoChoice {
                 VStack(spacing: 16) {
@@ -683,6 +696,10 @@ struct EmotionControlView: View {
         }
         .onAppear {
             watchRemote.claimEyeScreen(lifecycleScreenID)
+            watchRemote.isRemoteAudioPlaying = {
+                emotionSoundPlayer.isPlaying || listeningSoundPlayer.isPlaying
+                    || idleVoicePlayer.isSpeaking || snackSoundPlayer.isSpeaking || wishSongPlayer.isSpeaking
+            }
             if wishProgress?.kind == .greeting, wishProgress?.greetingCompletedSteps == 3,
                wishProgress?.isPerformanceReplay == false {
                 onWishCompleted("greeting")
@@ -1176,6 +1193,22 @@ struct EmotionControlView: View {
             && presentationController.displayedEmotion == .idle
     }
 
+    private func skipAttachedOnboarding() {
+        onboarding.skip()
+        hasCompletedUT = true
+        photoSequenceCancelled = true
+        photoCaption = nil
+        showsPhotoReflection = false
+        photoBlinkProgress = 0
+        personTrackingController.setReflectionEnabled(false)
+        snackSoundPlayer.stop()
+        emotionSoundPlayer.stop()
+        listeningSoundPlayer.stop()
+        idleVoicePlayer.stop()
+        presentationController.presentImmediateEmotion(.idle)
+        hidesScreenUI = true
+    }
+
     private func restartManualOnboardingStep() {
         snackSoundPlayer.stop()
         emotionSoundPlayer.stop()
@@ -1210,24 +1243,6 @@ struct EmotionControlView: View {
                 .disabled(!onboarding.canGoBackManually)
                 .accessibilityHint("이전 온보딩 안내로 돌아가 다시 진행해요")
                 .accessibilityIdentifier("previous-attached-onboarding-step")
-            }
-
-            if needsInteractionGuide {
-                Button("온보딩 건너뛰기") {
-                    onboarding.skip()
-                    hasCompletedUT = true
-                    snackSoundPlayer.stop()
-                    emotionSoundPlayer.stop()
-                    listeningSoundPlayer.stop()
-                    presentationController.presentImmediateEmotion(.idle)
-                    hidesScreenUI = true
-                }
-                .font(.caption.weight(.semibold))
-                .buttonStyle(.borderedProminent)
-                .tint(Colors.Orange.main)
-                .frame(minHeight: 44)
-                .accessibilityHint("온보딩 안내를 종료하고 양파카와 자유롭게 교감해요")
-                .accessibilityIdentifier("skip-attached-onboarding")
             }
 
             if showsCarrotGuide && needsInteractionGuide {
@@ -1840,6 +1855,9 @@ struct WatchControlledEyesView: View {
     private func resume() {
         guard scenePhase == .active else { return }
         remote.claimEyeScreen(screenID)
+        remote.isRemoteAudioPlaying = {
+            sound.isPlaying || listeningSound.isPlaying || danceSong.isSpeaking || previewVoice.isSpeaking
+        }
         try? LandscapeAudioSession.prepare()
         presentation.start(reducesMotion: reducesMotion)
         remote.activeCamera = personTracking
