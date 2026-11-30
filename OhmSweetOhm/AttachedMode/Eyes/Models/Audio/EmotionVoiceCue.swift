@@ -1,7 +1,7 @@
 // EmotionVoiceCue.swift
 // 감정별 음성 파일 선택, 반복 재생 간격과 오디오 샘플 계산을 정의합니다.
 // 같은 감정의 소리를 너무 자주 반복하지 않으며 두 가지 음성 파일을 번갈아 사용합니다.
-// 증폭 수식과 Float PCM 형식은 출력 크기에 영향을 주므로 문법 정리 과정에서 수치를 바꾸지 않습니다.
+// 감정 음성·먹는 소리·Idle 호출·경청 확인음을 같은 디지털 기준으로 정규화합니다.
 
 import Foundation
 
@@ -56,10 +56,10 @@ nonisolated struct VocalizationPolicy {
 nonisolated enum VoiceLevel {
     static let targetDBA = 62.5
     static let referenceDistanceCM = 50
-    // 0.1 reduced the earlier amplified cues by 8.6...12.4 dB.
-    // Restore audible headroom; the per-buffer peak ceiling remains authoritative.
-    static let referenceRMS = 0.4
-    static let outputBoostDB = 20.0 + AudioPCM.additionalBoostDB
+    // One moderate digital level for emotion voices, idle calls and eating.
+    static let referenceRMS = 0.18
+    static let peakCeiling = 0.85
+    static let outputBoostDB = 0.0
 
     static func requestedGain(rms: Double, correctionDB: Double, boostDB: Double = outputBoostDB) -> Double {
         guard rms.isFinite, correctionDB.isFinite, boostDB.isFinite, rms > 0 else { return 0 }
@@ -69,7 +69,15 @@ nonisolated enum VoiceLevel {
 
     static func gain(rms: Double, peak: Double, correctionDB: Double, boostDB: Double = outputBoostDB) -> Double {
         guard peak.isFinite, peak > 0 else { return 0 }
-        return requestedGain(rms: rms, correctionDB: correctionDB, boostDB: boostDB)
+        return min(requestedGain(rms: rms, correctionDB: correctionDB, boostDB: boostDB), peakCeiling / peak)
+    }
+
+    static func normalizedSamples(_ source: [Float], correctionDB: Double = 0) -> [Float] {
+        guard !source.isEmpty, source.allSatisfy(\.isFinite) else { return [] }
+        let rms = sqrt(source.reduce(0.0) { $0 + Double($1) * Double($1) } / Double(source.count))
+        let peak = Double(source.map { abs($0) }.max() ?? 0)
+        let adjustment = Float(gain(rms: rms, peak: peak, correctionDB: correctionDB))
+        return source.map { $0 * adjustment }
     }
 
     static func correctedDB(current: Double, measuredDBA: Double) -> Double {
@@ -84,11 +92,8 @@ nonisolated enum ListeningVoiceCue {
 
     /// File-based acknowledgement keeps its gentle source level; no emotion boost.
     static func acknowledgementSamples(_ source: [Float], correctionDB: Double) -> [Float] {
-        guard !source.isEmpty, source.allSatisfy(\.isFinite), correctionDB.isFinite else { return [] }
-        let peak = Double(source.map { abs($0) }.max() ?? 0)
-        guard peak > 0 else { return source }
-        let gain = min(pow(10, min(max(correctionDB, -24), 24) / 20), 0.8 / peak)
-        return source.map { $0 * Float(gain) }
+        guard correctionDB.isFinite else { return [] }
+        return VoiceLevel.normalizedSamples(source, correctionDB: correctionDB)
     }
 
     // Previous synthesized tone is retained for existing PCM regression checks.

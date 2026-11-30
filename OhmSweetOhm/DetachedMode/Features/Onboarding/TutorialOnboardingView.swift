@@ -27,8 +27,8 @@ struct TutorialOnboardingView: View {
                 if page == 1 {
                     Color.black
                     TutorialGIFView(resource: "TutorialImpact", loops: false)
-                        .scaledToFill()
-                        .frame(width: geo.size.width, height: geo.size.height).clipped()
+                        .scaledToFit()
+                        .frame(width: geo.size.width, height: geo.size.height)
                         .accessibilityHidden(true)
                 } else if page == 2 {
                     Color.black
@@ -61,6 +61,7 @@ struct TutorialOnboardingView: View {
                             VStack(alignment: .leading, spacing: 12) {
                                 Text(dialogue).font(.system(size: 16, weight: .bold))
                                     .lineSpacing(5).foregroundStyle(Colors.Text.secondary)
+                                    .lineLimit(nil)
                                     .fixedSize(horizontal: false, vertical: true)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                 HStack {
@@ -74,6 +75,9 @@ struct TutorialOnboardingView: View {
                             .background { Image("TutorialDialogue").resizable() }
                             .padding(.top, -17)
                         }
+                        // Reserve the full dialogue height, including wrapped lines,
+                        // before the bottom-aligned stack distributes its space.
+                        .fixedSize(horizontal: false, vertical: true)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -98,12 +102,6 @@ struct TutorialOnboardingView: View {
             .frame(width: geo.size.width, height: geo.size.height).clipped()
         }
         .ignoresSafeArea().statusBarHidden().preferredColorScheme(.light)
-        // TEMP-ONBOARDING-DEBUG
-        #if DEBUG
-        .overlay(alignment: .topTrailing) {
-            OnboardingDebugNextButton(action: advance).padding(.top, 70).padding(.trailing, 20)
-        }
-        #endif
 
     }
     private func advance() {
@@ -114,6 +112,7 @@ struct TutorialOnboardingView: View {
 
 struct TutorialConnectionView: View {
     var onBack: () -> Void = {}
+    var onPreviewWithoutConnection: (() -> Void)? = nil
     var onFinished: () -> Void
     @EnvironmentObject private var device: DeviceConnectionManager
 
@@ -125,14 +124,17 @@ struct TutorialConnectionView: View {
                 ConnectionView(manager: device)
                 Button("양파카에게 아이폰 붙이기", action: onFinished)
                     .buttonStyle(.borderedProminent).controlSize(.large)
-                    .disabled(!device.state.isReady).padding(20)
+                    .disabled(!device.state.isReady)
+                    .padding(20)
                     .accessibilityIdentifier("tutorial-connection-next")
-                // TEMP-ONBOARDING-DEBUG
-                #if DEBUG
-                OnboardingDebugNextButton(title: "연결 없이 넘어가기 (디버그)", action: onFinished)
-                    .padding(.bottom, 20)
-                    .accessibilityIdentifier("tutorial-connection-skip-debug")
-                #endif
+                if let onPreviewWithoutConnection {
+                    Button("연결 없이 확인하기", action: onPreviewWithoutConnection)
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 20)
+                        .accessibilityIdentifier("tutorial-preview-without-connection")
+                }
             }
             .navigationTitle("양파카 연결")
             .toolbar {

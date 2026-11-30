@@ -83,10 +83,10 @@ nonisolated struct AttachedOnboardingProgress {
 
     var message: String? {
         switch step {
-        case .waking: "양파카는 말을 할 수 없어요 소리와 행동으로 표현해요"
+        case .waking: nil
         case .memory: "양파카가 이 순간을 기억하고 싶어해요"
-        case .photoNotice: "이 순간을 기억하려고 사진을 찍을게요"
-        case .photoReassurance: "깜짝 놀라지 마세요~"
+        case .photoNotice: "사진을 찍을게요"
+        case .photoReassurance: nil
         case .greeting: "양파카에게 안녕이라고 인사해보세요"
         case .callName: "양파카라고 불러보세요"
         case .carrot: "당근을 iPhone 하단에 가져다대면 먹을 수 있어요"

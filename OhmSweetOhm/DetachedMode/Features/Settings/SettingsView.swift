@@ -6,7 +6,12 @@ struct SettingsView: View {
     var onClose: () -> Void
     var onHostSettings: () -> Void = {}
     var onStartInteraction: () -> Void = {}
+    var onStartFreeInteraction: () -> Void = {}
+    var onStartWatchControl: () -> Void = {}
+    var onStartStep1: () -> Void = {}
     var onReset: () -> Bool = { false }
+    var onShowOnboarding: () -> Void = {}
+    @EnvironmentObject private var device: DeviceConnectionManager
     @State private var showsResetConfirmation = false
     @State private var isResetting = false
     @Environment(\.scenePhase) private var scenePhase
@@ -17,22 +22,43 @@ struct SettingsView: View {
             Form {
                 Section("양파카와 함께하기") {
                     Button(action: onStartInteraction) {
-                        Label("함께 교감하기", systemImage: "heart")
+                        Label("인터렉션 모드", systemImage: "heart")
                     }
                     .accessibilityIdentifier("startInteractionButton")
+                    #if SHARED_HOME_FLOW
+                    Button(action: onShowOnboarding) {
+                        Label("온보딩 보기", systemImage: "book")
+                    }
+                    .accessibilityIdentifier("showOnboardingButton")
+                    #endif
+                    Button(action: onStartWatchControl) {
+                        Label("워치로 컨트롤", systemImage: "applewatch")
+                    }
+                    .accessibilityIdentifier("startWatchControlButton")
+                    Button("step1 : 인사→사진→이름 부르기→자유 발화", action: onStartStep1)
+                        .accessibilityIdentifier("startStep1Button")
                     Button("이름 · 앱 설정", action: onHostSettings)
                     NavigationLink {
-                        DeviceConnectionSettingsView(deviceName: connectedDeviceName,
-                                                     onConnect: onConnectDeviceRequested, permissions: permissions)
+                        ConnectionView(manager: device)
                     } label: {
                         HStack {
                             Label("기기 연결", systemImage: "antenna.radiowaves.left.and.right")
                             Spacer()
-                            Text(connectedDeviceName == nil ? "연결 안 됨" : "연결됨")
+                            Text(device.state.isReady ? "연결됨" : "연결 안 됨")
                                 .font(.subheadline).foregroundStyle(.secondary)
                         }
                     }.accessibilityIdentifier("deviceConnectionSettings")
                 }
+                #if PHOTO_QR_AUTO_UPLOAD
+                Section("사진 전달") {
+                    NavigationLink {
+                        PhotoQRSettingsView()
+                    } label: {
+                        Label("사진관 자동 전송", systemImage: "qrcode")
+                    }
+                    .accessibilityIdentifier("photoQRSettings")
+                }
+                #endif
                 Section {
                     Toggle(isOn: Binding(get: { permissions.notificationsEnabled }, set: { value in
                         Task { await permissions.setNotificationsEnabled(value) }
@@ -79,36 +105,5 @@ struct SettingsView: View {
             if !$0 { permissions.errorMessage = nil }
         })) { Button("확인") { permissions.errorMessage = nil } }
         message: { Text(permissions.errorMessage ?? "") }
-    }
-}
-
-private struct DeviceConnectionSettingsView: View {
-    let deviceName: String?
-    let onConnect: (() -> Void)?
-    @ObservedObject var permissions: SettingsPermissions
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 22) {
-                Image(systemName: "antenna.radiowaves.left.and.right").font(.jua(size: 42, weight: .light))
-                    .foregroundStyle(Palette.orange).frame(width: 92, height: 92)
-                    .background(Palette.cream, in: RoundedRectangle(cornerRadius: 26))
-                    .accessibilityHidden(true).padding(.top, 26)
-                Text(deviceName ?? "연결된 기기가 없어요")
-                    .font(.jua(size: 20, weight: .bold, design: .rounded))
-                Text(onConnect == nil ? "기기 연결 기능을 준비하고 있어요." : "양파카의 전원을 켜고 가까이에 두세요.")
-                    .font(.jua(size: 14)).foregroundStyle(Palette.ink.opacity(0.55))
-                Button("기기 연결") { onConnect?() }
-                    .padding(.horizontal, 34).padding(.vertical, 14).buttonStyle(OrangeButton())
-                    .disabled(onConnect == nil).opacity(onConnect == nil ? 0.45 : 1)
-                if permissions.bluetooth != .allowed {
-                    Button(permissions.bluetooth == .denied ? "iPhone 설정에서 블루투스 허용" : "블루투스 허용") {
-                        Task { await permissions.request(.bluetooth) }
-                    }.font(.jua(size: 13)).disabled(permissions.requesting || permissions.bluetooth == .restricted)
-                }
-            }
-            .multilineTextAlignment(.center).padding(24).frame(maxWidth: .infinity)
-        }
-        .background(.white).navigationTitle("기기 연결").navigationBarTitleDisplayMode(.inline)
-        .toolbar(.visible, for: .navigationBar)
     }
 }

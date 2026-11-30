@@ -201,7 +201,7 @@ nonisolated struct EmotionConversation {
 nonisolated enum SpeechPhrasePolicy {
     static func isImmediateGreeting(_ text: String) -> Bool {
         // Match complete greeting words, not words such as 하이킹 or 안녕히.
-        let pattern = "(?<![\\p{L}\\p{N}])(?:안녕하세요|안녕|하이|바이\\s*바이)(?![\\p{L}\\p{N}])"
+        let pattern = "(?<![\\p{L}\\p{N}])(?:안녕하세요|안녕|하이|반가워|헬로|바이\\s*바이)(?![\\p{L}\\p{N}])"
         return text.precomposedStringWithCanonicalMapping.range(of: pattern, options: .regularExpression) != nil
     }
 
@@ -275,7 +275,7 @@ nonisolated enum SpeechPhrasePolicy {
 
     static func canReactEarly(_ text: String) -> Bool {
         let compact = text.lowercased().filter { !$0.isWhitespace && !$0.isPunctuation }
-        return ["안녕", "안녕하세요", "하이", "hi", "hello", "고마워", "고마워요", "잘했어", "사랑해", "놀자"].contains(compact)
+        return ["안녕", "안녕하세요", "하이", "반가워", "헬로", "hi", "hello", "고마워", "고마워요", "잘했어", "사랑해", "놀자"].contains(compact)
     }
 }
 

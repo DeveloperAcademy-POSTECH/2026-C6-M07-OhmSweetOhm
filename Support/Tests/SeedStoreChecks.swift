@@ -172,14 +172,14 @@ import Foundation
             let memory = store.prepareAConversationMemory(storyID: story.id)!
             precondition(memory.utterance == utterance && memory.evidence == story.evidence)
             precondition(memory.emotion == story.emotion && memory.consumedAt != nil)
-            precondition(SnackHistory.days(from: store.seeds).first?.seeds.first?.id == memory.id)
+            precondition(store.seeds.first { $0.consumedAt != nil }?.id == memory.id)
             precondition(store.availableSeeds.contains { $0.id == story.id },
                          "The original story snack remains available for the later feeding step")
             precondition(store.count(on: .now) == 1, "The memory copy must not consume another award")
             precondition(store.prepareAConversationMemory(storyID: story.id)?.id == memory.id)
             let reloaded = SeedStore(fileURL: file)
             precondition(reloaded.prepareAConversationMemory(storyID: story.id)?.id == memory.id)
-            precondition(SnackHistory.days(from: reloaded.seeds).first?.seeds.count == 1)
+            precondition(reloaded.seeds.filter { $0.consumedAt != nil }.count == 1)
             precondition(reloaded.prepareAConversationMemory(storyID: UUID()) == nil,
                          "Missing speech must not be replaced with a sample or another conversation")
             precondition(reloaded.resetAll())
@@ -197,7 +197,7 @@ import Foundation
             let memory = store.prepareAConversationMemory(storyID: story.id, eatenCarrotID: carrot.id)!
             precondition(memory.id == carrot.id && memory.consumedAt != nil)
             precondition(memory.utterance == story.utterance && memory.emotion == .disappointed)
-            precondition(SnackHistory.days(from: store.seeds).first?.seeds.count == 1,
+            precondition(store.seeds.filter { $0.consumedAt != nil }.count == 1,
                          "An actually eaten carrot must be updated, not duplicated")
         }
         do {
@@ -218,17 +218,17 @@ import Foundation
             let file = directory.appending(path: "a-hand-onboarding-history.json")
             let store = SeedStore(fileURL: file)
             let hand = store.prepareAHandOnboardingHistory()!
-            let history = SnackHistory.days(from: store.seeds)
-            precondition(history.count == 1 && Calendar.current.isDateInToday(history[0].date))
-            precondition(history[0].seeds.count == 1 && history[0].count(of: .carrot) == 1)
-            precondition(FeedingMemoryContent.text(for: history[0].seeds[0]) == "손")
+            let history = store.seeds.filter { $0.consumedAt != nil }
+            precondition(history.count == 1 && Calendar.current.isDateInToday(history[0].consumedAt!))
+            precondition(history[0].snack == .carrot)
+            precondition(FeedingMemoryContent.text(for: history[0]) == "손")
             precondition(hand.source == .offerHand && hand.emotion == .happy)
             precondition(store.availableSeeds.isEmpty && store.count(on: .now) == 0)
             precondition(!store.consume(hand.id))
             precondition(store.prepareAHandOnboardingHistory()?.id == hand.id)
             let reloaded = SeedStore(fileURL: file)
             precondition(reloaded.prepareAHandOnboardingHistory()?.id == hand.id)
-            precondition(SnackHistory.days(from: reloaded.seeds)[0].seeds.count == 1)
+            precondition(reloaded.seeds.filter { $0.consumedAt != nil }.count == 1)
             precondition(reloaded.resetAll())
             precondition(reloaded.prepareAHandOnboardingHistory()?.id != hand.id)
             precondition(blocked.prepareAHandOnboardingHistory() == nil)
@@ -241,7 +241,7 @@ import Foundation
             precondition(snack.id != history.id)
             precondition(store.availableSeeds.count == 1 && store.availableSeeds[0].id == snack.id)
             precondition(FeedingMemoryContent.text(for: snack) == "손" && snack.snack == .carrot)
-            precondition(SnackHistory.days(from: store.seeds)[0].seeds.count == 1)
+            precondition(store.seeds.filter { $0.consumedAt != nil }.count == 1)
             precondition(store.count(on: .now) == 0)
             let reloaded = SeedStore(fileURL: file)
             precondition(reloaded.prepareAHandOnboardingSnack()?.id == snack.id)
@@ -249,7 +249,7 @@ import Foundation
             precondition(reloaded.consume(snack.id))
             precondition(reloaded.prepareAHandOnboardingSnack()?.id == snack.id)
             precondition(reloaded.availableSeeds.isEmpty, "Reopening the archive must not refill the sample")
-            precondition(SnackHistory.days(from: reloaded.seeds)[0].seeds.count == 2)
+            precondition(reloaded.seeds.filter { $0.consumedAt != nil }.count == 2)
             precondition(reloaded.resetAll())
             precondition(reloaded.prepareAHandOnboardingSnack()?.id != snack.id)
             precondition(blocked.prepareAHandOnboardingSnack() == nil)

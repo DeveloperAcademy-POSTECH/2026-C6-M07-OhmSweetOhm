@@ -48,7 +48,7 @@ struct AttachmentGuideView: View {
                 .position(x: geometry.size.width * 188 / 402, y: geometry.size.height * 366 / 874)
                 .accessibilityHidden(true)
 
-                Text("아이폰을 가로로 돌려서\n양파카에게 붙여보세요")
+                Text("iPhone을 가로로 돌려서\n피지컬 디바이스에 붙여보세요")
                     .font(.system(size: 20, weight: .bold))
                     .foregroundStyle(.white)
                     .multilineTextAlignment(.center)
@@ -80,12 +80,15 @@ struct AttachmentGuideView: View {
                     .padding(.leading, 16).padding(.top, 70)
             }
         }
-        // TEMP-ONBOARDING-DEBUG
         #if DEBUG
         .overlay(alignment: .bottom) {
-            OnboardingDebugNextButton(title: "부착 없이 넘어가기 (디버그)", action: finish)
+            Button("디버그: 부착 모드로 전환", action: finish)
+                .buttonStyle(.borderedProminent)
+                .tint(Palette.orange)
+                .disabled(hasFinished || scenePhase != .active)
+                .padding(.horizontal, 24)
                 .padding(.bottom, 48)
-                .accessibilityIdentifier("attachment-guide-skip-debug")
+                .accessibilityIdentifier("debug-enter-attached-mode")
         }
         #endif
         .statusBarHidden()

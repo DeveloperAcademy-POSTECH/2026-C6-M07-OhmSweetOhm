@@ -7,6 +7,7 @@ struct WishlistView: View {
     var onPlayPerformance: (WarpWish) -> Void = { _ in }
     var onClose: () -> Void
     var onSelect: (WarpWish) -> Void = { _ in }
+    @AppStorage(AppPreferences.hasSeenWishlistIntroductionKey) private var hasSeenIntroduction = false
     @State private var showsHelp = false
     @State private var selectedGiftID: Int? = 0
     private var selectedIndex: Int { selectedGiftID ?? 0 }
@@ -78,7 +79,11 @@ struct WishlistView: View {
         .ignoresSafeArea().preferredColorScheme(.light).foregroundStyle(WishlistStyle.ink)
         .accessibilityAction(.escape, onClose)
         .accessibilityHidden(showsHelp)
-        .onAppear { showsHelp = true }
+        .onAppear {
+            guard !hasSeenIntroduction else { return }
+            showsHelp = true
+            hasSeenIntroduction = true
+        }
         .overlay {
             if showsHelp {
                 WishlistIntroductionOverlay {

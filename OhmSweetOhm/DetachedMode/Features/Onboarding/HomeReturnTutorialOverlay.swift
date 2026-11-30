@@ -11,22 +11,21 @@ struct HomeReturnTutorialOverlay: View {
     let background: HomeBackgroundStyle
     let onPoofFinished: () -> Void
     let onNextThought: () -> Void
+    let onRetryDiary: () -> Void
     let onOpenMemory: () -> Void
     let onOpenCabinet: () -> Void
-    let wish: WarpWish?
-    let wishMessage: String
-    let onOpenWish: () -> Void
 
     private func advanceStep() {
         switch step {
         case .poof: onPoofFinished()
-        case .returned, .saveMemory: onNextThought()
+        case .returned, .saveMemory, .diary: onNextThought()
         case .orb: onOpenMemory()
         case .cabinet: onOpenCabinet()
-        case .wishlist: onOpenWish()
         default: break
         }
     }
+
+    private var latestMemory: Memory? { Memory.latestCreated(in: memories) }
 
     private var scale: CGFloat { max(size.width / 852, size.height / 1846) }
     private var ox: CGFloat { (size.width - 852 * scale) / 2 }
@@ -35,8 +34,9 @@ struct HomeReturnTutorialOverlay: View {
     var body: some View {
         ZStack {
             // Capture outside taps so the highlighted step cannot be bypassed.
-            Color.black.opacity(step == .orb || step == .cabinet || step == .wishlist ? 0.8 : 0.001)
-                .allowsHitTesting(false)
+            Color.black.opacity(step == .orb || step == .cabinet ? 0.8 : 0.001)
+                .contentShape(Rectangle())
+                .onTapGesture {}
             switch step {
             case .poof:
                 TutorialGIFView(resource: "TutorialPoof", loops: false, onFinished: onPoofFinished,
@@ -48,6 +48,21 @@ struct HomeReturnTutorialOverlay: View {
             case .returned, .saveMemory:
                 HomeSpeechBubblePlacement(size: size) { _ in
                     TutorialThoughtBubbleView(second: step == .saveMemory, onNext: onNextThought)
+                }
+            case .diary:
+                HomeSpeechBubblePlacement(size: size) { width in
+                    VStack(spacing: 16) {
+                        LatestMemoryBubbleView(memory: latestMemory, width: width,
+                            onSelectMemory: { _ in onNextThought() })
+                        if latestMemory?.hasSavedDiary != true {
+                            if latestMemory?.diaryError != nil {
+                                Button("관찰일지 다시 만들기", action: onRetryDiary)
+                                    .buttonStyle(.borderedProminent).tint(Palette.orange)
+                            } else {
+                                ProgressView().tint(Palette.orange)
+                            }
+                        }
+                    }
                 }
             case .orb:
                 CharacterStageView(scale: scale, ox: ox, oy: stageOy + background.characterOffsetY * scale,
@@ -87,23 +102,12 @@ struct HomeReturnTutorialOverlay: View {
                     .frame(width: size.width * 0.28, height: size.height * 0.18)
                     .position(x: size.width * 0.34, y: topInset + 173)
                     .accessibilityHidden(true)
-            case .wishlist:
-                Text("피지컬 디바이스에 부착했을 때\n양파카가 나와 함께해보고\n싶은 위시리스트가 있어요")
-                    .font(.system(size: 18, weight: .bold)).lineSpacing(5)
-                    .foregroundStyle(.white).multilineTextAlignment(.center)
-                    .position(x: size.width * 0.49, y: size.height * 0.28)
-                Image("TutorialOrbArrow").resizable().scaledToFit()
-                    .frame(width: size.width * 0.10, height: size.height * 0.12)
-                    .rotationEffect(.degrees(-20))
-                    .position(x: size.width * 0.88, y: size.height * 0.35)
-                    .accessibilityHidden(true)
-                HomeSpeechBubblePlacement(size: size) { _ in
-                    WishSpeechBubbleView(wish: wish, message: wishMessage, onOpen: onOpenWish)
-                }
             default: EmptyView()
             }
-            Button(action: advanceStep) { Color.clear.contentShape(Rectangle()) }
-                .buttonStyle(.plain).accessibilityHidden(true)
+            if step != .orb && step != .diary {
+                Button(action: advanceStep) { Color.clear.contentShape(Rectangle()) }
+                    .buttonStyle(.plain).accessibilityHidden(true)
+            }
 
         }
         .frame(width: size.width, height: size.height)

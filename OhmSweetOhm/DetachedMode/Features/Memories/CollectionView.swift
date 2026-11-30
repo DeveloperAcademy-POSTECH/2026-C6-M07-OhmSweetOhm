@@ -154,10 +154,26 @@ struct CollectionView: View {
         }
     }
 
+    private func cabinetOrb(_ memory: Memory, badgeSize: CGFloat) -> some View {
+        OrbView(memory: memory)
+            .overlay(alignment: .bottomTrailing) {
+                if store.isFavorite(memory) {
+                    Image(systemName: "heart.fill")
+                        .font(.system(size: badgeSize * 0.48, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: badgeSize, height: badgeSize)
+                        .background(Color(red: 1, green: 0.45, blue: 0.08), in: Circle())
+                        .allowsHitTesting(false)
+                        .accessibilityLabel("좋아요한 구슬")
+                        .accessibilityIdentifier("memoryFavoriteBadge-" + memory.id)
+                }
+            }
+    }
+
     private func recentCard(_ memory: Memory) -> some View {
         Button { selectedMemory = memory } label: {
             HStack(spacing: 16) {
-                OrbView(memory: memory).frame(width: 72, height: 72)
+                cabinetOrb(memory, badgeSize: 24).frame(width: 72, height: 72)
                 VStack(alignment: .leading, spacing: 9) {
                     Text(memory.title).font(.jua(size: 16, weight: .bold)).lineLimit(2)
                     Text(memory.date, format: .dateTime.year().month().day()).font(.jua(size: 11)).foregroundStyle(muted)
@@ -200,7 +216,7 @@ struct CollectionView: View {
                 Text("\(CabinetCalendar.calendar.component(.day, from: date))")
                     .font(.jua(size: 11, weight: selected ? .bold : .medium)).foregroundStyle(selected ? Palette.orange : Palette.ink)
                 ZStack(alignment: .bottomTrailing) {
-                    if let memory = records.first { OrbView(memory: memory).aspectRatio(1, contentMode: .fit) }
+                    if let memory = records.first { cabinetOrb(memory, badgeSize: 18).aspectRatio(1, contentMode: .fit) }
                     else { Circle().fill(Color.white).overlay(Circle().stroke(Color.black.opacity(0.055))) }
                     if records.count > 1 {
                         Text("+\(records.count - 1)").font(.jua(size: 8, weight: .bold)).foregroundStyle(.white)
@@ -226,7 +242,7 @@ struct CollectionView: View {
             ForEach(records) { memory in
                 Button { selectedMemory = memory } label: {
                     HStack(spacing: 14) {
-                        OrbView(memory: memory).frame(width: 52, height: 52)
+                        cabinetOrb(memory, badgeSize: 20).frame(width: 52, height: 52)
                         Text(memory.title).font(.jua(size: 14, weight: .semibold))
                         Spacer()
                         Image(systemName: "chevron.right").font(.caption).foregroundStyle(muted)
@@ -260,12 +276,13 @@ struct CollectionView: View {
                     ForEach(memories) { memory in
                         Button { selectedMemory = memory } label: {
                             VStack(spacing: 3) {
-                                OrbView(memory: memory).aspectRatio(1, contentMode: .fit)
+                                cabinetOrb(memory, badgeSize: 24 * scale).aspectRatio(1, contentMode: .fit)
                                 Text(memory.date, format: .dateTime.month().day()).font(.jua(size: 10)).foregroundStyle(muted)
                                 Text(memory.title).font(.jua(size: 11, weight: .medium)).lineLimit(2)
                                     .multilineTextAlignment(.center).frame(maxWidth: .infinity, minHeight: 26, alignment: .top)
                             }
                         }.buttonStyle(.plain).accessibilityLabel(memory.title)
+                            .accessibilityValue(store.isFavorite(memory) ? "좋아요함" : "")
                             .accessibilityIdentifier("memoryRecord-" + memory.id)
                     }
                 }

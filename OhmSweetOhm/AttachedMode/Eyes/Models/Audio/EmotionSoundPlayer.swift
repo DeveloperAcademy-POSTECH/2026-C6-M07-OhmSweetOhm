@@ -9,6 +9,7 @@ import Combine
 /// Original per-emotion vocal cues synchronized with the closed-lid pose swap.
 @MainActor
 final class EmotionSoundPlayer: ObservableObject {
+    private var muteSubscription: AnyCancellable?
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
     var isPlaying: Bool { player.isPlaying }
@@ -19,7 +20,7 @@ final class EmotionSoundPlayer: ObservableObject {
         let route: String
         let verified: Bool
     }
-    private let calibrationKey = "yampaca.audio.50cm.calibration.v5"
+    private let calibrationKey = "yampaca.audio.50cm.calibration.v6"
     private var calibrations: [String: Calibration] = [:]
     private var lastPreview: (resource: String, correction: Double, volume: Float, route: String, completed: Bool)?
     @Published private(set) var levelStatus = "50cm · 60~65dBA 목표 · 실측 보정 전"
@@ -85,6 +86,9 @@ final class EmotionSoundPlayer: ObservableObject {
     init() {
         if let data = UserDefaults.standard.data(forKey: calibrationKey),
            let saved = try? JSONDecoder().decode([String: Calibration].self, from: data) { calibrations = saved }
+        muteSubscription = DeviceSoundPolicy.shared.$isMuted.sink { [weak self] muted in
+            self?.engine.mainMixerNode.outputVolume = muted ? 0 : 1
+        }
         engine.attach(player)
         engine.connect(player, to: engine.mainMixerNode, format: nil)
     }
@@ -135,9 +139,9 @@ final class EmotionSoundPlayer: ObservableObject {
                 }
                 let rms = sqrt(energy / Double(max(1, count * Int(buffer.format.channelCount))))
                 let adjustment = correction(for: cue.resource)
-                // Apply requested gain without an app-level peak ceiling.
+                // Match idle/eating playback with headroom for peaks.
                 let gain = VoiceLevel.gain(rms: rms, peak: peak, correctionDB: adjustment)
-                levelStatus = "기존 설정에 +20dB 추가 · 앱 피크 제한 해제 · 출력 왜곡 가능"
+                levelStatus = "공통 음량 적용 · 피크 제한 켜짐"
                 for channel in 0..<Int(buffer.format.channelCount) {
                     for frame in 0..<count { channels[channel][frame] *= Float(gain) }
                 }
@@ -148,7 +152,7 @@ final class EmotionSoundPlayer: ObservableObject {
             self.onActivityChanged = onActivityChanged
             onActivityChanged(true)
             player.volume = 1
-            engine.mainMixerNode.outputVolume = 1
+            engine.mainMixerNode.outputVolume = DeviceSoundPolicy.shared.volume
             engine.connect(player, to: engine.mainMixerNode, format: file.processingFormat)
             engine.prepare()
             try engine.start()
@@ -208,8 +212,9 @@ final class ListeningSoundPlayer: NSObject, ObservableObject, AVAudioPlayerDeleg
         let verified: Bool
     }
     // A changed waveform requires a fresh acoustic measurement.
-    private let calibrationKey = "yampaca.audio.listening.50cm.v6"
+    private let calibrationKey = "yampaca.audio.listening.50cm.v7"
     private var calibration: Calibration?
+    private var muteSubscription: AnyCancellable?
     private var player: AVAudioPlayer?
     private var onActivityChanged: (@MainActor (Bool) -> Void)?
     private var completionTask: Task<Void, Never>?
@@ -240,6 +245,9 @@ final class ListeningSoundPlayer: NSObject, ObservableObject, AVAudioPlayerDeleg
 
     override init() {
         super.init()
+        muteSubscription = DeviceSoundPolicy.shared.$isMuted.sink { [weak self] muted in
+            self?.player?.volume = muted ? 0 : 1
+        }
         if let data = UserDefaults.standard.data(forKey: calibrationKey) {
             calibration = try? JSONDecoder().decode(Calibration.self, from: data)
         }
@@ -265,7 +273,7 @@ final class ListeningSoundPlayer: NSObject, ObservableObject, AVAudioPlayerDeleg
             let audio = try AVAudioPlayer(data: AudioPCM.waveData(samples: samples,
                 sampleRate: buffer.format.sampleRate, channels: 1))
             audio.delegate = self
-            audio.volume = 1
+            audio.volume = DeviceSoundPolicy.shared.volume
             audio.prepareToPlay()
             self.onActivityChanged = onActivityChanged
             onActivityChanged(true)

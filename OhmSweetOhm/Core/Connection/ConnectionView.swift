@@ -1,5 +1,5 @@
 // ConnectionView.swift
-// BLE 기기 목록과 연결 진행 상태를 보여주는 화면입니다.
+// 세 앱에서 같은 실제 BLE 연결 화면을 사용합니다.
 // 실제 연결·해제·재검색은 DeviceConnectionManager에 요청하고 화면은 그 상태를 관찰합니다.
 
 import SwiftUI
@@ -13,6 +13,10 @@ struct ConnectionView: View {
     }
 
     var body: some View {
+        liveConnection
+    }
+
+    private var liveConnection: some View {
         List {
             Section {
                 Label(manager.state.buttonTitle, systemImage: manager.state.isReady
@@ -43,7 +47,7 @@ struct ConnectionView: View {
                 if isSearching {
                     HStack {
                         ProgressView()
-                        Text("\(BluetoothGATT.preferredDeviceName)를 찾고 있어요")
+                        Text("주변 블루투스 기기를 찾고 있어요")
                     }
                 }
                 if manager.discoveredDevices.isEmpty {
@@ -76,7 +80,7 @@ struct ConnectionView: View {
             } header: {
                 Text("주변 BLE 기기 · \(manager.discoveredDevices.count)개")
             } footer: {
-                Text("\(BluetoothGATT.preferredDeviceName)를 발견하면 자동으로 연결합니다. 다른 기기를 사용하려면 목록에서 직접 선택해 주세요.")
+                Text("양파카의 전원을 켠 뒤 목록에서 연결할 기기를 선택해 주세요.")
             }
         }
         .navigationTitle("ESP32 연결")

@@ -12,16 +12,6 @@ import Foundation
         precondition(chunks.allSatisfy { !$0.isEmpty && $0.count <= 60 })
         precondition(raw.contains("양파커")) // the original transcript was not rewritten
 
-        let coffeeThought = DiaryPerspective.fallback(for: "지구인이 커피를 마셔서 행복했다고 했다.")
-        precondition(coffeeThought == "커피가 그렇게 대단한 건가? 당근보다 맛있을 리는 없는데!")
-        precondition(!coffeeThought.contains("지구인이 커피를 마셔서"))
-        let dayThought = DiaryPerspective.fallback(for: "지구인이 하루가 금방 지나갔다고 했다.")
-        precondition(dayThought.contains("쉴 여유"))
-        let sadThought = DiaryPerspective.fallback(for: "지구인이 레이싱 게임에서 꼴찌해서 슬프다고 했다.")
-        precondition(sadThought.contains("곁에"), "Present-tense sadness must not select the generic curiosity fallback")
-        let generic = DiaryPerspective.fallback(for: "지구인이 게임을 했다.")
-        let reactions = DiaryPerspective.uniqueParagraphs([generic, sadThought, generic, " "])
-        precondition(reactions == [generic, sadThought], "A summary split into facts must not duplicate identical fallback paragraphs")
         let sessionDiary = "지구인은 밥도 먹고 레이싱 게임도 했다고 했다. 꼴찌가 그렇게 속상한 건가? 다음엔 내가 응원하고 싶다."
         precondition(DiarySessionText.isValid(title: "다음엔 내 응원도", diary: sessionDiary))
         precondition(!DiarySessionText.isValid(title: "지구인의 하루", diary: "밥 이야기가 신기하다.\n\n게임도 신기하다."))

@@ -1,8 +1,4 @@
-// ShakeDetector.swift
-// 센서 샘플의 가속도·방향 전환·회전 속도를 비교해 기기 흔들기를 판정합니다.
-// 한 번의 충격과 중력 변화만으로 반응하지 않도록 시간 범위와 연속 샘플을 검사합니다.
-// 임계값·대기 시간과 상태 초기화 조건은 감지 민감도를 결정합니다.
-
+// Mounted-device fall detection from gravity and rotation. No repeated-shake trigger.
 import Foundation
 
 /// Device axes: +x right, +y toward the top, +z out of the screen.
@@ -38,65 +34,86 @@ nonisolated struct PhysicalMotionSample: Sendable {
     }
 }
 
-/// Three distinct strong acceleration pulses within 700 ms. A single impact,
-/// gravity alone, or rotation alone cannot qualify. No network/model dependency.
+/// Detects a rapid tip from the mounted resting posture. The legacy type name is
+/// retained for existing build/test source lists; repeated shaking is not a trigger.
 nonisolated struct ShakeDetector {
     static let reactionProtection: TimeInterval = 4.3
     static let cooldown: TimeInterval = 4.5
-    private static let strong = 1.35 * PhysicalMotionSample.standardGravity
-    private static let release = 0.55 * PhysicalMotionSample.standardGravity
+    private var baseline: MotionVector?
+    private var calibrationSince: TimeInterval?
+    private var calibrationGravity: MotionVector?
     private var lastTime: TimeInterval?
-    private var pulseTimes: [TimeInterval] = []
-    private var pulseIsHigh = false
-    private var strongDuration: TimeInterval = 0
-    private var previousWasStrong = false
+    private var lastUprightAt: TimeInterval?
+    private var fastRotationAt: TimeInterval?
+    private var tippedSince: TimeInterval?
+    private var uprightSince: TimeInterval?
     private var cooldownUntil: TimeInterval = -.infinity
     private var isArmed = true
-    private var quietSince: TimeInterval?
+
+    private func angle(_ a: MotionVector, _ b: MotionVector) -> Double {
+        acos(min(1, max(-1, a.dot(b) / (a.magnitude * b.magnitude)))) * 180 / .pi
+    }
 
     mutating func receive(_ sample: PhysicalMotionSample) -> Bool {
-        guard sample.isValid else { clearCandidate(); lastTime = nil; return false }
-        if let lastTime, sample.time <= lastTime { return false }
-        let dt = sample.time - (lastTime ?? sample.time)
-        lastTime = sample.time
-        if dt > 0.12 { clearCandidate(); quietSince = nil }
-        let strength = sample.acceleration.magnitude
-
-        if !isArmed {
-            // Require a settled phone as well as elapsed cooldown. Continuous
-            // shaking never loops/restarts the dizzy animation.
-            if strength < 0.3 * PhysicalMotionSample.standardGravity && sample.angularSpeed < 0.8 {
-                if quietSince == nil { quietSince = sample.time }
-                if sample.time >= cooldownUntil, sample.time - (quietSince ?? sample.time) >= 0.6 {
-                    isArmed = true
-                }
-            } else { quietSince = nil }
+        guard sample.isValid, sample.gravity.magnitude > 0.1, sample.angularSpeed >= 0 else {
+            clearCandidate()
+            lastTime = nil
+            calibrationSince = nil
             return false
         }
-
-        if let first = pulseTimes.first, sample.time - first > 0.7 { clearCandidate() }
-        let isStrong = strength >= Self.strong
-        if isStrong && previousWasStrong && dt <= 0.12 { strongDuration += dt }
-        previousWasStrong = isStrong
-        if strength < Self.release { pulseIsHigh = false }
-        if isStrong && !pulseIsHigh {
-            pulseIsHigh = true
-            if sample.time - (pulseTimes.last ?? -.infinity) >= 0.06 {
-                pulseTimes.append(sample.time)
-            }
+        if let lastTime, sample.time <= lastTime { return false }
+        if let lastTime, sample.time - lastTime > 0.12 {
+            clearCandidate()
+            calibrationSince = nil
         }
-        guard pulseTimes.count >= 3, strongDuration >= 0.08 else { return false }
-        clearCandidate()
+        lastTime = sample.time
+        let quiet = sample.acceleration.magnitude < 0.3 * PhysicalMotionSample.standardGravity
+            && sample.angularSpeed < 0.8
+        guard let baseline else {
+            if quiet {
+                if calibrationSince == nil || calibrationGravity.map({ angle($0, sample.gravity) > 8 }) == true {
+                    calibrationSince = sample.time
+                    calibrationGravity = sample.gravity
+                }
+                if sample.time - (calibrationSince ?? sample.time) >= 0.4 {
+                    self.baseline = sample.gravity
+                    lastUprightAt = sample.time
+                }
+            } else { calibrationSince = nil }
+            return false
+        }
+        let tilt = angle(baseline, sample.gravity)
+        if !isArmed {
+            // Staying on its side never retriggers. Stand it up and let it settle.
+            if tilt < 25 && quiet {
+                if uprightSince == nil { uprightSince = sample.time }
+                if sample.time >= cooldownUntil, sample.time - (uprightSince ?? sample.time) >= 0.6 {
+                    isArmed = true
+                    lastUprightAt = sample.time
+                }
+            } else { uprightSince = nil }
+            return false
+        }
+        if tilt < 25 {
+            lastUprightAt = sample.time
+            tippedSince = nil
+        }
+        if sample.angularSpeed >= 1.2 { fastRotationAt = sample.time }
+        guard let departure = lastUprightAt, sample.time - departure <= 0.7,
+              let rotation = fastRotationAt, sample.time - rotation <= 0.7,
+              tilt >= 60 else { tippedSince = nil; return false }
+        if tippedSince == nil { tippedSince = sample.time }
+        guard sample.time - (tippedSince ?? sample.time) >= 0.10 else { return false }
         isArmed = false
-        quietSince = nil
         cooldownUntil = sample.time + Self.cooldown
+        clearCandidate()
         return true
     }
 
     private mutating func clearCandidate() {
-        pulseTimes.removeAll(keepingCapacity: true)
-        pulseIsHigh = false
-        strongDuration = 0
-        previousWasStrong = false
+        lastUprightAt = nil
+        fastRotationAt = nil
+        tippedSince = nil
+        uprightSince = nil
     }
 }

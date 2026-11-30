@@ -12,23 +12,38 @@ enum LandscapeAudioSession {
     static var isPlayingCelebration = false
     static var usesVoiceProcessing = false // Enabled only while attached speech owns capture.
 
+    static var hasExternalOutput: Bool {
+        AVAudioSession.sharedInstance().currentRoute.outputs.contains {
+            $0.portType != .builtInReceiver && $0.portType != .builtInSpeaker
+        }
+    }
+
     static func prepare() throws {
         let session = AVAudioSession.sharedInstance()
+        // The inaudible Ring/Silent probe must work while microphone capture is active.
+        try session.setAllowHapticsAndSystemSoundsDuringRecording(true)
+        DeviceSoundPolicy.shared.start()
         if isPlayingCelebration {
             // Long songs use media playback, without the microphone's voice-chat ducking.
             try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
             try session.setActive(true)
             return
         }
-        let required: AVAudioSession.CategoryOptions = [.defaultToSpeaker, .mixWithOthers]
-        let mode: AVAudioSession.Mode = usesVoiceProcessing ? .voiceChat : .measurement
+        // Keep media speakers available while the phone microphone is recording.
+        // Do not carry a previous voice-chat session's HFP option into media output.
+        let required: AVAudioSession.CategoryOptions = [
+            .defaultToSpeaker, .mixWithOthers, .allowBluetoothA2DP, .allowAirPlay
+        ]
+        let mode: AVAudioSession.Mode = usesVoiceProcessing && !hasExternalOutput ? .voiceChat : .default
         if session.category != .playAndRecord || session.mode != mode
             || !session.categoryOptions.isSuperset(of: required) {
-            let options = session.category == .playAndRecord
-                ? session.categoryOptions.union(required) : required
-            try session.setCategory(.playAndRecord, mode: mode, options: options)
+            try session.setCategory(.playAndRecord, mode: mode, options: required)
         }
         try session.setActive(true)
+        if let microphone = session.availableInputs?.first(where: { $0.portType == .builtInMic }),
+           session.preferredInput?.uid != microphone.uid {
+            try session.setPreferredInput(microphone)
+        }
         try protectSpeakerOutput()
     }
 

@@ -107,6 +107,9 @@ final class DeviceConnectionManager: NSObject, ObservableObject {
     private var seenNFCTags = Set<UInt32>()
     let nfcTags = PassthroughSubject<(UInt32, UUID), Never>()
     let carrotEvents = PassthroughSubject<CarrotSignal, Never>()
+    // A one-shot event for commands actually submitted to the BLE transport.
+    // Unlike lastRequestedExpression, this does not replay when a view appears.
+    let sentActions = PassthroughSubject<CharacterAction, Never>()
     private var snackEventGate = SnackEventGate()
 
     @Published private(set) var isLegacyNFCConnection = false
@@ -349,6 +352,9 @@ final class DeviceConnectionManager: NSObject, ObservableObject {
             type: .withResponse
         )
         recordRequestedExpression(request)
+        if case let .action(action) = request {
+            sentActions.send(action)
+        }
         return true
     }
 
@@ -803,9 +809,6 @@ extension DeviceConnectionManager: CBCentralManagerDelegate {
                     return first.id.uuidString < second.id.uuidString
                 }
                 return firstSignal > secondSignal
-            }
-            if names.contains(where: BluetoothGATT.isPreferredDeviceName) {
-                selectDevice(peripheral.identifier)
             }
         }
     }

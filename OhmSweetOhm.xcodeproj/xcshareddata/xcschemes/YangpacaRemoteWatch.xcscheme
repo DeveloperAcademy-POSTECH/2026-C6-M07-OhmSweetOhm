@@ -46,7 +46,6 @@
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "1DC1101FFAD535B7B16299B0"
             BuildableName = "YangpacaRemoteWatch.app"
-            BlueprintName = "YangpacaRemoteWatch"
             ReferencedContainer = "container:OhmSweetOhm.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
@@ -63,7 +62,6 @@
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "1DC1101FFAD535B7B16299B0"
             BuildableName = "YangpacaRemoteWatch.app"
-            BlueprintName = "YangpacaRemoteWatch"
             ReferencedContainer = "container:OhmSweetOhm.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>

@@ -5,13 +5,21 @@ import SwiftUI
 struct SplashView: View {
     var onFinished: () -> Void
 
+    #if NIGHTTIME || ONBOARDING_FIRST
+    private let animationName = "SplashNight"
+    private let backgroundName = "SplashNightBackground"
+    #else
+    private let animationName = "Splash"
+    private let backgroundName = "SplashBackground"
+    #endif
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var frame: CGImage?
 
     var body: some View {
         GeometryReader { geometry in
             ZStack {
-                Color("SplashBackground")
+                Color(backgroundName)
                 if let frame {
                     Image(decorative: frame, scale: 1)
                         .resizable()
@@ -23,12 +31,6 @@ struct SplashView: View {
             .frame(width: geometry.size.width, height: geometry.size.height)
         }
         .ignoresSafeArea()
-        // TEMP-ONBOARDING-DEBUG
-        #if DEBUG
-        .overlay(alignment: .bottom) {
-            OnboardingDebugNextButton(action: onFinished).padding(.bottom, 48)
-        }
-        #endif
         .statusBarHidden()
         .accessibilityLabel("양파카 시작 화면")
         .task {
@@ -40,7 +42,7 @@ struct SplashView: View {
 
     @MainActor
     private func playOnce() async {
-        guard let url = Bundle.main.url(forResource: "Splash", withExtension: "gif"),
+        guard let url = Bundle.main.url(forResource: animationName, withExtension: "gif"),
               let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
             return
         }

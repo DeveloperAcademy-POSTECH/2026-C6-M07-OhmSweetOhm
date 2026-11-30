@@ -80,6 +80,28 @@ final class MemoryStore: ObservableObject {
         let response: String
         let isSpecial: Bool?
     }
+    /// Bundled showcase diaries belong only to the daytime app and survive reset.
+    static var daytimeSamples: [Memory] {
+        #if DAYTIME
+        let entries = [
+            ("처음 만난 날", "오늘 갑자기 다른 세상에 떨어졌다. 눈을 감았다 뜨니까 처음보는 무언가가 앞에 있었다. 나를 반겨주는 것 같았다."),
+            ("이상한 소리", "오늘 지구인이 갑자기 큰 소리로 웃었다. 나도 따라 웃어봤다. 왜 웃는지는 아직 모르겠다."),
+            ("지구인의 비밀", "오늘 지구인이 한숨을 푹 쉬었다. 무슨 일이 있는 걸까?")
+        ]
+        return entries.enumerated().map { index, entry in
+            // Descending dates keep the supplied photo order in the gallery.
+            let date = Date(timeIntervalSince1970: 1_795_057_200 - Double(index) * 86_400)
+            return Memory(id: "daytime-sample/\(index + 1)", date: date,
+                title: entry.0, note: entry.1, response: "양파카 관찰일지",
+                artwork: "DaytimeDiarySample\(index + 1)", isExample: true,
+                addedAt: date, observationDiary: entry.1, cardDiary: entry.1,
+                diaryVersion: currentDiaryVersion)
+        }
+        #else
+        return []
+        #endif
+    }
+
     static let currentDiaryVersion = 5
     @Published var memories: [Memory]
     @Published var storageError: String?
@@ -132,6 +154,11 @@ final class MemoryStore: ObservableObject {
             if memories[index].note != original, !memories[index].note.isEmpty {
                 memories[index].observationDiary = memories[index].note
             }
+        }
+        if records == nil {
+            let samples = Self.daytimeSamples
+            let sampleIDs = Set(samples.map(\.id))
+            memories = memories.filter { !sampleIDs.contains($0.id) } + samples
         }
         persistedRecords = memories
         if lastDetachedAt == nil { lastDetachedAt = defaults.object(forKey: detachedKey) as? Date }
@@ -283,9 +310,9 @@ final class MemoryStore: ObservableObject {
     @discardableResult
     func resetAll() -> Bool {
         let previous = memories
-        memories = []
+        memories = Self.daytimeSamples
         guard save() else { memories = previous; return false }
-        persistedRecords = []
+        persistedRecords = memories
         ledgerRecords = []
         lastDetachedAt = nil
         defaults.removeObject(forKey: detachedKey)

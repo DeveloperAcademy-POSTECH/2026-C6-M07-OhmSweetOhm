@@ -21,6 +21,9 @@ struct JournalView: View {
     @State private var reviewSession: AttachedObservationDraft?
     @State private var memoryToDelete: Memory?
     @State private var shareContent: MemoryShareContent?
+    @State private var isPreparingShare = false
+    @State private var shareFailed = false
+    @State private var shareFileURL: URL?
 
     private var records: [Memory] {
         store.visibleMemories.filter { allowsBrowsing || $0.id == selection?.id }
@@ -41,6 +44,8 @@ struct JournalView: View {
                         Text(memory.title)
                             .font(.jua(size: width * 24 / 402, weight: .bold, design: .rounded))
                             .foregroundStyle(Palette.orange).lineLimit(1).minimumScaleFactor(0.75)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity, alignment: .center)
                             .accessibilityIdentifier("detailMemoryTitle")
                         Text(memory.date.formatted(.dateTime.month().day().weekday(.wide).locale(Locale(identifier: "ko_KR"))))
                             .font(.system(size: width * 12 / 402, weight: .semibold))
@@ -114,14 +119,28 @@ struct JournalView: View {
             }
         }
         .onChange(of: current?.id) { _, _ in expandedMemory = nil }
-        .sheet(item: $shareContent) { content in
+        .sheet(item: $shareContent, onDismiss: {
+            if let shareFileURL {
+                try? FileManager.default.removeItem(at: shareFileURL.deletingLastPathComponent())
+            }
+            shareFileURL = nil
+        }) { content in
             MemoryShareSheet(items: content.items)
+        }
+        .overlay {
+            if isPreparingShare {
+                ProgressView("기억 카드를 만들고 있어요")
+                    .padding(24)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+            }
+        }
+        .alert("공유 카드를 만들지 못했어요", isPresented: $shareFailed) {
+            Button("확인", role: .cancel) { }
+        } message: {
+            Text("잠시 후 다시 시도해주세요.")
         }
         .task(id: current?.id) {
             if let memory = current {
-#if DEBUG
-                if ProcessInfo.processInfo.arguments.contains("--preview-expanded-memory") { expandedMemory = memory }
-#endif
                 DiaryFlowAudit.record("orb_opened", session: memory.id,
                     fields: ["hasDiary": String(memory.hasSavedDiary), "fullCharacters": String(memory.observationDiary?.count ?? 0),
                         "cardCharacters": String(memory.cardDiary?.count ?? 0), "version": String(memory.diaryVersion ?? 0)])
@@ -260,14 +279,24 @@ struct JournalView: View {
             }
             .foregroundStyle(store.isFavorite(memory) ? Palette.orange : Color(uiColor: .systemGray))
 
-            footerButton(symbol: "square.and.arrow.up", label: "기억 공유",
+            footerButton(symbol: "square.and.arrow.down", label: "기억 공유",
                 identifier: "shareJournal", width: width, size: buttonSize) {
-                let text = [memory.title, memory.date.formatted(date: .long, time: .omitted),
-                    memory.observationDiary ?? memory.cardDiary ?? memory.note].joined(separator: "\n\n")
-                var items: [Any] = [text]
-                if let photo = MemoryPhotoStorage.image(for: memory) { items.insert(photo, at: 0) }
-                shareContent = MemoryShareContent(items: items)
+                guard !isPreparingShare else { return }
+                isPreparingShare = true
+                Task { @MainActor in
+                    defer { isPreparingShare = false }
+                    do {
+                        let photo = memory.isExample ? MemoryPhotoStorage.image(for: memory)
+                            : memory.photoFilename.flatMap { MemoryPhotoStorage.image(filename: $0) }
+                        let url = try await MemoryShareCardExporter.export(photo: photo)
+                        shareFileURL = url
+                        shareContent = MemoryShareContent(items: [url])
+                    } catch {
+                        shareFailed = true
+                    }
+                }
             }
+            .disabled(isPreparingShare)
             Spacer(minLength: 0)
             footerButton(symbol: "trash", label: "기억 삭제", identifier: "deleteJournal",
                 width: width, size: buttonSize) { memoryToDelete = memory }

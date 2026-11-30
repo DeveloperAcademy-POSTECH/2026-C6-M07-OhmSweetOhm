@@ -32,7 +32,10 @@ final class GreetingSpeechController: ObservableObject {
     @Published private(set) var recognizedText = ""
     @Published private(set) var isUserSpeaking = false
     @Published private(set) var completionStatus = "발화 입력 대기"
-    var lastDetectedVoiceAt: TimeInterval? { voiceActivity.detectedSpeechEnd }
+    private var lastTextInputAt: TimeInterval?
+    var lastDetectedVoiceAt: TimeInterval? {
+        [voiceActivity.detectedSpeechEnd, lastTextInputAt].compactMap { $0 }.max()
+    }
     private var voiceActivity = VoiceActivityDetector()
     private var speechEyeEnvelope = SpeechEyeEnvelope()
     private(set) var captureTiming = SpeechCaptureTiming(startedAt: nil, endedAt: nil)
@@ -98,6 +101,12 @@ final class GreetingSpeechController: ObservableObject {
     ) async {
         stop()
         guard !Task.isCancelled else { return }
+        self.onWord = onWord
+        self.onUtterance = onUtterance
+        self.onTranscriptChanged = onTranscriptChanged
+        self.onDiaryTranscript = onDiaryTranscript
+        self.onVoiceActivity = onVoiceActivity
+        self.onVoiceScale = onVoiceScale
         let token = generation
         message = nil
         recognizedText = ""
@@ -118,14 +127,31 @@ final class GreetingSpeechController: ObservableObject {
         retryCount = 0
         prefersOnDeviceRecognition = true
         advancedUnavailable = false
-        self.onWord = onWord
-        self.onUtterance = onUtterance
-        self.onTranscriptChanged = onTranscriptChanged
-        self.onDiaryTranscript = onDiaryTranscript
         DiaryFlowAudit.record("speech_start_requested", fields: ["engine": String(describing: selectedEngine)])
         self.onVoiceActivity = onVoiceActivity
         self.onVoiceScale = onVoiceScale
         beginRecognition()
+    }
+
+    /// Deliver a typed turn through the same routing and diary callbacks as speech.
+    @discardableResult
+    func submitText(_ input: String) -> Bool {
+        let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, onUtterance != nil else { return false }
+        let now = ProcessInfo.processInfo.systemUptime
+        utteranceID &+= 1
+        lastTextInputAt = now
+        captureTiming = SpeechCaptureTiming(startedAt: now, endedAt: now)
+        recognizedText = text
+        lastSubmittedUtterance = nil
+        lastSubmissionWasFinal = false
+        onVoiceActivity?(true)
+        onDiaryTranscript?(text, true, utteranceID)
+        submitUtterance(text, isFinal: true)
+        onVoiceActivity?(false)
+        utteranceID &+= 1
+        completionStatus = "텍스트 입력 완료"
+        return true
     }
 
     /// Called while the eye view is still alive, before the parent snapshots the diary.
@@ -162,6 +188,7 @@ final class GreetingSpeechController: ObservableObject {
             "characters": String(latestTranscript.count), "lastSubmissionFinal": String(lastSubmissionWasFinal)])
         audioInput.setSuppressed(false)
         isActive = false
+        lastTextInputAt = nil
         isPetVocalizing = false
         isCelebrationPlayback = false
         LandscapeAudioSession.isPlayingCelebration = false
@@ -205,6 +232,12 @@ final class GreetingSpeechController: ObservableObject {
         if isActive { beginRecognition() }
     }
 
+    func refreshOutputRoute() {
+        guard isActive, !isInterrupted, !isPetVocalizing, engine.isRunning else { return }
+        let desired = noiseReductionEnabled && !LandscapeAudioSession.hasExternalOutput
+        if engine.inputNode.isVoiceProcessingEnabled != desired { beginRecognition() }
+    }
+
     private func beginRecognition(keepingCaptureRunning: Bool = false) {
         guard isActive, !isInterrupted, !isPetVocalizing else { return }
         generation += 1
@@ -220,7 +253,7 @@ final class GreetingSpeechController: ObservableObject {
     private func configureRecognition(token: Int) async {
         guard isActive, generation == token else { return }
         do {
-            LandscapeAudioSession.usesVoiceProcessing = noiseReductionEnabled
+            LandscapeAudioSession.usesVoiceProcessing = noiseReductionEnabled && !LandscapeAudioSession.hasExternalOutput
             do { try LandscapeAudioSession.prepare() }
             catch {
                 guard noiseReductionEnabled else { throw error }
@@ -228,6 +261,12 @@ final class GreetingSpeechController: ObservableObject {
                 try LandscapeAudioSession.prepare()
             }
             ownsAudioSession = true
+            // Activation may reveal a newly connected media speaker. Voice processing
+            // can otherwise switch it back to the hands-free telephone route.
+            if LandscapeAudioSession.usesVoiceProcessing && LandscapeAudioSession.hasExternalOutput {
+                LandscapeAudioSession.usesVoiceProcessing = false
+                try LandscapeAudioSession.prepare()
+            }
             let input = engine.inputNode
             if !engine.isRunning {
                 do {
@@ -252,7 +291,7 @@ final class GreetingSpeechController: ObservableObject {
             let nameHints = NameCallRecognition.vocabulary(for: petName)
             request.contextualStrings = nameHints + [
                 petName, "양파카", "오소", "궁디팡팡", "궁디 팡팡", "안녕", "안녕하세요",
-                "하이", "바이바이", "헬로", "hello", "hi", "같이 놀자", "잘했어", "귀엽다",
+                "하이", "반가워", "바이바이", "헬로", "hello", "hi", "같이 놀자", "잘했어", "귀엽다",
                 "고마워", "이리 와", "오늘은 못 놀아", "윙크", "윙크해줘", "워", "워어", "어흥",
                 // Short daily needs, including common spacing and ending variants.
                 "배고파", "배고파요", "배고프다", "배가 고파", "나 배고파", "너무 배고파",

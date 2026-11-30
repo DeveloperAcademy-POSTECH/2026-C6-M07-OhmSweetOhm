@@ -101,7 +101,7 @@ import CoreGraphics
                 return .happy
             }, unavailableReason: { "offline" }, usesHandContext: false, usesListeningReactions: listening)
             let localInteraction = GreetingInteractionController(intelligence: localBrain)
-            for (index, word) in ["안녕", "안녕하세요", "하이", "바이바이", "바이 바이", "안녕 반가워!"].enumerated() {
+            for (index, word) in ["안녕", "안녕하세요", "하이", "바이바이", "바이 바이", "안녕 반가워!", "반가워", "헬로", "양파카 반가워!", "양파카 헬로!"].enumerated() {
                 var greetings = 0
                 await localInteraction.start(onGreeting: { greetings += 1 })
                 let beforeGreeting = prompts
@@ -116,7 +116,7 @@ import CoreGraphics
                 localInteraction.stop()
             }
         }
-        for text in ["하이킹 갔어", "안녕히 가세요", "바이올린", "안녕하세요라고 했어"] {
+        for text in ["하이킹 갔어", "안녕히 가세요", "바이올린", "안녕하세요라고 했어", "반가워서 웃었어", "헬로키티"] {
             assert(!SpeechPhrasePolicy.isImmediateGreeting(text))
         }
 

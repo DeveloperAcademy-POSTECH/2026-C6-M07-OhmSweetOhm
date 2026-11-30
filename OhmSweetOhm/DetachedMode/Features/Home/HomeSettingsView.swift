@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct HomeSettingsView: View {
-    var onDebugAttachedMode: () -> Void
     var onReset: () -> Bool = { false }
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var connectionManager: DeviceConnectionManager
@@ -40,24 +39,6 @@ struct HomeSettingsView: View {
                     Text("이름, 기억과 기록, 온보딩 진행 상태 및 기기 연결을 초기화하고 스플래시부터 다시 시작해요.")
                 }
 
-#if DEBUG
-                // Temporary development shortcut; remove this section after device testing.
-                Section("디버깅") {
-                    NavigationLink {
-                        YangpacaObservationTestView()
-                    } label: {
-                        Label("양파카 관찰 일지 테스트", systemImage: "book.closed")
-                    }
-                    .accessibilityIdentifier("debug-open-observation-diary")
-
-                    Button("가로모드로 돌리기", systemImage: "rotate.right") {
-                        saveName()
-                        onDebugAttachedMode()
-                        dismiss()
-                    }
-                    .accessibilityIdentifier("debug-open-attached-mode")
-                }
-#endif
             }
             .navigationTitle("설정")
             .toolbar {
