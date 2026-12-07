@@ -1,0 +1,96 @@
+#pragma once
+
+// Yangpaca leg kinematics from the generated RobotModel.h.
+// Frames and units
+//   * Base frame B: torso axes (+x forward, +y left, +z up). Origin at the
+//     midpoint of the two hip points H (where each leg's hip-roll and
+//     hip-pitch axes intersect). Lengths in mm, angles in rad.
+//   * theta[NUM_LEG_JOINTS] = {hip_roll, hip_pitch, knee_pitch, ankle_pitch}
+//     for one leg, using the firmware logical signs (tilt_config.h):
+//       hip_roll  +  foot moves to the robot's left (+y)
+//       hip_pitch +  leg swings backward
+//       knee_pitch + knee flexes
+//       ankle_pitch + toes down
+//   * The sole frame is at the center of the foot-pad contact surface.
+//     At joint zero it is oriented with +x forward and +z up in B.
+
+#include "config/tilt_config.h"
+#include "kinematics/RobotModel.h"
+
+namespace tilt {
+
+enum class Leg { LEFT = 0, RIGHT = 1 };
+
+struct Vec3 {
+    float x;
+    float y;
+    float z;
+};
+
+struct Mat3 {
+    float m[3][3];  // Row-major.
+};
+
+struct Pose {
+    Mat3 R;  // Orientation in B.
+    Vec3 p;  // Origin in B (mm).
+};
+
+// Link frames of one leg in B. Each frame is the URDF child-link frame after
+// its joint rotation (hip = hip-roll output, thigh = hip-pitch output,
+// calf = knee output, ankle = foot frame on the ankle axis after the ankle
+// rotation, sole = sole frame).
+struct LegFrames {
+    Pose hip;
+    Pose thigh;
+    Pose calf;
+    Pose ankle;
+    Pose sole;
+};
+
+struct IkResult {
+    float theta[NUM_LEG_JOINTS];
+    bool reachable;  // False when the target was clamped to the workspace.
+};
+
+// Full forward kinematics of one leg.
+LegFrames fk_leg(Leg leg, const float theta[NUM_LEG_JOINTS]);
+
+// Sole point in B.
+Vec3 fk_foot(Leg leg, const float theta[NUM_LEG_JOINTS]);
+
+// Sole pitch in the leg's sagittal plane, after removing hip roll.
+// The analytic IK uses the sum of the three pitch angles (positive = toes down).
+float sole_pitch_rad(const float theta[NUM_LEG_JOINTS]);
+
+// Closed-form inverse kinematics for the sole point with a given sole pitch
+// (default 0 = sole parallel to the torso). Defaults to the positive-knee
+// branch; kNegative explicitly selects the opposite bend for reversed poses.
+// Out-of-reach targets are projected onto the
+// workspace boundary, the angles stay finite and reachable is false.
+enum class KneeBranch { kPositive, kNegative };
+IkResult ik_foot(Leg leg, const Vec3& sole_target, float sole_pitch = 0.0f,
+                 KneeBranch branch = KneeBranch::kPositive);
+
+// Sagittal IK with hip roll and hip pitch held at caller-selected values.
+// Knee and ankle pitch are solved so the sole contact point reaches x/z;
+// sole orientation is intentionally left free. The hints select the closest
+// continuous two-link branch. `reachable` is false when the requested point
+// is outside the fixed-hip workspace or outside the fixed-roll plane.
+IkResult ik_foot_fixed_hip_pitch(Leg leg, const Vec3& sole_target,
+                                 float hip_roll, float hip_pitch,
+                                 float knee_hint, float ankle_hint);
+
+// Transforms a point given in a pose's local frame into B.
+Vec3 transform_point(const Pose& pose, const Vec3& local);
+
+// Identity pose of the base frame B.
+Pose base_pose();
+
+// Applies one generated joint: child = parent * T(origin) * rotation * Rot(axis, q).
+Pose joint_child_pose(const Pose& parent, const model::JointSpec& joint, float q);
+
+// Clamps in place to the logical joint limits for the selected leg.
+bool clamp_to_limits(Leg leg, float theta[NUM_LEG_JOINTS]);
+
+}  // namespace tilt

@@ -1,0 +1,15 @@
+name: lift_recover
+initial: sit
+duration: 38
+events:
+  - {at: 8, command: ':lift 0.35 70 0'}
+  - {at: 11, command: ':lift 0.35 0 0'}
+  - {at: 11.5, command: ':shake'}
+  - {at: 18, command: ':place'}
+expect:
+  - {log: 'mode=E-STOP.*cause=tilt', between: [8, 11]}
+  - {metric: upper_enabled, equals: 0, between: [10, 18]}
+  - {log: 'mode=TRANSITION.*Recovery', absent: true, between: [10, 18]}
+  - {log: 'mode=TRANSITION.*Recovery', between: [20, 32]}
+  - {log: 'mode=EMOTION', between: [24, 38]}
+  - {metric: pwm_channels, equals: 7, between: [30, 38]}

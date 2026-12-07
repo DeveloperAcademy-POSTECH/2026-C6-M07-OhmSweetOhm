@@ -1,0 +1,824 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		1B942B553B427C9451D39556 /* OhmSweetOhm/Core/Domain/CharacterAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE9017CB48DE18F67345BB7E /* OhmSweetOhm/Core/Domain/CharacterAction.swift */; };
+		1C2A56D95862688F5A28EEF8 /* YangpacaRemoteWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 5F3658968F4C5AC4B02484FA /* YangpacaRemoteWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A7903D5845A1F51237512AF0 /* OhmSweetOhm/Core/Remote/ShowcaseCommand.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDE2B827EFE79EC09A104B6E /* OhmSweetOhm/Core/Remote/ShowcaseCommand.swift */; };
+		DBE44FD5B3D411C16F883D7F /* OhmSweetOhm/Core/Domain/Emotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E55BDFDE35324CCDF1D0E80 /* OhmSweetOhm/Core/Domain/Emotion.swift */; };
+		FA0061FB30A9A83200DE5FBF /* YangpacaRemoteWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 5F3658968F4C5AC4B02484FA /* YangpacaRemoteWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		549858F041D455C5E6B49D4B /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 333E87C23066BA0500EAD503 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 1DC1101FFAD535B7B16299B0;
+			remoteInfo = YangpacaRemoteWatch;
+		};
+		FA0061F630A9A83200DE5FBF /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 333E87C23066BA0500EAD503 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 1DC1101FFAD535B7B16299B0;
+			remoteInfo = YangpacaRemoteWatch;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		ECBBDC8CBE639E3AA69AD554 /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				1C2A56D95862688F5A28EEF8 /* YangpacaRemoteWatch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FA0061FA30A9A83200DE5FBF /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				FA0061FB30A9A83200DE5FBF /* YangpacaRemoteWatch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		2E55BDFDE35324CCDF1D0E80 /* OhmSweetOhm/Core/Domain/Emotion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OhmSweetOhm/Core/Domain/Emotion.swift; sourceTree = SOURCE_ROOT; };
+		333E87CA3066BA0500EAD503 /* 양파카.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "양파카.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		5F3658968F4C5AC4B02484FA /* YangpacaRemoteWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = YangpacaRemoteWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		CDE2B827EFE79EC09A104B6E /* OhmSweetOhm/Core/Remote/ShowcaseCommand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OhmSweetOhm/Core/Remote/ShowcaseCommand.swift; sourceTree = SOURCE_ROOT; };
+		DE9017CB48DE18F67345BB7E /* OhmSweetOhm/Core/Domain/CharacterAction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OhmSweetOhm/Core/Domain/CharacterAction.swift; sourceTree = SOURCE_ROOT; };
+		FA0061FF30A9A83200DE5FBF /* 양파카(낮).app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "양파카(낮).app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		FA77A44430A5D98700A605E3 /* 양파카(밤).app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "양파카(밤).app"; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		333E87CC3066BA0500EAD503 /* OhmSweetOhm */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = OhmSweetOhm;
+			sourceTree = "<group>";
+		};
+		A68132BB1ECECED807109989 /* YangpacaRemoteWatch */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = YangpacaRemoteWatch;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		333E87C73066BA0500EAD503 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C2629674ECFB2E73FB0DD4D7 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FA0061F830A9A83200DE5FBF /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FA77A43F30A5D98700A605E3 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		333E87C13066BA0500EAD503 = {
+			isa = PBXGroup;
+			children = (
+				333E87CC3066BA0500EAD503 /* OhmSweetOhm */,
+				A68132BB1ECECED807109989 /* YangpacaRemoteWatch */,
+				5B4254BA7FD03399B67E0306 /* Watch Shared Sources */,
+				333E87CB3066BA0500EAD503 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		333E87CB3066BA0500EAD503 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				333E87CA3066BA0500EAD503 /* 양파카.app */,
+				5F3658968F4C5AC4B02484FA /* YangpacaRemoteWatch.app */,
+				FA77A44430A5D98700A605E3 /* 양파카(밤).app */,
+				FA0061FF30A9A83200DE5FBF /* 양파카(낮).app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		5B4254BA7FD03399B67E0306 /* Watch Shared Sources */ = {
+			isa = PBXGroup;
+			children = (
+				2E55BDFDE35324CCDF1D0E80 /* OhmSweetOhm/Core/Domain/Emotion.swift */,
+				DE9017CB48DE18F67345BB7E /* OhmSweetOhm/Core/Domain/CharacterAction.swift */,
+				CDE2B827EFE79EC09A104B6E /* OhmSweetOhm/Core/Remote/ShowcaseCommand.swift */,
+			);
+			name = "Watch Shared Sources";
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		1DC1101FFAD535B7B16299B0 /* YangpacaRemoteWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B16B6C7478FF926EFC8F9A5A /* Build configuration list for PBXNativeTarget "YangpacaRemoteWatch" */;
+			buildPhases = (
+				3E3137CE6C83359ED08E7EF8 /* Sources */,
+				C2629674ECFB2E73FB0DD4D7 /* Frameworks */,
+				5F408B340B82FBF0029CD6F8 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A68132BB1ECECED807109989 /* YangpacaRemoteWatch */,
+			);
+			name = YangpacaRemoteWatch;
+			productName = YangpacaRemoteWatch;
+			productReference = 5F3658968F4C5AC4B02484FA /* YangpacaRemoteWatch.app */;
+			productType = "com.apple.product-type.application";
+		};
+		333E87C93066BA0500EAD503 /* 양파카 */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 333E87D53066BA0600EAD503 /* Build configuration list for PBXNativeTarget "양파카" */;
+			buildPhases = (
+				333E87C63066BA0500EAD503 /* Sources */,
+				333E87C73066BA0500EAD503 /* Frameworks */,
+				333E87C83066BA0500EAD503 /* Resources */,
+				ECBBDC8CBE639E3AA69AD554 /* Embed Watch Content */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				213AEFD7C6148AB9DA3A78F4 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				333E87CC3066BA0500EAD503 /* OhmSweetOhm */,
+			);
+			name = "양파카";
+			packageProductDependencies = (
+			);
+			productName = OhmSweetOhm;
+			productReference = 333E87CA3066BA0500EAD503 /* 양파카.app */;
+			productType = "com.apple.product-type.application";
+		};
+		FA0061F430A9A83200DE5FBF /* 양파카(낮) */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FA0061FC30A9A83200DE5FBF /* Build configuration list for PBXNativeTarget "양파카(낮)" */;
+			buildPhases = (
+				FA0061F730A9A83200DE5FBF /* Sources */,
+				FA0061F830A9A83200DE5FBF /* Frameworks */,
+				FA0061F930A9A83200DE5FBF /* Resources */,
+				FA0061FA30A9A83200DE5FBF /* Embed Watch Content */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				FA0061F530A9A83200DE5FBF /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				333E87CC3066BA0500EAD503 /* OhmSweetOhm */,
+			);
+			name = "양파카(낮)";
+			packageProductDependencies = (
+			);
+			productName = OhmSweetOhm;
+			productReference = FA0061FF30A9A83200DE5FBF /* 양파카(낮).app */;
+			productType = "com.apple.product-type.application";
+		};
+		FA77A43D30A5D98700A605E3 /* 양파카(밤) */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FA77A44130A5D98700A605E3 /* Build configuration list for PBXNativeTarget "양파카(밤)" */;
+			buildPhases = (
+				FA77A43E30A5D98700A605E3 /* Sources */,
+				FA77A43F30A5D98700A605E3 /* Frameworks */,
+				FA77A44030A5D98700A605E3 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				333E87CC3066BA0500EAD503 /* OhmSweetOhm */,
+			);
+			name = "양파카(밤)";
+			packageProductDependencies = (
+			);
+			productName = OhmSweetOhm;
+			productReference = FA77A44430A5D98700A605E3 /* 양파카(밤).app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		333E87C23066BA0500EAD503 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2640;
+				LastUpgradeCheck = 2640;
+				TargetAttributes = {
+					333E87C93066BA0500EAD503 = {
+						CreatedOnToolsVersion = 26.4.1;
+					};
+				};
+			};
+			buildConfigurationList = 333E87C53066BA0500EAD503 /* Build configuration list for PBXProject "OhmSweetOhm" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 333E87C13066BA0500EAD503;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 333E87CB3066BA0500EAD503 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				1DC1101FFAD535B7B16299B0 /* YangpacaRemoteWatch */,
+				333E87C93066BA0500EAD503 /* 양파카 */,
+				FA77A43D30A5D98700A605E3 /* 양파카(밤) */,
+				FA0061F430A9A83200DE5FBF /* 양파카(낮) */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		333E87C83066BA0500EAD503 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5F408B340B82FBF0029CD6F8 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FA0061F930A9A83200DE5FBF /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FA77A44030A5D98700A605E3 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		333E87C63066BA0500EAD503 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		3E3137CE6C83359ED08E7EF8 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				DBE44FD5B3D411C16F883D7F /* OhmSweetOhm/Core/Domain/Emotion.swift in Sources */,
+				1B942B553B427C9451D39556 /* OhmSweetOhm/Core/Domain/CharacterAction.swift in Sources */,
+				A7903D5845A1F51237512AF0 /* OhmSweetOhm/Core/Remote/ShowcaseCommand.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FA0061F730A9A83200DE5FBF /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FA77A43E30A5D98700A605E3 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		213AEFD7C6148AB9DA3A78F4 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 1DC1101FFAD535B7B16299B0 /* YangpacaRemoteWatch */;
+			targetProxy = 549858F041D455C5E6B49D4B /* PBXContainerItemProxy */;
+		};
+		FA0061F530A9A83200DE5FBF /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 1DC1101FFAD535B7B16299B0 /* YangpacaRemoteWatch */;
+			targetProxy = FA0061F630A9A83200DE5FBF /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		00C9B24B3420D7C35ED6D8EA /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = U22XC934Y8;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "양파카 리모콘";
+				INFOPLIST_KEY_WKApplication = YES;
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = "$(OSO_COMPANION_BUNDLE_IDENTIFIER)";
+				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				OSO_COMPANION_BUNDLE_IDENTIFIER = com.iri.OhmSweetOhm;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(OSO_COMPANION_BUNDLE_IDENTIFIER).watchkitapp";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Release;
+		};
+		333E87D33066BA0600EAD503 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = QF62GD89Z2;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.4;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		333E87D43066BA0600EAD503 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = QF62GD89Z2;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.4;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		333E87D63066BA0600EAD503 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = U22XC934Y8;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "ESP32에 연결해 양파카의 감정을 전달하기 위해 Bluetooth를 사용합니다.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "부착 모드에서 손동작과 시선을 인식하고, 전면 카메라로 함께한 순간을 한 번 촬영해 기억 구슬에 저장합니다.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "부착 모드에서 양파카에게 하는 말을 듣기 위해 마이크를 사용합니다.";
+				INFOPLIST_KEY_NSMotionUsageDescription = "휴대폰을 흔드는 움직임을 감지해 양파카가 어지러운 표정으로 반응하기 위해 동작 센서를 사용합니다.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "부착 모드에서 말을 이해하고 감정으로 반응하기 위해 음성 인식을 사용합니다.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				OSO_COMPANION_BUNDLE_IDENTIFIER = com.iri.OhmSweetOhm;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(OSO_COMPANION_BUNDLE_IDENTIFIER)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) NIGHTTIME SHARED_HOME_FLOW PHOTO_QR_AUTO_UPLOAD";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		333E87D73066BA0600EAD503 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = U22XC934Y8;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "ESP32에 연결해 양파카의 감정을 전달하기 위해 Bluetooth를 사용합니다.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "부착 모드에서 손동작과 시선을 인식하고, 전면 카메라로 함께한 순간을 한 번 촬영해 기억 구슬에 저장합니다.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "부착 모드에서 양파카에게 하는 말을 듣기 위해 마이크를 사용합니다.";
+				INFOPLIST_KEY_NSMotionUsageDescription = "휴대폰을 흔드는 움직임을 감지해 양파카가 어지러운 표정으로 반응하기 위해 동작 센서를 사용합니다.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "부착 모드에서 말을 이해하고 감정으로 반응하기 위해 음성 인식을 사용합니다.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				OSO_COMPANION_BUNDLE_IDENTIFIER = com.iri.OhmSweetOhm;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(OSO_COMPANION_BUNDLE_IDENTIFIER)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) NIGHTTIME SHARED_HOME_FLOW PHOTO_QR_AUTO_UPLOAD";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		8BA097085E82511C704BC086 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = U22XC934Y8;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "양파카 리모콘";
+				INFOPLIST_KEY_WKApplication = YES;
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = "$(OSO_COMPANION_BUNDLE_IDENTIFIER)";
+				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				OSO_COMPANION_BUNDLE_IDENTIFIER = com.iri.OhmSweetOhm;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(OSO_COMPANION_BUNDLE_IDENTIFIER).watchkitapp";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Debug;
+		};
+		FA0061FD30A9A83200DE5FBF /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = U22XC934Y8;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "ESP32에 연결해 양파카의 감정을 전달하기 위해 Bluetooth를 사용합니다.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "부착 모드에서 손동작과 시선을 인식하고, 전면 카메라로 함께한 순간을 한 번 촬영해 기억 구슬에 저장합니다.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "부착 모드에서 양파카에게 하는 말을 듣기 위해 마이크를 사용합니다.";
+				INFOPLIST_KEY_NSMotionUsageDescription = "휴대폰을 흔드는 움직임을 감지해 양파카가 어지러운 표정으로 반응하기 위해 동작 센서를 사용합니다.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "부착 모드에서 말을 이해하고 감정으로 반응하기 위해 음성 인식을 사용합니다.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				OSO_COMPANION_BUNDLE_IDENTIFIER = com.iri.OhmSweetOhm;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(OSO_COMPANION_BUNDLE_IDENTIFIER)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) DAYTIME SHARED_HOME_FLOW";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		FA0061FE30A9A83200DE5FBF /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = U22XC934Y8;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "ESP32에 연결해 양파카의 감정을 전달하기 위해 Bluetooth를 사용합니다.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "부착 모드에서 손동작과 시선을 인식하고, 전면 카메라로 함께한 순간을 한 번 촬영해 기억 구슬에 저장합니다.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "부착 모드에서 양파카에게 하는 말을 듣기 위해 마이크를 사용합니다.";
+				INFOPLIST_KEY_NSMotionUsageDescription = "휴대폰을 흔드는 움직임을 감지해 양파카가 어지러운 표정으로 반응하기 위해 동작 센서를 사용합니다.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "부착 모드에서 말을 이해하고 감정으로 반응하기 위해 음성 인식을 사용합니다.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				OSO_COMPANION_BUNDLE_IDENTIFIER = com.iri.OhmSweetOhm;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(OSO_COMPANION_BUNDLE_IDENTIFIER)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) DAYTIME SHARED_HOME_FLOW";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		FA77A44230A5D98700A605E3 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = U22XC934Y8;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "ESP32에 연결해 양파카의 감정을 전달하기 위해 Bluetooth를 사용합니다.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "부착 모드에서 손동작과 시선을 인식하고, 전면 카메라로 함께한 순간을 한 번 촬영해 기억 구슬에 저장합니다.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "부착 모드에서 양파카에게 하는 말을 듣기 위해 마이크를 사용합니다.";
+				INFOPLIST_KEY_NSMotionUsageDescription = "휴대폰을 흔드는 움직임을 감지해 양파카가 어지러운 표정으로 반응하기 위해 동작 센서를 사용합니다.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "부착 모드에서 말을 이해하고 감정으로 반응하기 위해 음성 인식을 사용합니다.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreenNight;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.iri2.OhmSweetOhm;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) NIGHTTIME SHARED_HOME_FLOW";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		FA77A44330A5D98700A605E3 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = U22XC934Y8;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "ESP32에 연결해 양파카의 감정을 전달하기 위해 Bluetooth를 사용합니다.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "부착 모드에서 손동작과 시선을 인식하고, 전면 카메라로 함께한 순간을 한 번 촬영해 기억 구슬에 저장합니다.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "부착 모드에서 양파카에게 하는 말을 듣기 위해 마이크를 사용합니다.";
+				INFOPLIST_KEY_NSMotionUsageDescription = "휴대폰을 흔드는 움직임을 감지해 양파카가 어지러운 표정으로 반응하기 위해 동작 센서를 사용합니다.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "부착 모드에서 말을 이해하고 감정으로 반응하기 위해 음성 인식을 사용합니다.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreenNight;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.iri2.OhmSweetOhm;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) NIGHTTIME SHARED_HOME_FLOW";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		333E87C53066BA0500EAD503 /* Build configuration list for PBXProject "OhmSweetOhm" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				333E87D33066BA0600EAD503 /* Debug */,
+				333E87D43066BA0600EAD503 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		333E87D53066BA0600EAD503 /* Build configuration list for PBXNativeTarget "양파카" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				333E87D63066BA0600EAD503 /* Debug */,
+				333E87D73066BA0600EAD503 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B16B6C7478FF926EFC8F9A5A /* Build configuration list for PBXNativeTarget "YangpacaRemoteWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				8BA097085E82511C704BC086 /* Debug */,
+				00C9B24B3420D7C35ED6D8EA /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		FA0061FC30A9A83200DE5FBF /* Build configuration list for PBXNativeTarget "양파카(낮)" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FA0061FD30A9A83200DE5FBF /* Debug */,
+				FA0061FE30A9A83200DE5FBF /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		FA77A44130A5D98700A605E3 /* Build configuration list for PBXNativeTarget "양파카(밤)" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FA77A44230A5D98700A605E3 /* Debug */,
+				FA77A44330A5D98700A605E3 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 333E87C23066BA0500EAD503 /* Project object */;
+}

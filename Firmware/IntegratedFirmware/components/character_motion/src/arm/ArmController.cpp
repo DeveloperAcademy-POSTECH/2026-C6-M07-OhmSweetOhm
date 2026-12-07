@@ -1,0 +1,526 @@
+#include "arm/ArmController.h"
+#include "config/AppConfig.h"
+#include "arm/ArmCalibration.h"
+#include "core/MotionEasing.h"
+#include "esp_log.h"
+#include <algorithm>
+#include "esp_timer.h"
+
+namespace {
+
+constexpr char TAG[] = "ArmController";
+
+// 모션 포즈의 논리 각도 범위. 실제 포즈는 ArmMotion의 키프레임에서 정한다.
+bool isWithinAutomaticRange(const ArmPose& pose) {
+    return pose.leftShoulder <= 180 && pose.leftArm <= 60 &&
+        pose.rightShoulder <= 180 && pose.rightArm <= 60;
+}
+
+uint8_t offsetPosition(uint8_t position, int8_t offset) {
+    return static_cast<uint8_t>(
+        std::clamp(static_cast<int>(position) + offset, 0, 180)
+    );
+}
+
+}  // namespace
+
+void ArmController::begin(
+    ServoOutput& leftShoulder,
+    ServoOutput& leftArm,
+    ServoOutput& rightShoulder,
+    ServoOutput& rightArm
+) {
+    leftShoulderServo = &leftShoulder;
+    leftArmServo = &leftArm;
+    rightShoulderServo = &rightShoulder;
+    rightArmServo = &rightArm;
+    currentMotion = nullptr;
+    currentFrameIndex = 0;
+
+    currentPose = ArmPoses::Neutral;
+    frameStartPose = ArmPoses::Neutral;
+
+    playing = false;
+    holding = false;
+    trembleSettled = false;
+    motionStartedAt = 0;
+    frameStartedAt = 0;
+    lastLogAt = 0;
+
+    ESP_LOGI(TAG, "ArmController started");
+}
+
+bool ArmController::ensureServosAttached() {
+    if (leftShoulderServo == nullptr || leftArmServo == nullptr ||
+        rightShoulderServo == nullptr || rightArmServo == nullptr) {
+        return false;
+    }
+    if (!leftShoulderServo->attached()) {
+        leftShoulderServo->setPeriodHertz(50);
+        leftShoulderServo->attach(
+            AppConfig::LEFT_SHOULDER_PIN,
+            AppConfig::SHOULDER_SERVO_MIN_US,
+            AppConfig::SHOULDER_SERVO_MAX_US
+        );
+    }
+    if (!leftArmServo->attached()) {
+        leftArmServo->setPeriodHertz(50);
+        leftArmServo->attach(
+            AppConfig::LEFT_ARM_PIN,
+            AppConfig::SERVO_MIN_US,
+            AppConfig::SERVO_MAX_US
+        );
+    }
+    if (!rightShoulderServo->attached()) {
+        rightShoulderServo->setPeriodHertz(50);
+        rightShoulderServo->attach(
+            AppConfig::RIGHT_SHOULDER_PIN,
+            AppConfig::SHOULDER_SERVO_MIN_US,
+            AppConfig::SHOULDER_SERVO_MAX_US
+        );
+    }
+    if (!rightArmServo->attached()) {
+        rightArmServo->setPeriodHertz(50);
+        rightArmServo->attach(
+            AppConfig::RIGHT_ARM_PIN,
+            AppConfig::SERVO_MIN_US,
+            AppConfig::SERVO_MAX_US
+        );
+    }
+    return leftShoulderServo->attached() && leftArmServo->attached() &&
+        rightShoulderServo->attached() && rightArmServo->attached();
+}
+
+void ArmController::update(
+    unsigned long now
+) {
+    if (!playing) {
+        return;
+    }
+
+    updateMotion(now);
+}
+
+void ArmController::play(
+    Emotion emotion,
+    unsigned long startedAt
+) {
+    if (!playMotion(getArmMotion(emotion), startedAt)) {
+        return;
+    }
+
+    ESP_LOGI(TAG, "play emotion=%u", static_cast<unsigned int>(emotion));
+}
+
+void ArmController::play(CharacterAction action, unsigned long startedAt) {
+    if (!isValidCharacterAction(static_cast<uint8_t>(action)) ||
+        !playMotion(getArmActionMotion(action), startedAt)) {
+        return;
+    }
+
+    ESP_LOGI(TAG, "play arm action=%u", static_cast<unsigned int>(action));
+}
+
+bool ArmController::playMotion(const ArmMotion& motion, unsigned long startedAt) {
+    if (!AppConfig::ARM_AUTO_MOTION_ENABLED) {
+        ESP_LOGW(TAG, "Arm motion skipped: combined paths need physical verification");
+        return false;
+    }
+    if (!isWithinAutomaticRange(currentPose)) {
+        ESP_LOGW(TAG, "Arm motion skipped: current pose exceeds allowed range");
+        return false;
+    }
+    for (size_t index = 0; index < motion.frameCount; ++index) {
+        if (!isWithinAutomaticRange(motion.frames[index].pose)) {
+            ESP_LOGW(TAG, "Arm motion skipped: pose exceeds tested range");
+            return false;
+        }
+    }
+    if (!ensureServosAttached()) {
+        ESP_LOGW(TAG, "Arm motion skipped: servo attach failed");
+        return false;
+    }
+
+    currentMotion = &motion;
+
+    motionStartedAt = startedAt;
+
+    currentFrameIndex = 0;
+    playing = true;
+    holding = false;
+
+    if (
+        currentMotion == nullptr ||
+        currentMotion->frameCount == 0
+    ) {
+        finishMotion(startedAt);
+        return false;
+    }
+
+    startFrame(startedAt);
+    return true;
+}
+
+void ArmController::startFrame(
+    unsigned long now
+) {
+    if (
+        currentMotion == nullptr ||
+        currentFrameIndex >=
+            currentMotion->frameCount
+    ) {
+        finishMotion(now);
+        return;
+    }
+
+    // 현재 위치에서 다음 목표 자세까지 이동
+    frameStartPose = currentPose;
+
+    frameStartedAt = now;
+    holding = false;
+    trembleSettled = false;
+
+    const ArmKeyFrame& frame =
+        currentMotion->frames[
+            currentFrameIndex
+        ];
+
+    logFrameStart(frame);
+}
+
+void ArmController::updateMotion(
+    unsigned long now
+) {
+    if (
+        currentMotion == nullptr ||
+        currentFrameIndex >=
+            currentMotion->frameCount
+    ) {
+        finishMotion(now);
+        return;
+    }
+
+    const ArmKeyFrame& frame =
+        currentMotion->frames[
+            currentFrameIndex
+        ];
+
+    const unsigned long elapsed =
+        now - frameStartedAt;
+
+    if (!holding) {
+        float progress;
+
+        if (frame.moveDurationMs == 0) {
+            progress = 1.0f;
+        } else {
+            progress =
+                static_cast<float>(elapsed) /
+                static_cast<float>(
+                    frame.moveDurationMs
+                );
+
+            if (progress > 1.0f) {
+                progress = 1.0f;
+            }
+        }
+
+        const float easedProgress =
+            applyMotionEasing(
+                progress,
+                frame.easing
+            );
+
+        const ArmPose interpolatedPose =
+            interpolatePose(
+                frameStartPose,
+                frame.pose,
+                easedProgress
+            );
+
+        writePose(
+            interpolatedPose,
+            now
+        );
+
+        if (progress >= 1.0f) {
+            // 마지막 값은 목표 Pose로 정확하게 지정
+            writePose(
+                frame.pose,
+                now,
+                true
+            );
+
+            holding = true;
+            frameStartedAt = now;
+
+            if (frame.holdDurationMs == 0) {
+                advanceFrame(now);
+            }
+        }
+
+        return;
+    }
+
+    // 목표 자세 유지 시간이 끝났는지 확인
+    if (
+        elapsed >=
+        frame.holdDurationMs
+    ) {
+        advanceFrame(now);
+        return;
+    }
+
+    updateTremble(frame, elapsed, now);
+}
+
+void ArmController::updateTremble(
+    const ArmKeyFrame& frame,
+    unsigned long elapsed,
+    unsigned long now
+) {
+    const ArmTremble& tremble = frame.tremble;
+    if (tremble.intervalMs == 0 || tremble.durationMs == 0 ||
+        elapsed < tremble.delayMs) {
+        return;
+    }
+
+    const unsigned long trembleElapsed = elapsed - tremble.delayMs;
+    if (trembleElapsed >= tremble.durationMs) {
+        if (!trembleSettled) {
+            writePose(frame.pose, now);
+            trembleSettled = true;
+        }
+        return;
+    }
+
+    const ArmPose offsetPose = {
+        offsetPosition(frame.pose.leftShoulder, tremble.shoulderOffset),
+        offsetPosition(frame.pose.leftArm, tremble.armOffset),
+        offsetPosition(frame.pose.rightShoulder, tremble.shoulderOffset),
+        offsetPosition(frame.pose.rightArm, tremble.armOffset)
+    };
+
+    const unsigned long segment = trembleElapsed / tremble.intervalMs;
+    const float segmentProgress =
+        static_cast<float>(trembleElapsed % tremble.intervalMs) /
+        static_cast<float>(tremble.intervalMs);
+    const float offsetProgress =
+        segment % 2 == 0 ? segmentProgress : 1.0f - segmentProgress;
+
+    writePose(interpolatePose(frame.pose, offsetPose, offsetProgress), now);
+}
+
+void ArmController::advanceFrame(
+    unsigned long now
+) {
+    currentFrameIndex++;
+
+    if (
+        currentMotion == nullptr ||
+        currentFrameIndex >=
+            currentMotion->frameCount
+    ) {
+        finishMotion(now);
+        return;
+    }
+
+    startFrame(now);
+}
+
+void ArmController::finishMotion(
+    unsigned long now
+) {
+    const unsigned long elapsed = now - motionStartedAt;
+
+    playing = false;
+    holding = false;
+
+    currentMotion = nullptr;
+    currentFrameIndex = 0;
+
+    ESP_LOGI(
+        TAG,
+        "motion completed at %lu ms, elapsed=%lu ms",
+        now,
+        elapsed
+    );
+}
+
+ArmPose ArmController::interpolatePose(
+    const ArmPose& start,
+    const ArmPose& target,
+    float progress
+) const {
+    return {
+        interpolatePosition(
+            start.leftShoulder,
+            target.leftShoulder,
+            progress
+        ),
+        interpolatePosition(
+            start.leftArm,
+            target.leftArm,
+            progress
+        ),
+        interpolatePosition(
+            start.rightShoulder,
+            target.rightShoulder,
+            progress
+        ),
+        interpolatePosition(
+            start.rightArm,
+            target.rightArm,
+            progress
+        )
+    };
+}
+
+uint8_t ArmController::interpolatePosition(
+    uint8_t start,
+    uint8_t target,
+    float progress
+) const {
+    if (progress < 0.0f) {
+        progress = 0.0f;
+    }
+
+    if (progress > 1.0f) {
+        progress = 1.0f;
+    }
+
+    const float value =
+        static_cast<float>(start) +
+        (
+            static_cast<float>(target) -
+            static_cast<float>(start)
+        ) * progress;
+
+    return static_cast<uint8_t>(std::clamp(static_cast<int>(value + 0.5f), 0, 180));
+}
+
+bool ArmController::writePose(
+    const ArmPose& pose,
+    unsigned long now,
+    bool forceLog
+) {
+    currentPose = pose;
+
+    // 논리 관절 각도를 캘리브레이션을 통해 서보 각도로 변환
+    const uint8_t leftShoulderAngle =
+        ArmCalibration::toServoAngle(
+            pose.leftShoulder,
+            ArmJoint::LeftShoulder
+        );
+
+    const uint8_t leftArmAngle =
+        ArmCalibration::toServoAngle(
+            pose.leftArm,
+            ArmJoint::LeftArm
+        );
+
+    const uint8_t rightShoulderAngle =
+        ArmCalibration::toServoAngle(
+            pose.rightShoulder,
+            ArmJoint::RightShoulder
+        );
+
+    const uint8_t rightArmAngle =
+        ArmCalibration::toServoAngle(
+            pose.rightArm,
+            ArmJoint::RightArm
+        );
+
+    const bool leftShoulderOk = leftShoulderServo && leftShoulderServo->write(leftShoulderAngle);
+    const bool leftArmOk = leftArmServo && leftArmServo->write(leftArmAngle);
+    const bool rightShoulderOk = rightShoulderServo && rightShoulderServo->write(rightShoulderAngle);
+    const bool rightArmOk = rightArmServo && rightArmServo->write(rightArmAngle);
+    const bool written = leftShoulderOk && leftArmOk && rightShoulderOk && rightArmOk;
+    if (!forceLog && now - lastLogAt < LOG_INTERVAL_MS) {
+        return written;
+    }
+
+    lastLogAt = now;
+
+    ESP_LOGI(
+        TAG,
+        "app=(%u,%u,%u,%u) "
+        "servo=(%u,%u,%u,%u)",
+        static_cast<unsigned int>(
+            pose.leftShoulder
+        ),
+        static_cast<unsigned int>(
+            pose.leftArm
+        ),
+        static_cast<unsigned int>(
+            pose.rightShoulder
+        ),
+        static_cast<unsigned int>(
+            pose.rightArm
+        ),
+        static_cast<unsigned int>(
+            leftShoulderAngle
+        ),
+        static_cast<unsigned int>(
+            leftArmAngle
+        ),
+        static_cast<unsigned int>(
+            rightShoulderAngle
+        ),
+        static_cast<unsigned int>(
+            rightArmAngle
+        )
+    );
+    return written;
+}
+
+void ArmController::logFrameStart(
+    const ArmKeyFrame& frame
+) const {
+    ESP_LOGI(
+        TAG,
+        "frame=%u "
+        "target=(%u,%u,%u,%u) "
+        "move=%u hold=%u",
+        static_cast<unsigned int>(
+            currentFrameIndex
+        ),
+        static_cast<unsigned int>(
+            frame.pose.leftShoulder
+        ),
+        static_cast<unsigned int>(
+            frame.pose.leftArm
+        ),
+        static_cast<unsigned int>(
+            frame.pose.rightShoulder
+        ),
+        static_cast<unsigned int>(
+            frame.pose.rightArm
+        ),
+        static_cast<unsigned int>(
+            frame.moveDurationMs
+        ),
+        static_cast<unsigned int>(
+            frame.holdDurationMs
+        )
+    );
+}
+
+void ArmController::release() {
+    playing = holding = false; currentMotion = nullptr; currentFrameIndex = 0;
+    for (auto* servo : {leftShoulderServo, leftArmServo, rightShoulderServo, rightArmServo})
+        if (servo) servo->release();
+}
+bool ArmController::driveExternal(const ArmPose& pose, unsigned long now) {
+    playing = holding = trembleSettled = false;
+    currentMotion = nullptr;
+    currentFrameIndex = 0;
+    return ensureServosAttached() && writePose(pose, now);
+}
+
+void ArmController::restoreNeutral() {
+    playing = holding = trembleSettled = false; currentMotion = nullptr; currentFrameIndex = 0;
+    // Lazy attachment is retained; attached channels are reused across every recovery.
+    if (ensureServosAttached()) writePose(ArmPoses::Neutral, static_cast<unsigned long>(esp_timer_get_time() / 1000), true);
+    frameStartPose = currentPose;
+}

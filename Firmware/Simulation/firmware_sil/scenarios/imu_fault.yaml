@@ -1,0 +1,11 @@
+name: imu_fault
+initial: sit
+duration: 11
+config: {imu_invert_z: true}
+events:
+  - {at: 8, key: 'w'}
+expect:
+  - {log: 'IMU automatic check pending:.*z-up=0', between: [3, 9]}
+  - {log: 'automatic IMU mapping check: confirmed', absent: true, between: [0, 11]}
+  - {log: 'Mode request rejected/cancelled:.*checked=0', between: [8, 10]}
+  - {log: 'mode=WALK', absent: true, between: [0, 11]}

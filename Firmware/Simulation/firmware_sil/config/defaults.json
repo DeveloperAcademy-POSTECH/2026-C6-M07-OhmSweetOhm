@@ -1,0 +1,11 @@
+{
+  "time_scale": 1.0,
+  "cmd_latency_ms": 40.0,
+  "uart_echo": false,
+  "dlpf_hz": 44.0,
+  "accel_noise_g": 0.0005,
+  "gyro_noise_dps": 0.02,
+  "imu_invert_x": false,
+  "imu_invert_z": false,
+  "log_level": 2
+}

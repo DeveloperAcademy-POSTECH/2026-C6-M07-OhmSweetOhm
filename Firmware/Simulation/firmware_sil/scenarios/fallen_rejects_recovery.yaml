@@ -1,0 +1,11 @@
+name: fallen_rejects_recovery
+initial: sit
+duration: 21
+events:
+  - {at: 8, key: ' '}
+  - {at: 17, key: 'r'}
+expect:
+  - {log: 'mode=E-STOP.*cause=console', between: [8, 10]}
+  - {metric: upper_enabled, equals: 0, between: [10, 21]}
+  - {log: 'Mode request rejected/cancelled', between: [17, 19]}
+  - {log: 'mode=TRANSITION.*Recovery', absent: true, between: [9, 21]}

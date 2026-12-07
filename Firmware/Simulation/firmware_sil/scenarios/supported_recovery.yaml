@@ -1,0 +1,16 @@
+# Diagnostic fixture, NOT a free-standing recovery acceptance test.
+name: supported_recovery
+initial: sit
+duration: 32
+events:
+  - {at: 8, key: ' '}
+  - {at: 12, command: ':reset sit'}
+  - {at: 12.02, command: ':lift 0.35 0 0'}
+  - {at: 17, key: 'r'}
+  - {at: 27, command: ':place keep'}
+expect:
+  - {log: 'mode=E-STOP.*cause=console', between: [8, 10]}
+  - {log: 'mode=TRANSITION.*Recovery', absent: true, between: [9, 17]}
+  - {log: 'mode=TRANSITION.*Recovery', between: [17, 22]}
+  - {log: 'mode=EMOTION', between: [21, 27]}
+  - {metric: pwm_channels, equals: 7, between: [26, 32]}

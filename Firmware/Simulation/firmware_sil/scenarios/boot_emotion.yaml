@@ -1,0 +1,14 @@
+name: boot_emotion
+initial: sit
+duration: 23
+events:
+  - {at: 8, command: ':emotion 5'}
+  - {at: 14, command: ':emotion 3'}
+expect:
+  - {log: 'armed LHP reg85/reg41=0/0', between: [0, 5]}
+  - {log: 'Leg emotion ready: synchronized measured stand pose', between: [2, 9]}
+  - {log: 'mode=EMOTION', between: [3, 9]}
+  - {log: 'Playing emotion: 5', between: [8, 10]}
+  - {log: 'Playing emotion: 3', between: [14, 16]}
+  - {metric: leg_deviation_rad, at_least: 0.08, any: true, between: [8, 20]}
+  - {log: 'mode=E-STOP', absent: true, between: [0, 23]}

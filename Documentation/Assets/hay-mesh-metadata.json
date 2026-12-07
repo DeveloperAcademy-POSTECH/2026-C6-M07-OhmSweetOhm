@@ -1,0 +1,13 @@
+{
+  "task_id": "01a17287-64f0-751a-ac19-c42033a711f7",
+  "ai_model": "meshy-7.1",
+  "consumed_credits": 30,
+  "triangles": 2067,
+  "vertices": 4013,
+  "texture_resolution": "2k",
+  "target_polycount": 2000,
+  "formats": [
+    "usdz",
+    "glb"
+  ]
+}

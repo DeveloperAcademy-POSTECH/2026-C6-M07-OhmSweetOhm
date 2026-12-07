@@ -1,0 +1,23 @@
+name: walk_head_pitch
+initial: sit
+duration: 22
+events:
+  - {at: 7.0, key: 'c'}
+  - {at: 7.4, key: 'd'}
+  - {at: 7.5, key: 'd'}
+  - {at: 7.6, key: 'd'}
+  - {at: 7.7, key: 'q'}
+  - {at: 8.0, command: ':action 14'}
+  - {at: 9.5, command: ':emotion 2'}
+  - {at: 18.0, command: ':emotion 2'}
+expect:
+  - {log: 'exp:.*head=-3$', between: [7.7, 8.0]}
+  - {log: 'Dropped BLE emotion/action in WALK', between: [9.5, 10.0]}
+  - {log: 'Playing emotion: 2', absent: true, between: [9.5, 17.9]}
+  - ordered_logs: ['mode=WALK', 'walk head pitch -3 deg', 'walk end', 'walk head restored', 'mode=TRANSITION stage=WalkRelease', 'mode=EMOTION']
+    between: [8, 17.9]
+  - {metric: q_head_pitch, at_most: -0.025, between: [9.0, 12.0]}
+  - {metric: q_head_pitch, at_least: -0.012, between: [15.5, 17.9]}
+  - {metric: q_head_pitch, at_most: 0.012, between: [15.5, 17.9]}
+  - {log: 'Playing emotion: 2', between: [18, 20]}
+  - {log: 'mode=E-STOP', absent: true, between: [0, 22]}

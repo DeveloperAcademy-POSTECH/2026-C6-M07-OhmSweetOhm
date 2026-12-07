@@ -1,0 +1,61 @@
+{
+  "lower_body": [
+    "src/locomotion/RobotModeMachine.cpp",
+    "src/locomotion/LowerBodyService.cpp",
+    "src/locomotion/RockingStepper.cpp",
+    "src/locomotion/WalkSupervisor.cpp",
+    "src/locomotion/LocomotionRuntime.cpp",
+    "src/locomotion/LocomotionConsole.cpp",
+    "src/diagnostics/TaggedLog.cpp",
+    "src/leg_actuator/Sts3215Bus.cpp",
+    "src/leg_actuator/JointActuatorGroup.cpp",
+    "src/motor_driver/Tb6612Driver.cpp",
+    "src/runtime/LowerBodyRuntime.cpp",
+    "src/runtime/LowerBodyController.cpp",
+    "src/imu/ImuProcessor.cpp",
+    "src/imu/mpu6050.cpp",
+    "src/imu/complementary.cpp",
+    "src/kinematics/kinematics.cpp",
+    "src/pose/BodyPoseController.cpp",
+    "src/pose/BootStand.cpp",
+    "src/gait/RockingGait.cpp",
+    "src/gait/DcmStepping.cpp",
+    "src/gait/GaitFeedback.cpp",
+    "src/gait/SagittalBalance.cpp",
+    "src/gait/WalkStride.cpp",
+    "src/estimation/CenterOfMass.cpp",
+    "src/estimation/DcmEstimator.cpp"
+  ],
+  "character_motion": [
+    "src/core/SystemTime.cpp",
+    "src/CharacterController.cpp",
+    "src/core/MotionEasing.cpp",
+    "src/ear/EarCalibration.cpp",
+    "src/ear/EarController.cpp",
+    "src/ear/EarMotion.cpp",
+    "src/ear/EarPose.cpp",
+    "src/arm/ArmCalibration.cpp",
+    "src/arm/ArmController.cpp",
+    "src/arm/ArmMotion.cpp",
+    "src/arm/ArmPose.cpp",
+    "src/head_pitch/HeadPitchController.cpp",
+    "src/head_pitch/HeadPitchMotion.cpp",
+    "src/leg/LegController.cpp",
+    "src/leg/LegMotion.cpp",
+    "src/hardware/ServoOutput.cpp"
+  ],
+  "phone_attachment": [
+    "src/PhoneAttachmentSensor.cpp"
+  ],
+  "main": [
+    "main.cpp"
+  ],
+  "ble_controller": [
+    "src/BLEController.cpp",
+    "src/BinaryProtocolV1.cpp"
+  ],
+  "NFC": [
+    "src/NFCReader.cpp",
+    "src/NFCBridge.cpp"
+  ]
+}

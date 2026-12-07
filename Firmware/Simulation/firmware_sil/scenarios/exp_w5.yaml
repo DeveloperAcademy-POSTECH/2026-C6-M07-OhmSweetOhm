@@ -1,0 +1,15 @@
+name: exp_w5
+initial: sit
+duration: 28
+events:
+  - {at: 7.0, key: 'c'}
+  - {at: 7.5, key: '+'}
+  - {at: 8.0, key: 'w'}
+  - {at: 13.0, key: 'x'}
+expect:
+  - {log: 'walking: stride 5[.]0 mm', between: [8, 11]}
+  - {log: 'exp: damp=OFF kd=0[.]02 [|] angle=OFF kp=0[.]30 [|] swing=OFF g=0[.]5 [|] lean=0 [|] soft=OFF', between: [8, 11]}
+  - {log: 'mode=WALK', between: [8, 11]}
+  - {log: 'walk end', between: [10, 27]}
+  - {log: 'mode=EMOTION', between: [10, 28]}
+  - {log: 'mode=E-STOP', absent: true, between: [0, 28]}
